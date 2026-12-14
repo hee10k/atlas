@@ -75,7 +75,7 @@ function render(): void {
     world.append(sequence.root);
     sequence.show(selection?.type === "step" ? selection.index : -1);
   } else {
-    graph = new Graph(bundle, map, (s) => go(map.id, s), (nodeId) => openDrill(map.id, nodeId));
+    graph = new Graph(bundle, map, (s) => go(map.id, s), openDrill);
     sequence = null;
     world.append(graph.root);
     camera = new Camera(canvas, world, graph.size);
@@ -112,7 +112,7 @@ function syncSide(): void {
 const DRILL_MS = 420;
 
 /** 노드를 누르면 그 노드가 화면을 채우도록 확대하고, 확대가 끝나면 하위 지도로 주소를 바꾼다. */
-function openDrill(_mapId: string, nodeId: string): void {
+function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -157,14 +157,15 @@ function jumpTo(index: number): void {
   const wasPlaying = stopPlayback !== null;
   stop();
   go(currentMap.id, { type: "step", index });
-  if (wasPlaying && index < sequence.steps - 1) play();
+  // go()는 주소만 바꾼다. 현재 단계 값은 화면이 다시 그려질 때 갱신되므로 시작 단계를 직접 넘긴다.
+  if (wasPlaying && index < sequence.steps - 1) play(index);
 }
 
 /** 현재 단계부터 재생한다. 마지막 단계라면 처음부터 시작한다. */
-function play(): void {
+function play(from?: number): void {
   if (!sequence || !currentMap) return;
-  if (sequence.current >= sequence.steps - 1) go(currentMap.id, { type: "step", index: 0 });
-  stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance });
+  if (from === undefined && sequence.current >= sequence.steps - 1) go(currentMap.id, { type: "step", index: 0 });
+  stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance, from });
   playButton.textContent = "일시정지";
 }
 
@@ -242,7 +243,7 @@ function setupZoomDrill(): void {
     wheelCount += 1;
     if (wheelCount >= 2) {
       wheelCount = 0;
-      if (currentMap) openDrill(currentMap.id, target.dataset.id);
+      if (currentMap) openDrill(target.dataset.id);
     }
   };
 }

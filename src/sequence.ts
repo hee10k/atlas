@@ -72,12 +72,14 @@ export interface PlayerOptions {
   sequence: Sequence;
   speedSelect: HTMLSelectElement;
   onStep: (index: number) => void;
+  /** 처음 재생할 단계. 없으면 현재 단계부터다. 단계를 건너뛴 직후에는 화면이 갱신되기 전이므로 직접 넘겨야 한다. */
+  from?: number;
 }
 
 /** 재생 상태를 갖고 있지 않다. 호출할 때마다 타이머를 새로 시작한다. */
 export function startPlayback(options: PlayerOptions): () => void {
-  const { sequence, speedSelect, onStep } = options;
-  let index = sequence.current;
+  const { sequence, speedSelect, onStep, from } = options;
+  let index = from ?? sequence.current;
   let timer: ReturnType<typeof setInterval> | null = null;
   timer = setInterval(() => {
     index += 1;
