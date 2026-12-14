@@ -88,7 +88,6 @@ export class Camera {
 
     el.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) pinch = track();
       drag = { px: e.clientX, py: e.clientY, x: this.view.x, y: this.view.y };
@@ -96,6 +95,9 @@ export class Camera {
     el.addEventListener("pointermove", (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // 포인터를 누르는 것만으로는 붙잡지 않는다. 붙잡으면 click이 캔버스로 돌아가 노드와 선이 눌리지 않는다.
+      // 움직여서 끌기가 시작될 때 붙잡는다. 그래야 캔버스 밖으로 나가도 끌기가 이어진다.
+      if (el.hasPointerCapture(e.pointerId) === false) el.setPointerCapture(e.pointerId);
       if (pointers.size === 2) {
         const now = track();
         if (pinch > 0) {

@@ -36,7 +36,7 @@ export async function buildSite(root: string): Promise<string> {
   const fill = (s: string): (() => string) => () => s;
   return template
     .replace("/*STYLE*/", fill(css))
-    .replace("/*DATA*/", fill(escapeForScript(JSON.stringify(data))))
+    .replace("/*DATA*/", fill(escapeForScript(data)))
     .replace("/*APP*/", fill(bundle));
 }
 

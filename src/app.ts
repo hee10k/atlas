@@ -1,1 +1,254 @@
-document.body.dataset.atlas = "boot";
+import { Camera } from "./camera.ts";
+import { Chrome } from "./chrome.ts";
+import { clear } from "./dom.ts";
+import { Graph } from "./graph.ts";
+import { Model } from "./model.ts";
+import { parseHash, formatHash } from "./route.ts";
+import { Search } from "./search.ts";
+import { Sequence, startPlayback } from "./sequence.ts";
+import { Sidebar } from "./sidebar.ts";
+import { mapKey, store } from "./store.ts";
+import { Toc } from "./toc.ts";
+import type { AtlasData, Map, Selection, TopicBundle } from "./types.ts";
+
+const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
+const DEFAULT_ROUTE = { topic: data.topics[0]!.topic.id, mapId: data.topics[0]!.topic.root, selection: null };
+
+const canvas = document.getElementById("canvas")!;
+const world = document.getElementById("world")!;
+const player = document.getElementById("player")!;
+const stepRange = document.getElementById("step-range") as HTMLInputElement;
+const stepLabel = document.getElementById("step-label")!;
+const playButton = document.getElementById("play") as HTMLButtonElement;
+const speedSelect = document.getElementById("speed") as HTMLSelectElement;
+
+const model = new Model(data.topics[0]!);
+let currentMap: Map | undefined;
+let graph: Graph | null = null;
+let sequence: Sequence | null = null;
+let camera: Camera | null = null;
+let selection: Selection | null = null;
+let stopPlayback: (() => void) | null = null;
+
+function go(mapId: string, next: Selection | null = null): void {
+  location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
+}
+
+function stop(): void {
+  stopPlayback?.();
+  stopPlayback = null;
+  playButton.textContent = "재생";
+}
+
+/** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
+function render(): void {
+  const route = parseHash(location.hash) ?? DEFAULT_ROUTE;
+  const bundle: TopicBundle = model.bundle;
+  const map = model.map(route.mapId);
+  const sameMap = currentMap?.id === map.id;
+
+  selection = route.selection;
+  if (sameMap) {
+    graph?.select(selection);
+    sequence?.show(selection?.type === "step" ? selection.index : sequence.steps - 1);
+    syncPlayer();
+    syncChrome();
+    syncSide();
+    return;
+  }
+
+  stop();
+  currentMap = map;
+  clear(world);
+  player.hidden = map.diagram.kind !== "sequence";
+  if (map.diagram.kind === "sequence") {
+    sequence = new Sequence(bundle, map);
+    graph = null;
+    sequence.root.querySelectorAll<SVGGElement>(".msg").forEach((el, i) => {
+      el.addEventListener("click", () => go(map.id, { type: "step", index: i }));
+    });
+    world.append(sequence.root);
+    sequence.show(selection?.type === "step" ? selection.index : -1);
+  } else {
+    graph = new Graph(bundle, map, (s) => go(map.id, s), (nodeId) => openDrill(map.id, nodeId));
+    sequence = null;
+    world.append(graph.root);
+    camera = new Camera(canvas, world, graph.size);
+    setupZoomDrill();
+  }
+  store.markRead(mapKey(bundle.topic.id, map.id));
+  syncPlayer();
+  syncChrome();
+  syncSide();
+  toc.render(map.id);
+}
+
+function syncPlayer(): void {
+  if (!sequence) return;
+  const max = Math.max(1, sequence.steps);
+  stepRange.max = String(max);
+  stepRange.value = String(sequence.current + 1);
+  stepRange.disabled = sequence.steps === 0;
+  stepLabel.textContent = `${Math.max(0, sequence.current + 1)} / ${sequence.steps}`;
+}
+
+function syncChrome(): void {
+  if (!currentMap) return;
+  chrome.render(currentMap);
+  document.title = `${currentMap.title} · Atlas`;
+}
+
+function syncSide(): void {
+  if (!currentMap) return;
+  const key = mapKey(model.bundle.topic.id, currentMap.id);
+  sidebar.render(currentMap.id, selection, store.isMarked(key));
+}
+
+const DRILL_MS = 420;
+
+/** 노드를 누르면 그 노드가 화면을 채우도록 확대하고, 확대가 끝나면 하위 지도로 주소를 바꾼다. */
+function openDrill(_mapId: string, nodeId: string): void {
+  const target = graph?.drillTarget(nodeId);
+  if (!camera || !graph || !target) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) {
+    location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
+    return;
+  }
+  const cam = camera;
+  const at = graph.nodeCenter(nodeId);
+  const start = { ...cam.view };
+  const endScale = start.scale * 4;
+  const end = {
+    scale: endScale,
+    x: canvas.clientWidth / 2 - at.x * endScale,
+    y: canvas.clientHeight / 2 - at.y * endScale,
+  };
+  const t0 = performance.now();
+  const tick = (now: number): void => {
+    const t = Math.min(1, (now - t0) / DRILL_MS);
+    const eased = t * t * (3 - 2 * t);
+    cam.setView({
+      scale: start.scale + (end.scale - start.scale) * eased,
+      x: start.x + (end.x - start.x) * eased,
+      y: start.y + (end.y - start.y) * eased,
+    });
+    if (t < 1) requestAnimationFrame(tick);
+    else location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
+  };
+  requestAnimationFrame(tick);
+}
+
+/** 재생 중에 단계가 바뀌면 주소를 갱신한다. 지도가 바뀌었으면 무시한다. */
+function stepTo(index: number): void {
+  if (currentMap) go(currentMap.id, { type: "step", index });
+}
+
+const chrome = new Chrome(model, go);
+const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => { store.toggleMark(key); syncSide(); });
+const toc = new Toc(model, (mapId) => {
+  const key = mapKey(model.bundle.topic.id, mapId);
+  store.toggleMark(key);
+  if (currentMap) toc.render(currentMap.id);
+  syncSide();
+});
+const search = new Search(model, (mapId, nodeId) => go(mapId, { type: "node", id: nodeId }));
+
+document.getElementById("menu")!.addEventListener("click", () => toc.toggle());
+document.getElementById("search-open")!.addEventListener("click", () => search.open());
+document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));
+document.getElementById("zoom-out")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1 / 1.3));
+document.getElementById("zoom-fit")!.addEventListener("click", () => camera?.fit());
+document.getElementById("detail-open")!.addEventListener("click", () => document.getElementById("sidebar")!.classList.toggle("closed"));
+
+function center(): { x: number; y: number } {
+  const rect = canvas.getBoundingClientRect();
+  return { x: rect.left + canvas.clientWidth / 2, y: rect.top + canvas.clientHeight / 2 };
+}
+
+applyTheme(store.settings().dark);
+const darkToggle = document.getElementById("opt-dark") as HTMLInputElement;
+const zoomDrillToggle = document.getElementById("opt-zoom-drill") as HTMLInputElement;
+darkToggle.checked = store.settings().dark;
+zoomDrillToggle.checked = store.settings().zoomDrill;
+document.getElementById("settings-open")!.addEventListener("click", () => {
+  const panel = document.getElementById("settings")!;
+  panel.hidden = !panel.hidden;
+});
+darkToggle.addEventListener("change", () => {
+  store.setSetting("dark", darkToggle.checked);
+  applyTheme(darkToggle.checked);
+});
+document.getElementById("opt-zoom-drill")!.addEventListener("change", () => {
+  store.setSetting("zoomDrill", zoomDrillToggle.checked);
+});
+
+function applyTheme(dark: boolean): void {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+
+/** 줌 인으로 하위 지도를 연다. 설정이 켜져 있고, 확대하고 있는 노드에 drill이 있을 때만 동작한다. */
+let wheelCount = 0;
+
+function setupZoomDrill(): void {
+  if (!camera) return;
+  camera.onZoom = (zoomIn, clientX, clientY) => {
+    if (!zoomDrillToggle.checked || !zoomIn) {
+      wheelCount = 0;
+      return;
+    }
+    if (camera!.view.scale < camera!.fitScale * 1.65) {
+      wheelCount = 0;
+      return;
+    }
+    const target = document.elementFromPoint(clientX, clientY)?.closest<SVGGElement>(".node");
+    if (!target || !target.dataset.id) {
+      wheelCount = 0;
+      return;
+    }
+    wheelCount += 1;
+    if (wheelCount >= 2) {
+      wheelCount = 0;
+      if (currentMap) openDrill(currentMap.id, target.dataset.id);
+    }
+  };
+}
+
+window.addEventListener("hashchange", render);
+window.addEventListener("resize", () => {
+  if (graph) camera?.fit();
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !isTyping()) {
+    e.preventDefault();
+    search.open();
+  }
+});
+
+/** 입력창에 글을 쓰고 있으면 / 키를 가로채지 않는다. */
+function isTyping(): boolean {
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+}
+
+playButton.addEventListener("click", () => {
+  if (!sequence) return;
+  if (stopPlayback) {
+    stop();
+    return;
+  }
+  if (sequence.current >= sequence.steps - 1) stepTo(0);
+  stopPlayback = startPlayback({ sequence, speedSelect, onStep: stepTo });
+  playButton.textContent = "일시정지";
+});
+
+stepRange.addEventListener("input", () => {
+  if (!sequence) return;
+  stepTo(Number(stepRange.value) - 1);
+});
+speedSelect.addEventListener("change", () => {
+  if (!stopPlayback) return;
+  stop();
+  playButton.click();
+});
+render();

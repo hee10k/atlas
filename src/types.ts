@@ -123,3 +123,9 @@ export type Selection =
   | { type: "node"; id: string }
   | { type: "edge"; id: string }
   | { type: "step"; index: number };
+
+/** 주제 안의 지도를 트리로 본 것. 시작 지도가 뿌리다. */
+export interface MapTree {
+  map: Map;
+  children: { nodeId: string; tree: MapTree }[];
+}
