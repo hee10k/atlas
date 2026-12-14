@@ -42,8 +42,10 @@ function stop(): void {
 
 /** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
 function render(): void {
-  const route = parseHash(location.hash) ?? DEFAULT_ROUTE;
+  let route = parseHash(location.hash) ?? DEFAULT_ROUTE;
   const bundle: TopicBundle = model.bundle;
+  // 주소가 가리키는 지도가 이 주제에 없으면 시작 지도로 돌아간다. 정적 사이트에는 404 화면이 없다.
+  if (!bundle.maps.some((m) => m.id === route.mapId)) route = DEFAULT_ROUTE;
   const map = model.map(route.mapId);
   const sameMap = currentMap?.id === map.id;
 
