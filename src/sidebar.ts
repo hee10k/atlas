@@ -1,6 +1,7 @@
 import { html } from "./dom.ts";
 import type { Model } from "./model.ts";
-import type { Map, NodeInfo, Selection, TopicBundle } from "./types.ts";
+import { formatHash } from "./route.ts";
+import { stepId, type Map, type NodeInfo, type Selection, type TopicBundle } from "./types.ts";
 
 export class Sidebar {
   readonly el: HTMLElement;
@@ -33,6 +34,22 @@ export class Sidebar {
         para(info.explanation),
       );
       return;
+    }
+
+    if (selection?.type === "step") {
+      const diagram = map.diagram;
+      if (diagram.kind === "sequence") {
+        const step = diagram.steps[selection.index];
+        if (step) {
+          const info = bundle.elements.edges[stepId(step.from, step.to)]!;
+          el.append(
+            heading(`단계 ${selection.index + 1}`),
+            para(`${bundle.elements.nodes[step.from]!.name} → ${bundle.elements.nodes[step.to]!.name} · ${info.label}`),
+            para(info.explanation),
+          );
+          return;
+        }
+      }
     }
 
     if (selection?.type === "node") {
@@ -80,7 +97,7 @@ export class Sidebar {
         const list = html("ul");
         for (const id of info.related) {
           const where = model.findNode(id);
-          if (where) list.append(html("li", {}, this.link(where, null, `${bundle.elements.nodes[id]!.name} · ${model.map(where).title}`)));
+          if (where) list.append(html("li", {}, this.link(where, { type: "node", id }, `${bundle.elements.nodes[id]!.name} · ${model.map(where).title}`)));
         }
         el.append(heading("관련 개념", "h2"), list);
       }
@@ -104,8 +121,12 @@ export class Sidebar {
       );
     }
     const children = graphChildren(model.map(mapId));
-    for (const c of children) {
-      el.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), this.link(c.mapId, null, `${bundle.elements.nodes[c.nodeId]!.name} → ${model.map(c.mapId).title}`));
+    if (children.length) {
+      const list = html("ul");
+      for (const c of children) {
+        list.append(html("li", {}, this.link(c.mapId, null, `${bundle.elements.nodes[c.nodeId]!.name} → ${model.map(c.mapId).title}`)));
+      }
+      el.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), list);
     }
     const glossary = bundle.topic.glossary;
     const terms = Object.keys(glossary).filter((k) => map.summary.includes(k) || (map.detail ?? "").includes(k));
@@ -117,9 +138,7 @@ export class Sidebar {
   }
 
   private link(mapId: string, selection: Selection | null, text: string): HTMLAnchorElement {
-    const href = `#/${this.model.bundle.topic.id}/${mapId}${selection ? `/${selection.type}/${selection.type === "step" ? selection.index + 1 : selection.id}` : ""}`;
-    const a = html("a", { href }, text);
-    return a;
+    return html("a", { href: formatHash({ topic: this.model.bundle.topic.id, mapId, selection }) }, text);
   }
 }
 
