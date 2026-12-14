@@ -7,7 +7,6 @@ export interface View {
 export class Camera {
   view: View = { x: 0, y: 0, scale: 1 };
   fitScale = 1;
-  wheelCount = 0;
 
   private readonly canvas: HTMLElement;
   private readonly world: HTMLElement;
@@ -29,6 +28,8 @@ export class Camera {
   /** 콘텐츠 전체가 화면에 들어오도록 맞춘다. */
   fit(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
+    // 화면에 그려지기 전에는 크기가 0이다. 이때 건드리면 확대 값이 NaN이 된다.
+    if (w === 0 || h === 0) return;
     const scale = Math.min(w / this.content.width, h / this.content.height, 1.5) * 0.92;
     this.fitScale = scale;
     this.view = {
@@ -71,14 +72,17 @@ export class Camera {
     };
 
     el.addEventListener("wheel", (e) => {
+      if (e.deltaY === 0) return;
       e.preventDefault();
-      const notches = e.deltaY < 0 ? 1 : -1;
-      this.zoomAt(e.clientX, e.clientY, Math.pow(1.2, notches));
-      this.onZoom?.(e.deltaY < 0, e.clientX, e.clientY);
+      const before = this.view.scale;
+      this.zoomAt(e.clientX, e.clientY, Math.pow(1.2, e.deltaY < 0 ? 1 : -1));
+      // 확대가 한도에 막혀 아무 변화가 없으면 알리지 않는다.
+      if (this.view.scale !== before) this.onZoom?.(e.deltaY < 0, e.clientX, e.clientY);
     }, { passive: false });
 
     el.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
+      el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) pinch = track();
       drag = { px: e.clientX, py: e.clientY, x: this.view.x, y: this.view.y };
@@ -104,7 +108,13 @@ export class Camera {
     const up = (e: PointerEvent): void => {
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = 0;
-      if (pointers.size === 0) drag = null;
+      if (pointers.size === 0) {
+        drag = null;
+        return;
+      }
+      // 핀치가 끝나고 손가락 하나가 남으면 그 손가락 기준으로 드래그를 다시 시작한다. 그렇지 않으면 지도가 튄다.
+      const rest = [...pointers.values()][0]!;
+      drag = { px: rest.x, py: rest.y, x: this.view.x, y: this.view.y };
     };
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);

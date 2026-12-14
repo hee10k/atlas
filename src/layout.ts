@@ -30,16 +30,20 @@ export function layoutGraph(
   }
 
   // 연결이 없는 노드는 가장 오른쪽 열 다음에 모아 둔다.
-  const linked = new Set(edges.flatMap((e) => [e.from, e.to]));
+  const linked = new Set(edges.filter((e) => e.from !== e.to).flatMap((e) => [e.from, e.to]));
   const lastColumn = Math.max(0, ...[...columns.values()]);
   for (const id of ids) {
     if (!linked.has(id)) columns.set(id, lastColumn + 1);
   }
 
+  // 고정 좌표가 있는 노드는 자동 열에 자리를 차지하지 않는다. 그렇지 않으면 이웃 노드가 빈 줄을 세며 어긋난다.
   const members = new Map<number, string[]>();
   for (const id of ids) {
+    if (fixed[id]) continue;
     const col = columns.get(id)!;
-    members.set(col, [...(members.get(col) ?? []), id]);
+    const list = members.get(col);
+    if (list) list.push(id);
+    else members.set(col, [id]);
   }
   const maxRows = Math.max(1, ...[...members.values()].map((m) => m.length));
 
