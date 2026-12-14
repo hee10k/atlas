@@ -127,6 +127,12 @@ const DRILL_MS = 420;
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
+  // 더블클릭은 클릭 두 번으로 전달되고 각 클릭이 노드 선택으로 방문 기록에 남는다.
+  // 그대로 두면 뒤로 가기를 누를 때 하위 지도 전의 "노드가 선택된 지도"로 돌아간다.
+  // 지도를 열 때는 선택이 중요하지 않으므로 현재 주소의 선택을 지워 그 기록을 대체한다.
+  if (currentMap && location.hash !== formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null })) {
+    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+  }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
