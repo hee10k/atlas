@@ -1,0 +1,9 @@
+{
+  "id": "C1-01", "level": "context", "title": "클러스터 전체 구성", "order": 1,
+  "summary": "사용자, 클러스터, 레지스트리의 관계.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [{ "id": "user" }, { "id": "cluster", "drill": "C2-01" }, { "id": "registry" }],
+    "edges": [{ "from": "user", "to": "cluster" }, { "from": "cluster", "to": "registry" }]
+  }
+}

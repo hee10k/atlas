@@ -1,0 +1,11 @@
+{
+  "nodes": {
+    "user": { "name": "사용자", "kind": "사람", "summary": "서비스를 이용한다.", "related": [] },
+    "cluster": { "name": "클러스터", "kind": "시스템", "summary": "컨테이너를 실행한다.", "related": [] },
+    "registry": { "name": "레지스트리", "kind": "시스템", "summary": "이미지를 보관한다.", "related": [] }
+  },
+  "edges": {
+    "user--cluster": { "from": "user", "to": "cluster", "label": "이용", "kind": "request", "explanation": "사용자가 클러스터가 실행한 서비스를 이용한다." },
+    "cluster--registry": { "from": "cluster", "to": "registry", "label": "이미지 내려받기", "kind": "data", "explanation": "클러스터가 레지스트리에서 컨테이너 이미지를 내려받는다." }
+  }
+}
