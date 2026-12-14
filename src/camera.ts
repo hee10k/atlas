@@ -1,0 +1,116 @@
+export interface View {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+export class Camera {
+  view: View = { x: 0, y: 0, scale: 1 };
+  fitScale = 1;
+  wheelCount = 0;
+
+  private readonly canvas: HTMLElement;
+  private readonly world: HTMLElement;
+  private readonly content: { width: number; height: number };
+
+  constructor(canvas: HTMLElement, world: HTMLElement, content: { width: number; height: number }) {
+    this.canvas = canvas;
+    this.world = world;
+    this.content = content;
+    this.fit();
+    this.bind();
+  }
+
+  private apply(): void {
+    const { x, y, scale } = this.view;
+    this.world.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  }
+
+  /** 콘텐츠 전체가 화면에 들어오도록 맞춘다. */
+  fit(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const scale = Math.min(w / this.content.width, h / this.content.height, 1.5) * 0.92;
+    this.fitScale = scale;
+    this.view = {
+      scale,
+      x: (w - this.content.width * scale) / 2,
+      y: (h - this.content.height * scale) / 2,
+    };
+    this.apply();
+  }
+
+  zoomAt(clientX: number, clientY: number, factor: number): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const min = this.fitScale * 0.25;
+    const max = this.fitScale * 8;
+    const scale = Math.min(max, Math.max(min, this.view.scale * factor));
+    const ratio = scale / this.view.scale;
+    this.view = { scale, x: px - (px - this.view.x) * ratio, y: py - (py - this.view.y) * ratio };
+    this.apply();
+  }
+
+  /** 커서 아래의 요소를 화면 가운데로 놓는다. 노드가 화면을 벗어났을 때 쓴다. */
+  centerOn(point: { x: number; y: number }): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const s = this.view.scale;
+    this.view = { scale: s, x: w / 2 - point.x * s, y: h / 2 - point.y * s };
+    this.apply();
+  }
+
+  private bind(): void {
+    const el = this.canvas;
+    let drag: { px: number; py: number; x: number; y: number } | null = null;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+
+    const track = (): number => {
+      const [a, b] = [...pointers.values()];
+      return b ? Math.hypot(a!.x - b.x, a!.y - b.y) : 0;
+    };
+
+    el.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const notches = e.deltaY < 0 ? 1 : -1;
+      this.zoomAt(e.clientX, e.clientY, Math.pow(1.2, notches));
+      this.onZoom?.(e.deltaY < 0, e.clientX, e.clientY);
+    }, { passive: false });
+
+    el.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) pinch = track();
+      drag = { px: e.clientX, py: e.clientY, x: this.view.x, y: this.view.y };
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const now = track();
+        if (pinch > 0) {
+          const rect = el.getBoundingClientRect();
+          this.zoomAt(rect.left + el.clientWidth / 2, rect.top + el.clientHeight / 2, now / pinch);
+        }
+        pinch = now;
+        return;
+      }
+      if (drag) {
+        this.view.x = drag.x + (e.clientX - drag.px);
+        this.view.y = drag.y + (e.clientY - drag.py);
+        this.apply();
+      }
+    });
+    const up = (e: PointerEvent): void => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = 0;
+      if (pointers.size === 0) drag = null;
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    window.addEventListener("resize", () => this.fit());
+  }
+
+  /** 휠로 확대·축소할 때마다 불린다. 줌 인으로 하위 지도를 여는 데 쓴다. */
+  onZoom: ((zoomIn: boolean, clientX: number, clientY: number) => void) | null = null;
+}
