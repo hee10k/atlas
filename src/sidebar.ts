@@ -1,6 +1,7 @@
 import { html } from "./dom.ts";
 import type { Model } from "./model.ts";
 import { formatHash } from "./route.ts";
+import { mapKey } from "./store.ts";
 import { stepId, type Map, type NodeInfo, type Selection, type TopicBundle } from "./types.ts";
 
 export class Sidebar {
@@ -105,7 +106,8 @@ export class Sidebar {
     }
 
     // 지도 설명
-    const readKey = mapId;
+    // 북마크 키는 주제와 지도를 함께 구분한다. 목차와 같은 키를 써야 양쪽 표시가 일치한다.
+    const readKey = mapKey(bundle.topic.id, mapId);
     el.append(
       heading(map.title),
       html("p", { class: "meta" }, `${model.levelName(map.level)} · ${map.order} / ${model.ordered().length}`),
