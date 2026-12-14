@@ -58,14 +58,6 @@ export class Camera {
     this.apply();
   }
 
-  /** 커서 아래의 요소를 화면 가운데로 놓는다. 노드가 화면을 벗어났을 때 쓴다. */
-  centerOn(point: { x: number; y: number }): void {
-    const { clientWidth: w, clientHeight: h } = this.canvas;
-    const s = this.view.scale;
-    this.view = { scale: s, x: w / 2 - point.x * s, y: h / 2 - point.y * s };
-    this.apply();
-  }
-
   /** 이벤트 처리기를 모아 둔다. 지도를 바꿀 때 destroy()가 이것들을 떼어 내어 처리기가 쌓이지 않게 한다. */
   private readonly handlers: [EventTarget, string, EventListener][] = [];
 

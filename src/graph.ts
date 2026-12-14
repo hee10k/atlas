@@ -1,11 +1,10 @@
 import { on, svg } from "./dom.ts";
 import { CELL, boundsOf, fixedOf, layoutGraph, type PlacedNode } from "./layout.ts";
-import { DEFAULT_EDGE_KINDS, edgeId, type EdgeInfo, type EdgeKind, type Map, type Selection, type TopicBundle } from "./types.ts";
+import { DASH, DEFAULT_EDGE_KINDS, edgeId, type EdgeInfo, type EdgeKind, type Map, type Selection, type TopicBundle } from "./types.ts";
 
 // `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
 const BuiltInMap = globalThis.Map;
 
-const DASH: Record<EdgeKind["pattern"], string | undefined> = { solid: undefined, dash: "8 6", dot: "2 6" };
 
 function edgeKinds(bundle: TopicBundle): Record<string, EdgeKind> {
   return { ...DEFAULT_EDGE_KINDS, ...bundle.topic.edgeKinds };

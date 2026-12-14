@@ -1,5 +1,4 @@
 export type Level = "context" | "container" | "component" | "detail";
-export const LEVELS: readonly Level[] = ["context", "container", "component", "detail"];
 
 /** 지도 위 노드. drill은 하위 지도 ID다. x, y는 격자 좌표이며 있으면 자동 배치보다 우선한다. */
 export interface NodeRef {
@@ -118,6 +117,9 @@ export const DEFAULT_EDGE_KINDS: Record<string, EdgeKind> = {
   admin: { name: "관리", color: "#d97706", pattern: "dot" },
 };
 
+/** 선 종류의 무늬를 SVG 대시 값으로 옮긴 표. 색과 무관하게 종류를 구분한다. */
+export const DASH: Record<EdgeKind["pattern"], string | undefined> = { solid: undefined, dash: "8 6", dot: "2 6" };
+
 export const edgeId = (from: string, to: string): string => `${from}--${to}`;
 export const stepId = (from: string, to: string): string => `${from}-->${to}`;
 
@@ -126,9 +128,3 @@ export type Selection =
   | { type: "node"; id: string }
   | { type: "edge"; id: string }
   | { type: "step"; index: number };
-
-/** 주제 안의 지도를 트리로 본 것. 시작 지도가 뿌리다. */
-export interface MapTree {
-  map: Map;
-  children: { nodeId: string; tree: MapTree }[];
-}

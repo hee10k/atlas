@@ -65,9 +65,6 @@ export const store = {
     save();
     return state.marks.includes(key);
   },
-  marks(): string[] {
-    return [...state.marks];
-  },
   settings(): Settings {
     return { ...state.settings };
   },

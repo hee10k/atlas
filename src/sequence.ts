@@ -1,7 +1,6 @@
 import { svg } from "./dom.ts";
-import { DEFAULT_EDGE_KINDS, stepId, type EdgeKind, type Map, type TopicBundle } from "./types.ts";
+import { DASH, DEFAULT_EDGE_KINDS, stepId, type EdgeKind, type Map, type TopicBundle } from "./types.ts";
 
-const DASH: Record<EdgeKind["pattern"], string | undefined> = { solid: undefined, dash: "8 6", dot: "2 6" };
 const HEAD = 40;        // 참여자 이름칸의 높이
 const ROW = 56;         // 단계 하나의 높이
 const LANE = 240;       // 참여자 사이의 간격

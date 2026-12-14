@@ -45,7 +45,7 @@
     },
     "worker": {
       "name": "워커 노드",
-      "kind": "컨테이너",
+      "kind": "노드",
       "summary": "Pod이 실제로 실행되는 서버다.",
       "related": [
         "kubelet",
@@ -136,7 +136,7 @@
       "to": "ingress",
       "label": "HTTPS 요청",
       "kind": "request",
-      "explanation": "사용자의 요청은 Ingress를 통해 Service에 전달된다. Ingress가 없다면 NodePort나 LoadBalancer Service가 입구가 된다."
+      "explanation": "사용자의 요청은 Ingress 컨트롤러가 Ingress 규칙에 따라 Service에 전달한다. Ingress가 없다면 NodePort나 LoadBalancer Service가 입구가 된다."
     },
     "user--cluster": {
       "from": "user",
