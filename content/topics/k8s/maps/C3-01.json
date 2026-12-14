@@ -8,19 +8,29 @@
     "kind": "graph",
     "nodes": [
       {
-        "id": "apiserver"
+        "id": "operator",
+        "x": 0,
+        "y": 0
       },
       {
-        "id": "etcd"
+        "id": "apiserver",
+        "x": 1,
+        "y": 1
       },
       {
-        "id": "scheduler"
+        "id": "etcd",
+        "x": 2,
+        "y": 0
       },
       {
-        "id": "cm"
+        "id": "scheduler",
+        "x": 2,
+        "y": 1
       },
       {
-        "id": "operator"
+        "id": "cm",
+        "x": 2,
+        "y": 2
       }
     ],
     "edges": [
