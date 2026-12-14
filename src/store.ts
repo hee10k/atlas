@@ -17,11 +17,18 @@ function load(): Stored {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fallback;
-    const data = JSON.parse(raw) as Partial<Stored>;
+    // 저장된 값이 JSON이라도 모양이 다를 수 있다. 글자열만 남기고 설정은 참·거짓만 받는다.
+    const data = JSON.parse(raw) as Partial<Stored> | null;
+    const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    const rawSettings = (data?.settings ?? {}) as Record<string, unknown>;
+    const flag = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
     return {
-      read: Array.isArray(data.read) ? data.read : [],
-      marks: Array.isArray(data.marks) ? data.marks : [],
-      settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+      read: strings(data?.read),
+      marks: strings(data?.marks),
+      settings: {
+        dark: flag(rawSettings.dark, DEFAULT_SETTINGS.dark),
+        zoomDrill: flag(rawSettings.zoomDrill, DEFAULT_SETTINGS.zoomDrill),
+      },
     };
   } catch {
     return fallback;
