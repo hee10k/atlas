@@ -117,3 +117,9 @@ export const DEFAULT_EDGE_KINDS: Record<string, EdgeKind> = {
 
 export const edgeId = (from: string, to: string): string => `${from}--${to}`;
 export const stepId = (from: string, to: string): string => `${from}-->${to}`;
+
+/** 지도 위에서 선택한 것. 없으면 지도 자체가 선택된 것이다. */
+export type Selection =
+  | { type: "node"; id: string }
+  | { type: "edge"; id: string }
+  | { type: "step"; index: number };
