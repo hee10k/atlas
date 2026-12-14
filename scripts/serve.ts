@@ -13,7 +13,13 @@ const TYPES: Record<string, string> = {
 };
 
 createServer((req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+  } catch {
+    res.writeHead(400).end("bad request");
+    return;
+  }
   const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const file = resolve(ROOT, rel);
   if (file !== ROOT && !file.startsWith(ROOT + sep)) {

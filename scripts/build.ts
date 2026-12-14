@@ -2,10 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import { escapeForScript } from "./embed.ts";
 import { readTopic } from "./validate.ts";
 import type { AtlasData } from "../src/types.ts";
-
-const escapeForScript = (json: string): string => json.replace(/</g, "\\u003c");
 
 async function bundleApp(root: string): Promise<string> {
   const result = await build({
@@ -17,6 +16,7 @@ async function bundleApp(root: string): Promise<string> {
     charset: "utf8",
     legalComments: "none",
   });
+  if (result.outputFiles.length !== 1) throw new Error("번들 결과가 한 파일이어야 한다");
   return result.outputFiles[0]!.text;
 }
 
