@@ -159,7 +159,11 @@ document.getElementById("search-open")!.addEventListener("click", () => search.o
 document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));
 document.getElementById("zoom-out")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1 / 1.3));
 document.getElementById("zoom-fit")!.addEventListener("click", () => camera?.fit());
-document.getElementById("detail-open")!.addEventListener("click", () => document.getElementById("sidebar")!.classList.toggle("closed"));
+// 좁은 화면에서 사이드바는 지도 아래 시트가 된다. 지도를 가리지 않도록 처음에는 접어 둔다.
+// 넓은 화면에서는 .closed가 아무 효과가 없으므로 (규칙이 미디어 쿼리 안에 있다) 항상 넣어도 된다.
+const sidebarEl = document.getElementById("sidebar")!;
+sidebarEl.classList.add("closed");
+document.getElementById("detail-open")!.addEventListener("click", () => sidebarEl.classList.toggle("closed"));
 
 function center(): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
