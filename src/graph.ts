@@ -43,9 +43,10 @@ function edgePath(from: PlacedNode, to: PlacedNode, slots: { out: number; outOf:
   const x2 = to.x + (right ? 0 : CELL.width);
   const mx = (x1 + x2) / 2;
   const base = right ? x2 - 10 : x2 + 10;
-  // 선 이름은 시작 쪽 곡선 부분의 위에 둔다. 시작 노드를 벗어난 직후의 선은 수평이라 이름이 선에 가려지지 않고,
-  // 어느 선의 이름인지도 분명하다.
-  return { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, head: `M${base},${y2 - 5} L${x2},${y2} L${base},${y2 + 5} z`, lx: (x1 + mx) / 2, ly: y1 - 10 };
+  // 선 이름은 곡선의 한가운데 위에 둔다. 그 지점에는 노드도 없고 선도 지나가지 않는다.
+  // 시작 노드 가까이 두면 이름이 옆 노드 상자에 가려진다.
+  // 한 노드에서 같은 열로 나가는 선이 여럿이면 이름이 같은 높이에 놓인다. 선의 순번만큼 이름을 위로 띄운다.
+  return { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, head: `M${base},${y2 - 5} L${x2},${y2} L${base},${y2 + 5} z`, lx: mx, ly: Math.min(y1, y2) - 12 - slots.out * 16 };
 }
 
 export class Graph {

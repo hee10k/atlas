@@ -32,7 +32,9 @@
       },
       {
         "from": "kubelet",
-        "to": "apiserver"
+        "to": "apiserver",
+        "label": "실행 상태 보고",
+        "explanation": "kubelet은 Pod의 실행 상태를 API 서버에 보고하고, API 서버는 그 상태를 저장한다."
       }
     ]
   }

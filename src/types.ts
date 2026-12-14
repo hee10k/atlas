@@ -18,6 +18,9 @@ export interface EdgeRef {
 export interface Step {
   from: string;
   to: string;
+  /** 같은 참여자 사이를 여러 번 오갈 때 이 단계만의 이름과 설명. 없으면 선 설명을 쓴다. */
+  label?: string;
+  explanation?: string;
 }
 
 export interface GraphDiagram {

@@ -43,6 +43,7 @@ export class Sequence {
     diagram.steps.forEach((step, index) => {
       const info = bundle.elements.edges[stepId(step.from, step.to)]!;
       const kind = kinds[info.kind]!;
+      const label = step.label ?? info.label;
       const from = actors.indexOf(step.from);
       const to = actors.indexOf(step.to);
       const x1 = lane(from);
@@ -52,7 +53,7 @@ export class Sequence {
       g.append(
         svg("path", { class: "line", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
         svg("path", { class: "head", d: `M${x2},${y} l${x2 > x1 ? -10 : 10},-5 l0,10 z`, fill: kind.color }),
-        svg("text", { x: (x1 + x2) / 2, y: y - 8 }, info.label),
+        svg("text", { x: (x1 + x2) / 2, y: y - 8 }, label),
       );
       this.stepEls.push(g);
       this.root.append(g);

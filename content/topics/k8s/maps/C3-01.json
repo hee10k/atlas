@@ -18,6 +18,9 @@
       },
       {
         "id": "cm"
+      },
+      {
+        "id": "operator"
       }
     ],
     "edges": [
@@ -32,6 +35,10 @@
       {
         "from": "apiserver",
         "to": "etcd"
+      },
+      {
+        "from": "operator",
+        "to": "apiserver"
       }
     ]
   }

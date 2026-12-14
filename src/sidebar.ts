@@ -45,8 +45,8 @@ export class Sidebar {
           const info = bundle.elements.edges[stepId(step.from, step.to)]!;
           el.append(
             heading(`단계 ${selection.index + 1}`),
-            para(`${bundle.elements.nodes[step.from]!.name} → ${bundle.elements.nodes[step.to]!.name} · ${info.label}`),
-            para(info.explanation),
+            para(`${bundle.elements.nodes[step.from]!.name} → ${bundle.elements.nodes[step.to]!.name} · ${step.label ?? info.label}`),
+            para(step.explanation ?? info.explanation),
           );
           return;
         }

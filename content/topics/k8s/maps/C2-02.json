@@ -9,19 +9,29 @@
     "nodes": [
       {
         "id": "kubelet",
+        "x": 0,
+        "y": 0,
         "drill": "DYN-01"
       },
       {
-        "id": "kproxy"
+        "id": "pod",
+        "x": 1,
+        "y": 0
       },
       {
-        "id": "pod"
+        "id": "cri",
+        "x": 1,
+        "y": 1
       },
       {
-        "id": "cri"
+        "id": "kproxy",
+        "x": 0,
+        "y": 1
       },
       {
-        "id": "registry"
+        "id": "registry",
+        "x": 2,
+        "y": 1
       }
     ],
     "edges": [
@@ -31,7 +41,7 @@
       },
       {
         "from": "kubelet",
-        "to": "registry"
+        "to": "pod"
       },
       {
         "from": "kproxy",
