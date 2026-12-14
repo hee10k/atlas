@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header id="topbar">
+  <button id="menu" aria-label="목차" aria-expanded="false">☰</button>
+  <nav id="crumb" aria-label="계층 경로"></nav>
+  <span class="grow"></span>
+  <button id="detail-open">설명</button>
+  <button id="search-open">검색</button>
+  <button id="settings-open">설정</button>
+</header>
+<nav id="toc" hidden aria-label="목차"></nav>
+<div id="settings" hidden>
+  <label><input type="checkbox" id="opt-dark"> 다크 모드</label>
+  <label><input type="checkbox" id="opt-zoom-drill"> 노드 위에서 확대하여 하위 지도 열기</label>
+</div>
+<div id="row">
+  <main>
+    <div id="layerbar">
+      <span id="scope"></span>
+      <button id="zoom-out" aria-label="축소">−</button>
+      <button id="zoom-in" aria-label="확대">+</button>
+      <button id="zoom-fit">화면 맞춤</button>
+    </div>
+    <div id="canvas"><div id="world"></div></div>
+    <div id="player" hidden>
+      <button id="play">재생</button>
+      <input type="range" id="step-range" min="1" value="1" aria-label="단계">
+      <span id="step-label"></span>
+      <select id="speed" aria-label="속도">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+    </div>
+    <div id="bottombar">
+      <button id="prev">이전</button>
+      <span id="order"></span>
+      <button id="next">다음</button>
+    </div>
+  </main>
+  <aside id="sidebar" aria-label="설명"></aside>
+</div>
+<div id="search" hidden>
+  <div class="panel">
+    <input id="search-input" placeholder="개념 이름이나 설명으로 찾기" autocomplete="off">
+    <div id="search-results"></div>
+  </div>
+</div>
+<script type="application/json" id="atlas-data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
