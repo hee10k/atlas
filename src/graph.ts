@@ -19,6 +19,8 @@ interface EdgeLine {
 }
 
 /** 한 노드의 한 변에 여러 선이 붙으면 서로 겹친다. 선마다 번호를 매겨 세로 위치를 조금씩 다르게 한다. */
+/** 더블클릭을 기다리는 시간. 이 안에 두 번째 클릭이 오면 선택하지 않는다. */
+const CLICK_DELAY_MS = 200;
 const SLOT = 24;
 function offset(index: number, count: number): number {
   return (index - (count - 1) / 2) * SLOT;
@@ -130,11 +132,19 @@ export class Graph {
           svg("text", { class: "drill-mark", x: CELL.width - 16, y: 21 }, "+"),
         );
       }
+      // 더블클릭은 클릭 두 번으로 전달된다. 클릭을 조금 기다렸다가 선택하면 더블클릭일 때 선택을 막을 수 있다.
+      // 그래야 하위 지도를 연 뒤 뒤로 가기를 눌렀을 때 노드가 선택되지 않은 상위 지도로 돌아온다.
+      let pending: ReturnType<typeof setTimeout> | undefined;
       on(g, "click", (e) => {
         e.stopPropagation();
-        this.onSelect({ type: "node", id: node.id });
+        clearTimeout(pending);
+        pending = setTimeout(() => this.onSelect({ type: "node", id: node.id }), CLICK_DELAY_MS);
       });
-      on(g, "dblclick", (e) => { e.stopPropagation(); if (node.drill) this.onOpen(node.id); });
+      on(g, "dblclick", (e) => {
+        e.stopPropagation();
+        clearTimeout(pending);
+        if (node.drill) this.onOpen(node.id);
+      });
       on(g, "keydown", (e) => {
         if (!(e instanceof KeyboardEvent)) return;
         if (e.key === "Enter") this.onSelect({ type: "node", id: node.id });

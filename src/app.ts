@@ -127,12 +127,6 @@ const DRILL_MS = 420;
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
-  // 더블클릭은 클릭 두 번으로 전달되고 각 클릭이 노드 선택으로 방문 기록에 남는다.
-  // 그대로 두면 뒤로 가기를 누를 때 하위 지도 전의 "노드가 선택된 지도"로 돌아간다.
-  // 지도를 열 때는 선택이 중요하지 않으므로 현재 주소의 선택을 지워 그 기록을 대체한다.
-  if (currentMap && location.hash !== formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null })) {
-    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
-  }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
@@ -182,8 +176,10 @@ function jumpTo(index: number): void {
 /** 현재 단계부터 재생한다. 마지막 단계라면 처음부터 시작한다. */
 function play(from?: number): void {
   if (!sequence || !currentMap) return;
-  if (from === undefined && sequence.current >= sequence.steps - 1) go(currentMap.id, { type: "step", index: 0 });
-  stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance, from });
+  // 시작 단계를 항상 직접 정한다. go()는 주소만 바꾸므로 화면이 갱신되기 전에는 현재 단계 값이 옛것이다.
+  const start = from ?? (sequence.current >= sequence.steps - 1 ? 0 : sequence.current);
+  if (from === undefined && start !== sequence.current) go(currentMap.id, { type: "step", index: start });
+  stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance, from: start });
   playButton.textContent = "일시정지";
 }
 
@@ -298,4 +294,8 @@ speedSelect.addEventListener("change", () => {
   stop();
   play();
 });
+
+// 빈 주소로 열리면 시작 지도를 보여 주되 주소 표시줄이 빈 채로 남는다. 그러면 방문 기록에 "빈 주소"가 남아
+// 뒤로 가기를 눌렀을 때 지도가 없는 화면으로 돌아간다. 현재 기록 항목의 주소를 시작 지도로 바꿔 둔다.
+if (!location.hash) history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: DEFAULT_ROUTE.mapId, selection: null }));
 render();
