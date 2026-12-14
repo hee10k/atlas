@@ -69,6 +69,7 @@ function render(): void {
   // 이전 지도의 카메라가 등록한 이벤트 처리기를 떼어 낸다. 그대로 두면 지도를 바꿀 때마다 처리기가 쌓인다.
   camera?.destroy();
   camera = null;
+  graph?.destroy();
   currentMap = map;
   clear(world);
   player.hidden = map.diagram.kind !== "sequence";

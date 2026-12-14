@@ -144,6 +144,17 @@ test("고른 노드의 선택은 하위 지도를 다녀온 뒤에도 남는다"
   await expect(page.locator("#sidebar h1")).toHaveText("Pod");
 });
 
+test("노드를 누른 직후 다른 지도로 가면 되돌아오지 않는다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await node(page, "etcd").click();
+  await page.locator("#crumb a", { hasText: "클러스터 전체 구성" }).click();
+  await expect(page.locator("#scope")).toHaveText("시스템 맥락 · Context");
+  // 클릭 선택은 200ms 뒤에 실행된다. 그때까지 기다려 본 뒤에도 상위 지도에 머물러 있어야 한다.
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(page.locator("#scope")).toHaveText("시스템 맥락 · Context");
+});
+
 test("검색으로 노드를 찾아 이동한다", async ({ page }) => {
   await page.goto("/");
   await page.locator("#search-open").click();

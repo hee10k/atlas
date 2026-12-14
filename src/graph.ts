@@ -18,9 +18,10 @@ interface EdgeLine {
   ly: number;
 }
 
-/** 한 노드의 한 변에 여러 선이 붙으면 서로 겹친다. 선마다 번호를 매겨 세로 위치를 조금씩 다르게 한다. */
 /** 더블클릭을 기다리는 시간. 이 안에 두 번째 클릭이 오면 선택하지 않는다. */
 const CLICK_DELAY_MS = 200;
+
+/** 한 노드의 한 변에 여러 선이 붙으면 서로 겹친다. 선마다 번호를 매겨 세로 위치를 조금씩 다르게 한다. */
 const SLOT = 24;
 function offset(index: number, count: number): number {
   return (index - (count - 1) / 2) * SLOT;
@@ -61,6 +62,8 @@ export class Graph {
   private readonly onOpen: (nodeId: string) => void;
   private readonly nodeEls = new BuiltInMap<string, SVGGElement>();
   private readonly edgeEls = new BuiltInMap<string, SVGGElement>();
+  /** 아직 실행되지 않은 클릭 선택 타이머. 지도가 사라질 때 취소한다. */
+  private readonly pendingSelections = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(bundle: TopicBundle, map: Map, onSelect: (selection: Selection) => void, onOpen: (nodeId: string) => void) {
     this.map = map;
@@ -138,10 +141,16 @@ export class Graph {
       on(g, "click", (e) => {
         e.stopPropagation();
         clearTimeout(pending);
-        pending = setTimeout(() => this.onSelect({ type: "node", id: node.id }), CLICK_DELAY_MS);
+        const timer = setTimeout(() => {
+          this.pendingSelections.delete(timer);
+          this.onSelect({ type: "node", id: node.id });
+        }, CLICK_DELAY_MS);
+        pending = timer;
+        this.pendingSelections.add(timer);
       });
       on(g, "dblclick", (e) => {
         e.stopPropagation();
+        if (pending) this.pendingSelections.delete(pending);
         clearTimeout(pending);
         if (node.drill) this.onOpen(node.id);
       });
@@ -175,6 +184,12 @@ export class Graph {
       el.classList.toggle("lit", selection?.type === "edge" && id === selection.id);
       el.classList.toggle("faded", selection !== null && !el.classList.contains("lit"));
     }
+  }
+
+  /** 지도가 화면에서 사라질 때 부른다. 남은 클릭 선택을 취소한다. 그대로 두면 노드를 누른 직후 다른 지도로 이동했을 때 예약된 선택이 이전 지도로 되돌려 보낸다. */
+  destroy(): void {
+    for (const timer of this.pendingSelections) clearTimeout(timer);
+    this.pendingSelections.clear();
   }
 
   /** 계층 전환 애니메이션을 위해 노드의 화면 정보를 돌려준다. */
