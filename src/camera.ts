@@ -52,6 +52,12 @@ export class Camera {
     this.apply();
   }
 
+  /** 외부에서 정한 확대·이동 값을 화면에 반영한다. 계층 전환 애니메이션이 쓴다. */
+  setView(view: View): void {
+    this.view = view;
+    this.apply();
+  }
+
   /** 커서 아래의 요소를 화면 가운데로 놓는다. 노드가 화면을 벗어났을 때 쓴다. */
   centerOn(point: { x: number; y: number }): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
