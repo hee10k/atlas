@@ -25,7 +25,8 @@ button.primary { border-color: var(--accent); color: var(--accent); }
 #topbar .grow { flex: 1; }
 #crumb { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 #crumb .sep { color: var(--muted); }
-#crumb [aria-current="page"] { font-weight: 600; border-color: transparent; background: none; cursor: default; }
+#crumb a { color: var(--accent); text-decoration: none; padding: 4px 0; }
+#crumb a[aria-current="page"] { color: inherit; font-weight: 600; }
 
 #toc { position: fixed; top: 48px; left: 0; bottom: 0; width: 320px; background: var(--sheet); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; z-index: 20; }
 #toc h2 { font-size: 15px; margin: 12px 0 4px; }
