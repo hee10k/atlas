@@ -1,1 +1,21 @@
-{ "id": "k8s", "title": "Kubernetes", "root": "C1-01", "levels": {}, "edgeKinds": {}, "glossary": {} }
+{
+  "id": "k8s",
+  "title": "Kubernetes",
+  "root": "C1-01",
+  "levels": {},
+  "edgeKinds": {
+    "admin": {
+      "name": "관리",
+      "color": "#d97706",
+      "pattern": "dot"
+    }
+  },
+  "glossary": {
+    "선언": "원하는 상태를 문서로 전달하고 유지는 시스템에 맡기는 방식이다.",
+    "컨트롤 플레인": "클러스터의 상태를 보관하고 원하는 상태로 유지하는 구성 요소의 묶음이다.",
+    "노드": "컨테이너가 실제로 실행되는 서버다.",
+    "kubelet": "각 노드에서 Pod이 실행되도록 돌보는 에이전트다.",
+    "Pod": "Kubernetes에서 배치와 실행의 단위가 되는 컨테이너 묶음이다.",
+    "스케줄러": "새 Pod을 어느 노드에 둘지 정하는 구성 요소다."
+  }
+}

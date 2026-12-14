@@ -1,0 +1,39 @@
+{
+  "id": "DYN-01",
+  "level": "detail",
+  "title": "Pod이 실행되기까지",
+  "order": 5,
+  "summary": "운영자가 배포를 요청하면 API 서버, etcd, 스케줄러, kubelet, 컨테이너 런타임이 차례로 동작한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "apiserver",
+      "etcd",
+      "scheduler",
+      "kubelet",
+      "cri"
+    ],
+    "steps": [
+      {
+        "from": "apiserver",
+        "to": "etcd"
+      },
+      {
+        "from": "scheduler",
+        "to": "apiserver"
+      },
+      {
+        "from": "apiserver",
+        "to": "kubelet"
+      },
+      {
+        "from": "kubelet",
+        "to": "cri"
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver"
+      }
+    ]
+  }
+}

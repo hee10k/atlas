@@ -1,9 +1,39 @@
 {
-  "id": "C1-01", "level": "context", "title": "클러스터 전체 구성", "order": 1,
-  "summary": "사용자, 클러스터, 레지스트리의 관계.",
+  "id": "C1-01",
+  "level": "context",
+  "title": "클러스터 전체 구성",
+  "order": 1,
+  "summary": "사용자와 운영자, 클러스터, 이미지 레지스트리의 관계. 사용자는 서비스를 이용하고 운영자는 원하는 상태를 전달한다.",
   "diagram": {
     "kind": "graph",
-    "nodes": [{ "id": "user" }, { "id": "cluster", "drill": "C2-01" }, { "id": "registry" }],
-    "edges": [{ "from": "user", "to": "cluster" }, { "from": "cluster", "to": "registry" }]
+    "nodes": [
+      {
+        "id": "user"
+      },
+      {
+        "id": "operator"
+      },
+      {
+        "id": "cluster",
+        "drill": "C2-01"
+      },
+      {
+        "id": "registry"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "cluster"
+      },
+      {
+        "from": "operator",
+        "to": "cluster"
+      },
+      {
+        "from": "cluster",
+        "to": "registry"
+      }
+    ]
   }
 }
