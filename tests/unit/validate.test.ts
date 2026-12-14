@@ -162,6 +162,18 @@ test("요소에 없는 노드로 가는 선은 설명 오류를 덧붙이지 않
   assert.deepEqual(validate(i), ["C1-01: 없는 노드를 참조한다: ghost"]);
 });
 
+test("보내는 쪽이 빈 문자열인 단계는 참여자 오류로 본다", () => {
+  const i = input();
+  (i.maps[2]!.diagram as SequenceDiagram).steps.push({ from: "", to: "a" });
+  assert.deepEqual(validate(i), ["DYN-01: 참여자가 아닌 단계가 있다: "]);
+});
+
+test("요소의 선이 없는 노드를 가리키면 오류다", () => {
+  const i = input();
+  i.elements.edges["a--nope"] = { from: "a", to: "nope", label: "l", kind: "request", explanation: "e" };
+  assert.deepEqual(validate(i), ["elements: 선 a--nope의 끝 노드가 없다: nope"]);
+});
+
 test("상위 drill이 끊기면 그 아래 지도도 도달할 수 없다", () => {
   const i = input();
   delete graph(i.maps[0]!).nodes[0]!.drill;

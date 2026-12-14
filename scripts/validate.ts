@@ -57,6 +57,9 @@ export function validate(input: TopicInput): string[] {
     const expected = id.includes("-->") ? stepId(edge.from, edge.to) : edgeId(edge.from, edge.to);
     if (id !== expected) errors.push(`elements: 선 ID가 보내는 쪽과 받는 쪽과 다르다: ${id}`);
     if (!Object.hasOwn(kinds, edge.kind)) errors.push(`elements: 알 수 없는 선 종류다: ${edge.kind} (${id})`);
+    for (const end of [edge.from, edge.to]) {
+      if (!Object.hasOwn(elements.nodes, end)) errors.push(`elements: 선 ${id}의 끝 노드가 없다: ${end}`);
+    }
     if (!edge.explanation) errors.push(`elements: 선 ${id}에 explanation이 없다`);
   }
   for (const [key, kind] of Object.entries(topic.edgeKinds)) {
@@ -80,7 +83,7 @@ export function validate(input: TopicInput): string[] {
       }
       for (const step of diagram.steps) {
         const outsider = [step.from, step.to].find((end) => !actors.has(end));
-        if (outsider) {
+        if (outsider !== undefined) {
           errors.push(`${id}: 참여자가 아닌 단계가 있다: ${outsider}`);
           continue;
         }
