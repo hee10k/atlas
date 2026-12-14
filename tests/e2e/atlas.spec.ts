@@ -1,0 +1,129 @@
+import { test, expect } from "@playwright/test";
+
+const node = (page: import("@playwright/test").Page, id: string) =>
+  page.locator(`#world .node[data-id="${id}"]`);
+
+/** 선의 클릭 영역은 보이지 않는 굵은 선이다. 가로선은 경계 상자의 높이가 0이라 로케이터로 누를 수 없어 좌표로 누른다. */
+async function clickEdge(page: import("@playwright/test").Page, id: string): Promise<void> {
+  const pt = await page.evaluate((edgeId) => {
+    const r = document.querySelector(`#world .edge[data-id="${edgeId}"] .hit`)!.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, id);
+  await page.mouse.click(pt.x, pt.y);
+}
+
+test("시작 화면은 컨텍스트 지도다", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#scope")).toHaveText("시스템 맥락 · Context");
+  await expect(page.locator("#world .node")).toHaveCount(4);
+});
+
+test("노드를 더블클릭하면 하위 지도로 전환한다", async ({ page }) => {
+  await page.goto("/");
+  await node(page, "cluster").dblclick();
+  await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
+  await expect(page.locator("#scope")).toHaveText("실행 구조 · Container");
+  await expect(page.locator("#crumb")).toContainText("클러스터의 실행 구조");
+});
+
+test("경로 바의 앞 단계를 누르면 상위 지도로 돌아간다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await page.locator("#crumb a", { hasText: "클러스터 전체 구성" }).click();
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+});
+
+test("선을 선택하면 그 선과 양 끝 노드만 강조한다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await clickEdge(page, "apiserver--etcd");
+  await expect(page.locator("#world .edge.lit")).toHaveCount(1);
+  await expect(page.locator("#world .node.lit")).toHaveCount(2);
+  await expect(page.locator("#world .node.faded")).toHaveCount(3);
+  await expect(page.locator("#sidebar")).toContainText("상태 저장");
+});
+
+test("노드를 선택하면 연결된 선의 목록이 나오고 누르면 그 선이 선택된다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await node(page, "apiserver").click();
+  const button = page.locator("#sidebar button", { hasText: "상태 저장" });
+  await expect(button).toHaveCount(1);
+  await button.click();
+  await expect(page).toHaveURL(/#\/k8s\/C3-01\/edge\/apiserver--etcd$/);
+});
+
+test("노드를 선택한 뒤 다른 선을 누르면 그 선이 선택된다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await node(page, "apiserver").click();
+  await expect(page.locator("#world .edge.faded").first()).toBeVisible();
+  await clickEdge(page, "apiserver--etcd");
+  await expect(page).toHaveURL(/#\/k8s\/C3-01\/edge\/apiserver--etcd$/);
+  await expect(page.locator("#world .edge.lit")).toHaveCount(1);
+});
+
+test("없는 지도 주소는 시작 지도를 보여 준다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-99");
+  await expect(page.locator("#world .node")).toHaveCount(4);
+});
+
+test("순서 다이어그램은 화면에 맞춰 그려진다", async ({ page }) => {
+  await page.goto("/#/k8s/DYN-01");
+  const inside = await page.evaluate(() => {
+    const c = document.querySelector("#canvas")!.getBoundingClientRect();
+    return Array.from(document.querySelectorAll("#world .actor rect")).every((r) => {
+      const b = r.getBoundingClientRect();
+      return b.left >= c.left - 1 && b.right <= c.right + 1;
+    });
+  });
+  expect(inside).toBe(true);
+});
+
+test("재생 중에는 방문 기록을 남기지 않는다", async ({ page }) => {
+  await page.goto("/#/k8s/C2-02");
+  await node(page, "kubelet").dblclick();
+  await expect(page).toHaveURL(/#\/k8s\/DYN-01$/);
+  await page.selectOption("#speed", "2");
+  await page.locator("#play").click();
+  await expect(page).toHaveURL(/step\/5$/, { timeout: 10_000 });
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/k8s\/C2-02/);
+});
+
+test("주소로 선택을 복원한다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01/node/etcd");
+  await expect(page.locator("#sidebar h1")).toHaveText("etcd");
+  await page.reload();
+  await expect(page.locator("#sidebar h1")).toHaveText("etcd");
+});
+
+test("뒤로 가기로 지도 이동을 되돌린다", async ({ page }) => {
+  await page.goto("/");
+  await node(page, "cluster").dblclick();
+  await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(page.locator("#world .node")).toHaveCount(4);
+});
+
+test("순서 다이어그램의 단계를 재생한다", async ({ page }) => {
+  await page.goto("/#/k8s/DYN-01");
+  await expect(page.locator("#player")).toBeVisible();
+  await page.locator("#step-range").fill("3");
+  await expect(page).toHaveURL(/#\/k8s\/DYN-01\/step\/3$/);
+  await expect(page.locator("#world .msg.current")).toHaveCount(1);
+});
+
+test("검색으로 노드를 찾아 이동한다", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#search-open").click();
+  await page.locator("#search-input").fill("etcd");
+  await page.locator("#search-results button", { hasText: "etcd" }).first().click();
+  await expect(page.locator("#sidebar h1")).toHaveText("etcd");
+});
+
+test("다크 모드는 새로고침 뒤에도 유지된다", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#settings-open").click();
+  await page.locator("#opt-dark").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});

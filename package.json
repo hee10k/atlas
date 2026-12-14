@@ -8,7 +8,7 @@
     "dev": "node scripts/build.ts && node scripts/serve.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit && node --test tests/unit/*.test.ts",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/build.ts && playwright test",
     "check": "npm run build && npm test && npm run test:e2e"
   },
   "devDependencies": {
