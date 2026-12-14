@@ -1,4 +1,4 @@
-type Attrs = Record<string, string | number | boolean | undefined | null>;
+type Attrs = Record<string, string | number | boolean | undefined | null | ((event: Event) => void)>;
 
 export function html<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -24,6 +24,11 @@ export function svg<K extends keyof SVGElementTagNameMap>(
 
 function setAttrs(el: Element, attrs: Attrs): void {
   for (const [key, value] of Object.entries(attrs)) {
+    if (typeof value === "function") {
+      // onclick 같은 처리 함수는 속성이 아니라 이벤트로 연결한다.
+      if (key.startsWith("on")) el.addEventListener(key.slice(2).toLowerCase(), value);
+      continue;
+    }
     if (value === false || value === null || value === undefined) el.removeAttribute(key);
     else el.setAttribute(key, String(value));
   }
