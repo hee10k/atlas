@@ -66,6 +66,21 @@ export class Camera {
     this.apply();
   }
 
+  /** 이벤트 처리기를 모아 둔다. 지도를 바꿀 때 destroy()가 이것들을 떼어 내어 처리기가 쌓이지 않게 한다. */
+  private readonly handlers: [EventTarget, string, EventListener][] = [];
+
+  private listen(target: EventTarget, type: string, handler: EventListener, options?: AddEventListenerOptions): void {
+    target.addEventListener(type, handler, options);
+    this.handlers.push([target, type, handler]);
+  }
+
+  /** 이 카메라가 등록한 이벤트 처리기를 모두 떼어 낸다. 지도를 다시 그리기 전에 부른다. */
+  destroy(): void {
+    for (const [target, type, handler] of this.handlers) target.removeEventListener(type, handler);
+    this.handlers.length = 0;
+    this.onZoom = null;
+  }
+
   private bind(): void {
     const el = this.canvas;
     let drag: { px: number; py: number; x: number; y: number } | null = null;
@@ -77,27 +92,30 @@ export class Camera {
       return b ? Math.hypot(a!.x - b.x, a!.y - b.y) : 0;
     };
 
-    el.addEventListener("wheel", (e) => {
+    this.listen(el, "wheel", ((e: WheelEvent) => {
       if (e.deltaY === 0) return;
       e.preventDefault();
       const before = this.view.scale;
       this.zoomAt(e.clientX, e.clientY, Math.pow(1.2, e.deltaY < 0 ? 1 : -1));
       // 확대가 한도에 막혀 아무 변화가 없으면 알리지 않는다.
       if (this.view.scale !== before) this.onZoom?.(e.deltaY < 0, e.clientX, e.clientY);
-    }, { passive: false });
+    }) as EventListener, { passive: false });
 
-    el.addEventListener("pointerdown", (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.listen(el, "pointerdown", (e) => {
+      const pe = e as PointerEvent;
+      if (pe.pointerType === "mouse" && pe.button !== 0) return;
+      pointers.set(pe.pointerId, { x: pe.clientX, y: pe.clientY });
       if (pointers.size === 2) pinch = track();
-      drag = { px: e.clientX, py: e.clientY, x: this.view.x, y: this.view.y };
+      drag = { px: pe.clientX, py: pe.clientY, x: this.view.x, y: this.view.y };
     });
-    el.addEventListener("pointermove", (e) => {
-      if (!pointers.has(e.pointerId)) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    this.listen(el, "pointermove", (e) => {
+      const pe = e as PointerEvent;
+      if (!pointers.has(pe.pointerId)) return;
+      pointers.set(pe.pointerId, { x: pe.clientX, y: pe.clientY });
       // 포인터를 누르는 것만으로는 붙잡지 않는다. 붙잡으면 click이 캔버스로 돌아가 노드와 선이 눌리지 않는다.
       // 움직여서 끌기가 시작될 때 붙잡는다. 그래야 캔버스 밖으로 나가도 끌기가 이어진다.
-      if (el.hasPointerCapture(e.pointerId) === false) el.setPointerCapture(e.pointerId);
+      if (!el.hasPointerCapture(pe.pointerId)) el.setPointerCapture(pe.pointerId);
       if (pointers.size === 2) {
         const now = track();
         if (pinch > 0) {
@@ -108,13 +126,15 @@ export class Camera {
         return;
       }
       if (drag) {
-        this.view.x = drag.x + (e.clientX - drag.px);
-        this.view.y = drag.y + (e.clientY - drag.py);
+        this.view.x = drag.x + (pe.clientX - drag.px);
+        this.view.y = drag.y + (pe.clientY - drag.py);
         this.apply();
       }
     });
-    const up = (e: PointerEvent): void => {
-      pointers.delete(e.pointerId);
+
+    const up = (e: Event): void => {
+      const pe = e as PointerEvent;
+      pointers.delete(pe.pointerId);
       if (pointers.size < 2) pinch = 0;
       if (pointers.size === 0) {
         drag = null;
@@ -124,9 +144,9 @@ export class Camera {
       const rest = [...pointers.values()][0]!;
       drag = { px: rest.x, py: rest.y, x: this.view.x, y: this.view.y };
     };
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    window.addEventListener("resize", () => this.fit());
+    this.listen(el, "pointerup", up);
+    this.listen(el, "pointercancel", up);
+    this.listen(window, "resize", () => this.fit());
   }
 
   /** 휠로 확대·축소할 때마다 불린다. 줌 인으로 하위 지도를 여는 데 쓴다. */

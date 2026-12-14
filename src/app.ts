@@ -58,6 +58,9 @@ function render(): void {
   }
 
   stop();
+  // 이전 지도의 카메라가 등록한 이벤트 처리기를 떼어 낸다. 그대로 두면 지도를 바꿀 때마다 처리기가 쌓인다.
+  camera?.destroy();
+  camera = null;
   currentMap = map;
   clear(world);
   player.hidden = map.diagram.kind !== "sequence";
@@ -65,7 +68,7 @@ function render(): void {
     sequence = new Sequence(bundle, map);
     graph = null;
     sequence.root.querySelectorAll<SVGGElement>(".msg").forEach((el, i) => {
-      el.addEventListener("click", () => go(map.id, { type: "step", index: i }));
+      el.addEventListener("click", () => jumpTo(i));
     });
     world.append(sequence.root);
     sequence.show(selection?.type === "step" ? selection.index : -1);
@@ -139,13 +142,37 @@ function openDrill(_mapId: string, nodeId: string): void {
   requestAnimationFrame(tick);
 }
 
-/** 재생 중에 단계가 바뀌면 주소를 갱신한다. 지도가 바뀌었으면 무시한다. */
-function stepTo(index: number): void {
-  if (currentMap) go(currentMap.id, { type: "step", index });
+/** 재생 중에 타이머가 다음 단계로 간다. 마지막 단계에 이르면 재생을 멈춘다. */
+function advance(index: number): void {
+  if (!sequence || !currentMap) return;
+  go(currentMap.id, { type: "step", index });
+  if (index >= sequence.steps - 1) stop();
+}
+
+/** 사용자가 단계를 직접 고른다. 재생 중이었다면 멈추고 그 단계에서 다시 재생한다. */
+function jumpTo(index: number): void {
+  if (!sequence || !currentMap) return;
+  const wasPlaying = stopPlayback !== null;
+  stop();
+  go(currentMap.id, { type: "step", index });
+  if (wasPlaying && index < sequence.steps - 1) play();
+}
+
+/** 현재 단계부터 재생한다. 마지막 단계라면 처음부터 시작한다. */
+function play(): void {
+  if (!sequence || !currentMap) return;
+  if (sequence.current >= sequence.steps - 1) go(currentMap.id, { type: "step", index: 0 });
+  stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance });
+  playButton.textContent = "일시정지";
 }
 
 const chrome = new Chrome(model, go);
-const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => { store.toggleMark(key); syncSide(); });
+const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
+  store.toggleMark(key);
+  syncSide();
+  // 목차의 별도 같은 키를 쓰므로 함께 다시 그린다.
+  if (currentMap) toc.render(currentMap.id);
+});
 const toc = new Toc(model, (mapId) => {
   const key = mapKey(model.bundle.topic.id, mapId);
   store.toggleMark(key);
@@ -237,22 +264,17 @@ function isTyping(): boolean {
 
 playButton.addEventListener("click", () => {
   if (!sequence) return;
-  if (stopPlayback) {
-    stop();
-    return;
-  }
-  if (sequence.current >= sequence.steps - 1) stepTo(0);
-  stopPlayback = startPlayback({ sequence, speedSelect, onStep: stepTo });
-  playButton.textContent = "일시정지";
+  if (stopPlayback) stop();
+  else play();
 });
 
 stepRange.addEventListener("input", () => {
   if (!sequence) return;
-  stepTo(Number(stepRange.value) - 1);
+  jumpTo(Number(stepRange.value) - 1);
 });
 speedSelect.addEventListener("change", () => {
   if (!stopPlayback) return;
   stop();
-  playButton.click();
+  play();
 });
 render();
