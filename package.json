@@ -1,0 +1,20 @@
+{
+  "name": "atlas",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.ts",
+    "dev": "node scripts/build.ts && node scripts/serve.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && node --test tests/unit/*.test.ts",
+    "test:e2e": "playwright test",
+    "check": "npm run build && npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}
