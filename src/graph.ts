@@ -43,6 +43,7 @@ export class Graph {
   readonly placed: PlacedNode[];
   readonly size: { width: number; height: number };
   readonly map: Map;
+  private readonly bundle: TopicBundle;
   private readonly onSelect: (selection: Selection) => void;
   private readonly onOpen: (nodeId: string) => void;
   private readonly nodeEls = new BuiltInMap<string, SVGGElement>();
@@ -50,6 +51,7 @@ export class Graph {
 
   constructor(bundle: TopicBundle, map: Map, onSelect: (selection: Selection) => void, onOpen: (nodeId: string) => void) {
     this.map = map;
+    this.bundle = bundle;
     this.onSelect = onSelect;
     this.onOpen = onOpen;
     const diagram = map.diagram;
@@ -71,12 +73,10 @@ export class Graph {
       const { d, mx, my, angle } = edgePath(byId.get(edge.from)!, byId.get(edge.to)!);
       const g = svg("g", { class: "edge", "data-id": id, role: "button", tabindex: 0, "aria-label": `${info.label} (${id})` });
       g.append(
-        ...[
-          svg("path", { class: "hit", d }),
-          svg("path", { d, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
-          svg("path", { d: `M${mx - 10},${my - 5} ${ARROW}`, fill: kind.color, transform: `rotate(${angle} ${mx} ${my})` }),
-          svg("text", { x: mx, y: my - 8 }, info.label),
-        ],
+        svg("path", { class: "hit", d }),
+        svg("path", { d, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
+        svg("path", { d: `M${mx - 10},${my - 5} ${ARROW}`, fill: kind.color, transform: `rotate(${angle} ${mx} ${my})` }),
+        svg("text", { x: mx, y: my - 8 }, info.label),
       );
       on(g, "click", () => this.onSelect({ type: "edge", id }));
       on(g, "keydown", (e) => { if (isActivate(e)) this.onSelect({ type: "edge", id }); });
@@ -89,18 +89,14 @@ export class Graph {
       const info = bundle.elements.nodes[node.id]!;
       const g = svg("g", { class: "node", "data-id": node.id, transform: `translate(${x} ${y})`, role: "button", tabindex: 0, "aria-label": info.name });
       g.append(
-        ...[
-          svg("rect", { width: CELL.width, height: CELL.height, rx: 8 }),
-          svg("text", { x: CELL.width / 2, y: CELL.height / 2 - 2 }, info.name),
-          svg("text", { class: "kind", x: CELL.width / 2, y: CELL.height / 2 + 18 }, info.kind),
-        ],
+        svg("rect", { width: CELL.width, height: CELL.height, rx: 8 }),
+        svg("text", { x: CELL.width / 2, y: CELL.height / 2 - 2 }, info.name),
+        svg("text", { class: "kind", x: CELL.width / 2, y: CELL.height / 2 + 18 }, info.kind),
       );
       if (node.drill) {
         g.append(
-          ...[
-            svg("circle", { class: "drill", cx: CELL.width - 16, cy: 16, r: 10 }),
-            svg("text", { class: "drill-mark", x: CELL.width - 16, y: 21 }, "+"),
-          ],
+          svg("circle", { class: "drill", cx: CELL.width - 16, cy: 16, r: 10 }),
+          svg("text", { class: "drill-mark", x: CELL.width - 16, y: 21 }, "+"),
         );
       }
       on(g, "click", (e) => {
@@ -122,9 +118,12 @@ export class Graph {
   select(selection: Selection | null): void {
     const ends = new Set<string>();
     if (selection?.type === "edge") {
-      const [from, to] = selection.id.split("--") as [string, string];
-      ends.add(from!);
-      ends.add(to!);
+      // 노드 ID에는 "--"가 들어올 수 있어 선 ID를 나누지 않는다. 설명에 든 양 끝을 쓴다.
+      const info = this.bundle.elements.edges[selection.id];
+      if (info) {
+        ends.add(info.from);
+        ends.add(info.to);
+      }
     }
     for (const [id, el] of this.nodeEls) {
       el.classList.toggle("lit", selection?.type === "node" ? id === selection.id : ends.has(id));
