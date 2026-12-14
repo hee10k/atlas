@@ -124,6 +124,44 @@ test("drill로 도달할 수 없는 지도는 오류다", () => {
   ]);
 });
 
+test("받는 쪽이 참여자가 아니면 그 받는 쪽을 지적한다", () => {
+  const i = input();
+  (i.maps[2]!.diagram as SequenceDiagram).steps.push({ from: "a", to: "zzz" });
+  assert.deepEqual(validate(i), ["DYN-01: 참여자가 아닌 단계가 있다: zzz"]);
+});
+
+test("Object.prototype의 이름을 가진 참조는 없는 것으로 본다", () => {
+  const i = input();
+  i.elements.nodes.a!.related.push("valueOf");
+  i.elements.nodes.b!.related.push("hasOwnProperty");
+  assert.deepEqual(validate(i), [
+    "elements: 노드 a의 관련 노드가 없다: valueOf",
+    "elements: 노드 b의 관련 노드가 없다: hasOwnProperty",
+  ]);
+});
+
+test("알 수 없는 선 종류로 toString을 쓰면 오류다", () => {
+  const i = input();
+  i.elements.edges["a--b"]!.kind = "toString";
+  assert.deepEqual(validate(i), ["elements: 알 수 없는 선 종류다: toString (a--b)"]);
+});
+
+test("노드 ID에 --가 들어간 선 ID도 올바른 것으로 본다", () => {
+  const i = input();
+  i.elements.nodes["x--y"] = { name: "X", kind: "k", summary: "s", related: [] };
+  i.elements.edges["a--x--y"] = { from: "a", to: "x--y", label: "l", kind: "request", explanation: "e" };
+  graph(i.maps[0]!).nodes.push({ id: "x--y" });
+  graph(i.maps[0]!).edges.push({ from: "a", to: "x--y" });
+  assert.deepEqual(validate(i), []);
+});
+
+test("요소에 없는 노드로 가는 선은 설명 오류를 덧붙이지 않는다", () => {
+  const i = input();
+  graph(i.maps[0]!).nodes.push({ id: "ghost" });
+  graph(i.maps[0]!).edges.push({ from: "a", to: "ghost" });
+  assert.deepEqual(validate(i), ["C1-01: 없는 노드를 참조한다: ghost"]);
+});
+
 test("상위 drill이 끊기면 그 아래 지도도 도달할 수 없다", () => {
   const i = input();
   delete graph(i.maps[0]!).nodes[0]!.drill;

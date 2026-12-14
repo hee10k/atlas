@@ -2,9 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_EDGE_KINDS, edgeId, stepId,
-  type Elements, type Level, type Map, type Topic, type TopicBundle,
+  type Elements, type Level, type Map, type NodeInfo, type Topic, type TopicBundle,
 } from "../src/types.ts";
 
+// `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
 const BuiltInMap = globalThis.Map;
 
 const MAP_ID = /^(C1|C2|C3|DYN)-\d{2}$/;
@@ -34,6 +35,9 @@ function reachable(topic: Topic, maps: Map[]): Set<string> {
   return seen;
 }
 
+const bothExist = (edge: { from: string; to: string }, nodes: Record<string, NodeInfo>): boolean =>
+  Object.hasOwn(nodes, edge.from) && Object.hasOwn(nodes, edge.to);
+
 export function validate(input: TopicInput): string[] {
   const { topic, elements, maps } = input;
   const errors: string[] = [];
@@ -44,13 +48,15 @@ export function validate(input: TopicInput): string[] {
   for (const [id, node] of Object.entries(elements.nodes)) {
     if (!NODE_ID.test(id)) errors.push(`elements: 노드 ID 형식이 잘못되었다: ${id}`);
     if (!node.name || !node.summary) errors.push(`elements: 노드 ${id}에 name 또는 summary가 없다`);
-    for (const r of node.related) if (!elements.nodes[r]) errors.push(`elements: 노드 ${id}의 관련 노드가 없다: ${r}`);
+    for (const r of node.related) {
+      if (!Object.hasOwn(elements.nodes, r)) errors.push(`elements: 노드 ${id}의 관련 노드가 없다: ${r}`);
+    }
   }
   for (const [id, edge] of Object.entries(elements.edges)) {
-    const step = id.includes("-->");
-    const [from, to] = step ? id.split("-->") : id.split("--");
-    if (!(edge.from === from && edge.to === to)) errors.push(`elements: 선 ID가 보내는 쪽과 받는 쪽과 다르다: ${id}`);
-    if (!kinds[edge.kind]) errors.push(`elements: 알 수 없는 선 종류다: ${edge.kind} (${id})`);
+    // 노드 ID에는 "--"가 들어올 수 있으므로 문자열을 나누지 않고 만들어서 비교한다.
+    const expected = id.includes("-->") ? stepId(edge.from, edge.to) : edgeId(edge.from, edge.to);
+    if (id !== expected) errors.push(`elements: 선 ID가 보내는 쪽과 받는 쪽과 다르다: ${id}`);
+    if (!Object.hasOwn(kinds, edge.kind)) errors.push(`elements: 알 수 없는 선 종류다: ${edge.kind} (${id})`);
     if (!edge.explanation) errors.push(`elements: 선 ${id}에 explanation이 없다`);
   }
   for (const [key, kind] of Object.entries(topic.edgeKinds)) {
@@ -59,9 +65,9 @@ export function validate(input: TopicInput): string[] {
 
   for (const map of maps) {
     const { id, diagram } = map;
-    if (maps.filter((m) => m.id === id).length > 1) errors.push(`${id}: 지도 ID가 중복된다`);
+    if (byId.has(id) && maps.filter((m) => m.id === id).length > 1) errors.push(`${id}: 지도 ID가 중복된다`);
     if (!MAP_ID.test(id)) errors.push(`${id}: 지도 ID 형식이 잘못되었다`);
-    if (!PREFIX[map.level] || !id.startsWith(PREFIX[map.level])) errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
+    if (!id.startsWith(PREFIX[map.level])) errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
     if (orders.has(map.order)) errors.push(`${id}: 학습 순번 ${map.order}이 중복된다`);
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
@@ -70,34 +76,39 @@ export function validate(input: TopicInput): string[] {
       if (map.level !== "detail") errors.push(`${id}: 순서 다이어그램은 detail 계층에만 쓸 수 있다`);
       const actors = new Set(diagram.participants);
       for (const p of diagram.participants) {
-        if (!elements.nodes[p]) errors.push(`${id}: 없는 노드를 참조한다: ${p}`);
+        if (!Object.hasOwn(elements.nodes, p)) errors.push(`${id}: 없는 노드를 참조한다: ${p}`);
       }
       for (const step of diagram.steps) {
-        if (!actors.has(step.from) || !actors.has(step.to)) {
-          errors.push(`${id}: 참여자가 아닌 단계가 있다: ${step.from}`);
+        const outsider = [step.from, step.to].find((end) => !actors.has(end));
+        if (outsider) {
+          errors.push(`${id}: 참여자가 아닌 단계가 있다: ${outsider}`);
           continue;
         }
         const sid = stepId(step.from, step.to);
-        if (!elements.edges[sid]) errors.push(`${id}: 단계의 설명이 없다: ${sid}`);
+        if (!Object.hasOwn(elements.edges, sid)) errors.push(`${id}: 단계의 설명이 없다: ${sid}`);
       }
       continue;
     }
 
     const present = new Set<string>();
     for (const node of diagram.nodes) {
-      if (!elements.nodes[node.id]) errors.push(`${id}: 없는 노드를 참조한다: ${node.id}`);
+      if (!Object.hasOwn(elements.nodes, node.id)) errors.push(`${id}: 없는 노드를 참조한다: ${node.id}`);
       if (present.has(node.id)) errors.push(`${id}: 노드가 중복된다: ${node.id}`);
       present.add(node.id);
       if (node.drill && !byId.has(node.drill)) {
         errors.push(`${id}: 노드 ${node.id}의 drill 대상 지도가 없다: ${node.drill}`);
       }
+
     }
     for (const edge of diagram.edges) {
       if (![edge.from, edge.to].every((end) => present.has(end))) {
         errors.push(`${id}: 선의 끝 노드가 지도에 없다: ${edgeId(edge.from, edge.to)}`);
         continue;
       }
-      if (!elements.edges[edgeId(edge.from, edge.to)]) errors.push(`${id}: 선의 설명이 없다: ${edgeId(edge.from, edge.to)}`);
+      // 끝 노드가 요소로 존재하지 않으면 "없는 노드" 오류가 이미 나왔으므로 설명은 검사하지 않는다.
+      if (bothExist(edge, elements.nodes) && !Object.hasOwn(elements.edges, edgeId(edge.from, edge.to))) {
+        errors.push(`${id}: 선의 설명이 없다: ${edgeId(edge.from, edge.to)}`);
+      }
     }
   }
 
