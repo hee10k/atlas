@@ -1,0 +1,71 @@
+export interface Settings {
+  dark: boolean;
+  zoomDrill: boolean;
+}
+
+const KEY = "atlas";
+const DEFAULT_SETTINGS: Settings = { dark: false, zoomDrill: true };
+
+interface Stored {
+  read: string[];
+  marks: string[];
+  settings: Settings;
+}
+
+function load(): Stored {
+  const fallback: Stored = { read: [], marks: [], settings: { ...DEFAULT_SETTINGS } };
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return fallback;
+    const data = JSON.parse(raw) as Partial<Stored>;
+    return {
+      read: Array.isArray(data.read) ? data.read : [],
+      marks: Array.isArray(data.marks) ? data.marks : [],
+      settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+let state = load();
+
+function save(): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // 저장할 수 없으면 이번 방문 동안에만 기억한다.
+  }
+}
+
+/** 지도를 읽었는지 나타내는 키. 주제와 지도를 함께 구분한다. */
+export const mapKey = (topic: string, mapId: string): string => `${topic}/${mapId}`;
+
+export const store = {
+  isRead(key: string): boolean {
+    return state.read.includes(key);
+  },
+  markRead(key: string): void {
+    if (state.read.includes(key)) return;
+    state.read.push(key);
+    save();
+  },
+  isMarked(key: string): boolean {
+    return state.marks.includes(key);
+  },
+  toggleMark(key: string): boolean {
+    state.marks = state.marks.includes(key) ? state.marks.filter((k) => k !== key) : [...state.marks, key];
+    save();
+    return state.marks.includes(key);
+  },
+  marks(): string[] {
+    return [...state.marks];
+  },
+  settings(): Settings {
+    return { ...state.settings };
+  },
+  setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    state.settings[key] = value;
+    save();
+  },
+};
