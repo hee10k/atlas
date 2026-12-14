@@ -3,36 +3,62 @@
   "level": "container",
   "title": "클러스터의 실행 구조",
   "order": 2,
-  "summary": "클러스터는 컨트롤 플레인과 워커 노드로 이루어진다. Ingress는 외부 요청의 입구다.",
+  "summary": "클러스터는 컨트롤 플레인과 워커 노드로 이루어진다. Ingress 컨트롤러는 외부 사용자 트래픽의 입구이고, API 서버는 관리 요청의 입구다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
       {
-        "id": "ingress"
+        "id": "user",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "ingress",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "operator",
+        "x": 0,
+        "y": 1
       },
       {
         "id": "controlplane",
+        "x": 1,
+        "y": 1,
         "drill": "C3-01"
       },
       {
         "id": "worker",
+        "x": 2,
+        "y": 0,
         "drill": "C2-02"
       },
       {
-        "id": "registry"
+        "id": "registry",
+        "x": 3,
+        "y": 0
       }
     ],
     "edges": [
       {
-        "from": "ingress",
+        "from": "user",
+        "to": "ingress"
+      },
+      {
+        "from": "user",
         "to": "worker"
+      },
+      {
+        "from": "operator",
+        "to": "controlplane"
       },
       {
         "from": "controlplane",
         "to": "worker"
       },
       {
-        "from": "controlplane",
+        "from": "worker",
         "to": "registry"
       }
     ]

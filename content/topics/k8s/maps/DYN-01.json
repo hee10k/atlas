@@ -3,7 +3,7 @@
   "level": "detail",
   "title": "Pod이 실행되기까지",
   "order": 5,
-  "summary": "운영자가 배포를 요청하면 API 서버, etcd, 스케줄러, kubelet, 컨테이너 런타임이 차례로 동작한다.",
+  "summary": "운영자가 배포를 요청하면 API 서버가 상태를 저장하고, 스케줄러가 노드를 정하고, kubelet이 그 Pod을 발견하여 컨테이너 런타임에 실행을 맡긴다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -23,8 +23,8 @@
         "to": "apiserver"
       },
       {
-        "from": "apiserver",
-        "to": "kubelet"
+        "from": "kubelet",
+        "to": "apiserver"
       },
       {
         "from": "kubelet",

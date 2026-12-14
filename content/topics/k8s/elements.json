@@ -55,11 +55,12 @@
     "apiserver": {
       "name": "API 서버",
       "kind": "컴포넌트",
-      "summary": "모든 관리 요청의 입구이며 클러스터 상태를 읽고 쓴다.",
+      "summary": "클러스터의 모든 요청을 받는 입구이며 상태를 읽고 쓴다.",
       "related": [
         "etcd",
         "scheduler",
-        "cm"
+        "cm",
+        "kubelet"
       ]
     },
     "etcd": {
@@ -75,8 +76,7 @@
       "kind": "컴포넌트",
       "summary": "새 Pod을 어느 노드에 둘지 정한다.",
       "related": [
-        "apiserver",
-        "kubelet"
+        "apiserver"
       ]
     },
     "cm": {
@@ -90,18 +90,18 @@
     "kubelet": {
       "name": "kubelet",
       "kind": "컴포넌트",
-      "summary": "각 노드에서 Pod이 실행되도록 돌보고 상태를 보고한다.",
+      "summary": "자기 노드에 배정된 Pod을 관찰하여 실행하고 상태를 보고한다.",
       "related": [
         "cri",
-        "kproxy"
+        "apiserver"
       ]
     },
     "kproxy": {
       "name": "kube-proxy",
       "kind": "컴포넌트",
-      "summary": "노드 안에서 Service로 오는 트래픽을 Pod에 전달한다.",
+      "summary": "Service로 온 요청을 실제 Pod에 전달한다.",
       "related": [
-        "kubelet"
+        "pod"
       ]
     },
     "cri": {
@@ -113,10 +113,19 @@
       ]
     },
     "ingress": {
-      "name": "Ingress",
+      "name": "Ingress 컨트롤러",
       "kind": "컨테이너",
-      "summary": "도메인과 경로에 따라 외부 요청을 Service에 전달한다.",
+      "summary": "Ingress 규칙에 따라 외부 요청을 Service에 전달한다.",
       "related": [
+        "kproxy"
+      ]
+    },
+    "pod": {
+      "name": "Pod",
+      "kind": "컴포넌트",
+      "summary": "워커 노드에서 실제로 실행되는 컨테이너 묶음이다.",
+      "related": [
+        "kubelet",
         "kproxy"
       ]
     }
@@ -134,7 +143,7 @@
       "to": "ingress",
       "label": "HTTPS 요청",
       "kind": "request",
-      "explanation": "사용자의 요청은 Ingress로 들어온다."
+      "explanation": "사용자의 요청은 Ingress를 통해 Service에 전달된다. Ingress가 없다면 NodePort나 LoadBalancer Service가 입구가 된다."
     },
     "user--cluster": {
       "from": "user",
@@ -162,7 +171,7 @@
       "to": "worker",
       "label": "Service로 전달",
       "kind": "request",
-      "explanation": "Ingress는 요청을 워커 노드의 Service에 전달한다."
+      "explanation": "Ingress 컨트롤러는 Ingress 규칙에 따라 외부 요청을 Service에 전달한다."
     },
     "controlplane--worker": {
       "from": "controlplane",
@@ -170,13 +179,6 @@
       "label": "Pod 배치·상태 수집",
       "kind": "admin",
       "explanation": "컨트롤 플레인은 워커 노드에 Pod을 배치하고 실행 상태를 모은다."
-    },
-    "controlplane--registry": {
-      "from": "controlplane",
-      "to": "registry",
-      "label": "이미지 참조",
-      "kind": "data",
-      "explanation": "컨트롤 플레인은 배포할 이미지의 위치를 레지스트리에서 확인한다."
     },
     "apiserver--etcd": {
       "from": "apiserver",
@@ -199,13 +201,6 @@
       "kind": "admin",
       "explanation": "컨트롤러 매니저는 API 서버에서 현재 상태를 읽고 원하는 상태로 맞춘다."
     },
-    "apiserver--kubelet": {
-      "from": "apiserver",
-      "to": "kubelet",
-      "label": "Pod 실행 요청",
-      "kind": "admin",
-      "explanation": "API 서버의 요청을 받아 kubelet이 Pod을 실행한다."
-    },
     "kubelet--cri": {
       "from": "kubelet",
       "to": "cri",
@@ -216,9 +211,9 @@
     "kubelet--registry": {
       "from": "kubelet",
       "to": "registry",
-      "label": "이미지 내려받기",
+      "label": "이미지 확인·요청",
       "kind": "data",
-      "explanation": "kubelet은 Pod에 필요한 이미지를 레지스트리에서 내려받는다."
+      "explanation": "kubelet은 Pod에 필요한 이미지가 있는지 확인하고, 없으면 컨테이너 런타임에 내려받기를 맡긴다."
     },
     "apiserver-->etcd": {
       "from": "apiserver",
@@ -234,13 +229,6 @@
       "kind": "admin",
       "explanation": "스케줄러가 노드를 정해 API 서버에 알린다."
     },
-    "apiserver-->kubelet": {
-      "from": "apiserver",
-      "to": "kubelet",
-      "label": "Pod 실행 요청",
-      "kind": "admin",
-      "explanation": "API 서버가 선택된 노드의 kubelet에 Pod 실행을 요청한다."
-    },
     "kubelet-->cri": {
       "from": "kubelet",
       "to": "cri",
@@ -251,16 +239,51 @@
     "kubelet-->apiserver": {
       "from": "kubelet",
       "to": "apiserver",
-      "label": "실행 상태 보고",
-      "kind": "data",
-      "explanation": "kubelet이 Pod의 실행 상태를 API 서버에 보고한다."
+      "label": "Pod 관찰",
+      "kind": "admin",
+      "explanation": "kubelet이 API 서버를 관찰하다가 자기 노드에 배정된 새 Pod을 발견한다."
     },
-    "kproxy--kubelet": {
+    "kubelet--apiserver": {
+      "from": "kubelet",
+      "to": "apiserver",
+      "label": "Pod 관찰·상태 보고",
+      "kind": "admin",
+      "explanation": "kubelet은 API 서버를 관찰하여 자기 노드에 배정된 Pod을 찾고, 실행 결과를 API 서버에 보고한다."
+    },
+    "worker--registry": {
+      "from": "worker",
+      "to": "registry",
+      "label": "이미지 내려받기",
+      "kind": "data",
+      "explanation": "워커 노드의 컨테이너 런타임이 Pod에 필요한 이미지를 레지스트리에서 내려받는다."
+    },
+    "kproxy--pod": {
       "from": "kproxy",
-      "to": "kubelet",
-      "label": "트래픽 전달",
+      "to": "pod",
+      "label": "Service 트래픽 전달",
       "kind": "request",
-      "explanation": "kube-proxy는 노드 안에서 Service로 온 요청을 Pod에 전달하고, kubelet은 그 Pod이 실행되도록 돌본다."
+      "explanation": "kube-proxy는 Service로 온 요청을 실제 Pod에 전달한다."
+    },
+    "cri--registry": {
+      "from": "cri",
+      "to": "registry",
+      "label": "이미지 내려받기",
+      "kind": "data",
+      "explanation": "컨테이너 런타임이 Pod에 필요한 이미지를 레지스트리에서 내려받는다."
+    },
+    "user--worker": {
+      "from": "user",
+      "to": "worker",
+      "label": "Service 이용",
+      "kind": "request",
+      "explanation": "사용자의 요청은 Service를 거쳐 워커 노드에서 실행 중인 Pod에 닿는다."
+    },
+    "operator--controlplane": {
+      "from": "operator",
+      "to": "controlplane",
+      "label": "관리 요청",
+      "kind": "admin",
+      "explanation": "운영자의 kubectl 요청은 컨트롤 플레인의 API 서버로 전달된다."
     }
   }
 }

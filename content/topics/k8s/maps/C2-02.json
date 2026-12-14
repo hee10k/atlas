@@ -15,6 +15,9 @@
         "id": "kproxy"
       },
       {
+        "id": "pod"
+      },
+      {
         "id": "cri"
       },
       {
@@ -32,7 +35,11 @@
       },
       {
         "from": "kproxy",
-        "to": "kubelet"
+        "to": "pod"
+      },
+      {
+        "from": "cri",
+        "to": "registry"
       }
     ]
   }
