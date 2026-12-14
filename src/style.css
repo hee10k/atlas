@@ -60,9 +60,10 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .seq .lifeline { stroke: var(--muted); stroke-dasharray: 4 6; }
 .seq .actor rect { fill: var(--node); stroke: var(--border); }
 .seq .actor text { fill: var(--fg); font-size: 14px; text-anchor: middle; }
-.seq .msg path { fill: none; }
+.seq .msg .line { fill: none; stroke-width: 2; }
+.seq .msg .head { stroke: none; }
 .seq .msg.future { opacity: .12; }
-.seq .msg.current path { stroke-width: 3; }
+.seq .msg.current .line { stroke-width: 3; }
 
 #player { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--border); }
 #player input[type="range"] { flex: 1; }

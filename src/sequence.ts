@@ -1,19 +1,21 @@
 import { svg } from "./dom.ts";
 import { DEFAULT_EDGE_KINDS, stepId, type EdgeKind, type Map, type TopicBundle } from "./types.ts";
 
+const DASH: Record<EdgeKind["pattern"], string | undefined> = { solid: undefined, dash: "8 6", dot: "2 6" };
 const HEAD = 40;        // 참여자 이름칸의 높이
 const ROW = 56;         // 단계 하나의 높이
 const LANE = 240;       // 참여자 사이의 간격
-const SIDE = 60;
+const SIDE = 80;   // 참여자 이름 상자(폭 140)가 가장자리에서 잘리지 않게 한다
 
 export class Sequence {
   readonly root: SVGSVGElement;
   readonly size: { width: number; height: number };
   readonly steps: number;
-  readonly map: Map;
   /** 현재 보이는 단계. -1이면 어떤 단계도 진하지 않다. */
   current = -1;
   private readonly stepEls: SVGGElement[] = [];
+
+  readonly map: Map;
 
   constructor(bundle: TopicBundle, map: Map) {
     this.map = map;
@@ -23,7 +25,8 @@ export class Sequence {
     const actors = diagram.participants;
     this.steps = diagram.steps.length;
     this.size = { width: SIDE * 2 + LANE * (actors.length - 1), height: HEAD + ROW * this.steps + 20 };
-    this.root = svg("svg", { width: this.size.width, height: this.size.height, role: "group" });
+    // 스타일시트의 순서 다이어그램 규칙은 모두 .seq 아래에 있다.
+    this.root = svg("svg", { class: "seq", width: this.size.width, height: this.size.height, role: "group" });
     const lane = (i: number): number => SIDE + i * LANE;
 
     actors.forEach((id, i) => {
@@ -47,8 +50,8 @@ export class Sequence {
       const y = HEAD + ROW * index + ROW / 2;
       const g = svg("g", { class: "msg future", "data-index": index });
       g.append(
-        svg("path", { d: `M${x1},${y} L${x2},${y}`, stroke: kind.color, "stroke-dasharray": kind.pattern === "solid" ? undefined : kind.pattern === "dash" ? "8 6" : "2 6" }),
-        svg("path", { d: `M${x2},${y} l${x2 > x1 ? -10 : 10},-5 l0,10 z`, fill: kind.color }),
+        svg("path", { class: "line", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
+        svg("path", { class: "head", d: `M${x2},${y} l${x2 > x1 ? -10 : 10},-5 l0,10 z`, fill: kind.color }),
         svg("text", { x: (x1 + x2) / 2, y: y - 8 }, info.label),
       );
       this.stepEls.push(g);
@@ -83,7 +86,8 @@ export function startPlayback(options: PlayerOptions): () => void {
       return;
     }
     onStep(index);
-  }, 1200 / Number(speedSelect.value));
+    // 속도 값이 0이거나 숫자가 아니면 1배속으로 본다. 그대로 나누면 간격이 1ms가 되어 단계가 쏟아진다.
+  }, Math.max(1, 1200 / (Number(speedSelect.value) || 1)));
   function stop(): void {
     if (timer) clearInterval(timer);
     timer = null;
