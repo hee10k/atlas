@@ -41,12 +41,21 @@ export class Toc {
   private item(map: Map, topicId: string, currentMapId: string): HTMLLIElement {
     const key = mapKey(topicId, map.id);
     const current = map.id === currentMapId;
-    const a = html("a", { href: `#/${topicId}/${map.id}` }, map.title);
-    if (current) a.setAttribute("aria-current", "page");
+    const read = store.isRead(key);
+    const marked = store.isMarked(key);
+    // 현재 지도는 링크가 아니다. 읽음 표시는 상태를 글로 알려 준다.
+    const state = current
+      ? html("span", { class: "state", "aria-label": "현재 지도" }, "●")
+      : read
+        ? html("span", { class: "state", "aria-label": "읽음" }, "✓")
+        : html("span", { class: "state", "aria-hidden": "true" }, "");
+    const label = current
+      ? html("span", { "aria-current": "page" }, map.title)
+      : html("a", { href: `#/${topicId}/${map.id}` }, map.title);
     return html("li", {},
-      html("span", { class: current ? "state" : undefined, "aria-label": "현재 지도" }, current ? "●" : store.isRead(key) ? "✓" : ""),
-      a,
-      html("button", { class: "toggle", "aria-label": "북마크", onclick: () => this.onMark(map.id) }, store.isMarked(key) ? "★" : "☆"),
+      state,
+      label,
+      html("button", { class: "toggle", "aria-label": "북마크", "aria-pressed": marked, onclick: () => this.onMark(map.id) }, marked ? "★" : "☆"),
     );
   }
 }

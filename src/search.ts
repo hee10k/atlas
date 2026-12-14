@@ -19,6 +19,8 @@ export class Search {
     });
     this.input.addEventListener("input", () => this.run());
     this.input.addEventListener("keydown", (e) => {
+      // 한글 등의 조합 입력 중에 눌린 Enter는 글자를 확정하는 것이므로 검색으로 취급하지 않는다.
+      if (e.isComposing) return;
       if (e.key === "Escape") this.close();
       if (e.key === "Enter") {
         const first = this.results.querySelector<HTMLButtonElement>("button");
@@ -45,14 +47,14 @@ export class Search {
     const { nodes } = this.model.bundle.elements;
     const hits = Object.entries(nodes)
       .filter(([, info]) => info.name.toLowerCase().includes(q) || info.summary.toLowerCase().includes(q))
+      .filter(([id]) => this.model.findNode(id) !== null)
       .slice(0, 12);
     if (hits.length === 0) {
       this.results.append(html("p", { class: "meta" }, "결과가 없다"));
       return;
     }
     for (const [id, info] of hits) {
-      const mapId = this.model.findNode(id);
-      if (!mapId) continue;
+      const mapId = this.model.findNode(id)!;
       this.results.append(
         html("button", { onclick: () => { this.close(); this.onPick(mapId, id); } },
           info.name,

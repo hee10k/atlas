@@ -20,15 +20,13 @@ export class Chrome {
   render(map: Map): void {
     const topicId = this.model.bundle.topic.id;
     const crumbs = this.model.crumbs(map.id);
-    const link = (m: Map, current: boolean): HTMLAnchorElement => {
-      const a = html("a", { href: `#/${topicId}/${m.id}` }, m.title);
-      if (current) a.setAttribute("aria-current", "page");
-      return a;
-    };
+    // 현재 지도는 링크가 아니다. 그 앞 단계만 눌러서 이동할 수 있다.
+    const step = (m: Map, current: boolean): HTMLAnchorElement | HTMLSpanElement =>
+      current ? html("span", { "aria-current": "page" }, m.title) : html("a", { href: `#/${topicId}/${m.id}` }, m.title);
     const parts: (HTMLAnchorElement | HTMLSpanElement)[] = [];
     crumbs.forEach((m, i) => {
       if (i > 0) parts.push(html("span", { class: "sep" }, "›"));
-      parts.push(link(m, i === crumbs.length - 1));
+      parts.push(step(m, i === crumbs.length - 1));
     });
     this.crumb.replaceChildren(...parts);
     this.scope.textContent = this.model.levelName(map.level);
