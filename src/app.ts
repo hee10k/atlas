@@ -9,7 +9,7 @@ import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
 import { mapKey, store } from "./store.ts";
 import { Toc } from "./toc.ts";
-import type { AtlasData, Map, Selection, TopicBundle } from "./types.ts";
+import { edgeId, type AtlasData, type Map, type Selection, type TopicBundle } from "./types.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
 const DEFAULT_ROUTE = { topic: data.topics[0]!.topic.id, mapId: data.topics[0]!.topic.root, selection: null };
@@ -55,7 +55,10 @@ function render(): void {
   const map = model.map(route.mapId);
   const sameMap = currentMap?.id === map.id;
 
-  selection = route.selection;
+  // 주소가 가리키는 노드나 선이 이 지도에 없거나 단계 번호가 범위를 벗어나면 선택을 무시한다.
+  // 손으로 쓴 주소에서 사이드바가 비고 오류가 나는 것을 막는다.
+  selection = selectionOn(map, route.selection);
+  if (selection === null) route = { ...route, selection: null };
   if (sameMap) {
     graph?.select(selection);
     sequence?.show(selection?.type === "step" ? selection.index : sequence.steps - 1);
@@ -99,6 +102,24 @@ function render(): void {
   syncChrome();
   syncSide();
   toc.render(map.id);
+}
+
+/** 지도 위에서 실제로 가리킬 수 있는 선택만 돌려준다. 없으면 null이다. */
+function selectionOn(map: Map, sel: Selection | null): Selection | null {
+  if (!sel) return null;
+  if (sel.type === "node" || sel.type === "edge") {
+    return graphIds(map).has(sel.id) ? sel : null;
+  }
+  const max = map.diagram.kind === "sequence" ? map.diagram.steps.length : 0;
+  return sel.index >= 0 && sel.index < max ? sel : null;
+}
+
+function graphIds(map: Map): Set<string> {
+  const ids = new Set<string>();
+  if (map.diagram.kind !== "graph") return ids;
+  for (const node of map.diagram.nodes) ids.add(node.id);
+  for (const edge of map.diagram.edges) ids.add(edgeId(edge.from, edge.to));
+  return ids;
 }
 
 function syncPlayer(): void {
