@@ -171,3 +171,37 @@ test("다크 모드는 새로고침 뒤에도 유지된다", async ({ page }) =>
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
+
+test("넓은 화면에서 사이드바를 접으면 지도가 넓어지고 다시 펼칠 수 있다", async ({ page }) => {
+  await page.goto("/#/k8s/C2-01");
+  await expect(page.locator("#sidebar h1")).toHaveText("클러스터의 실행 구조");
+  const before = (await page.locator("#world").boundingBox())!.width;
+
+  await page.locator("#detail-open").click();
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await expect(page.locator("#detail-open")).toHaveText("설명");
+  await expect(page.locator("#detail-open")).toHaveAttribute("aria-expanded", "false");
+  const after = (await page.locator("#world").boundingBox())!.width;
+  expect(after).toBeGreaterThan(before + 300);
+
+  await page.locator("#detail-open").click();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar h1")).toHaveText("클러스터의 실행 구조");
+  await expect(page.locator("#detail-open")).toHaveText("닫기");
+});
+
+test("좁은 화면에서는 사이드바가 접힌 채로 시작하고 설명 버튼으로 여닫는다", async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto("/#/k8s/C2-01");
+  await expect(page.locator("#world svg .node")).toHaveCount(6);
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await expect(page.locator("#detail-open")).toHaveText("설명");
+
+  await page.locator("#detail-open").click();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar h1")).toHaveText("클러스터의 실행 구조");
+  await expect(page.locator("#detail-open")).toHaveText("닫기");
+
+  await page.locator("#detail-open").click();
+  await expect(page.locator("#sidebar")).toBeHidden();
+});
