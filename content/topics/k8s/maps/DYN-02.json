@@ -36,7 +36,7 @@
         "from": "apiserver",
         "to": "cp_rs_ctrl",
         "label": "ReplicaSet 변경 알림",
-        "explanation": "새 ReplicaSet의 복제 수가 바뀌면 API 서버가 그 변화를 ReplicaSet 컨트롤러에 전달한다."
+        "explanation": "새 ReplicaSet의 복제 수가 바뀌면 ReplicaSet 컨트롤러가 감시하다가 변화를 알아챈다."
       },
       {
         "from": "cp_rs_ctrl",
@@ -48,13 +48,13 @@
         "from": "apiserver",
         "to": "scheduler",
         "label": "대기 Pod 알림",
-        "explanation": "노드가 정해지지 않은 새 Pod이 생기면 API 서버가 스케줄러에 알리고, 스케줄러는 노드를 선택해 Pod에 기록한다."
+        "explanation": "노드가 정해지지 않은 새 Pod이 생기면 스케줄러가 감시하다가 알아채고, 노드를 선택해 Pod에 기록한다."
       },
       {
         "from": "scheduler",
         "to": "apiserver",
         "label": "노드 선택 기록",
-        "explanation": "스케줄러가 선택한 노드를 API 서버가 Pod에 반영하면 Pod은 더 이상 대기 상태가 아니다."
+        "explanation": "스케줄러가 선택한 노드를 API 서버가 Pod에 반영한다. 노드가 정해졌지만 Pod은 컨테이너가 만들어지기 전까지 Pending 상태다."
       },
       {
         "from": "kubelet",

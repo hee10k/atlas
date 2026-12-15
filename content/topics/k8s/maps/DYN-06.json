@@ -19,7 +19,7 @@
         "from": "st_provisioner",
         "to": "apiserver",
         "label": "PVC 관찰",
-        "explanation": "운영자가 만든 PVC가 StorageClass를 가리키고 아직 PV와 연결되지 않았으면 external-provisioner가 이를 발견한다. Pod 배치를 기다리는 방식이라면 스케줄러가 노드를 정해 PVC에 기록한 뒤에 발견한다."
+        "explanation": "운영자가 만든 PVC가 StorageClass를 가리키고 조건에 맞는 기존 PV가 없으면 external-provisioner가 이를 발견한다. Pod 배치를 기다리는 방식이라면 스케줄러가 노드를 정해 PVC에 기록한 뒤에 발견한다."
       },
       {
         "from": "st_provisioner",
@@ -31,7 +31,7 @@
         "from": "st_provisioner",
         "to": "apiserver",
         "label": "PV 생성",
-        "explanation": "external-provisioner가 새 볼륨을 가리키는 PV를 만든다. 이어서 컨트롤 플레인의 PV 컨트롤러가 이 PV를 PVC와 연결하고, 스케줄러는 이 PVC를 쓰는 Pod을 노드에 배정할 수 있게 된다."
+        "explanation": "external-provisioner가 새 볼륨을 가리키는 PV를 만든다. 이어서 컨트롤 플레인의 PV 컨트롤러가 이 PV를 PVC와 연결한다."
       },
       {
         "from": "apiserver",

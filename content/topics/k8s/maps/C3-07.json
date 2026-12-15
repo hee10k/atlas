@@ -3,7 +3,7 @@
   "level": "component",
   "title": "Ingress 컨트롤러의 내부 구성",
   "order": 18,
-  "summary": "컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만든다. 리버스 프록시가 그 설정으로 요청의 호스트와 경로를 비교해 Service로 넘긴다.",
+  "summary": "ingress-nginx를 기준으로 한 Ingress 컨트롤러의 내부 구성이다. 컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만들고, 리버스 프록시(NGINX)가 그 설정으로 요청의 호스트와 경로를 비교해 백엔드 Service의 Pod으로 넘긴다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -34,7 +34,7 @@
       },
       {
         "id": "nw_ingconf",
-        "x": 2,
+        "x": 4,
         "y": 1
       },
       {
@@ -55,10 +55,9 @@
         "drill": "C2-06"
       },
       {
-        "id": "kproxy",
+        "id": "nw_ep",
         "x": 3,
-        "y": 2,
-        "drill": "C2-05"
+        "y": 2
       },
       {
         "id": "pod",
@@ -103,15 +102,22 @@
         "kind": "admin"
       },
       {
-        "from": "nw_proxy",
-        "to": "nw_svc"
+        "from": "nw_ingctl",
+        "to": "nw_svc",
+        "kind": "data"
       },
       {
         "from": "nw_svc",
-        "to": "kproxy"
+        "to": "nw_ep",
+        "kind": "data"
       },
       {
-        "from": "kproxy",
+        "from": "nw_ep",
+        "to": "pod",
+        "kind": "data"
+      },
+      {
+        "from": "nw_proxy",
         "to": "pod"
       }
     ]

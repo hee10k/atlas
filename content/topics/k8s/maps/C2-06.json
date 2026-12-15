@@ -3,7 +3,7 @@
   "level": "container",
   "title": "Service의 종류와 트래픽 경로",
   "order": 17,
-  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 세 가지 방식으로 접근을 받는다. 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착한다.",
+  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 간다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 하며 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착한다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 한다.",
   "diagram": {
     "kind": "graph",
     "nodes": [

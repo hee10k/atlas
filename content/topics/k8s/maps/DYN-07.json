@@ -30,12 +30,7 @@
       {
         "from": "dp_deployctl",
         "to": "dp_newrs",
-        "explanation": "새 ReplicaSet의 복제 수를 maxSurge이 허용하는 만큼 늘린다. 기본값은 25%라서 원하는 수보다 조금 더 많은 Pod을 잠시 둘 수 있다."
-      },
-      {
-        "from": "dp_deployctl",
-        "to": "dp_oldrs",
-        "explanation": "동시에 이전 ReplicaSet을 maxUnavailable이 허용하는 만큼 줄인다. 새 Pod이 아직 준비되지 않았다면 이용 가능한 Pod 수가 최소치 아래로 내려가지 않도록만 줄인다."
+        "explanation": "Deployment 컨트롤러가 새 ReplicaSet의 복제 수를 maxSurge이 허용하는 만큼 늘린다. 새 Pod이 준비되기 전에는 이전 ReplicaSet을 줄이지 않는다."
       },
       {
         "from": "apiserver",
@@ -50,22 +45,27 @@
         "explanation": "ReplicaSet 컨트롤러는 부족한 만큼 Pod 객체를 만든다. 스케줄러가 노드를 정하고, 각 노드의 kubelet이 새 이미지의 컨테이너를 실행한다."
       },
       {
-        "from": "dp_rsctl",
-        "to": "apiserver",
-        "label": "이전 Pod 삭제",
-        "explanation": "이전 ReplicaSet의 복제 수가 줄면 그만큼 오래된 Pod을 지운다. 종료 유예 시간 동안 Pod은 남은 요청을 마무리하고 사라진다."
-      },
-      {
         "from": "apiserver",
         "to": "dp_deployctl",
         "label": "준비된 복제 수 보고",
-        "explanation": "새 Pod이 준비되면 새 ReplicaSet의 준비된 복제 수가 API 서버에 기록되고, Deployment 컨트롤러는 다음 묶음을 교체할 수 있는지 다시 계산한다. minReadySeconds를 설정했다면 Pod이 준비된 뒤 그 시간을 더 기다린다."
+        "explanation": "이전 ReplicaSet의 복제 수가 줄면 그만큼 Pod을 지운다. 이때 스케줄되지 않은 Pod과 더 최근에 만들어진 Pod부터 지운다."
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_oldrs",
+        "explanation": "새 Pod이 준비되면 kubelet이 준비 상태를 API 서버에 보고한다. minReadySeconds가 설정되어 있으면 그 시간 동안 준비 상태를 유지해야 이용 가능한 Pod으로 세고, 다음 교체가 진행된다."
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver",
+        "label": "이전 Pod 삭제",
+        "explanation": "ReplicaSet 컨트롤러가 새 ReplicaSet의 복제 수만큼 새 Pod을 만든다."
       },
       {
         "from": "dp_deployctl",
         "to": "apiserver",
         "label": "진행 완료 기록",
-        "explanation": "이전 ReplicaSet이 0이 되고 새 ReplicaSet의 Pod이 모두 준비되면 롤아웃을 완료로 기록한다. 이전 ReplicaSet은 리비전 이력으로 남아 롤백에 쓰인다."
+        "explanation": "Deployment 컨트롤러가 새 ReplicaSet의 Pod이 모두 이용 가능해졌으면 롤아웃 진행 상태를 완료로 기록한다."
       }
     ]
   }

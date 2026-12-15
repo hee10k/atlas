@@ -132,7 +132,7 @@
     "cp_authn": {
       "name": "인증",
       "kind": "컴포넌트",
-      "summary": "요청을 보낸 사용자가 누구인지 확인한다. 클라이언트 인증서, 토큰, 계정 암호 등 여러 방식을 지원하며, 인증에 실패한 요청은 처리되지 않는다.",
+      "summary": "요청을 보낸 사용자가 누구인지 확인한다. 클라이언트 인증서, 토큰, 계정 암호 등 여러 방식을 지원하며, 인증에 실패한 요청은 거부되며, 자격 증명이 없으면 익명 사용자로 처리된다.",
       "related": [
         "cp_authz",
         "apiserver"
@@ -141,7 +141,7 @@
     "cp_authz": {
       "name": "인가",
       "kind": "컴포넌트",
-      "summary": "인증된 사용자가 이 요청의 자원과 동사를 쓸 권한이 있는지 검사한다. RBAC 규칙은 API 서버에 저장되며, 감사 로그를 남길지도 인가 단계에서 정해진다.",
+      "summary": "인증된 사용자가 이 요청의 자원과 동사를 쓸 권한이 있는지 검사한다. RBAC 규칙은 API 서버에 저장되며, 감사 로그는 인가와 별도의 감사 정책으로 정해진다.",
       "related": [
         "cp_authn",
         "cp_mutating"
@@ -257,7 +257,7 @@
     "cp_node_ctrl": {
       "name": "Node 컨트롤러",
       "kind": "컴포넌트",
-      "summary": "노드의 상태를 감시하고 응답이 없는 노드에 표시를 남겨 Pod을 옮길 수 있게 한다. 노드의 IP 주소와 이름, 자원량도 노드 객체에 채워 넣는다.",
+      "summary": "노드에 CIDR 대역을 배정하고 노드 상태를 감시한다. 응답이 없는 노드에 표시를 남겨 Pod을 옮길 수 있게 한다. 노드의 이름·주소·자원량은 kubelet이 등록과 상태 보고로 채운다.",
       "related": [
         "worker",
         "cp_informers",
@@ -267,7 +267,7 @@
     "cp_endpoint_ctrl": {
       "name": "Endpoint 컨트롤러",
       "kind": "컴포넌트",
-      "summary": "Service와 Pod을 감시해 준비된 Pod의 IP와 포트를 Endpoint 객체에 기록한다. kube-proxy는 이 목록으로 트래픽을 Pod에 전달한다.",
+      "summary": "Service와 Pod을 감시해 준비된 Pod의 IP와 포트를 EndpointSlice 객체에 기록한다. kube-proxy는 이 객체를 감시하여 전달 규칙을 갱신한다.",
       "related": [
         "kproxy",
         "pod",
@@ -308,7 +308,7 @@
     "cp_bind": {
       "name": "노드 바인딩",
       "kind": "컴포넌트",
-      "summary": "선택한 노드를 Binding 객체에 담아 API 서버에 기록한다. 저장되면 Pod에 노드 이름이 지정되어 대기 상태에서 벗어나고 kubelet이 실행을 맡는다.",
+      "summary": "선택한 노드를 Binding 객체에 담아 API 서버에 기록한다. 저장되면 Pod에 노드 이름이 지정되고 kubelet이 실행을 맡는다. 노드가 정해져도 Pod은 컨테이너가 만들어지기 전까지 Pending 상태다.",
       "related": [
         "cp_score",
         "apiserver"
@@ -317,7 +317,7 @@
     "cp_node_res": {
       "name": "노드 자원",
       "kind": "컴포넌트",
-      "summary": "각 노드가 보고하는 CPU, 메모리의 총량과 이미 쓰인 양이다. 스케줄러는 이 정보로 Pod을 감당할 수 있는 노드를 걸러내고 여유에 따라 점수를 준다.",
+      "summary": "노드가 보고하는 CPU·메모리 총량과 할당 가능량이다. 스케줄러는 여기에 배치된 Pod의 요청량을 더해 여유를 계산하고, 이 정보로 Pod을 감당할 수 있는 노드를 걸러내고 여유에 따라 점수를 준다.",
       "related": [
         "worker",
         "cp_filter",
@@ -347,7 +347,7 @@
     "wk_cni": {
       "name": "CNI 플러그인",
       "kind": "컴포넌트",
-      "summary": "Pod의 네트워크 인터페이스를 만들고 IP 주소를 붙이는 플러그인이다. kubelet이 Pod이 생길 때마다 호출한다.",
+      "summary": "Pod의 네트워크 인터페이스를 만들고 IP 주소를 붙이는 플러그인이다. 컨테이너 런타임이 Pod 샌드박스를 만들고 지울 때 호출한다.",
       "related": [
         "kubelet",
         "pod",
@@ -474,7 +474,7 @@
     "wk_probe": {
       "name": "헬스 검사(프로브)",
       "kind": "컴포넌트",
-      "summary": "컨테이너가 살아 있고 요청을 받을 준비가 됐는지 주기적으로 확인한다. 방식은 HTTP 요청, 명령 실행, TCP 연결 세 가지다.",
+      "summary": "컨테이너가 살아 있고 요청을 받을 준비가 됐는지 확인한다. 방식은 HTTP 요청, 명령 실행, TCP 연결, gRPC 네 가지다.",
       "related": [
         "kubelet",
         "pod",
@@ -504,7 +504,7 @@
     "wk_nodelease": {
       "name": "노드 등록·Lease 갱신",
       "kind": "컴포넌트",
-      "summary": "kubelet이 노드를 API 서버에 등록하고 Lease를 주기적으로 갱신하는 기능이다. 갱신이 멈추면 노드가 응답 없음으로 표시된다.",
+      "summary": "kubelet이 처음 시작할 때 자기 Node 객체를 API 서버에 등록하고, 주기적으로 Lease 객체를 갱신한다. 갱신이 멈추면 컨트롤 플레인이 노드의 준비 상태를 알 수 없음(Unknown)으로 바꾼다.",
       "related": [
         "apiserver",
         "kubelet"
@@ -584,7 +584,7 @@
     "nw_ep": {
       "name": "Endpoints",
       "kind": "컴포넌트",
-      "summary": "Service가 가리키는 Pod IP와 포트의 목록이다. Pod이 늘거나 줄면 컨트롤러가 이 목록을 갱신한다.",
+      "summary": "Service가 가리키는 Pod IP와 포트의 목록이다. Pod이 늘거나 줄면 컨트롤러가 이 목록을 갱신한다. 최근 버전은 같은 정보를 EndpointSlice로 나누어 관리한다.",
       "related": [
         "nw_svc",
         "kproxy",
@@ -615,7 +615,7 @@
     "nw_lbalancer": {
       "name": "클라우드 부하 분산기",
       "kind": "외부 시스템",
-      "summary": "LoadBalancer Service를 선언하면 클라우드가 만들어 주는 외부 부하 분산기다. 외부 IP로 받은 요청을 노드 포트로 보낸다.",
+      "summary": "LoadBalancer Service를 선언하면 클라우드 제공자나 MetalLB 등 클러스터에 설치된 구현이 만드는 부하 분산기다. 외부 IP로 받은 요청을 보통 노드 포트로 보내고, 구현에 따라 Pod으로 바로 보내기도 한다.",
       "related": [
         "nw_nodeport",
         "user"
@@ -643,7 +643,7 @@
     "nw_dns": {
       "name": "CoreDNS",
       "kind": "컴포넌트",
-      "summary": "클러스터 안의 DNS 서버다. Service와 Pod의 이름을 IP로 알려 주고, 클러스터 밖의 이름은 업스트림 DNS에 묻는다.",
+      "summary": "클러스터 안의 DNS 서버다. Service의 이름을 ClusterIP로 알려 주고, Pod은 IP 기반 이름이나 headless Service를 통해서만 찾는다. 클러스터 밖의 이름은 업스트림 DNS에 묻는다.",
       "related": [
         "nw_dnssvc",
         "nw_dnsrecord",
@@ -692,7 +692,7 @@
     "nw_ingconf": {
       "name": "라우팅 설정",
       "kind": "컴포넌트",
-      "summary": "컨트롤러가 만든 프록시용 설정이다. 호스트별 서버 블록과 경로별 백엔드 주소가 여기에 정리된다.",
+      "summary": "컨트롤러가 만든 프록시용 설정이다. ingress-nginx에서는 NGINX가 읽는 설정 파일로, 호스트별 서버 블록과 경로별 백엔드 Pod 목록이 여기에 정리된다.",
       "related": [
         "nw_ingctl",
         "nw_proxy"
@@ -912,7 +912,7 @@
     "dp_sts": {
       "name": "StatefulSet",
       "kind": "컨테이너",
-      "summary": "순서와 고정된 이름이 있는 Pod을 관리하고 각 Pod에 저장소를 붙여 준다. 데이터베이스처럼 상태가 있는 앱에 쓴다.",
+      "summary": "순서와 고정된 이름이 있는 Pod을 관리한다. volumeClaimTemplates를 쓰면 Pod마다 고정된 저장소를 붙여 준다. 데이터베이스처럼 상태가 있는 앱에 쓴다.",
       "related": [
         "dp_deploy",
         "pod"
@@ -1036,7 +1036,7 @@
     "dp_nodelifecycle": {
       "name": "노드 상태 컨트롤러",
       "kind": "컴포넌트",
-      "summary": "컨트롤러 매니저 안에서 노드의 응답을 감시한다. 응답이 없으면 NotReady로 표시하고 테인트를 추가하며, 그 테인트를 견디지 못하는 Pod을 삭제한다.",
+      "summary": "컨트롤러 매니저 안에서 노드의 응답을 감시한다. 일정 시간 응답이 없으면 Ready 조건을 Unknown으로 바꾸고 node.kubernetes.io/unreachable 테인트를 추가한다.",
       "related": [
         "dp_node",
         "apiserver",
@@ -1138,7 +1138,7 @@
     },
     "sc_whweb": {
       "name": "Webhook 서버",
-      "kind": "컨테이너",
+      "kind": "컴포넌트",
       "summary": "어드미션 Webhook 호출을 받는 HTTPS 서버다. 클러스터 안의 Pod으로 운영하거나 외부에 둘 수 있으며, API 서버가 검증할 수 있는 인증서가 필요하다.",
       "related": [
         "sc_mut",
@@ -1160,7 +1160,7 @@
     "sc_quota": {
       "name": "ResourceQuota",
       "kind": "저장소",
-      "summary": "네임스페이스에서 쓸 수 있는 자원의 총량을 제한한다. 할당량을 넘는 Pod 생성 요청은 어드미션 단계에서 거절된다.",
+      "summary": "네임스페이스에서 쓸 수 있는 자원의 총량을 제한한다. ResourceQuota가 있는 네임스페이스에서는 할당량을 넘는 자원 생성 요청이 어드미션 단계에서 거절된다.",
       "related": [
         "sc_val",
         "sc_admission"
@@ -1191,7 +1191,7 @@
     "sc_enc": {
       "name": "저장 데이터 암호화",
       "kind": "컴포넌트",
-      "summary": "API 서버가 etcd에 쓰기 전에 Secret 같은 자원의 데이터를 암호화하는 기능이다. EncryptionConfiguration으로 켜고 키는 KMS 등에서 가져올 수 있다.",
+      "summary": "API 서버가 etcd에 쓰기 전에 Secret 같은 자원의 데이터를 암호화하는 기능이다. EncryptionConfiguration으로 켜고 키는 설정 파일에 직접 두거나 KMS를 써서 봉투 암호화로 관리할 수 있다.",
       "related": [
         "apiserver",
         "sc_secret",
@@ -1504,14 +1504,14 @@
       "to": "cp_node_ctrl",
       "label": "노드 변화 알림",
       "kind": "data",
-      "explanation": "노드의 상태가 바뀌면 Node 컨트롤러가 그 노드를 검사한다. 일정 시간 동안 응답이 없으면 노드를 준비 안 됨으로 표시해 Pod을 다른 곳으로 옮길 수 있게 한다."
+      "explanation": "노드의 상태가 바뀌면 Node 컨트롤러가 그 노드를 검사한다. 일정 시간 응답이 없으면 Ready 조건을 Unknown으로 바꾸고, 그 뒤(기본 5분) 그 노드의 Pod 퇴거를 시작한다."
     },
     "cp_informers--cp_endpoint_ctrl": {
       "from": "cp_informers",
       "to": "cp_endpoint_ctrl",
       "label": "Service·Pod 변화 알림",
       "kind": "data",
-      "explanation": "Service나 Pod에 변화가 생기면 Endpoint 컨트롤러가 해당 Service의 Endpoint를 다시 계산한다. 덕분에 Pod이 추가되거나 빠질 때 전달 대상 목록이 저절로 갱신된다."
+      "explanation": "Service나 Pod에 변화가 생기면 Endpoint 컨트롤러가 해당 Service의 EndpointSlice을 다시 계산한다. 덕분에 Pod이 추가되거나 빠질 때 전달 대상 목록이 저절로 갱신된다."
     },
     "cp_deploy_ctrl--apiserver": {
       "from": "cp_deploy_ctrl",
@@ -1532,21 +1532,21 @@
       "to": "apiserver",
       "label": "노드 상태 기록",
       "kind": "admin",
-      "explanation": "Node 컨트롤러는 노드 객체의 상태와 자원 정보를 갱신하고, 응답 없는 노드에는 taint를 남긴다. 그 표시가 있어 다른 구성 요소들이 해당 노드의 Pod을 옮기거나 배치를 피할 수 있다."
+      "explanation": "Node 컨트롤러는 노드에 CIDR 대역을 배정하고, 응답 없는 노드에는 테인트를 남긴다. 그 표시가 있어 다른 구성 요소들이 해당 노드의 Pod을 옮기거나 배치를 피할 수 있다."
     },
     "cp_endpoint_ctrl--apiserver": {
       "from": "cp_endpoint_ctrl",
       "to": "apiserver",
       "label": "Endpoint 기록",
       "kind": "admin",
-      "explanation": "Endpoint 컨트롤러는 준비된 Pod의 IP와 포트를 Endpoint 객체에 쓴다. kube-proxy가 이 객체를 감시하여 전달 규칙을 갱신하므로, 트래픽은 준비된 Pod에게만 도달한다."
+      "explanation": "Endpoint 컨트롤러는 준비된 Pod의 IP와 포트를 EndpointSlice 객체에 쓴다. kube-proxy가 이 객체를 감시하여 전달 규칙을 갱신하므로, 트래픽은 준비된 Pod에게만 도달한다."
     },
     "apiserver--scheduler": {
       "from": "apiserver",
       "to": "scheduler",
       "label": "대기 Pod 알림",
       "kind": "data",
-      "explanation": "노드가 정해지지 않은 Pod이 생기면 API 서버가 감시 중인 스케줄러에 변화를 알린다. 스케줄러는 이 알림을 받아 해당 Pod을 스케줄 큐에 넣는다."
+      "explanation": "노드가 정해지지 않은 Pod이 생기면 스케줄러가 API 서버를 감시하다가 새 Pod을 알아챈다. 알아챈 Pod을 스케줄 큐에 넣는다."
     },
     "scheduler--cp_sched_queue": {
       "from": "scheduler",
@@ -1681,13 +1681,6 @@
       "kind": "request",
       "explanation": "점수가 가장 높은 노드가 배치 노드로 정해진다."
     },
-    "kubelet--wk_cni": {
-      "from": "kubelet",
-      "to": "wk_cni",
-      "label": "CNI 호출",
-      "kind": "admin",
-      "explanation": "kubelet은 Pod이 생길 때 CNI 플러그인을 호출하여 Pod의 네트워크를 구성한다. Pod이 사라질 때도 정리를 호출한다."
-    },
     "wk_cni--pod": {
       "from": "wk_cni",
       "to": "pod",
@@ -1819,7 +1812,7 @@
       "to": "wk_nodelease",
       "label": "노드 하트비트",
       "kind": "admin",
-      "explanation": "kubelet은 노드 정보와 Lease를 주기적으로 갱신한다. 컨트롤 플레인은 이 갱신이 멈춘 노드를 응답 없음으로 다룬다."
+      "explanation": "kubelet은 자기 노드의 Lease 객체를 갱신한다. 컨트롤 플레인은 이 갱신이 멈춘 노드를 준비 상태 알 수 없음(Unknown)으로 다룬다."
     },
     "wk_podworker--cri": {
       "from": "wk_podworker",
@@ -1861,7 +1854,7 @@
       "to": "apiserver",
       "label": "Lease 갱신",
       "kind": "admin",
-      "explanation": "kubelet은 일정 간격으로 자기 노드의 Lease 객체를 갱신한다. 노드 컨트롤러는 Lease 갱신 시간을 보고 노드 상태를 판단한다."
+      "explanation": "kubelet은 Node의 .status와 Lease 객체를 주기적으로 갱신한다. 노드 컨트롤러는 Lease 갱신 시간을 보고 노드 상태를 판단한다."
     },
     "wk_pleg--cri": {
       "from": "wk_pleg",
@@ -2015,7 +2008,7 @@
       "to": "nw_svc",
       "label": "백엔드 Service로 전달",
       "kind": "request",
-      "explanation": "Ingress 규칙의 경로와 일치하는 요청은 규칙이 가리키는 Service로 전달된다. Service가 다시 Pod을 찾으므로 Ingress는 개별 Pod을 알 필요가 없다."
+      "explanation": "Ingress 규칙의 경로와 일치하는 요청은 규칙이 가리키는 Service의 백엔드로 전달된다. ingress-nginx는 Service와 그 Endpoints를 함께 감시하여 Pod 목록으로 직접 부하 분산하므로 ClusterIP를 거치지 않는다."
     },
     "nw_svc--kproxy": {
       "from": "nw_svc",
@@ -2043,7 +2036,7 @@
       "to": "nw_podnet",
       "label": "Pod 네트워크 연결",
       "kind": "admin",
-      "explanation": "CNI 플러그인은 노드의 Pod IP 대역과 노드 간 통신 경로를 설정한다. 그래서 다른 노드에 있는 Pod도 추가 설정 없이 서로 통신할 수 있다."
+      "explanation": "CNI 플러그인은 노드의 Pod IP 대역과 노드 간 통신 경로를 설정한다. 그래서 사용자가 노드 간 연결을 따로 설정하지 않아도 다른 노드에 있는 Pod끼리 서로 통신할 수 있다."
     },
     "nw_cni--pod": {
       "from": "nw_cni",
@@ -2071,7 +2064,7 @@
       "to": "nw_clusterip",
       "label": "백엔드로 지정",
       "kind": "request",
-      "explanation": "Ingress의 백엔드는 보통 ClusterIP Service다. 컨트롤러는 Service 이름으로 목적지를 찾으므로 Service에 붙은 가상 IP만 알면 된다."
+      "explanation": "Ingress의 백엔드는 보통 ClusterIP Service다. 컨트롤러는 Service뿐 아니라 그 Endpoints도 함께 감시하여 Service가 가리키는 Pod 목록으로 직접 부하 분산한다."
     },
     "nw_clusterip--kproxy": {
       "from": "nw_clusterip",
@@ -2120,7 +2113,7 @@
       "to": "nw_ep",
       "label": "Endpoints 갱신",
       "kind": "admin",
-      "explanation": "컨트롤러 매니저의 엔드포인트 컨트롤러가 Service의 선택자와 일치하는 Pod을 모아 Endpoints를 만든다. 이렇게 해야 Service가 준비된 Pod만 가리킨다."
+      "explanation": "컨트롤러 매니저의 엔드포인트 컨트롤러가 Service의 선택자와 일치하는 Pod을 모아 Endpoints를 만든다. 이 목록에는 준비된 Pod과 준비되지 않은 Pod이 함께 적히고 Pod의 준비 여부가 조건으로 표시된다. kube-proxy는 그중 준비된 Pod으로만 요청을 보낸다."
     },
     "nw_ingctl--apiserver": {
       "from": "nw_ingctl",
@@ -2162,7 +2155,7 @@
       "to": "nw_proxy",
       "label": "설정 반영",
       "kind": "admin",
-      "explanation": "새로 만든 설정은 프록시에 전달되어 다시 불려진다. 그래서 Ingress를 추가하거나 바꾸면 잠시 뒤 새 규칙이 요청 처리에 적용된다."
+      "explanation": "새로 만든 설정은 프록시에 전달되어 다시 로드된다. 그래서 Ingress를 추가하거나 바꾸면 잠시 뒤 새 규칙이 요청 처리에 적용된다."
     },
     "user--nw_proxy": {
       "from": "user",
@@ -2176,7 +2169,7 @@
       "to": "nw_svc",
       "label": "경로에 맞는 Service로 전달",
       "kind": "request",
-      "explanation": "프록시는 호스트와 경로가 일치하는 규칙을 찾아 그 백엔드 Service로 요청을 넘긴다. 맞는 규칙이 없는 경로는 백엔드로 보내지 않는다."
+      "explanation": "프록시는 호스트와 경로가 일치하는 규칙을 찾아 그 백엔드 Service의 Pod으로 요청을 넘긴다. 맞는 규칙이 없는 요청은 컨트롤러의 기본 백엔드로 보낸다."
     },
     "kubelet--nw_resolv": {
       "from": "kubelet",
@@ -2218,7 +2211,7 @@
       "to": "nw_dnsrecord",
       "label": "도메인 접미사 부여",
       "kind": "data",
-      "explanation": "Service와 Pod의 레코드는 클러스터 도메인으로 끝나는 이름 아래에 만들어진다. 같은 이름의 Service가 네임스페이스마다 있어도 충돌하지 않는다."
+      "explanation": "Service의 레코드는 클러스터 도메인으로 끝나는 이름 아래에 만들어진다. 같은 이름의 Service가 네임스페이스마다 있어도 충돌하지 않는다."
     },
     "nw_dnsrecord--nw_dns": {
       "from": "nw_dnsrecord",
@@ -2234,12 +2227,12 @@
       "kind": "request",
       "explanation": "클러스터 도메인이 아닌 이름은 CoreDNS가 업스트림 DNS에 넘겨 조회한다. Pod이 외부 서비스의 도메인을 쓰려면 이 경로가 필요하다."
     },
-    "kproxy-->nw_ep": {
-      "from": "kproxy",
+    "ingress-->nw_ep": {
+      "from": "ingress",
       "to": "nw_ep",
-      "label": "Endpoints 미리 읽기",
+      "label": "Endpoints 감시",
       "kind": "data",
-      "explanation": "kube-proxy는 API 서버를 통해 Endpoints 목록을 미리 받아 둔다. 이 목록으로 Service의 ClusterIP를 Pod IP로 바꾸는 전달 규칙을 노드에 만든다."
+      "explanation": "Ingress 컨트롤러는 백엔드 Service와 그 Endpoints를 함께 감시하여 Pod IP 목록을 미리 받아 둔다. 여기서는 ingress-nginx를 기준으로 한다."
     },
     "user-->ingress": {
       "from": "user",
@@ -2251,30 +2244,65 @@
     "ingress-->nw_svc": {
       "from": "ingress",
       "to": "nw_svc",
-      "label": "경로에 맞는 Service로",
+      "label": "백엔드 Service 선택",
       "kind": "request",
-      "explanation": "Ingress 규칙 중 호스트와 경로가 맞는 것을 찾아 그 백엔드 Service로 요청을 보낸다. 이때 목적지는 Service의 ClusterIP다."
+      "explanation": "Ingress 규칙 중 호스트와 경로가 맞는 것을 찾아 그 백엔드 Service를 고른다. 요청은 Service의 ClusterIP로 보내지 않고, Service는 Pod 목록을 찾는 실마리로만 쓰인다."
     },
-    "nw_svc-->kproxy": {
-      "from": "nw_svc",
-      "to": "kproxy",
-      "label": "ClusterIP 요청",
-      "kind": "request",
-      "explanation": "ClusterIP로 향하는 요청은 노드의 전달 규칙에 닿는다. 규칙은 kube-proxy가 Endpoints 목록으로 만들어 둔 것이다."
-    },
-    "kproxy-->pod": {
-      "from": "kproxy",
+    "ingress-->pod": {
+      "from": "ingress",
       "to": "pod",
-      "label": "Pod IP로 전달",
+      "label": "Pod IP로 직접 전달",
       "kind": "request",
-      "explanation": "전달 규칙이 대상 Pod 하나를 골라 목적지 주소를 Pod IP로 바꾼다. 요청은 이제 Pod 네트워크를 지나 Pod에 도착한다."
+      "explanation": "컨트롤러는 고른 Service의 Endpoints에서 Pod 하나를 골라 요청을 Pod IP로 보낸다. 목적지 주소를 바꾸는 kube-proxy의 전달 규칙은 쓰지 않는다."
     },
-    "pod-->kproxy": {
+    "nw_proxy--pod": {
+      "from": "nw_proxy",
+      "to": "pod",
+      "label": "Pod IP로 직접 전달",
+      "kind": "request",
+      "explanation": "프록시는 Service의 Endpoints에서 고른 Pod에 요청을 Pod IP로 직접 보낸다. ClusterIP나 kube-proxy의 전달 규칙을 거치지 않는다."
+    },
+    "nw_ingctl--nw_svc": {
+      "from": "nw_ingctl",
+      "to": "nw_svc",
+      "label": "Service 감시",
+      "kind": "data",
+      "explanation": "컨트롤러는 Ingress가 가리키는 Service를 API 서버에서 감시한다. Service가 사라지거나 바뀌면 그에 맞춰 라우팅 설정을 고친다."
+    },
+    "nw_svc--nw_ep": {
+      "from": "nw_svc",
+      "to": "nw_ep",
+      "label": "Endpoints 참조",
+      "kind": "data",
+      "explanation": "Service는 자신이 가리키는 Pod 목록을 Endpoints에 남긴다. Service의 ClusterIP로 보내지 않고 이 목록의 Pod IP로 직접 요청을 보낸다."
+    },
+    "nw_ep--pod": {
+      "from": "nw_ep",
+      "to": "pod",
+      "label": "Pod IP 목록",
+      "kind": "data",
+      "explanation": "Endpoints에는 Service의 선택자와 일치하는 Pod의 IP와 포트가 적힌다. 컨트롤러는 이 중 준비된 Pod을 골라 직접 연결한다."
+    },
+    "ingress--pod": {
+      "from": "ingress",
+      "to": "pod",
+      "label": "Pod IP로 직접 전달",
+      "kind": "request",
+      "explanation": "Ingress 컨트롤러는 Service의 Endpoints에서 Pod 하나를 골라 요청을 Pod IP로 직접 보낸다. Service의 ClusterIP나 kube-proxy의 전달 규칙을 거치지 않는다."
+    },
+    "pod--nw_svc": {
       "from": "pod",
-      "to": "kproxy",
+      "to": "nw_svc",
+      "label": "Service 이름으로 호출",
+      "kind": "request",
+      "explanation": "클러스터 안의 Pod은 Service 이름을 조회해 얻은 ClusterIP로 다른 Service를 호출한다. 이 요청은 Ingress를 거치지 않고 kube-proxy의 전달 규칙으로 전해진다."
+    },
+    "pod-->ingress": {
+      "from": "pod",
+      "to": "ingress",
       "label": "응답",
       "kind": "request",
-      "explanation": "Pod의 응답은 요청이 들어온 경로를 거꾸로 돌아간다. 노드는 연결 정보를 보고 응답의 출발지 주소를 Service 주소로 되돌린다."
+      "explanation": "Pod은 요청을 받은 컨트롤러로 응답한다. 컨트롤러가 Pod에 직접 연결했으므로 응답은 노드의 전달 규칙을 거치지 않는다."
     },
     "ingress-->user": {
       "from": "ingress",
@@ -2316,7 +2344,7 @@
       "to": "st_sc",
       "label": "StorageClass 지정",
       "kind": "request",
-      "explanation": "PVC는 storageClassName으로 쓸 StorageClass를 밝힌다. 이 클래스가 동적 프로비저닝을 지원하면 기존 PV를 찾는 대신 요청에 맞는 새 볼륨이 만들어진다. storageClassName을 비우면 클래스가 없는 PV하고만 연결된다."
+      "explanation": "PVC는 storageClassName으로 쓸 StorageClass를 밝힌다. 이 클래스가 동적 프로비저닝을 지원하면 기존 PV를 찾는 대신 요청에 맞는 새 볼륨이 만들어진다. storageClassName을 빈 문자열로 적으면 클래스가 없는 PV하고만 연결되고, 이 필드를 아예 적지 않으면 기본 StorageClass가 지정된다."
     },
     "st_sc--st_csi": {
       "from": "st_sc",
@@ -2337,7 +2365,7 @@
       "to": "st_pv",
       "label": "PV 생성·삭제",
       "kind": "admin",
-      "explanation": "볼륨이 만들어지면 드라이버의 프로비저너가 그 볼륨을 가리키는 PV 객체를 API 서버에 만든다. PVC가 삭제되면 StorageClass의 reclaimPolicy에 따라 볼륨과 PV를 함께 지우거나 볼륨을 남겨 둔다."
+      "explanation": "볼륨이 만들어지면 드라이버의 프로비저너가 그 볼륨을 가리키는 PV 객체를 API 서버에 만든다. PVC가 삭제되면 StorageClass의 reclaimPolicy에 따라 처리된다. Delete면 드라이버의 DeleteVolume 호출로 볼륨과 PV를 함께 지우고, Retain이면 PV와 볼륨을 모두 남겨 둔다."
     },
     "st_vol--st_pvc": {
       "from": "st_vol",
@@ -2372,7 +2400,7 @@
       "to": "apiserver",
       "label": "PVC 관찰·PV 생성",
       "kind": "admin",
-      "explanation": "external-provisioner는 API 서버에서 아직 연결되지 않은 PVC를 관찰하고, 볼륨이 만들어지면 그 볼륨을 가리키는 PV를 생성한다. StorageClass가 Pod 배치를 기다리는 방식이면 PVC에 노드가 정해진 뒤에 생성을 시작한다."
+      "explanation": "external-provisioner는 API 서버에서 조건에 맞는 기존 PV를 찾지 못한 PVC를 관찰하고, 볼륨이 만들어지면 그 볼륨을 가리키는 PV를 생성한다. StorageClass가 Pod 배치를 기다리는 방식이면 PVC에 노드가 정해진 뒤에 생성을 시작한다."
     },
     "st_provisioner--st_csi_controller": {
       "from": "st_provisioner",
@@ -2407,7 +2435,7 @@
       "to": "apiserver",
       "label": "PVC 관찰·PV 생성",
       "kind": "admin",
-      "explanation": "external-provisioner는 API 서버에서 아직 PV와 연결되지 않은 PVC를 관찰하고, 볼륨이 만들어지면 그 볼륨을 가리키는 PV를 생성한다. StorageClass가 Pod 배치를 기다리는 방식이면 PVC에 노드가 정해진 뒤에 생성을 시작한다."
+      "explanation": "external-provisioner는 API 서버에서 조건에 맞는 기존 PV를 찾지 못한 PVC를 관찰하고, 볼륨이 만들어지면 그 볼륨을 가리키는 PV를 생성한다. StorageClass가 Pod 배치를 기다리는 방식이면 PVC에 노드가 정해진 뒤에 생성을 시작한다."
     },
     "kubelet-->st_csi_node": {
       "from": "kubelet",
@@ -2475,16 +2503,16 @@
     "st_registrar--st_csi_node": {
       "from": "st_registrar",
       "to": "st_csi_node",
-      "label": "NodeGetInfo",
+      "label": "드라이버 정보 조회",
       "kind": "request",
-      "explanation": "node-driver-registrar는 노드 플러그인의 NodeGetInfo를 호출해 드라이버 이름과 노드 ID를 얻는다. 이 정보는 드라이버 등록과 CSINode 기록에 쓰이며, 토폴로지 키가 있으면 노드가 속한 영역도 함께 알려 준다."
+      "explanation": "node-driver-registrar는 노드 플러그인에서 드라이버 이름을 얻어 kubelet의 등록 소켓으로 드라이버 이름과 노드 플러그인 소켓 경로를 알려 준다. 이어서 kubelet이 노드 플러그인의 NodeGetInfo를 호출해 노드 ID와 토폴로지 정보를 얻는다."
     },
     "st_registrar--kubelet": {
       "from": "st_registrar",
       "to": "kubelet",
       "label": "드라이버 등록",
       "kind": "request",
-      "explanation": "node-driver-registrar는 kubelet의 등록 소켓으로 드라이버 이름과 노드 플러그인 소켓 경로를 알려 준다. 등록된 드라이버는 CSINode 객체에 기록되고, kubelet과 스케줄러는 이를 보고 그 노드에서 쓸 수 있는 볼륨을 판단한다."
+      "explanation": "node-driver-registrar는 kubelet의 등록 소켓으로 드라이버 이름과 노드 플러그인 소켓 경로를 알려 준다. 등록이 끝나면 kubelet이 드라이버 정보를 CSINode 객체에 기록하고, 스케줄러는 이를 보고 그 노드에서 쓸 수 있는 볼륨을 판단한다."
     },
     "dp_deploy--apiserver": {
       "from": "dp_deploy",
@@ -2673,7 +2701,7 @@
       "to": "dp_node",
       "label": "Node 객체에 테인트 반영",
       "kind": "data",
-      "explanation": "테인트는 Node 객체에 저장되는 속성이다. 장애 노드에 남아 있는 Pod은 이 테인트를 견디지 못하면 허용 시간 뒤에 제거된다."
+      "explanation": "테인트는 Node 객체에 저장되는 속성이다. 장애 노드에 남아 있는 Pod 중 쿠버네티스가 넣어 준 톨러레이션이 있는 Pod은 300초 동안 남고, 그 뒤에 제거된다. 톨러레이션이 없는 Pod은 즉시 제거된다."
     },
     "apiserver--sc_authn": {
       "from": "apiserver",
@@ -2736,21 +2764,21 @@
       "to": "sc_admission",
       "label": "Webhook 규칙 제공",
       "kind": "data",
-      "explanation": "API 서버는 Webhook 설정에 적힌 조건(어떤 자원에 어떤 동사일 때)을 읽고 맞는 요청에만 Webhook을 호출한다. 설정에 든 CA 번들로 Webhook 서버의 인증서를 검증한다."
+      "explanation": "API 서버는 Webhook 설정에 적힌 조건(어떤 자원에 어떤 동사일 때)을 읽고 맞는 요청에만 Webhook을 호출한다. 설정의 caBundle에 든 CA(비워 두면 클러스터의 루트 CA)로 Webhook 서버의 인증서를 검증한다."
     },
     "sc_admission--sc_mut": {
       "from": "sc_admission",
       "to": "sc_mut",
       "label": "변형",
       "kind": "request",
-      "explanation": "변형 단계는 내장 플러그인 먼저, 그다음 Mutating Webhook 순서로 객체를 수정한다. Webhook이 여럿이면 설정에 적힌 순서대로 적용되고 수정 내용은 하나로 합쳐진다."
+      "explanation": "변형 단계는 내장 플러그인과 Mutating Webhook을 한 사슬에서 차례로 돌려 객체를 수정한다. Webhook이 여럿이면 이름순으로 차례로 호출되고, 앞 Webhook의 수정이 뒤 Webhook의 입력에 반영된다."
     },
     "sc_admission--sc_val": {
       "from": "sc_admission",
       "to": "sc_val",
       "label": "검증",
       "kind": "request",
-      "explanation": "검증 단계는 변형이 끝난 객체를 대상으로 한다. Validating Webhook은 서로 독립적으로 호출되며 하나라도 거절하면 요청은 거절된다."
+      "explanation": "검증 단계는 변형이 끝난 객체를 대상으로 한다. Validating Webhook은 서로 병렬로 호출되므로 다른 Webhook의 결과를 볼 수 없고, 하나라도 거절하면 요청은 거절된다."
     },
     "sc_mut--sc_whweb": {
       "from": "sc_mut",
@@ -2778,7 +2806,7 @@
       "to": "sc_quota",
       "label": "할당량 확인",
       "kind": "data",
-      "explanation": "ResourceQuota 검사는 네임스페이스의 남은 할당량을 계산하여 이 요청이 한도를 넘기는지 본다. 넘기면 요청은 거절되어 Pod가 만들어지지 않는다."
+      "explanation": "ResourceQuota 검사는 네임스페이스의 남은 할당량을 계산하여 이 요청이 한도를 넘기는지 본다. 넘기면 요청은 거절되어 자원이 만들어지지 않는다."
     },
     "sc_whweb--sc_secret": {
       "from": "sc_whweb",
@@ -2792,7 +2820,7 @@
       "to": "sc_cm",
       "label": "생성·조회",
       "kind": "request",
-      "explanation": "ConfigMap은 kubectl이나 YAML로 API 서버에 만들고 조회한다. 저장된 값은 평문 그대로이며 크기는 약 1MiB까지다."
+      "explanation": "ConfigMap은 kubectl이나 YAML로 API 서버에 만들고 조회한다. 저장된 값은 평문 그대로이며 크기는 1 MiB를 넘을 수 없다."
     },
     "apiserver--sc_secret": {
       "from": "apiserver",
@@ -2806,14 +2834,14 @@
       "to": "sc_enc",
       "label": "암호화 설정 로드",
       "kind": "admin",
-      "explanation": "API 서버는 시작할 때 EncryptionConfiguration을 읽어 어떤 자원을 어느 키로 암호화할지 정한다. 켜 두면 Secret이 etcd에 쓰이기 전에 암호화되어 etcd 백업이 유출되어도 값을 알 수 없다."
+      "explanation": "API 서버는 EncryptionConfiguration을 읽어 어떤 자원을 어느 키로 암호화할지 정하고, 감시 기능이 켜져 있으면 파일이 바뀌면 다시 읽는다. 켜 두면 Secret이 etcd에 쓰이기 전에 암호화되어 etcd 백업이 유출되어도 값을 알 수 없다."
     },
     "sc_enc--etcd": {
       "from": "sc_enc",
       "to": "etcd",
       "label": "암호화된 저장",
       "kind": "data",
-      "explanation": "암호화된 데이터는 etcd에 문자열로 저장되고 API 서버가 읽을 때 복호화한다. 키를 바꾸려면 새 키를 첫 번째로 두고 기존 자원을 다시 쓰면 된다."
+      "explanation": "암호화된 데이터는 etcd에 문자열로 저장되고 API 서버가 읽을 때 복호화한다. 키를 바꾸려면 새 키를 두 번째로 추가해 모든 API 서버가 복호화하게 한 뒤 새 키를 첫 번째로 올리고 기존 자원을 다시 쓴 다음 옛 키를 제거한다."
     },
     "sc_cm--sc_env": {
       "from": "sc_cm",
@@ -2925,7 +2953,7 @@
       "to": "operator",
       "label": "응답",
       "kind": "request",
-      "explanation": "API 서버는 저장된 객체를 운영자에게 돌려준다. 거절된 경우에는 어느 단계에서 왜 거절되었는지가 응답에 담긴다."
+      "explanation": "API 서버는 저장된 객체를 운영자에게 돌려준다. 거절된 경우 403에는 거절 이유가 담길 수 있고, 401은 인증 실패만 알린다."
     },
     "dp_deployctl-->dp_newrs": {
       "from": "dp_deployctl",
@@ -2968,6 +2996,13 @@
       "kind": "data",
       "label": "볼륨 마운트",
       "explanation": "Pod은 PersistentVolumeClaim을 참조해 스토리지를 볼륨으로 마운트한다. 클레임이 연결된 PersistentVolume의 실제 디스크는 노드에서 컨테이너 런타임이 Pod 디렉터리에 연결한다."
+    },
+    "cri--wk_cni": {
+      "from": "cri",
+      "to": "wk_cni",
+      "label": "Pod 네트워크 구성",
+      "kind": "data",
+      "explanation": "컨테이너 런타임은 Pod 샌드박스를 만들 때 CNI 플러그인을 호출하여 Pod의 네트워크 인터페이스와 IP 주소를 구성한다. Pod이 사라질 때도 런타임이 정리를 호출한다."
     }
   }
 }

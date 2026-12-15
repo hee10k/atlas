@@ -3,7 +3,7 @@
   "level": "detail",
   "order": 20,
   "title": "외부 요청이 Pod에 도달하는 순서",
-  "summary": "사용자의 HTTPS 요청이 Ingress 컨트롤러를 거쳐 Service의 ClusterIP로 전해지고, kube-proxy의 전달 규칙이 목적지를 Pod IP로 바꿔 Pod에 닿는다.",
+  "summary": "사용자의 HTTPS 요청은 Ingress 컨트롤러가 받아 TLS를 종단하고 호스트와 경로를 맞춰 본 뒤, Service의 Endpoints에서 Pod을 골라 Pod IP로 직접 보낸다. kube-proxy를 거치지 않는다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -11,15 +11,14 @@
       "ingress",
       "nw_svc",
       "nw_ep",
-      "kproxy",
       "pod"
     ],
     "steps": [
       {
-        "from": "kproxy",
+        "from": "ingress",
         "to": "nw_ep",
-        "label": "Endpoints 미리 읽기",
-        "explanation": "kube-proxy는 API 서버를 통해 Endpoints 목록을 미리 받아 둔다. 이 목록으로 Service의 ClusterIP를 Pod IP로 바꾸는 전달 규칙을 노드에 만든다."
+        "label": "Endpoints 감시",
+        "explanation": "Ingress 컨트롤러는 백엔드 Service와 그 Endpoints를 함께 감시하여 Pod IP 목록을 미리 받아 둔다. 여기서는 ingress-nginx를 기준으로 한다."
       },
       {
         "from": "user",
@@ -29,23 +28,20 @@
       {
         "from": "ingress",
         "to": "nw_svc",
-        "explanation": "Ingress 규칙 중 호스트와 경로가 맞는 것을 찾아 그 백엔드 Service로 요청을 보낸다. 이때 목적지는 Service의 ClusterIP다."
+        "label": "백엔드 Service 선택",
+        "explanation": "Ingress 규칙 중 호스트와 경로가 맞는 것을 찾아 그 백엔드 Service를 고른다. 요청은 Service의 ClusterIP로 보내지 않고, Service는 Pod 목록을 찾는 실마리로만 쓰인다."
       },
       {
-        "from": "nw_svc",
-        "to": "kproxy",
-        "explanation": "ClusterIP로 향하는 요청은 노드의 전달 규칙에 닿는다. 규칙은 kube-proxy가 Endpoints 목록으로 만들어 둔 것이다."
-      },
-      {
-        "from": "kproxy",
+        "from": "ingress",
         "to": "pod",
-        "explanation": "전달 규칙이 대상 Pod 하나를 골라 목적지 주소를 Pod IP로 바꾼다. 요청은 이제 Pod 네트워크를 지나 Pod에 도착한다."
+        "label": "Pod IP로 직접 전달",
+        "explanation": "컨트롤러는 고른 Service의 Endpoints에서 Pod 하나를 골라 요청을 Pod IP로 보낸다. 목적지 주소를 바꾸는 kube-proxy의 전달 규칙은 쓰지 않는다."
       },
       {
         "from": "pod",
-        "to": "kproxy",
+        "to": "ingress",
         "label": "응답",
-        "explanation": "Pod의 응답은 요청이 들어온 경로를 거꾸로 돌아간다. 노드는 연결 정보를 보고 응답의 출발지 주소를 Service 주소로 되돌린다."
+        "explanation": "Pod은 요청을 받은 컨트롤러로 응답한다. 컨트롤러가 Pod에 직접 연결했으므로 응답은 노드의 전달 규칙을 거치지 않는다."
       },
       {
         "from": "ingress",

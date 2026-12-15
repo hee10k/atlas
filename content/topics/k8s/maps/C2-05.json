@@ -3,7 +3,7 @@
   "level": "container",
   "title": "클러스터 네트워킹 구성",
   "order": 16,
-  "summary": "외부 요청은 Ingress 컨트롤러를 지나 Service와 kube-proxy의 전달 규칙으로 Pod에 닿는다. CNI는 Pod에 네트워크를 붙이고 CoreDNS는 이름을 푼다.",
+  "summary": "외부 요청은 Ingress 컨트롤러가 Service의 Endpoints에서 Pod을 골라 직접 전달하고, 클러스터 안의 요청은 Service와 kube-proxy의 전달 규칙으로 Pod에 닿는다. CNI는 Pod에 네트워크를 붙이고 CoreDNS는 이름을 푼다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -19,12 +19,6 @@
         "drill": "C3-07"
       },
       {
-        "id": "nw_svc",
-        "x": 2,
-        "y": 0,
-        "drill": "C2-06"
-      },
-      {
         "id": "apiserver",
         "x": 3,
         "y": 0,
@@ -38,14 +32,20 @@
       },
       {
         "id": "kproxy",
-        "x": 2,
+        "x": 3,
         "y": 1
       },
       {
         "id": "nw_dns",
-        "x": 3,
+        "x": 2,
         "y": 1,
         "drill": "C3-08"
+      },
+      {
+        "id": "nw_svc",
+        "x": 3,
+        "y": 2,
+        "drill": "C2-06"
       },
       {
         "id": "nw_podnet",
@@ -71,6 +71,14 @@
       },
       {
         "from": "ingress",
+        "to": "pod"
+      },
+      {
+        "from": "pod",
+        "to": "nw_dns"
+      },
+      {
+        "from": "pod",
         "to": "nw_svc"
       },
       {

@@ -77,7 +77,7 @@
         "to": "pod"
       },
       {
-        "from": "kubelet",
+        "from": "cri",
         "to": "wk_cni"
       },
       {
