@@ -1,0 +1,119 @@
+{
+  "id": "C3-07",
+  "level": "component",
+  "title": "Ingress 컨트롤러의 내부 구성",
+  "order": 18,
+  "summary": "컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만든다. 리버스 프록시가 그 설정으로 요청의 호스트와 경로를 비교해 Service로 넘긴다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "user",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "nw_ingress",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "nw_ingctl",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "nw_ingclass",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "nw_tlssecret",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "nw_ingconf",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "apiserver",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "nw_proxy",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "nw_svc",
+        "x": 2,
+        "y": 2,
+        "drill": "C2-06"
+      },
+      {
+        "id": "kproxy",
+        "x": 3,
+        "y": 2,
+        "drill": "C2-05"
+      },
+      {
+        "id": "pod",
+        "x": 3,
+        "y": 3,
+        "drill": "DYN-05"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "nw_proxy"
+      },
+      {
+        "from": "nw_ingress",
+        "to": "nw_ingctl",
+        "kind": "data"
+      },
+      {
+        "from": "nw_ingclass",
+        "to": "nw_ingctl",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_tlssecret",
+        "to": "nw_ingctl",
+        "kind": "data"
+      },
+      {
+        "from": "nw_ingctl",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_ingctl",
+        "to": "nw_ingconf",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_ingconf",
+        "to": "nw_proxy",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_proxy",
+        "to": "nw_svc"
+      },
+      {
+        "from": "nw_svc",
+        "to": "kproxy"
+      },
+      {
+        "from": "kproxy",
+        "to": "pod"
+      }
+    ]
+  }
+}

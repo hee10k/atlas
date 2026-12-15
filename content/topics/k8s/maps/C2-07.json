@@ -1,0 +1,135 @@
+{
+  "id": "C2-07",
+  "level": "container",
+  "title": "스토리지 구성",
+  "order": 21,
+  "summary": "Pod은 PVC로 저장 공간을 요청하고, PVC는 PV와 연결되며, PV는 스토리지 시스템의 실제 볼륨을 가리킨다. StorageClass와 CSI 드라이버가 새 볼륨을 만드는 방식을 정한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "operator",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "st_pvc",
+        "x": 1,
+        "y": 0,
+        "drill": "DYN-06"
+      },
+      {
+        "id": "st_pv",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "st_backend",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "st_vol",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "st_sc",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "st_csi",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-09"
+      },
+      {
+        "id": "kubelet",
+        "x": 0,
+        "y": 2,
+        "drill": "C3-05"
+      },
+      {
+        "id": "pod",
+        "x": 1,
+        "y": 2,
+        "drill": "C2-04"
+      },
+      {
+        "id": "scheduler",
+        "x": 2,
+        "y": 2,
+        "drill": "C3-04"
+      }
+    ],
+    "edges": [
+      {
+        "from": "operator",
+        "to": "st_pvc",
+        "kind": "admin"
+      },
+      {
+        "from": "apiserver",
+        "to": "st_pvc",
+        "kind": "data"
+      },
+      {
+        "from": "st_pvc",
+        "to": "st_pv",
+        "kind": "request"
+      },
+      {
+        "from": "st_pv",
+        "to": "st_backend",
+        "kind": "data"
+      },
+      {
+        "from": "st_pvc",
+        "to": "st_sc",
+        "kind": "request"
+      },
+      {
+        "from": "st_sc",
+        "to": "st_csi",
+        "kind": "admin"
+      },
+      {
+        "from": "st_csi",
+        "to": "st_backend",
+        "kind": "admin"
+      },
+      {
+        "from": "st_csi",
+        "to": "st_pv",
+        "kind": "admin"
+      },
+      {
+        "from": "st_vol",
+        "to": "st_pvc",
+        "kind": "request"
+      },
+      {
+        "from": "pod",
+        "to": "st_vol",
+        "kind": "request"
+      },
+      {
+        "from": "kubelet",
+        "to": "st_vol",
+        "kind": "admin"
+      },
+      {
+        "from": "scheduler",
+        "to": "pod",
+        "kind": "admin"
+      }
+    ]
+  }
+}

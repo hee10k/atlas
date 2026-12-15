@@ -2,7 +2,7 @@
   "id": "C2-02",
   "level": "container",
   "title": "워커 노드의 실행 구조",
-  "order": 4,
+  "order": 3,
   "summary": "워커 노드에서는 kubelet이 Pod을 돌보고, kube-proxy가 트래픽을 전달하고, 컨테이너 런타임이 컨테이너를 실행한다.",
   "diagram": {
     "kind": "graph",
@@ -16,22 +16,31 @@
       {
         "id": "pod",
         "x": 1,
-        "y": 0
+        "y": 0,
+        "drill": "C2-04"
       },
       {
         "id": "cri",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "drill": "C3-06"
       },
       {
         "id": "kproxy",
         "x": 0,
-        "y": 1
+        "y": 1,
+        "drill": "C2-05"
       },
       {
         "id": "registry",
         "x": 2,
         "y": 1
+      },
+      {
+        "id": "st_pvc",
+        "x": 2,
+        "y": 0,
+        "drill": "C2-07"
       }
     ],
     "edges": [
@@ -50,6 +59,11 @@
       {
         "from": "cri",
         "to": "registry"
+      },
+      {
+        "from": "st_pvc",
+        "to": "pod",
+        "kind": "data"
       }
     ]
   }

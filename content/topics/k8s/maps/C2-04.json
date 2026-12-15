@@ -1,0 +1,120 @@
+{
+  "id": "C2-04",
+  "level": "container",
+  "title": "Pod의 실행 구조",
+  "order": 5,
+  "summary": "Pod은 Pause 컨테이너가 떠받치는 샌드박스 안에서 앱·사이드카·초기화 컨테이너가 함께 실행되는 구조다. 컨테이너들은 네임스페이스와 볼륨을 공유한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "worker",
+        "x": 0,
+        "y": 0,
+        "drill": "C2-03"
+      },
+      {
+        "id": "wk_manifest",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "kubelet",
+        "x": 2,
+        "y": 0,
+        "drill": "C3-05"
+      },
+      {
+        "id": "cri",
+        "x": 3,
+        "y": 0,
+        "drill": "C3-06"
+      },
+      {
+        "id": "wk_volume",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "pod",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "wk_pause",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "wk_netns",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "wk_init",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "wk_app",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "wk_sidecar",
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "kubelet",
+        "to": "wk_manifest"
+      },
+      {
+        "from": "kubelet",
+        "to": "cri"
+      },
+      {
+        "from": "kubelet",
+        "to": "pod"
+      },
+      {
+        "from": "worker",
+        "to": "pod"
+      },
+      {
+        "from": "pod",
+        "to": "wk_volume"
+      },
+      {
+        "from": "cri",
+        "to": "wk_pause"
+      },
+      {
+        "from": "wk_pause",
+        "to": "wk_netns"
+      },
+      {
+        "from": "wk_pause",
+        "to": "wk_app"
+      },
+      {
+        "from": "wk_pause",
+        "to": "wk_sidecar"
+      },
+      {
+        "from": "wk_init",
+        "to": "wk_app"
+      },
+      {
+        "from": "wk_app",
+        "to": "wk_sidecar"
+      },
+      {
+        "from": "wk_volume",
+        "to": "wk_app"
+      }
+    ]
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "id": "C3-11",
+  "level": "component",
+  "title": "어드미션 컨트롤러의 내부 구성",
+  "order": 29,
+  "summary": "어드미션은 객체를 수정하는 변형 단계와 검사하는 검증 단계로 이루어진다. 각 단계는 내장 플러그인과 함께 외부 Webhook을 호출할 수 있다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "sc_whcfg",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "sc_sa",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "sc_admission",
+        "x": 1,
+        "y": 1,
+        "drill": "DYN-09"
+      },
+      {
+        "id": "sc_mut",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "sc_val",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "sc_quota",
+        "x": 2,
+        "y": 3
+      },
+      {
+        "id": "sc_whweb",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "sc_secret",
+        "x": 4,
+        "y": 1,
+        "drill": "C3-12"
+      }
+    ],
+    "edges": [
+      {
+        "from": "apiserver",
+        "to": "sc_admission"
+      },
+      {
+        "from": "sc_whcfg",
+        "to": "sc_admission",
+        "kind": "data"
+      },
+      {
+        "from": "sc_admission",
+        "to": "sc_mut"
+      },
+      {
+        "from": "sc_admission",
+        "to": "sc_val"
+      },
+      {
+        "from": "sc_mut",
+        "to": "sc_sa",
+        "kind": "data"
+      },
+      {
+        "from": "sc_mut",
+        "to": "sc_whweb"
+      },
+      {
+        "from": "sc_val",
+        "to": "sc_whweb"
+      },
+      {
+        "from": "sc_val",
+        "to": "sc_quota",
+        "kind": "data"
+      },
+      {
+        "from": "sc_whweb",
+        "to": "sc_secret",
+        "kind": "data"
+      }
+    ]
+  }
+}

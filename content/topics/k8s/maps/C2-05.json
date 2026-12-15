@@ -1,0 +1,115 @@
+{
+  "id": "C2-05",
+  "level": "container",
+  "title": "클러스터 네트워킹 구성",
+  "order": 16,
+  "summary": "외부 요청은 Ingress 컨트롤러를 지나 Service와 kube-proxy의 전달 규칙으로 Pod에 닿는다. CNI는 Pod에 네트워크를 붙이고 CoreDNS는 이름을 푼다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "user",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "ingress",
+        "x": 1,
+        "y": 0,
+        "drill": "C3-07"
+      },
+      {
+        "id": "nw_svc",
+        "x": 2,
+        "y": 0,
+        "drill": "C2-06"
+      },
+      {
+        "id": "apiserver",
+        "x": 3,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "kubelet",
+        "x": 1,
+        "y": 1,
+        "drill": "C3-05"
+      },
+      {
+        "id": "kproxy",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "nw_dns",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-08"
+      },
+      {
+        "id": "nw_podnet",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "nw_cni",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "pod",
+        "x": 2,
+        "y": 2,
+        "drill": "C2-04"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "ingress"
+      },
+      {
+        "from": "ingress",
+        "to": "nw_svc"
+      },
+      {
+        "from": "nw_svc",
+        "to": "kproxy"
+      },
+      {
+        "from": "kproxy",
+        "to": "pod"
+      },
+      {
+        "from": "kproxy",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_dns",
+        "to": "apiserver",
+        "kind": "data"
+      },
+      {
+        "from": "pod",
+        "to": "nw_dns"
+      },
+      {
+        "from": "nw_cni",
+        "to": "pod",
+        "kind": "admin"
+      },
+      {
+        "from": "kubelet",
+        "to": "nw_cni",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_cni",
+        "to": "nw_podnet",
+        "kind": "admin"
+      }
+    ]
+  }
+}

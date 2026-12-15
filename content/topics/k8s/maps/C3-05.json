@@ -1,0 +1,116 @@
+{
+  "id": "C3-05",
+  "level": "component",
+  "title": "kubelet의 내부 구성",
+  "order": 10,
+  "summary": "kubelet은 API 서버를 관찰해 Pod을 맡고, Pod 워커가 하나씩 처리하며, 상태 관리자가 결과를 보고한다. 헬스 검사, 볼륨 마운트, 노드 하트비트, 축출도 kubelet이 맡는다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "wk_nodelease",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "apiserver",
+        "x": 1,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "wk_status",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "wk_eviction",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "kubelet",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "wk_podworker",
+        "x": 2,
+        "y": 1,
+        "drill": "DYN-01"
+      },
+      {
+        "id": "cri",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-06"
+      },
+      {
+        "id": "wk_volmgr",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "wk_probe",
+        "x": 2,
+        "y": 2,
+        "drill": "DYN-04"
+      },
+      {
+        "id": "wk_pleg",
+        "x": 3,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "kubelet",
+        "to": "apiserver"
+      },
+      {
+        "from": "kubelet",
+        "to": "wk_podworker"
+      },
+      {
+        "from": "kubelet",
+        "to": "wk_eviction"
+      },
+      {
+        "from": "kubelet",
+        "to": "wk_nodelease"
+      },
+      {
+        "from": "wk_podworker",
+        "to": "cri"
+      },
+      {
+        "from": "wk_podworker",
+        "to": "wk_volmgr"
+      },
+      {
+        "from": "wk_podworker",
+        "to": "wk_probe"
+      },
+      {
+        "from": "wk_podworker",
+        "to": "wk_status"
+      },
+      {
+        "from": "wk_pleg",
+        "to": "cri"
+      },
+      {
+        "from": "wk_pleg",
+        "to": "wk_podworker"
+      },
+      {
+        "from": "wk_status",
+        "to": "apiserver"
+      },
+      {
+        "from": "wk_nodelease",
+        "to": "apiserver"
+      }
+    ]
+  }
+}

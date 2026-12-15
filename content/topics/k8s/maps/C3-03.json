@@ -1,0 +1,142 @@
+{
+  "id": "C3-03",
+  "level": "component",
+  "title": "컨트롤러 매니저의 제어 루프",
+  "order": 8,
+  "summary": "컨트롤러 매니저의 여러 컨트롤러가 공유 인포머를 통해 클러스터 상태를 관찰하고, 원하는 상태와 다르면 API 서버에 쓰기를 통해 조치한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "cp_deploy",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "cp_rs",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "pod",
+        "x": 0,
+        "y": 3,
+        "drill": "C2-04"
+      },
+      {
+        "id": "worker",
+        "x": 0,
+        "y": 4
+      },
+      {
+        "id": "cp_informers",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "cp_deploy_ctrl",
+        "x": 2,
+        "y": 0,
+        "drill": "DYN-02"
+      },
+      {
+        "id": "cp_rs_ctrl",
+        "x": 2,
+        "y": 1,
+        "drill": "DYN-02"
+      },
+      {
+        "id": "cp_node_ctrl",
+        "x": 2,
+        "y": 3
+      },
+      {
+        "id": "cp_endpoint_ctrl",
+        "x": 2,
+        "y": 4
+      },
+      {
+        "id": "apiserver",
+        "x": 3,
+        "y": 2,
+        "drill": "C3-02"
+      },
+      {
+        "id": "cm",
+        "x": 4,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "cm",
+        "to": "apiserver"
+      },
+      {
+        "from": "apiserver",
+        "to": "cp_informers",
+        "kind": "data"
+      },
+      {
+        "from": "cp_deploy",
+        "to": "cp_informers",
+        "kind": "data"
+      },
+      {
+        "from": "cp_rs",
+        "to": "cp_informers",
+        "kind": "data"
+      },
+      {
+        "from": "pod",
+        "to": "cp_informers",
+        "kind": "data"
+      },
+      {
+        "from": "worker",
+        "to": "cp_informers",
+        "kind": "data"
+      },
+      {
+        "from": "cp_informers",
+        "to": "cp_deploy_ctrl",
+        "kind": "data"
+      },
+      {
+        "from": "cp_informers",
+        "to": "cp_rs_ctrl",
+        "kind": "data"
+      },
+      {
+        "from": "cp_informers",
+        "to": "cp_node_ctrl",
+        "kind": "data"
+      },
+      {
+        "from": "cp_informers",
+        "to": "cp_endpoint_ctrl",
+        "kind": "data"
+      },
+      {
+        "from": "cp_deploy_ctrl",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "cp_rs_ctrl",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "cp_node_ctrl",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "cp_endpoint_ctrl",
+        "to": "apiserver",
+        "kind": "admin"
+      }
+    ]
+  }
+}

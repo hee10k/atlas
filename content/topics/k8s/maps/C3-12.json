@@ -1,0 +1,134 @@
+{
+  "id": "C3-12",
+  "level": "component",
+  "title": "ConfigMap과 Secret의 구성",
+  "order": 30,
+  "summary": "ConfigMap과 Secret은 API 서버에 저장되는 키-값 데이터다. Pod는 이를 환경 변수나 볼륨 파일로 받으며, Secret은 저장 암호화로 보호할 수 있다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "sc_cm",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "sc_env",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "pod",
+        "x": 3,
+        "y": 0,
+        "drill": "C2-04"
+      },
+      {
+        "id": "sc_secret",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "sc_vol",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "kubelet",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-05"
+      },
+      {
+        "id": "etcd",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "sc_enc",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "sc_dockercfg",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "sc_sa",
+        "x": 3,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "apiserver",
+        "to": "sc_cm"
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_secret"
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_enc",
+        "kind": "admin"
+      },
+      {
+        "from": "apiserver",
+        "to": "etcd"
+      },
+      {
+        "from": "sc_enc",
+        "to": "etcd",
+        "kind": "data"
+      },
+      {
+        "from": "sc_cm",
+        "to": "sc_env",
+        "kind": "data"
+      },
+      {
+        "from": "sc_secret",
+        "to": "sc_env",
+        "kind": "data"
+      },
+      {
+        "from": "sc_cm",
+        "to": "sc_vol",
+        "kind": "data"
+      },
+      {
+        "from": "sc_secret",
+        "to": "sc_vol",
+        "kind": "data"
+      },
+      {
+        "from": "sc_env",
+        "to": "pod",
+        "kind": "data"
+      },
+      {
+        "from": "sc_vol",
+        "to": "pod",
+        "kind": "data"
+      },
+      {
+        "from": "kubelet",
+        "to": "sc_vol",
+        "kind": "admin"
+      },
+      {
+        "from": "sc_dockercfg",
+        "to": "sc_sa",
+        "kind": "admin"
+      }
+    ]
+  }
+}

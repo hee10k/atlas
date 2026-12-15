@@ -1,0 +1,62 @@
+{
+  "id": "DYN-03",
+  "level": "detail",
+  "title": "Pod을 노드에 배치하는 순서",
+  "order": 14,
+  "summary": "노드가 정해지지 않은 Pod을 스케줄러가 발견하여 큐에 넣고, 필터링과 점수 계산으로 노드를 고른 뒤 API 서버에 기록하면 해당 노드의 kubelet이 Pod을 실행한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "apiserver",
+      "scheduler",
+      "cp_sched_queue",
+      "cp_filter",
+      "cp_score",
+      "kubelet"
+    ],
+    "steps": [
+      {
+        "from": "apiserver",
+        "to": "scheduler",
+        "label": "대기 Pod 알림",
+        "explanation": "노드가 정해지지 않은 Pod이 등록되면 스케줄러가 감시를 통해 이를 알게 된다. Pod은 이때까지 어느 노드에서도 실행되지 않는다."
+      },
+      {
+        "from": "scheduler",
+        "to": "cp_sched_queue",
+        "label": "큐에 추가",
+        "explanation": "발견한 Pod은 스케줄 큐에 들어가 차례를 기다린다. 한 번에 노드를 찾지 못한 Pod은 잠시 뒤로 미뤄졌다가 다시 시도한다."
+      },
+      {
+        "from": "cp_sched_queue",
+        "to": "cp_filter",
+        "label": "필터링 시작",
+        "explanation": "큐에서 나온 Pod은 노드 목록 스냅샷을 놓고 필터링을 거친다. 자원이 부족하거나 taint, 친화성 규칙에 걸리는 노드는 후보에서 빠진다."
+      },
+      {
+        "from": "cp_filter",
+        "to": "cp_score",
+        "label": "가능한 노드 전달",
+        "explanation": "필터링을 통과한 노드만 점수 계산으로 넘어간다. 가능한 노드가 없으면 Pod은 큐로 돌아가 나중에 다시 시도한다."
+      },
+      {
+        "from": "cp_score",
+        "to": "scheduler",
+        "label": "최고 점수 노드 선택",
+        "explanation": "남은 노드마다 자원 여유 등 여러 기준의 점수를 합산하고, 가장 높은 점수의 노드를 배치 노드로 정한다."
+      },
+      {
+        "from": "scheduler",
+        "to": "apiserver",
+        "label": "노드 선택 기록",
+        "explanation": "스케줄러는 선택한 노드를 담은 Binding 객체를 API 서버에 기록하고, API 서버는 그 노드를 Pod의 nodeName에 반영한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver",
+        "label": "Pod 발견·실행",
+        "explanation": "선택된 노드의 kubelet이 감시 중이던 API 서버에서 새 Pod을 발견하고 실행을 시작한다. API 서버가 kubelet에 지시하는 것이 아니라 kubelet이 먼저 발견한다."
+      }
+    ]
+  }
+}

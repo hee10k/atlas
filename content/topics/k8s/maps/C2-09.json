@@ -1,0 +1,99 @@
+{
+  "id": "C2-09",
+  "level": "container",
+  "title": "인증과 권한 부여 구성",
+  "order": 28,
+  "summary": "API 서버는 모든 요청을 인증, 인가, 어드미션 순서로 검사한다. 권한은 Role과 ClusterRole로 정의하고 RoleBinding으로 사용자나 ServiceAccount에 연결한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "operator",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "apiserver",
+        "x": 1,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "sc_authn",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "sc_authz",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "sc_admission",
+        "x": 2,
+        "y": 2,
+        "drill": "C3-11"
+      },
+      {
+        "id": "sc_idp",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "sc_binding",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "sc_role",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "sc_sa",
+        "x": 4,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "operator",
+        "to": "apiserver"
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_authn"
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_authz"
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_admission"
+      },
+      {
+        "from": "sc_authn",
+        "to": "sc_idp"
+      },
+      {
+        "from": "sc_authz",
+        "to": "sc_binding"
+      },
+      {
+        "from": "sc_authz",
+        "to": "sc_role"
+      },
+      {
+        "from": "sc_binding",
+        "to": "sc_role",
+        "kind": "admin"
+      },
+      {
+        "from": "sc_binding",
+        "to": "sc_sa",
+        "kind": "admin"
+      }
+    ]
+  }
+}

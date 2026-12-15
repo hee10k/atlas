@@ -1,0 +1,117 @@
+{
+  "id": "C2-03",
+  "level": "container",
+  "title": "워커 노드의 실행 구성 요소",
+  "order": 4,
+  "summary": "워커 노드는 kubelet, 컨테이너 런타임, kube-proxy가 주요 구성 요소다. CNI 플러그인이 Pod 네트워크를 꾸미고, 커널의 네임스페이스와 cgroup이 격리와 자원 제한을 적용한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "kubelet",
+        "x": 1,
+        "y": 0,
+        "drill": "C3-05"
+      },
+      {
+        "id": "cri",
+        "x": 2,
+        "y": 0,
+        "drill": "C3-06"
+      },
+      {
+        "id": "registry",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "wk_cni",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "pod",
+        "x": 1,
+        "y": 1,
+        "drill": "C2-04"
+      },
+      {
+        "id": "wk_ns",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "kproxy",
+        "x": 0,
+        "y": 2,
+        "drill": "C2-05"
+      },
+      {
+        "id": "wk_cgroup",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "wk_kernel",
+        "x": 1,
+        "y": 3
+      }
+    ],
+    "edges": [
+      {
+        "from": "kubelet",
+        "to": "apiserver"
+      },
+      {
+        "from": "kubelet",
+        "to": "cri"
+      },
+      {
+        "from": "kubelet",
+        "to": "pod"
+      },
+      {
+        "from": "kubelet",
+        "to": "wk_cni"
+      },
+      {
+        "from": "wk_cni",
+        "to": "pod"
+      },
+      {
+        "from": "wk_ns",
+        "to": "pod"
+      },
+      {
+        "from": "cri",
+        "to": "registry"
+      },
+      {
+        "from": "cri",
+        "to": "wk_ns"
+      },
+      {
+        "from": "cri",
+        "to": "wk_cgroup"
+      },
+      {
+        "from": "wk_cgroup",
+        "to": "wk_kernel"
+      },
+      {
+        "from": "kproxy",
+        "to": "pod"
+      },
+      {
+        "from": "kproxy",
+        "to": "wk_kernel"
+      }
+    ]
+  }
+}

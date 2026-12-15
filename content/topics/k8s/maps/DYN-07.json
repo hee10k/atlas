@@ -1,0 +1,72 @@
+{
+  "id": "DYN-07",
+  "level": "detail",
+  "title": "롤링 업데이트가 진행되는 순서",
+  "order": 26,
+  "summary": "이미지가 바뀌면 Deployment 컨트롤러가 새 ReplicaSet을 조금씩 늘리고 이전 ReplicaSet을 조금씩 줄인다. 새 Pod이 준비되었다는 보고를 받을 때마다 다음 묶음을 교체하여 서비스가 끊기지 않게 한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "operator",
+      "apiserver",
+      "dp_deployctl",
+      "dp_newrs",
+      "dp_oldrs",
+      "dp_rsctl"
+    ],
+    "steps": [
+      {
+        "from": "operator",
+        "to": "apiserver",
+        "label": "새 이미지 지정",
+        "explanation": "운영자가 kubectl apply나 set image로 Deployment의 컨테이너 이미지를 바꾼다. API 서버는 변경된 Deployment를 저장하고 감시하던 컨트롤러에게 변경 이벤트를 보낸다."
+      },
+      {
+        "from": "apiserver",
+        "to": "dp_deployctl",
+        "label": "Deployment 변경 알림",
+        "explanation": "Deployment 컨트롤러는 새 Pod 템플릿이 이전 리비전과 다름을 확인한다. 그런 뒤 새 템플릿으로 ReplicaSet을 하나 만들고 리비전 번호를 올린다."
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_newrs",
+        "explanation": "새 ReplicaSet의 복제 수를 maxSurge이 허용하는 만큼 늘린다. 기본값은 25%라서 원하는 수보다 조금 더 많은 Pod을 잠시 둘 수 있다."
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_oldrs",
+        "explanation": "동시에 이전 ReplicaSet을 maxUnavailable이 허용하는 만큼 줄인다. 새 Pod이 아직 준비되지 않았다면 이용 가능한 Pod 수가 최소치 아래로 내려가지 않도록만 줄인다."
+      },
+      {
+        "from": "apiserver",
+        "to": "dp_rsctl",
+        "label": "복제 수 변경 알림",
+        "explanation": "새 ReplicaSet의 복제 수가 늘었다는 변화를 ReplicaSet 컨트롤러가 API 서버에서 감지한다. 이후 Pod을 만들고 지우는 일은 ReplicaSet 컨트롤러가 맡는다."
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver",
+        "label": "새 Pod 생성",
+        "explanation": "ReplicaSet 컨트롤러는 부족한 만큼 Pod 객체를 만든다. 스케줄러가 노드를 정하고, 각 노드의 kubelet이 새 이미지의 컨테이너를 실행한다."
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver",
+        "label": "이전 Pod 삭제",
+        "explanation": "이전 ReplicaSet의 복제 수가 줄면 그만큼 오래된 Pod을 지운다. 종료 유예 시간 동안 Pod은 남은 요청을 마무리하고 사라진다."
+      },
+      {
+        "from": "apiserver",
+        "to": "dp_deployctl",
+        "label": "준비된 복제 수 보고",
+        "explanation": "새 Pod이 준비되면 새 ReplicaSet의 준비된 복제 수가 API 서버에 기록되고, Deployment 컨트롤러는 다음 묶음을 교체할 수 있는지 다시 계산한다. minReadySeconds를 설정했다면 Pod이 준비된 뒤 그 시간을 더 기다린다."
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "apiserver",
+        "label": "진행 완료 기록",
+        "explanation": "이전 ReplicaSet이 0이 되고 새 ReplicaSet의 Pod이 모두 준비되면 롤아웃을 완료로 기록한다. 이전 ReplicaSet은 리비전 이력으로 남아 롤백에 쓰인다."
+      }
+    ]
+  }
+}

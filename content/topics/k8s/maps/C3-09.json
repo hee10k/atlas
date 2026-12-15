@@ -1,0 +1,144 @@
+{
+  "id": "C3-09",
+  "level": "component",
+  "title": "CSI 드라이버의 내부 구성",
+  "order": 22,
+  "summary": "CSI 드라이버는 클러스터 전체를 보는 컨트롤러 플러그인과 각 노드의 노드 플러그인으로 이루어진다. 프로비저너, 어태처 등 보조 컨트롤러가 API 객체를 관찰해 플러그인에 일을 요청하고 결과를 다시 API에 기록한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "st_provisioner",
+        "x": 1,
+        "y": 0,
+        "drill": "DYN-06"
+      },
+      {
+        "id": "st_snapshotter",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "st_backend",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "cm",
+        "x": 0,
+        "y": 1,
+        "drill": "C3-03"
+      },
+      {
+        "id": "st_attacher",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "st_csi_controller",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "st_va",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "kubelet",
+        "x": 1,
+        "y": 2,
+        "drill": "C3-05"
+      },
+      {
+        "id": "st_resizer",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "st_registrar",
+        "x": 2,
+        "y": 3
+      },
+      {
+        "id": "st_csi_node",
+        "x": 1,
+        "y": 3,
+        "drill": "DYN-06"
+      }
+    ],
+    "edges": [
+      {
+        "from": "st_provisioner",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "st_provisioner",
+        "to": "st_csi_controller",
+        "kind": "request"
+      },
+      {
+        "from": "st_snapshotter",
+        "to": "st_csi_controller",
+        "kind": "request"
+      },
+      {
+        "from": "st_csi_controller",
+        "to": "st_backend",
+        "kind": "admin"
+      },
+      {
+        "from": "cm",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "cm",
+        "to": "st_va",
+        "kind": "admin"
+      },
+      {
+        "from": "st_attacher",
+        "to": "st_csi_controller",
+        "kind": "request"
+      },
+      {
+        "from": "st_attacher",
+        "to": "st_va",
+        "kind": "admin"
+      },
+      {
+        "from": "kubelet",
+        "to": "st_va",
+        "kind": "request"
+      },
+      {
+        "from": "st_resizer",
+        "to": "st_csi_controller",
+        "kind": "request"
+      },
+      {
+        "from": "kubelet",
+        "to": "st_csi_node",
+        "kind": "request"
+      },
+      {
+        "from": "st_registrar",
+        "to": "kubelet",
+        "kind": "request"
+      },
+      {
+        "from": "st_registrar",
+        "to": "st_csi_node",
+        "kind": "request"
+      }
+    ]
+  }
+}

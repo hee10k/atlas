@@ -1,0 +1,62 @@
+{
+  "id": "DYN-06",
+  "level": "detail",
+  "title": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
+  "order": 23,
+  "summary": "PVC가 생성되면 프로비저너가 볼륨을 만들어 PV로 등록하고, Pod이 노드에 배정되면 어태처가 볼륨을 노드에 연결한다. kubelet은 연결 상태를 확인한 뒤 노드 플러그인에 마운트를 요청한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "apiserver",
+      "st_provisioner",
+      "st_csi_controller",
+      "st_attacher",
+      "kubelet",
+      "st_csi_node"
+    ],
+    "steps": [
+      {
+        "from": "st_provisioner",
+        "to": "apiserver",
+        "label": "PVC 관찰",
+        "explanation": "운영자가 만든 PVC가 StorageClass를 가리키고 아직 PV와 연결되지 않았으면 external-provisioner가 이를 발견한다. Pod 배치를 기다리는 방식이라면 스케줄러가 노드를 정해 PVC에 기록한 뒤에 발견한다."
+      },
+      {
+        "from": "st_provisioner",
+        "to": "st_csi_controller",
+        "label": "CreateVolume",
+        "explanation": "external-provisioner가 컨트롤러 플러그인에 볼륨 생성을 요청한다. 컨트롤러 플러그인은 스토리지 시스템 API로 볼륨을 만들고 볼륨 ID를 돌려준다."
+      },
+      {
+        "from": "st_provisioner",
+        "to": "apiserver",
+        "label": "PV 생성",
+        "explanation": "external-provisioner가 새 볼륨을 가리키는 PV를 만든다. 이어서 컨트롤 플레인의 PV 컨트롤러가 이 PV를 PVC와 연결하고, 스케줄러는 이 PVC를 쓰는 Pod을 노드에 배정할 수 있게 된다."
+      },
+      {
+        "from": "apiserver",
+        "to": "st_attacher",
+        "label": "VolumeAttachment 생성 알림",
+        "explanation": "Pod이 노드에 배정되면 attach/detach 컨트롤러가 노드와 볼륨을 적은 VolumeAttachment 객체를 만든다. API 서버는 이 변경을 관찰 중인 external-attacher에게 전한다."
+      },
+      {
+        "from": "st_attacher",
+        "to": "st_csi_controller",
+        "label": "ControllerPublishVolume",
+        "explanation": "external-attacher가 컨트롤러 플러그인에 볼륨을 그 노드에 연결하라고 요청한다. 컨트롤러 플러그인은 스토리지 API를 호출해 노드가 볼륨에 접근할 수 있게 한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver",
+        "label": "연결 완료 확인",
+        "explanation": "kubelet은 자기 노드에 배정된 Pod을 발견하고, 그 Pod의 볼륨이 연결되었는지 VolumeAttachment 상태로 확인한다. external-attacher가 상태를 연결됨으로 바꾸면 kubelet은 마운트를 시작한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "st_csi_node",
+        "label": "NodeStage·NodePublish",
+        "explanation": "노드 플러그인은 볼륨을 staging 디렉터리에 마운트한 뒤 Pod의 볼륨 디렉터리에 연결한다. 컨테이너 런타임이 이 경로를 컨테이너의 마운트 경로에 붙이면 Pod은 영구 저장 공간을 쓸 수 있다."
+      }
+    ]
+  }
+}

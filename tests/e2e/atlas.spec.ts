@@ -193,7 +193,7 @@ test("넓은 화면에서 사이드바를 접으면 지도가 넓어지고 다�
 test("좁은 화면에서는 사이드바가 접힌 채로 시작하고 설명 버튼으로 여닫는다", async ({ page }) => {
   await page.setViewportSize({ width: 760, height: 900 });
   await page.goto("/#/k8s/C2-01");
-  await expect(page.locator("#world svg .node")).toHaveCount(6);
+  await expect(page.locator("#world svg .node")).toHaveCount(7);
   await expect(page.locator("#sidebar")).toBeHidden();
   await expect(page.locator("#detail-open")).toHaveText("설명");
 

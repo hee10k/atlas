@@ -1,0 +1,107 @@
+{
+  "id": "C3-06",
+  "level": "component",
+  "title": "컨테이너 런타임의 내부 구성",
+  "order": 11,
+  "summary": "컨테이너 런타임은 이미지를 내려받아 저장하고, Pod 샌드박스를 만들고, OCI 런타임으로 컨테이너 프로세스를 띄운다. 격리와 자원 제한은 커널의 네임스페이스와 cgroup으로 적용된다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "kubelet",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-05"
+      },
+      {
+        "id": "cri",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "wk_ims",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "wk_snapshot",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "registry",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "wk_sandbox",
+        "x": 2,
+        "y": 1,
+        "drill": "DYN-04"
+      },
+      {
+        "id": "wk_task",
+        "x": 3,
+        "y": 1,
+        "drill": "DYN-04"
+      },
+      {
+        "id": "wk_ns",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "wk_runc",
+        "x": 4,
+        "y": 2
+      },
+      {
+        "id": "wk_cgroup",
+        "x": 4,
+        "y": 3
+      }
+    ],
+    "edges": [
+      {
+        "from": "kubelet",
+        "to": "cri"
+      },
+      {
+        "from": "cri",
+        "to": "registry"
+      },
+      {
+        "from": "cri",
+        "to": "wk_ims"
+      },
+      {
+        "from": "wk_ims",
+        "to": "wk_snapshot"
+      },
+      {
+        "from": "wk_snapshot",
+        "to": "wk_task"
+      },
+      {
+        "from": "cri",
+        "to": "wk_sandbox"
+      },
+      {
+        "from": "cri",
+        "to": "wk_task"
+      },
+      {
+        "from": "wk_sandbox",
+        "to": "wk_ns"
+      },
+      {
+        "from": "wk_task",
+        "to": "wk_runc"
+      },
+      {
+        "from": "wk_task",
+        "to": "wk_cgroup"
+      }
+    ]
+  }
+}

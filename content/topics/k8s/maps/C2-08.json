@@ -1,0 +1,121 @@
+{
+  "id": "C2-08",
+  "level": "container",
+  "title": "워크로드 실행 구성",
+  "order": 24,
+  "summary": "운영자는 Deployment, StatefulSet, DaemonSet, Job 같은 워크로드 객체로 원하는 상태를 API 서버에 선언한다. 각 컨트롤러가 그 선언을 지키도록 Pod을 만들고 지우며, 노드의 kubelet이 Pod을 실제로 실행한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "operator",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "apiserver",
+        "x": 1,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "dp_deploy",
+        "x": 2,
+        "y": 0,
+        "drill": "C3-10"
+      },
+      {
+        "id": "dp_sts",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "dp_ds",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "dp_job",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "dp_cronjob",
+        "x": 2,
+        "y": 3
+      },
+      {
+        "id": "dp_rs",
+        "x": 3,
+        "y": 0,
+        "drill": "C3-10"
+      },
+      {
+        "id": "pod",
+        "x": 4,
+        "y": 1,
+        "drill": "C2-04"
+      },
+      {
+        "id": "kubelet",
+        "x": 5,
+        "y": 1,
+        "drill": "C3-05"
+      }
+    ],
+    "edges": [
+      {
+        "from": "operator",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_deploy",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_sts",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_ds",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_rs",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_job",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_deploy",
+        "to": "dp_rs"
+      },
+      {
+        "from": "dp_cronjob",
+        "to": "dp_job"
+      },
+      {
+        "from": "dp_rs",
+        "to": "pod"
+      },
+      {
+        "from": "dp_sts",
+        "to": "pod"
+      },
+      {
+        "from": "dp_ds",
+        "to": "pod"
+      },
+      {
+        "from": "dp_job",
+        "to": "pod"
+      },
+      {
+        "from": "kubelet",
+        "to": "pod"
+      }
+    ]
+  }
+}

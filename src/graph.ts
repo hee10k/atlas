@@ -10,11 +10,30 @@ function edgeKinds(bundle: TopicBundle): Record<string, EdgeKind> {
   return { ...DEFAULT_EDGE_KINDS, ...bundle.topic.edgeKinds };
 }
 
+/** 선 이름의 폭을 글자 수로 추정한다. 한글은 넓고 그 밖은 좁다. */
+function labelWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += /[\uac00-\ud7a3\u3000-\u303f\uff00-\uffef]/.test(ch) ? 13 : 7;
+  return w;
+}
+
+/** 놓인 이름과 노드 상자의 영역. 다음 이름은 이 영역을 피한다. */
+class Occupied {
+  private readonly boxes: { l: number; r: number; t: number; b: number }[] = [];
+  add(l: number, r: number, t: number, b: number): void {
+    this.boxes.push({ l: l - 4, r: r + 4, t: t - 2, b: b + 2 });
+  }
+  free(l: number, r: number, t: number, b: number): boolean {
+    return !this.boxes.some((o) => !(r < o.l || o.r < l || b < o.t || o.b < t));
+  }
+}
+
 interface EdgeLine {
   d: string;
   head: string;    // 끝 노드에 닿는 화살표 삼각형. 끝점에서 곡선은 정확히 수평 또는 수직이다
-  lx: number;      // 선 이름의 위치
+  lx: number;      // 선 이름의 기준 위치
   ly: number;
+  midY?: number;  // 가로 선이 두 행 사이를 지나는 높이. 이름을 둘 수 있는 빈 공간이다
 }
 
 /** 더블클릭을 기다리는 시간. 이 안에 두 번째 클릭이 오면 선택하지 않는다. */
@@ -45,10 +64,9 @@ function edgePath(from: PlacedNode, to: PlacedNode, slots: { out: number; outOf:
   const x2 = to.x + (right ? 0 : CELL.width);
   const mx = (x1 + x2) / 2;
   const base = right ? x2 - 10 : x2 + 10;
-  // 선 이름은 곡선의 한가운데 위에 둔다. 그 지점에는 노드도 없고 선도 지나가지 않는다.
-  // 시작 노드 가까이 두면 이름이 옆 노드 상자에 가려진다.
-  // 한 노드에서 같은 열로 나가는 선이 여럿이면 이름이 같은 높이에 놓인다. 선의 순번만큼 이름을 위로 띄운다.
-  return { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, head: `M${base},${y2 - 5} L${x2},${y2} L${base},${y2 + 5} z`, lx: mx, ly: Math.min(y1, y2) - 12 - slots.out * 16 };
+  // 선 이름은 두 열 사이 빈 공간의 중간, 곡선이 시작 노드에서 나오는 높이에 둔다.
+  // 시작 노드의 나가는 선마다 시작 높이가 다르므로 이름도 서로 다른 높이에 놓인다.
+  return { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, head: `M${base},${y2 - 5} L${x2},${y2} L${base},${y2 + 5} z`, lx: mx, ly: y1 + 5, midY: y1 === y2 ? undefined : (y1 + y2) / 2 + CELL.height / 2 };
 }
 
 export class Graph {
@@ -90,6 +108,12 @@ export class Graph {
       outCount.set(edge.from, (outCount.get(edge.from) ?? 0) + 1);
       inCount.set(edge.to, (inCount.get(edge.to) ?? 0) + 1);
     }
+    // 이름은 노드와 다른 이름을 피해 놓인다. 후보는 기준 위치, 그 위 16px, 그 아래 16px 순서다.
+    const occupied = new Occupied();
+    for (const node of diagram.nodes) {
+      const p = byId.get(node.id)!;
+      occupied.add(p.x, p.x + CELL.width, p.y, p.y + CELL.height);
+    }
     for (const edge of diagram.edges) {
       const id = edgeId(edge.from, edge.to);
       const info: EdgeInfo = bundle.elements.edges[id]!;
@@ -98,15 +122,35 @@ export class Graph {
       const ii = inIndex.get(edge.to) ?? 0;
       outIndex.set(edge.from, oi + 1);
       inIndex.set(edge.to, ii + 1);
-      const { d, head, lx, ly } = edgePath(byId.get(edge.from)!, byId.get(edge.to)!, {
+      const { d, head, lx, ly, midY } = edgePath(byId.get(edge.from)!, byId.get(edge.to)!, {
         out: oi, outOf: outCount.get(edge.from)!, in: ii, inOf: inCount.get(edge.to)!,
       });
+      // 후보는 기준 위치에서 가까운 순서다: 제자리, 위·아래, 좌우, 그 바깥.
+      let textX = lx;
+      let textY = ly;
+      // 후보는 기준 위치 주변, 다음으로 선이 두 행 사이를 지나는 높이 주변이다.
+      const centers: number[] = [ly];
+      if (midY !== undefined && midY !== ly) centers.push(midY);
+      outer: for (const center of centers) {
+        for (const dist of [0, 16, 32, 48]) {
+          for (const [dx, dy] of [[0, dist], [0, -dist], [dist, 0], [-dist, 0], [dist, dist], [-dist, -dist], [dist, -dist], [-dist, dist]]) {
+            const x = lx + dx;
+            const y = center + dy;
+            const half = labelWidth(info.label) / 2;
+            if (occupied.free(x - half, x + half, y - 12, y + 4)) { textX = x; textY = y; break outer; }
+          }
+        }
+      }
+      // 가까이에 빈 곳이 없으면 그대로 선 위에 둔다. 이름에는 배경색 테두리가 있어 선을 가리고 읽힌다.
+      // 선에서 멀리 옮기면 어느 선의 이름인지 알 수 없다.
+      const half = labelWidth(info.label) / 2;
+      occupied.add(textX - half, textX + half, textY - 12, textY + 4);
       const g = svg("g", { class: "edge", "data-id": id, role: "button", tabindex: 0, "aria-label": `${info.label} (${id})` });
       g.append(
         svg("path", { class: "hit", d }),
         svg("path", { class: "line", d, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
         svg("path", { class: "head", d: head, fill: kind.color }),
-        svg("text", { x: lx, y: ly }, info.label),
+        svg("text", { x: textX, y: textY }, info.label),
       );
       on(g, "click", () => this.onSelect({ type: "edge", id }));
       on(g, "keydown", (e) => {

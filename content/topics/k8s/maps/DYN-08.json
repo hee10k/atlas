@@ -1,0 +1,74 @@
+{
+  "id": "DYN-08",
+  "level": "detail",
+  "title": "장애 난 노드의 Pod을 다른 노드에서 복구하는 순서",
+  "order": 27,
+  "summary": "노드가 응답하지 않으면 컨트롤 플레인이 그 노드를 NotReady로 표시하고 Pod을 내쫓는다. 삭제된 Pod은 ReplicaSet 컨트롤러가 다시 만들고, 스케줄러가 건강한 노드를 골라 kubelet이 실행한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "dp_node",
+      "dp_nodelifecycle",
+      "apiserver",
+      "dp_rsctl",
+      "scheduler",
+      "kubelet"
+    ],
+    "steps": [
+      {
+        "from": "dp_nodelifecycle",
+        "to": "apiserver",
+        "label": "노드 상태 관찰",
+        "explanation": "노드가 멈추거나 네트워크가 끊기면 그 노드의 kubelet은 더 이상 노드 상태를 갱신하지 못한다. 노드 상태 컨트롤러는 API 서버의 Node 객체를 관찰하다가 마지막 갱신이 오래되었음을 발견한다."
+      },
+      {
+        "from": "dp_nodelifecycle",
+        "to": "apiserver",
+        "label": "NotReady·테인트 기록",
+        "explanation": "노드 상태 컨트롤러가 일정 시간 동안 응답이 없는 노드를 NotReady로 표시하고 not-ready 테인트를 추가한다. 이 노드의 Pod은 이제 사용할 수 없는 것으로 다뤄진다."
+      },
+      {
+        "from": "apiserver",
+        "to": "dp_node",
+        "label": "Node 객체에 테인트 반영",
+        "explanation": "테인트는 Node 객체에 저장되는 속성이다. 스케줄러와 다른 컨트롤러는 API 서버의 Node 객체를 읽어 이 노드가 Pod을 받지 말아야 한다는 것을 알게 된다."
+      },
+      {
+        "from": "dp_nodelifecycle",
+        "to": "apiserver",
+        "label": "Pod 삭제",
+        "explanation": "테인트를 견디지 못하는 Pod은 허용 시간(기본 300초)이 지나면 삭제된다. 삭제된 Pod은 돌아오지 않으므로 복제 수를 지키는 컨트롤러가 다른 노드에 대체 Pod을 만들어야 한다."
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver",
+        "label": "Pod 삭제 감지",
+        "explanation": "ReplicaSet 컨트롤러는 자기가 관리하던 Pod 하나가 사라진 것을 API 서버에서 감지한다. 원하는 복제 수보다 하나가 모자라게 된다."
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver",
+        "label": "대체 Pod 생성",
+        "explanation": "부족한 만큼 새 Pod 객체를 만든다. 새 Pod은 이전 Pod과 같은 템플릿에서 나오지만 이름은 새로 생기고, 아직 노드가 정해지지 않은 상태다."
+      },
+      {
+        "from": "scheduler",
+        "to": "apiserver",
+        "label": "다른 노드 선택",
+        "explanation": "스케줄러는 새 Pod을 둘 노드를 고를 때 NotReady 노드의 테인트를 피한다. 자원과 저장소 조건을 만족하는 건강한 노드를 골라 배정을 기록한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver",
+        "label": "새 Pod 발견",
+        "explanation": "배정된 노드의 kubelet이 API 서버를 관찰하다 자기 노드에 배정된 새 Pod을 발견한다. 컨테이너 런타임이 이미지를 내려받아 컨테이너를 실행한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver",
+        "label": "실행 상태 보고",
+        "explanation": "kubelet은 새 Pod이 준비되었다고 API 서버에 보고한다. 준비된 Pod은 Service의 엔드포인트에 들어가 다시 트래픽을 받는다."
+      }
+    ]
+  }
+}

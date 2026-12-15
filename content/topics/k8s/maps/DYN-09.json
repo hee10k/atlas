@@ -1,0 +1,65 @@
+{
+  "id": "DYN-09",
+  "level": "detail",
+  "title": "API 요청이 거치는 인증, 인가, 어드미션",
+  "order": 31,
+  "summary": "API 요청은 인증으로 누구인지, 인가로 해도 되는지, 어드미션으로 객체가 적절한지를 차례로 확인된 뒤에야 etcd에 저장된다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "operator",
+      "apiserver",
+      "sc_authn",
+      "sc_authz",
+      "sc_admission",
+      "etcd"
+    ],
+    "steps": [
+      {
+        "from": "operator",
+        "to": "apiserver",
+        "explanation": "운영자가 kubectl로 API 서버에 요청을 보낸다. 요청에는 클라이언트 인증서나 토큰 같은 자격 증명이 함께 실린다."
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_authn",
+        "explanation": "API 서버는 자격 증명을 인증기에 차례로 넘겨 요청 주체가 누구인지 묻는다. 통과하는 인증기가 없으면 여기서 401로 끝난다."
+      },
+      {
+        "from": "sc_authn",
+        "to": "apiserver",
+        "explanation": "인증기는 사용자 이름과 그룹 목록을 돌려준다. 이후 단계는 이 정보를 기준으로 진행된다."
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_authz",
+        "explanation": "API 서버는 사용자 정보와 요청 내용(자원, 동사, 네임스페이스)을 인가기에 넘긴다. 인가기는 RBAC 규칙과 대조하여 허용 여부를 정한다."
+      },
+      {
+        "from": "sc_authz",
+        "to": "apiserver",
+        "explanation": "허용되면 다음 단계로 가고, 거절되면 403 응답으로 끝난다. 인가를 거절당한 요청은 어드미션에 도달하지 않는다."
+      },
+      {
+        "from": "apiserver",
+        "to": "sc_admission",
+        "explanation": "어드미션은 객체를 수정하는 변형 단계와 검사하는 검증 단계를 차례로 돌린다. Webhook이나 할당량 검사에서 거절되면 요청은 여기서 끝난다."
+      },
+      {
+        "from": "sc_admission",
+        "to": "apiserver",
+        "explanation": "어드미션을 통과한 객체는 비로소 저장될 자격을 얻는다. 변형 단계에서 수정된 내용이 그대로 저장된다."
+      },
+      {
+        "from": "apiserver",
+        "to": "etcd",
+        "explanation": "API 서버가 승인된 객체를 etcd에 저장한다. 이 순간부터 다른 구성 요소가 그 객체를 볼 수 있다."
+      },
+      {
+        "from": "apiserver",
+        "to": "operator",
+        "explanation": "API 서버는 저장된 객체를 운영자에게 돌려준다. 거절된 경우에는 어느 단계에서 왜 거절되었는지가 응답에 담긴다."
+      }
+    ]
+  }
+}

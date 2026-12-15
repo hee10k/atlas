@@ -1,0 +1,122 @@
+{
+  "id": "C3-10",
+  "level": "component",
+  "title": "Deployment 컨트롤러의 내부 구성",
+  "order": 25,
+  "summary": "Deployment 컨트롤러는 Pod 템플릿이 바뀌면 새 ReplicaSet을 늘리고 이전 ReplicaSet을 줄여 교체한다. 전략이 교체 속도를 정하고, 끝난 롤아웃은 리비전으로 남아 롤백에 쓰인다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "dp_strategy",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "dp_rollout",
+        "x": 0,
+        "y": 1,
+        "drill": "DYN-07"
+      },
+      {
+        "id": "dp_deployctl",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "dp_newrs",
+        "x": 2,
+        "y": 0,
+        "drill": "DYN-07"
+      },
+      {
+        "id": "apiserver",
+        "x": 2,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "dp_oldrs",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "dp_rsctl",
+        "x": 3,
+        "y": 1,
+        "drill": "DYN-08"
+      },
+      {
+        "id": "dp_revhist",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "pod",
+        "x": 4,
+        "y": 1,
+        "drill": "C2-04"
+      },
+      {
+        "id": "dp_rollback",
+        "x": 4,
+        "y": 2
+      },
+      {
+        "id": "dp_deploy",
+        "x": 5,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "dp_deployctl",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_newrs"
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_oldrs"
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_strategy"
+      },
+      {
+        "from": "dp_deployctl",
+        "to": "dp_rollout"
+      },
+      {
+        "from": "dp_newrs",
+        "to": "dp_rsctl"
+      },
+      {
+        "from": "dp_oldrs",
+        "to": "dp_rsctl"
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "apiserver"
+      },
+      {
+        "from": "dp_rsctl",
+        "to": "pod"
+      },
+      {
+        "from": "dp_rollback",
+        "to": "dp_deploy"
+      },
+      {
+        "from": "dp_revhist",
+        "to": "dp_rollback"
+      },
+      {
+        "from": "dp_oldrs",
+        "to": "dp_revhist"
+      }
+    ]
+  }
+}

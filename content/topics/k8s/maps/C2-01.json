@@ -15,7 +15,8 @@
       {
         "id": "ingress",
         "x": 1,
-        "y": 0
+        "y": 0,
+        "drill": "C3-07"
       },
       {
         "id": "operator",
@@ -38,6 +39,12 @@
         "id": "registry",
         "x": 3,
         "y": 0
+      },
+      {
+        "id": "dp_deploy",
+        "x": 0,
+        "y": 2,
+        "drill": "C2-08"
       }
     ],
     "edges": [
@@ -60,6 +67,11 @@
       {
         "from": "worker",
         "to": "registry"
+      },
+      {
+        "from": "operator",
+        "to": "dp_deploy",
+        "kind": "admin"
       }
     ]
   }

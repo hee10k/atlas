@@ -2,7 +2,7 @@
   "id": "C3-01",
   "level": "component",
   "title": "컨트롤 플레인의 내부 구성",
-  "order": 3,
+  "order": 6,
   "summary": "API 서버가 모든 요청의 입구다. etcd는 상태를 보관하고, 스케줄러와 컨트롤러 매니저는 API 서버를 통해 상태를 읽고 쓴다.",
   "diagram": {
     "kind": "graph",
@@ -15,7 +15,8 @@
       {
         "id": "apiserver",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "drill": "C3-02"
       },
       {
         "id": "etcd",
@@ -25,12 +26,14 @@
       {
         "id": "scheduler",
         "x": 2,
-        "y": 1
+        "y": 1,
+        "drill": "C3-04"
       },
       {
         "id": "cm",
         "x": 2,
-        "y": 2
+        "y": 2,
+        "drill": "C3-03"
       }
     ],
     "edges": [

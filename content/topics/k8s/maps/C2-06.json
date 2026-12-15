@@ -1,0 +1,116 @@
+{
+  "id": "C2-06",
+  "level": "container",
+  "title": "Service의 종류와 트래픽 경로",
+  "order": 17,
+  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 세 가지 방식으로 접근을 받는다. 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "user",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "ingress",
+        "x": 1,
+        "y": 0,
+        "drill": "C3-07"
+      },
+      {
+        "id": "nw_clusterip",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "nw_lbalancer",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "nw_nodeport",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "kproxy",
+        "x": 2,
+        "y": 1,
+        "drill": "C2-05"
+      },
+      {
+        "id": "pod",
+        "x": 3,
+        "y": 1,
+        "drill": "C2-04"
+      },
+      {
+        "id": "apiserver",
+        "x": 2,
+        "y": 2,
+        "drill": "C3-02"
+      },
+      {
+        "id": "nw_ep",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "cm",
+        "x": 3,
+        "y": 3,
+        "drill": "C3-03"
+      }
+    ],
+    "edges": [
+      {
+        "from": "user",
+        "to": "ingress"
+      },
+      {
+        "from": "ingress",
+        "to": "nw_clusterip"
+      },
+      {
+        "from": "nw_clusterip",
+        "to": "kproxy"
+      },
+      {
+        "from": "user",
+        "to": "nw_nodeport"
+      },
+      {
+        "from": "user",
+        "to": "nw_lbalancer"
+      },
+      {
+        "from": "nw_lbalancer",
+        "to": "nw_nodeport"
+      },
+      {
+        "from": "nw_nodeport",
+        "to": "kproxy"
+      },
+      {
+        "from": "kproxy",
+        "to": "pod"
+      },
+      {
+        "from": "kproxy",
+        "to": "nw_ep",
+        "kind": "data"
+      },
+      {
+        "from": "kproxy",
+        "to": "apiserver",
+        "kind": "admin"
+      },
+      {
+        "from": "cm",
+        "to": "nw_ep",
+        "kind": "admin"
+      }
+    ]
+  }
+}

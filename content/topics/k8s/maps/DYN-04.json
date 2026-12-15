@@ -1,0 +1,74 @@
+{
+  "id": "DYN-04",
+  "level": "detail",
+  "title": "컨테이너 시작과 헬스 검사 통과",
+  "order": 15,
+  "summary": "kubelet이 볼륨을 준비하고 런타임에 샌드박스와 컨테이너 시작을 맡긴 뒤, 헬스 검사를 통과해야 Pod이 준비됨으로 보고된다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": [
+      "kubelet",
+      "wk_volmgr",
+      "cri",
+      "wk_probe",
+      "pod",
+      "apiserver"
+    ],
+    "steps": [
+      {
+        "from": "kubelet",
+        "to": "wk_volmgr",
+        "label": "볼륨 마운트 대기",
+        "explanation": "kubelet은 Pod 정의의 볼륨이 노드에 연결되고 마운트될 때까지 기다린다. 준비가 끝나야 컨테이너를 시작한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "cri",
+        "label": "샌드박스 생성",
+        "explanation": "kubelet은 런타임에 Pod 샌드박스를 먼저 만들어 달라고 요청한다. 샌드박스는 Pod의 네트워크 환경을 보유한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "cri",
+        "label": "컨테이너 시작",
+        "explanation": "런타임은 이미지가 노드에 없으면 레지스트리에서 내려받은 뒤, 샌드박스 안에 앱 컨테이너를 만들어 실행한다."
+      },
+      {
+        "from": "cri",
+        "to": "kubelet",
+        "label": "시작 완료",
+        "explanation": "컨테이너 프로세스가 뜨면 런타임이 실행 중 상태를 kubelet에 돌려준다."
+      },
+      {
+        "from": "kubelet",
+        "to": "wk_probe",
+        "label": "헬스 검사 시작",
+        "explanation": "kubelet은 Pod 정의에 있는 검사를 주기적으로 수행한다. startup 검사가 있으면 그것을 먼저 통과해야 활성·준비 검사가 시작된다."
+      },
+      {
+        "from": "wk_probe",
+        "to": "pod",
+        "label": "검사 요청",
+        "explanation": "HTTP 검사는 Pod의 IP로 직접 요청을 보내고, exec 검사는 런타임에 컨테이너 안 명령 실행을 맡긴다."
+      },
+      {
+        "from": "pod",
+        "to": "wk_probe",
+        "label": "응답",
+        "explanation": "컨테이너가 정상 응답하면 검사를 통과한다. 응답이 없거나 실패 코드가 반복되면 실패로 기록된다."
+      },
+      {
+        "from": "wk_probe",
+        "to": "kubelet",
+        "label": "검사 결과",
+        "explanation": "준비 검사를 통과하면 컨테이너는 준비됨 상태가 된다. 활성 검사에 실패하면 kubelet이 컨테이너를 다시 시작한다."
+      },
+      {
+        "from": "kubelet",
+        "to": "apiserver",
+        "label": "Ready 상태 보고",
+        "explanation": "kubelet은 Pod이 준비되었음을 API 서버에 보고한다. 그래야 Service가 이 Pod을 끝점으로 선택해 트래픽을 보낸다."
+      }
+    ]
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "id": "C3-02",
+  "level": "component",
+  "title": "API 서버의 요청 처리 단계",
+  "order": 7,
+  "summary": "API 서버에 들어온 요청은 인증, 인가, 변경 승인, 스키마 검증, 검증 승인을 차례로 통과해야 etcd에 저장된다. 저장된 변화는 감시 스트림으로 클라이언트에게 전해진다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "operator",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "apiserver",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "etcd",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "cp_authn",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "cp_authz",
+        "x": 2,
+        "y": 1,
+        "drill": "C2-09"
+      },
+      {
+        "id": "cp_mutating",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "cp_validate",
+        "x": 2,
+        "y": 3
+      },
+      {
+        "id": "cp_validating",
+        "x": 2,
+        "y": 4
+      },
+      {
+        "id": "cp_webhook",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "cp_openapi",
+        "x": 3,
+        "y": 3
+      },
+      {
+        "id": "cp_watch",
+        "x": 1,
+        "y": 4
+      },
+      {
+        "id": "kubelet",
+        "x": 0,
+        "y": 4,
+        "drill": "C3-05"
+      }
+    ],
+    "edges": [
+      {
+        "from": "operator",
+        "to": "apiserver"
+      },
+      {
+        "from": "apiserver",
+        "to": "cp_authn"
+      },
+      {
+        "from": "cp_authn",
+        "to": "cp_authz"
+      },
+      {
+        "from": "cp_authz",
+        "to": "cp_mutating"
+      },
+      {
+        "from": "cp_mutating",
+        "to": "cp_validate"
+      },
+      {
+        "from": "cp_validate",
+        "to": "cp_validating"
+      },
+      {
+        "from": "cp_mutating",
+        "to": "cp_webhook"
+      },
+      {
+        "from": "cp_openapi",
+        "to": "cp_validate",
+        "kind": "data"
+      },
+      {
+        "from": "cp_validating",
+        "to": "apiserver"
+      },
+      {
+        "from": "apiserver",
+        "to": "etcd",
+        "kind": "data"
+      },
+      {
+        "from": "apiserver",
+        "to": "cp_watch"
+      },
+      {
+        "from": "cp_watch",
+        "to": "kubelet",
+        "kind": "data"
+      }
+    ]
+  }
+}

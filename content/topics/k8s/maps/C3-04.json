@@ -1,0 +1,120 @@
+{
+  "id": "C3-04",
+  "level": "component",
+  "title": "스케줄러의 노드 선택",
+  "order": 9,
+  "summary": "스케줄러는 대기 중인 Pod을 큐에서 꺼내 필터링으로 실행 가능한 노드를 걸러내고, 점수 계산으로 가장 적합한 노드를 골라 API 서버에 기록한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "cp_affinity",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "cp_taint",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "cp_node_res",
+        "x": 4,
+        "y": 0
+      },
+      {
+        "id": "scheduler",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "cp_sched_queue",
+        "x": 2,
+        "y": 1,
+        "drill": "DYN-03"
+      },
+      {
+        "id": "cp_filter",
+        "x": 3,
+        "y": 1,
+        "drill": "DYN-03"
+      },
+      {
+        "id": "cp_score",
+        "x": 4,
+        "y": 1,
+        "drill": "DYN-03"
+      },
+      {
+        "id": "cp_bind",
+        "x": 5,
+        "y": 1,
+        "drill": "DYN-03"
+      },
+      {
+        "id": "worker",
+        "x": 4,
+        "y": 2
+      },
+      {
+        "id": "apiserver",
+        "x": 1,
+        "y": 3,
+        "drill": "C3-02"
+      }
+    ],
+    "edges": [
+      {
+        "from": "apiserver",
+        "to": "scheduler",
+        "kind": "data"
+      },
+      {
+        "from": "scheduler",
+        "to": "cp_sched_queue"
+      },
+      {
+        "from": "cp_sched_queue",
+        "to": "cp_filter"
+      },
+      {
+        "from": "worker",
+        "to": "cp_filter",
+        "kind": "data"
+      },
+      {
+        "from": "cp_taint",
+        "to": "cp_filter",
+        "kind": "data"
+      },
+      {
+        "from": "cp_affinity",
+        "to": "cp_filter",
+        "kind": "data"
+      },
+      {
+        "from": "cp_node_res",
+        "to": "cp_filter",
+        "kind": "data"
+      },
+      {
+        "from": "cp_filter",
+        "to": "cp_score"
+      },
+      {
+        "from": "cp_node_res",
+        "to": "cp_score",
+        "kind": "data"
+      },
+      {
+        "from": "cp_score",
+        "to": "cp_bind"
+      },
+      {
+        "from": "cp_bind",
+        "to": "apiserver",
+        "kind": "admin"
+      }
+    ]
+  }
+}

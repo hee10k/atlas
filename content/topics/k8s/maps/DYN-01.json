@@ -2,7 +2,7 @@
   "id": "DYN-01",
   "level": "detail",
   "title": "Pod이 실행되기까지",
-  "order": 5,
+  "order": 12,
   "summary": "운영자가 배포를 요청하면 API 서버가 상태를 저장하고, 스케줄러가 노드를 정하고, kubelet이 그 Pod을 발견하여 컨테이너 런타임에 실행을 맡긴다.",
   "diagram": {
     "kind": "sequence",

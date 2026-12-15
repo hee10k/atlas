@@ -1,0 +1,109 @@
+{
+  "id": "C3-08",
+  "level": "component",
+  "title": "CoreDNS의 내부 구성",
+  "order": 19,
+  "summary": "Pod의 DNS 질의는 kube-dns Service를 지나 CoreDNS에 닿는다. CoreDNS는 API 서버에서 받은 Service 정보로 내부 이름을 응답하고 외부 이름은 업스트림 DNS에 넘긴다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "kubelet",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-05"
+      },
+      {
+        "id": "nw_resolv",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "pod",
+        "x": 2,
+        "y": 0,
+        "drill": "C2-04"
+      },
+      {
+        "id": "nw_upstream",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "nw_dnssvc",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "nw_dns",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "apiserver",
+        "x": 3,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "kproxy",
+        "x": 1,
+        "y": 2,
+        "drill": "C2-05"
+      },
+      {
+        "id": "nw_dnszone",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "nw_dnsrecord",
+        "x": 3,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "kubelet",
+        "to": "nw_resolv",
+        "kind": "admin"
+      },
+      {
+        "from": "nw_resolv",
+        "to": "pod",
+        "kind": "admin"
+      },
+      {
+        "from": "pod",
+        "to": "nw_dnssvc"
+      },
+      {
+        "from": "nw_dnssvc",
+        "to": "kproxy"
+      },
+      {
+        "from": "kproxy",
+        "to": "nw_dns"
+      },
+      {
+        "from": "nw_dns",
+        "to": "apiserver",
+        "kind": "data"
+      },
+      {
+        "from": "nw_dns",
+        "to": "nw_upstream"
+      },
+      {
+        "from": "nw_dnszone",
+        "to": "nw_dnsrecord",
+        "kind": "data"
+      },
+      {
+        "from": "nw_dnsrecord",
+        "to": "nw_dns",
+        "kind": "data"
+      }
+    ]
+  }
+}
