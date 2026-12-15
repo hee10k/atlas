@@ -205,3 +205,14 @@ test("좁은 화면에서는 사이드바가 접힌 채로 시작하고 설명 �
   await page.locator("#detail-open").click();
   await expect(page.locator("#sidebar")).toBeHidden();
 });
+
+test("목차를 열면 모든 지도가 나오고 메뉴 버튼으로 다시 닫는다", async ({ page }) => {
+  await page.goto("/#/k8s/C1-01");
+  await page.locator("#menu").click();
+  await expect(page.locator("#toc li")).toHaveCount(31);
+  await expect(page.locator("#toc li [aria-current=\"page\"]")).toHaveText("클러스터 전체 구성");
+  // 패널이 머리글을 덮으면 메뉴 버튼을 다시 누를 수 없다.
+  await page.locator("#menu").click({ timeout: 5000 });
+  await expect(page.locator("#toc")).toBeHidden();
+  await expect(page.locator("#menu")).toHaveAttribute("aria-expanded", "false");
+});
