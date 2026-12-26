@@ -1,16 +1,17 @@
 import { svg } from "./dom.ts";
+import { createNodeGlyphSvg, resolveNodeGlyph } from "./icons.ts";
+import { resolveNodeTone } from "./graph.ts";
 import { DASH, DEFAULT_EDGE_KINDS, stepId, type EdgeKind, type Map, type TopicBundle } from "./types.ts";
 
-const HEAD = 40;        // 참여자 이름칸의 높이
-const ROW = 56;         // 단계 하나의 높이
-const LANE = 240;       // 참여자 사이의 간격
-const SIDE = 80;   // 참여자 이름 상자(폭 140)가 가장자리에서 잘리지 않게 한다
+const HEAD = 54;        // 참여자 카드 높이
+const ROW = 60;         // 단계 하나의 높이
+const LANE = 248;       // 참여자 사이의 간격
+const SIDE = 96;        // 가장자리 여백
 
 export class Sequence {
   readonly root: SVGSVGElement;
   readonly size: { width: number; height: number };
   readonly steps: number;
-  /** 현재 보이는 단계. -1이면 어떤 단계도 진하지 않다. */
   current = -1;
   private readonly stepEls: SVGGElement[] = [];
 
@@ -23,18 +24,21 @@ export class Sequence {
     const kinds: Record<string, EdgeKind> = { ...DEFAULT_EDGE_KINDS, ...bundle.topic.edgeKinds };
     const actors = diagram.participants;
     this.steps = diagram.steps.length;
-    this.size = { width: SIDE * 2 + LANE * (actors.length - 1), height: HEAD + ROW * this.steps + 20 };
-    // 스타일시트의 순서 다이어그램 규칙은 모두 .seq 아래에 있다.
-    this.root = svg("svg", { class: "seq", width: this.size.width, height: this.size.height, role: "group" });
+    this.size = { width: SIDE * 2 + LANE * (actors.length - 1), height: HEAD + ROW * this.steps + 30 };
+    this.root = svg("svg", { class: "seq", width: this.size.width, height: this.size.height, role: "group", "aria-label": map.title });
     const lane = (i: number): number => SIDE + i * LANE;
 
     actors.forEach((id, i) => {
-      const name = bundle.elements.nodes[id]!.name;
-      const g = svg("g", { class: "actor", transform: `translate(${lane(i)} 0)` });
+      const info = bundle.elements.nodes[id]!;
+      const tone = resolveNodeTone(info.kind);
+      const glyph = resolveNodeGlyph(info.kind, id);
+      const g = svg("g", { class: "actor", "data-tone": tone, transform: `translate(${lane(i)} 0)` });
       g.append(
-        svg("rect", { x: -72, y: 6, width: 144, height: 32, rx: 8 }),
-        svg("text", { y: 26 }, name),
-        svg("line", { class: "lifeline", x1: 0, y1: HEAD, x2: 0, y2: this.size.height - 10 }),
+        svg("line", { class: "lifeline", x1: 0, y1: HEAD - 4, x2: 0, y2: this.size.height - 14 }),
+        svg("rect", { class: "actor-box", x: -82, y: 6, width: 164, height: 40, rx: 11 }),
+        svg("rect", { class: "actor-icon-chip", x: -73, y: 15, width: 22, height: 22, rx: 7 }),
+        createNodeGlyphSvg(glyph, -70, 18),
+        svg("text", { x: 10, y: 26, "dominant-baseline": "central" }, info.name),
       );
       this.root.append(g);
     });
@@ -48,18 +52,20 @@ export class Sequence {
       const x1 = lane(from);
       const x2 = lane(to);
       const y = HEAD + ROW * index + ROW / 2;
-      const g = svg("g", { class: "msg future", "data-index": index });
+      const g = svg("g", { class: "msg future", "data-index": index, role: "button", tabindex: 0, "aria-label": `단계 ${index + 1}: ${label}` });
       g.append(
-        svg("path", { class: "line", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
+        svg("path", { class: "line-glow", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 7, "stroke-linecap": "round" }),
+        svg("path", { class: "line", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 2.2, "stroke-dasharray": DASH[kind.pattern] }),
         svg("path", { class: "head", d: `M${x2},${y} l${x2 > x1 ? -10 : 10},-5 l0,10 z`, fill: kind.color }),
-        svg("text", { x: (x1 + x2) / 2, y: y - 8 }, label),
+        svg("circle", { class: "step-num-bg", cx: x1, cy: y, r: 9, fill: kind.color }),
+        svg("text", { class: "step-num", x: x1, y, "dominant-baseline": "central" }, String(index + 1)),
+        svg("text", { class: "msg-label", x: (x1 + x2) / 2, y: y - 10 }, label),
       );
       this.stepEls.push(g);
       this.root.append(g);
     });
   }
 
-  /** current까지의 단계를 보이게 한다. 음수이면 어떤 단계도 보이지 않는다. */
   show(current: number): void {
     this.current = current;
     this.stepEls.forEach((el, i) => {
@@ -72,11 +78,9 @@ export interface PlayerOptions {
   sequence: Sequence;
   speedSelect: HTMLSelectElement;
   onStep: (index: number) => void;
-  /** 처음 재생할 단계. 없으면 현재 단계부터다. 단계를 건너뛴 직후에는 화면이 갱신되기 전이므로 직접 넘겨야 한다. */
   from?: number;
 }
 
-/** 재생 상태를 갖고 있지 않다. 호출할 때마다 타이머를 새로 시작한다. */
 export function startPlayback(options: PlayerOptions): () => void {
   const { sequence, speedSelect, onStep, from } = options;
   let index = from ?? sequence.current;
@@ -88,7 +92,6 @@ export function startPlayback(options: PlayerOptions): () => void {
       return;
     }
     onStep(index);
-    // 속도 값이 0이거나 숫자가 아니면 1배속으로 본다. 그대로 나누면 간격이 1ms가 되어 단계가 쏟아진다.
   }, Math.max(1, 1200 / (Number(speedSelect.value) || 1)));
   function stop(): void {
     if (timer) clearInterval(timer);

@@ -1,4 +1,5 @@
 import { on, svg } from "./dom.ts";
+import { createNodeGlyphSvg, resolveNodeGlyph } from "./icons.ts";
 import { CELL, boundsOf, fixedOf, groupBounds, layoutGraph, type PlacedNode } from "./layout.ts";
 import {
   DASH,
@@ -24,6 +25,13 @@ export interface Box {
   b: number;
 }
 
+export interface ParentContextInfo {
+  parentMapId: string;
+  parentMapTitle: string;
+  parentNodeName: string;
+  levelLabel: string;
+}
+
 const BI_OFFSET = 18;
 const PILL_HEIGHT = 22;
 const PILL_PAD_X = 18;
@@ -35,11 +43,7 @@ export type NodeTone = "sky" | "teal" | "amber" | "violet" | "rose" | "slate";
 /** 노드의 역할 분류(kind)를 시각 계층 톤으로 매핑한다. */
 export function resolveNodeTone(kind: string): NodeTone {
   const k = kind.trim().toLowerCase();
-  if (
-    k === "위험" || k === "장애" || k === "예외"
-  ) {
-    return "rose";
-  }
+  if (k === "위험" || k === "장애" || k === "예외") return "rose";
   if (
     k === "외부" || k === "외부 시스템" || k === "client" || k === "앱" ||
     k === "abi" || k === "트랩" || k === "진입점" || k === "호출" ||
@@ -149,7 +153,6 @@ function edgeKinds(bundle: TopicBundle): Record<string, EdgeKind> {
   return { ...DEFAULT_EDGE_KINDS, ...bundle.topic.edgeKinds };
 }
 
-/** 글자 수로 텍스트 폭을 추정한다. 한글·전각은 넓고 영문 좁은 글자는 좁다. */
 function estimateTextWidth(text: string, size = 12): number {
   const ratio = size / 12;
   let w = 0;
@@ -162,7 +165,6 @@ function estimateTextWidth(text: string, size = 12): number {
   return w * ratio;
 }
 
-/** 지정한 최대 폭을 넘지 않도록 문자열 끝을 말줄임표로 줄인다. */
 function truncateText(text: string, maxWidth: number, size: number): string {
   if (estimateTextWidth(text, size) <= maxWidth) return text;
   let out = "";
@@ -185,11 +187,9 @@ interface EdgeLine {
   midY?: number;
 }
 
-/** 더블클릭을 기다리는 시간. 이 안에 두 번째 클릭이 오면 선택하지 않는다. */
 const CLICK_DELAY_MS = 200;
-
-/** 한 노드의 한 변에 여러 선이 붙으면 서로 겹친다. 선마다 번호를 매겨 위치를 조금씩 다르게 한다. */
 const SLOT = 24;
+
 function offset(index: number, count: number): number {
   return (index - (count - 1) / 2) * SLOT;
 }
@@ -248,11 +248,12 @@ export class Graph {
   private readonly onSelect: (selection: Selection) => void;
   private readonly onOpen: (nodeId: string) => void;
   private readonly onPortal?: (mapId: string) => void;
+  private readonly onZoomOut?: () => void;
   private readonly nodeEls = new BuiltInMap<string, SVGGElement>();
+  private readonly drillEls = new BuiltInMap<string, SVGGElement>();
   private readonly portalEls = new BuiltInMap<string, SVGGElement>();
   private readonly edgeEls = new BuiltInMap<string, SVGGElement>();
   private readonly faultEls: SVGGElement[] = [];
-  /** 아직 실행되지 않은 클릭 선택 타이머. 지도가 사라질 때 취소한다. */
   private readonly pendingSelections = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -261,12 +262,15 @@ export class Graph {
     onSelect: (selection: Selection) => void,
     onOpen: (nodeId: string) => void,
     onPortal?: (mapId: string) => void,
+    parentContext?: ParentContextInfo | null,
+    onZoomOut?: () => void,
   ) {
     this.map = map;
     this.bundle = bundle;
     this.onSelect = onSelect;
     this.onOpen = onOpen;
     this.onPortal = onPortal;
+    this.onZoomOut = onZoomOut;
     const diagram = map.diagram;
     if (diagram.kind !== "graph") throw new Error(`${map.id}: 지도가 아니다`);
     this.placed = layoutGraph(
@@ -275,12 +279,23 @@ export class Graph {
       fixedOf(diagram.nodes),
     );
     const groups = groupBounds(diagram.groups, this.placed, diagram.nodes);
-    this.size = boundsOf(this.placed, groups);
+    const baseSize = boundsOf(this.placed, groups);
 
-    const minX = Math.min(0, ...groups.map((g) => g.x - 12));
-    const minY = Math.min(0, ...groups.map((g) => g.y - 12));
-    const viewW = this.size.width - minX;
-    const viewH = this.size.height - minY;
+    // L2~L4 하위 지도는 상위 노드의 내부 공간임을 보여 주는 아키텍처 경계 프레임 여백을 확보한다.
+    const hasParent = Boolean(parentContext);
+    const framePadX = hasParent ? 38 : 12;
+    const framePadTop = hasParent ? 68 : 12;
+    const framePadBottom = hasParent ? 34 : 12;
+
+    const contentMinX = Math.min(0, ...groups.map((g) => g.x), ...this.placed.map((p) => p.x));
+    const contentMinY = Math.min(0, ...groups.map((g) => g.y), ...this.placed.map((p) => p.y));
+    const minX = contentMinX - framePadX;
+    const minY = contentMinY - framePadTop;
+    const maxX = Math.max(baseSize.width, ...groups.map((g) => g.x + g.width), ...this.placed.map((p) => p.x + CELL.width)) + framePadX;
+    const maxY = Math.max(baseSize.height, ...groups.map((g) => g.y + g.height), ...this.placed.map((p) => p.y + CELL.height)) + framePadBottom;
+
+    const viewW = maxX - minX;
+    const viewH = maxY - minY;
     this.origin = { x: minX, y: minY };
     this.size = { width: viewW, height: viewH };
 
@@ -289,28 +304,105 @@ export class Graph {
       height: viewH,
       viewBox: `${minX} ${minY} ${viewW} ${viewH}`,
       role: "group",
+      "aria-label": map.title,
     });
 
     clipSeq += 1;
     const clipId = `atlas-node-clip-${clipSeq}`;
+    const sheenId = `atlas-card-sheen-${clipSeq}`;
     const defs = svg(
       "defs",
       {},
       svg(
         "clipPath",
         { id: clipId },
-        svg("rect", { x: 10, y: 0, width: CELL.width - 20, height: CELL.height, rx: 8 }),
+        svg("rect", { x: 10, y: 0, width: CELL.width - 20, height: CELL.height, rx: 10 }),
+      ),
+      svg(
+        "linearGradient",
+        { id: sheenId, x1: "0%", y1: "0%", x2: "0%", y2: "100%" },
+        svg("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.52" }),
+        svg("stop", { offset: "45%", "stop-color": "#ffffff", "stop-opacity": "0.06" }),
+        svg("stop", { offset: "100%", "stop-color": "#0f172a", "stop-opacity": "0.03" }),
       ),
     );
     this.root.append(defs);
+
+    // L2~L4 상위 컨텍스트 공간 프레임 (상위 노드 내부임을 시각적으로 표현 + 원클릭 ↑ 상위 보기)
+    if (parentContext) {
+      const fx = minX + 10;
+      const fy = minY + 14;
+      const fw = viewW - 20;
+      const fh = viewH - 24;
+      const titleText = `${parentContext.parentNodeName} 내부 · ${parentContext.levelLabel}`;
+      const tabW = Math.min(fw - 130, Math.max(150, Math.ceil(estimateTextWidth(titleText, 12)) + 26));
+      const upLabel = "↑ 상위로";
+      const upW = 76;
+      const pf = svg("g", { class: "parent-frame" });
+      // 코너 브래킷(설계 청사진 모서리 앵커)
+      const c = 16;
+      const corners = [
+        `M${fx},${fy + c} L${fx},${fy} L${fx + c},${fy}`,
+        `M${fx + fw - c},${fy} L${fx + fw},${fy} L${fx + fw},${fy + c}`,
+        `M${fx},${fy + fh - c} L${fx},${fy + fh} L${fx + c},${fy + fh}`,
+        `M${fx + fw - c},${fy + fh} L${fx + fw},${fy + fh} L${fx + fw},${fy + fh - c}`,
+      ];
+      pf.append(
+        svg("rect", { class: "parent-rect", x: fx, y: fy, width: fw, height: fh, rx: 18 }),
+        ...corners.map((d) => svg("path", { class: "parent-corner", d, fill: "none" })),
+        svg("rect", { class: "parent-tab-bg", x: fx + 18, y: fy - 12, width: tabW, height: 24, rx: 12 }),
+        svg("text", {
+          class: "parent-tab-text",
+          x: fx + 18 + tabW / 2,
+          y: fy,
+          "dominant-baseline": "central",
+          "text-anchor": "middle",
+        }, truncateText(titleText, tabW - 18, 12)),
+      );
+      if (this.onZoomOut) {
+        const upBtn = svg("g", {
+          class: "parent-up-btn",
+          transform: `translate(${fx + fw - upW - 18} ${fy - 12})`,
+          role: "button",
+          tabindex: 0,
+          "aria-label": `${parentContext.parentMapTitle} 상위 지도로 돌아가기`,
+        });
+        upBtn.append(
+          svg("rect", { class: "parent-up-pill", x: 0, y: 0, width: upW, height: 24, rx: 12 }),
+          svg("text", {
+            class: "parent-up-text",
+            x: upW / 2,
+            y: 12,
+            "dominant-baseline": "central",
+            "text-anchor": "middle",
+          }, upLabel),
+        );
+        const goUp = (e: Event): void => {
+          e.stopPropagation();
+          this.onZoomOut?.();
+        };
+        on(upBtn, "click", goUp);
+        on(upBtn, "keydown", (e) => {
+          if (isActivate(e)) {
+            e.preventDefault();
+            goUp(e);
+          }
+        });
+        pf.append(upBtn);
+      }
+      this.root.append(pf);
+    }
 
     const byId = new BuiltInMap(this.placed.map((n) => [n.id, n] as const));
     const kinds = edgeKinds(bundle);
 
     const occupied: Box[] = diagram.nodes.map((node) => {
       const p = byId.get(node.id)!;
-      return { l: p.x - 4, r: p.x + CELL.width + 4, t: p.y - 4, b: p.y + CELL.height + 4 };
+      return { l: p.x - 4, r: p.x + CELL.width + 4, t: p.y - 4, b: p.y + CELL.height + (node.drill ? 10 : 4) };
     });
+    if (parentContext) {
+      occupied.push({ l: minX, r: maxX, t: minY, b: minY + 34 });
+    }
 
     // 그룹 배경은 선과 노드 뒤쪽에 그리고, 그룹 제목 알약 영역은 선 라벨 충돌 회피 목록에 등록한다.
     for (const grp of groups) {
@@ -334,7 +426,6 @@ export class Graph {
       this.root.append(g);
     }
 
-    // 각 노드에서 나가는 선과 들어오는 선에 번호를 매기고 양방향 집합을 만든다.
     const edgeSet = new Set(diagram.edges.map((e) => edgeId(e.from, e.to)));
     const outCount = new BuiltInMap<string, number>();
     const inCount = new BuiltInMap<string, number>();
@@ -366,9 +457,10 @@ export class Graph {
       const g = svg("g", { class: "edge", "data-id": id, role: "button", tabindex: 0, "aria-label": `${info.label} (${id})` });
       g.append(
         svg("path", { class: "hit", d }),
+        svg("path", { class: "edge-glow", d, fill: "none", stroke: kind.color, "stroke-width": 7, "stroke-linecap": "round" }),
         svg("path", { class: "line edge-path", d, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
         svg("path", { class: "head", d: head, fill: kind.color }),
-        svg("rect", { class: "edge-pill", x: pos.x - pw / 2, y: pos.y - PILL_HEIGHT / 2, width: pw, height: PILL_HEIGHT, rx: 6 }),
+        svg("rect", { class: "edge-pill", x: pos.x - pw / 2, y: pos.y - PILL_HEIGHT / 2, width: pw, height: PILL_HEIGHT, rx: 7 }),
         svg("text", {
           class: "edge-label",
           x: pos.x,
@@ -377,7 +469,10 @@ export class Graph {
           "text-anchor": "middle",
         }, info.label),
       );
-      on(g, "click", () => this.onSelect({ type: "edge", id }));
+      on(g, "click", (e) => {
+        e.stopPropagation();
+        this.onSelect({ type: "edge", id });
+      });
       on(g, "keydown", (e) => {
         if (isActivate(e)) {
           e.preventDefault();
@@ -388,35 +483,46 @@ export class Graph {
       this.root.append(g);
     }
 
+    const drillLayer = svg("g", { class: "drill-layer" });
     const portalLayer = svg("g", { class: "portal-layer" });
 
     for (const node of diagram.nodes) {
       const { x, y } = byId.get(node.id)!;
       const info = bundle.elements.nodes[node.id]!;
       const hasRightBadges = Boolean(node.drill || node.portal);
-      const maxKindW = CELL.width - (node.drill && node.portal ? 78 : hasRightBadges ? 54 : 24);
-      const kindLabel = truncateText(info.kind, maxKindW - 14, 10.5);
-      const kindPillW = Math.min(maxKindW, Math.max(38, Math.ceil(estimateTextWidth(kindLabel, 10.5)) + 14));
+      const rightReserve = node.drill && node.portal ? 76 : hasRightBadges ? 50 : 18;
+      const maxKindW = Math.max(44, CELL.width - 38 - rightReserve);
+      const kindLabel = truncateText(info.kind, maxKindW - 14, 10);
+      const kindPillW = Math.min(maxKindW, Math.max(36, Math.ceil(estimateTextWidth(kindLabel, 10)) + 14));
       const nameText = truncateText(info.name, CELL.width - 24, 14);
       const hasRole = Boolean(info.roleLine);
-
       const tone = resolveNodeTone(info.kind);
+      const glyph = resolveNodeGlyph(info.kind, node.id);
+
       const g = svg("g", {
-        class: "node",
+        class: node.drill ? "node drillable" : "node",
         "data-id": node.id,
         "data-tone": tone,
         transform: `translate(${x} ${y})`,
         role: "button",
         tabindex: 0,
-        "aria-label": info.name,
+        "aria-label": node.drill ? `${info.name} (하위 지도 있음)` : info.name,
       });
+
+      // 드릴다운 가능한 노드는 카드 아래로 중첩 레이어 실루엣을 살짝 드러내 깊이감을 시각화한다.
+      if (node.drill) {
+        g.append(
+          svg("rect", { class: "stack-layer stack-2", x: 14, y: 7, width: CELL.width - 28, height: CELL.height, rx: 11 }),
+          svg("rect", { class: "stack-layer stack-1", x: 7, y: 3.5, width: CELL.width - 14, height: CELL.height, rx: 11 }),
+        );
+      }
 
       const nameEl = svg(
         "text",
         {
           class: "node-name",
           x: CELL.width / 2,
-          y: hasRole ? 50 : 58,
+          y: hasRole ? 54 : 60,
           "dominant-baseline": "central",
           "text-anchor": "middle",
           "clip-path": `url(#${clipId})`,
@@ -426,12 +532,15 @@ export class Graph {
       if (nameText !== info.name) nameEl.append(svg("title", {}, info.name));
 
       g.append(
-        svg("rect", { class: "node-box", width: CELL.width, height: CELL.height, rx: 10 }),
-        svg("rect", { class: "kind-pill", x: 12, y: 11, width: kindPillW, height: 18, rx: 9 }),
+        svg("rect", { class: "node-box", width: CELL.width, height: CELL.height, rx: 12 }),
+        svg("rect", { class: "node-sheen", width: CELL.width, height: CELL.height, rx: 12, fill: `url(#${sheenId})`, "pointer-events": "none" }),
+        svg("rect", { class: "icon-chip", x: 11, y: 10, width: 22, height: 22, rx: 7 }),
+        createNodeGlyphSvg(glyph, 14, 13),
+        svg("rect", { class: "kind-pill", x: 37, y: 12, width: kindPillW, height: 18, rx: 9 }),
         svg("text", {
           class: "kind",
-          x: 12 + kindPillW / 2,
-          y: 20,
+          x: 37 + kindPillW / 2,
+          y: 21,
           "dominant-baseline": "central",
           "text-anchor": "middle",
         }, kindLabel),
@@ -439,13 +548,13 @@ export class Graph {
       );
 
       if (info.roleLine) {
-        const roleText = truncateText(info.roleLine, CELL.width - 24, 11.5);
+        const roleText = truncateText(info.roleLine, CELL.width - 24, 11.2);
         const roleEl = svg(
           "text",
           {
             class: "role-line",
             x: CELL.width / 2,
-            y: 74,
+            y: 77,
             "dominant-baseline": "central",
             "text-anchor": "middle",
             "clip-path": `url(#${clipId})`,
@@ -457,9 +566,8 @@ export class Graph {
       }
 
       if (node.portal) {
-        const portalCx = node.drill ? CELL.width - 41 : CELL.width - 17;
+        const portalCx = node.drill ? CELL.width - 43 : CELL.width - 18;
         const portalTarget = node.portal;
-        // 중첩된 role="button"을 피하기 위해 포털 배지는 g.node 바깥의 형제 레이어에 둔다.
         const portalBadge = svg("g", {
           class: "portal-badge",
           "data-node-id": node.id,
@@ -469,11 +577,11 @@ export class Graph {
           "aria-label": `연결 지도로 이동 (${portalTarget})`,
         });
         portalBadge.append(
-          svg("circle", { class: "portal", cx: portalCx, cy: 20, r: 9.5 }),
+          svg("circle", { class: "portal", cx: portalCx, cy: 21, r: 10 }),
           svg("text", {
             class: "portal-mark",
             x: portalCx,
-            y: 20,
+            y: 21,
             "dominant-baseline": "central",
             "text-anchor": "middle",
           }, "↗"),
@@ -494,20 +602,45 @@ export class Graph {
         portalLayer.append(portalBadge);
       }
 
+      // 독립 클릭 가능한 + 줌인 버튼(형제 레이어: 중첩 role="button" 금지, 원클릭 즉시 하위 레이어 줌인)
       if (node.drill) {
-        g.append(
-          svg("circle", { class: "drill", cx: CELL.width - 17, cy: 20, r: 9.5 }),
-          svg("text", {
-            class: "drill-mark",
-            x: CELL.width - 17,
-            y: 20,
-            "dominant-baseline": "central",
-            "text-anchor": "middle",
-          }, "+"),
+        const drillBadge = svg("g", {
+          class: "drill-badge",
+          "data-node-id": node.id,
+          transform: `translate(${x} ${y})`,
+          role: "button",
+          tabindex: 0,
+          "aria-label": `${info.name} 내부 지도로 확대`,
+        });
+        drillBadge.append(
+          svg("title", {}, `${info.name} 내부 지도로 확대`),
+          svg("circle", { class: "drill", cx: CELL.width - 18, cy: 21, r: 10.5 }),
+          svg("path", {
+            class: "drill-plus",
+            d: `M${CELL.width - 18},16.8 V25.2 M${CELL.width - 22.2},21 H${CELL.width - 13.8}`,
+            fill: "none",
+            "stroke-width": 1.8,
+            "stroke-linecap": "round",
+          }),
         );
+        const openChild = (e: Event): void => {
+          e.stopPropagation();
+          this.onOpen(node.id);
+        };
+        on(drillBadge, "click", openChild);
+        on(drillBadge, "dblclick", (e) => e.stopPropagation());
+        on(drillBadge, "mouseenter", () => g.classList.add("drill-hover"));
+        on(drillBadge, "mouseleave", () => g.classList.remove("drill-hover"));
+        on(drillBadge, "keydown", (e) => {
+          if (isActivate(e)) {
+            e.preventDefault();
+            openChild(e);
+          }
+        });
+        this.drillEls.set(node.id, drillBadge);
+        drillLayer.append(drillBadge);
       }
 
-      // 더블클릭은 클릭 두 번으로 전달된다. 클릭을 조금 기다렸다가 선택하면 더블클릭일 때 선택을 막을 수 있다.
       let pending: ReturnType<typeof setTimeout> | undefined;
       on(g, "click", (e) => {
         e.stopPropagation();
@@ -540,13 +673,26 @@ export class Graph {
     }
 
     if (portalLayer.childNodes.length) this.root.append(portalLayer);
+    if (drillLayer.childNodes.length) this.root.append(drillLayer);
   }
 
-  /** 선택을 화면에 반영한다. 선이 선택되면 그 선과 양 끝 노드만 밝게 한다. */
+  /** 하위 레이어에서 상위 지도로 복귀할 때 방금 빠져나온 노드에 짧은 파동 강조를 준다. */
+  pulseNode(nodeId: string): void {
+    const el = this.nodeEls.get(nodeId);
+    if (!el) return;
+    el.classList.remove("exit-pulse");
+    void el.getBoundingClientRect();
+    el.classList.add("exit-pulse");
+    const timer = setTimeout(() => {
+      this.pendingSelections.delete(timer);
+      el.classList.remove("exit-pulse");
+    }, 950);
+    this.pendingSelections.add(timer);
+  }
+
   select(selection: Selection | null): void {
     const ends = new Set<string>();
     if (selection?.type === "edge") {
-      // 노드 ID에는 "--"가 들어올 수 있어 선 ID를 나누지 않는다. 설명에 든 양 끝을 쓴다.
       const info = this.bundle.elements.edges[selection.id]!;
       ends.add(info.from);
       ends.add(info.to);
@@ -561,6 +707,11 @@ export class Graph {
         portalEl.classList.toggle("lit", lit);
         portalEl.classList.toggle("faded", faded);
       }
+      const drillEl = this.drillEls.get(id);
+      if (drillEl) {
+        drillEl.classList.toggle("lit", lit);
+        drillEl.classList.toggle("faded", faded);
+      }
     }
     for (const [id, el] of this.edgeEls) {
       el.classList.toggle("lit", selection?.type === "edge" && id === selection.id);
@@ -568,12 +719,12 @@ export class Graph {
     }
   }
 
-  /** 진단 사례 강조를 그래프에 반영한다. null이면 강조와 오류 배지를 모두 해제한다. */
   applyEvidence(c: EvidenceCase | null): void {
     for (const badge of this.faultEls) badge.remove();
     this.faultEls.length = 0;
     for (const el of this.nodeEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
     for (const el of this.portalEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
+    for (const el of this.drillEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
     for (const el of this.edgeEls.values()) el.classList.remove("ev-active", "ev-dim");
     if (!c) return;
 
@@ -584,9 +735,11 @@ export class Graph {
 
     for (const [id, el] of this.nodeEls) {
       const portalEl = this.portalEls.get(id);
+      const drillEl = this.drillEls.get(id);
       if (faultNodes.has(id)) {
         el.classList.add("ev-fault", "ev-active");
         portalEl?.classList.add("ev-fault", "ev-active");
+        drillEl?.classList.add("ev-fault", "ev-active");
         const text = `× ${c.faultBadges?.[id] ?? "오류"}`;
         const w = Math.max(48, Math.ceil(estimateTextWidth(text, 11)) + 16);
         const badge = svg(
@@ -606,9 +759,11 @@ export class Graph {
       } else if (activeNodes.has(id)) {
         el.classList.add("ev-active");
         portalEl?.classList.add("ev-active");
+        drillEl?.classList.add("ev-active");
       } else {
         el.classList.add("ev-dim");
         portalEl?.classList.add("ev-dim");
+        drillEl?.classList.add("ev-dim");
       }
     }
 
@@ -617,24 +772,36 @@ export class Graph {
     }
   }
 
-  /** 지도가 화면에서 사라질 때 부른다. 남은 클릭 선택을 취소한다. */
   destroy(): void {
     for (const timer of this.pendingSelections) clearTimeout(timer);
     this.pendingSelections.clear();
   }
 
-  /** 계층 전환 애니메이션을 위해 노드의 화면 정보를 돌려준다. */
   nodeCenter(id: string): { x: number; y: number } {
     const node = this.placed.find((n) => n.id === id);
     if (!node) throw new Error(`노드가 없다: ${id}`);
     return { x: node.x - this.origin.x + CELL.width / 2, y: node.y - this.origin.y + CELL.height / 2 };
   }
 
-  /** 카메라 초점 이동을 위해 노드의 월드 좌표 사각형을 돌려준다. */
   nodeBox(id: string): { x: number; y: number; w: number; h: number } | null {
     const node = this.placed.find((n) => n.id === id);
     if (!node) return null;
     return { x: node.x - this.origin.x, y: node.y - this.origin.y, w: CELL.width, h: CELL.height };
+  }
+
+  /** 미니맵 렌더링용 정규화 노드 사각형 목록을 돌려준다. */
+  minimapNodes(): { id: string; x: number; y: number; w: number; h: number; tone: NodeTone }[] {
+    return this.placed.map((n) => {
+      const info = this.bundle.elements.nodes[n.id];
+      return {
+        id: n.id,
+        x: n.x - this.origin.x,
+        y: n.y - this.origin.y,
+        w: CELL.width,
+        h: CELL.height,
+        tone: resolveNodeTone(info?.kind ?? ""),
+      };
+    });
   }
 
   drillTarget(id: string): string | undefined {

@@ -22,7 +22,7 @@ export class Sidebar {
     this.model = model;
     this.navigate = navigate;
     this.toggleMark = toggleMark;
-    this.el = document.getElementById("sidebar")!;
+    this.el = document.getElementById("sidebar-body")!;
   }
 
   setModel(model: Model): void {

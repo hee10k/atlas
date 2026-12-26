@@ -101,8 +101,9 @@ async function bundleSimulatorHarness(): Promise<string> {
         });
 
         window.__simCalls = [];
+        document.getElementById("sidebar").classList.remove("closed");
         const panel = new SimulatorPanel({
-          sidebarEl: document.getElementById("sidebar"),
+          sidebarEl: document.getElementById("sidebar-body"),
           casebarEl: document.getElementById("casebar"),
           registry,
           onResult: (result, plugin) => {
@@ -132,8 +133,9 @@ test("시뮬레이터 빈 상태 안내와 돌아가기 버튼이 동작한다",
         import { SimulatorRegistry } from "./src/simulator/engine.ts";
         import { SimulatorPanel } from "./src/simulator/panel.ts";
         window.__simBackedOut = false;
+        document.getElementById("sidebar").classList.remove("closed");
         const panel = new SimulatorPanel({
-          sidebarEl: document.getElementById("sidebar"),
+          sidebarEl: document.getElementById("sidebar-body"),
           casebarEl: document.getElementById("casebar"),
           registry: new SimulatorRegistry(),
           onResult: () => {},

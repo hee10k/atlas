@@ -21,6 +21,13 @@ export interface LadderEntry {
   current: boolean;
 }
 
+export interface C4TreeNode {
+  map: Map;
+  depth: number;
+  parentNodeName?: string;
+  children: C4TreeNode[];
+}
+
 export class Model {
   private readonly byId: globalThis.Map<string, Map>;
 
@@ -128,6 +135,66 @@ export class Model {
     return this.bundle.maps.filter(
       (m) => m.id !== mapId && m.diagram.kind === "graph" && m.diagram.nodes.some((n) => n.id === nodeId),
     );
+  }
+
+  /** C1 루트부터 최단 경로(BFS)로 실제 C4 계층 트리를 구성한다. 횡단 드릴로 과도하게 깊어지지 않도록 최대 4단 C4 계층으로 정돈한다. */
+  tree(): C4TreeNode[] {
+    const rootId = this.bundle.topic.root;
+    const parentOfMap = new BuiltInMap<string, { parentId: string; parentNodeName?: string }>();
+    const visited = new Set<string>([rootId]);
+    const queue: string[] = [rootId];
+
+    // 1단계: C4 계층이 깊어지는(strict downward) 드릴을 우선 BFS로 연결한다.
+    while (queue.length) {
+      const curId = queue.shift()!;
+      const cur = this.byId.get(curId);
+      if (!cur || cur.diagram.kind !== "graph") continue;
+      for (const ref of cur.diagram.nodes) {
+        if (!ref.drill || visited.has(ref.drill)) continue;
+        const child = this.byId.get(ref.drill);
+        if (!child || LEVEL_ORDER[child.level] <= LEVEL_ORDER[cur.level]) continue;
+        visited.add(ref.drill);
+        parentOfMap.set(ref.drill, { parentId: curId, parentNodeName: this.bundle.elements.nodes[ref.id]?.name });
+        queue.push(ref.drill);
+      }
+    }
+
+    // 2단계: 아직 연결되지 않은 동일 계층/보조 지도는 crumbs() 최단 경로의 직계 부모에 붙인다.
+    for (const m of this.ordered()) {
+      if (visited.has(m.id)) continue;
+      const path = this.crumbs(m.id);
+      const anc = [...path].reverse().find((a) => a.id !== m.id && visited.has(a.id));
+      visited.add(m.id);
+      if (anc) parentOfMap.set(m.id, { parentId: anc.id });
+    }
+
+    const childrenByParent = new BuiltInMap<string, { id: string; parentNodeName?: string }[]>();
+    const rootIds: string[] = [];
+    for (const m of this.ordered()) {
+      const link = parentOfMap.get(m.id);
+      if (!link) rootIds.push(m.id);
+      else {
+        const list = childrenByParent.get(link.parentId) ?? [];
+        list.push({ id: m.id, parentNodeName: link.parentNodeName });
+        childrenByParent.set(link.parentId, list);
+      }
+    }
+
+    const buildNode = (mapId: string, depth: number, parentNodeName?: string): C4TreeNode | null => {
+      const map = this.byId.get(mapId);
+      if (!map) return null;
+      const rawChildren = childrenByParent.get(mapId) ?? [];
+      const children = rawChildren
+        .map((c) => buildNode(c.id, Math.min(depth + 1, 3), c.parentNodeName))
+        .filter((c): c is C4TreeNode => c !== null)
+        .sort((a, b) => LEVEL_ORDER[a.map.level] - LEVEL_ORDER[b.map.level] || a.map.order - b.map.order);
+      return { map, depth, parentNodeName, children };
+    };
+
+    const orderedRoots = [rootId, ...rootIds.filter((id) => id !== rootId)];
+    return orderedRoots
+      .map((id) => buildNode(id, 0))
+      .filter((n): n is C4TreeNode => n !== null);
   }
 
   /** 이 노드가 나오는 지도 중 학습 순번이 가장 빠른 지도. 없으면 null. */

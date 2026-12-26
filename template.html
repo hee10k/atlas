@@ -3,79 +3,120 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atlas</title>
+<title>Atlas · C4 Spatial Architecture Map</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpolygon points='16,5 20.5,16 16,27 11.5,16' fill='%232dd4bf'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%230f172a'/%3E%3C/svg%3E">
 <style>/*STYLE*/</style>
 </head>
 <body>
-<header id="topbar">
-  <button id="menu" type="button" aria-label="목차" aria-expanded="false">☰</button>
-  <span id="brand" aria-hidden="true">
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-      <rect width="24" height="24" rx="6" fill="#14b8a6" fill-opacity="0.18" stroke="#2dd4bf" stroke-width="1.3"/>
-      <polygon points="12,4.5 15.2,12 12,19.5 8.8,12" fill="#2dd4bf"/>
-      <circle cx="12" cy="12" r="1.7" fill="#0f172a"/>
-    </svg>
-    <span class="brand-name">Atlas</span>
-  </span>
-  <select id="topic-select" aria-label="주제 선택" hidden></select>
-  <nav id="crumb" aria-label="계층 경로"></nav>
-  <span class="grow"></span>
-  <div id="mode-switch" role="group" aria-label="보기 모드">
-    <button type="button" data-mode="map" aria-pressed="true">지도</button>
-    <button type="button" data-mode="book" aria-pressed="false">책 읽기</button>
-    <button type="button" data-mode="sim" aria-pressed="false">시뮬레이터</button>
-  </div>
-  <button id="detail-open" type="button" aria-controls="sidebar" aria-expanded="false">설명</button>
-  <button id="search-open" type="button">검색</button>
-  <button id="settings-open" type="button">설정</button>
-</header>
-<nav id="toc" hidden aria-label="목차"></nav>
-<div id="settings" hidden>
-  <label><input type="checkbox" id="opt-dark"> 다크 모드</label>
-  <label><input type="checkbox" id="opt-zoom-drill"> 노드 위에서 확대하여 하위 지도 열기</label>
-</div>
-<div id="row">
-  <main>
-    <div id="layerbar">
-      <span id="scope"></span>
-      <div id="level-pills" role="group" aria-label="계층 축척"></div>
-      <span id="map-question" class="layer-question" hidden></span>
-      <span class="grow"></span>
-      <button id="motion-toggle" type="button" aria-pressed="true" aria-label="모션 효과" title="모션 일시정지">⏸ 모션</button>
-      <button id="zoom-out" type="button" aria-label="축소">−</button>
-      <button id="zoom-in" type="button" aria-label="확대">+</button>
-      <button id="zoom-fit" type="button">화면 맞춤</button>
-    </div>
-    <div id="canvas">
+<a class="skip-link" href="#canvas">지도로 건너뛰기</a>
+
+<div id="workspace">
+  <main id="stage" aria-label="C4 공간 지도">
+    <div id="canvas" tabindex="-1">
       <div id="world"></div>
+      <div id="zoom-hint" role="status" aria-live="polite" hidden></div>
       <button id="return-to-book" type="button" hidden>본문 복귀</button>
     </div>
-    <div id="casebar" hidden role="region" aria-label="진단 사례"></div>
-    <div id="player" hidden>
-      <button id="play" type="button">재생</button>
-      <input type="range" id="step-range" min="1" value="1" aria-label="단계">
-      <span id="step-label"></span>
-      <select id="speed" aria-label="속도">
-        <option value="0.5">0.5×</option>
-        <option value="1" selected>1×</option>
-        <option value="2">2×</option>
-      </select>
+
+    <div id="hud-top">
+      <header id="hud-top-left" class="hud-island" aria-label="지도 탐색">
+        <button id="tree-open" type="button" class="hud-icon-btn" aria-label="C4 계층 트리 열기" aria-controls="tree-drawer" aria-expanded="false" title="C4 계층 트리 (M)"></button>
+        <span id="brand" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+            <rect width="24" height="24" rx="7" fill="currentColor" fill-opacity="0.12"/>
+            <polygon points="12,4 15.6,12 12,20 8.4,12" fill="currentColor"/>
+            <circle cx="12" cy="12" r="2" fill="var(--hud-bg-solid)"/>
+          </svg>
+          <span class="brand-name">Atlas</span>
+        </span>
+        <div class="topic-wrap">
+          <button id="topic-btn" type="button" class="hud-pill-btn" aria-haspopup="menu" aria-controls="topic-menu" aria-expanded="false"></button>
+          <div id="topic-menu" class="floating-popover" role="menu" aria-label="주제 선택" hidden></div>
+        </div>
+        <nav id="crumb" aria-label="C4 계층 경로"></nav>
+      </header>
+
+      <div id="hud-top-right" class="hud-island" aria-label="보기 도구">
+        <div id="mode-switch" role="group" aria-label="보기 렌즈">
+          <button type="button" data-mode="map" aria-pressed="true"></button>
+          <button type="button" data-mode="sim" aria-pressed="false"></button>
+          <button type="button" data-mode="book" aria-pressed="false"></button>
+        </div>
+        <span class="hud-sep" aria-hidden="true"></span>
+        <button id="search-open" type="button" class="hud-icon-btn" aria-label="개념 검색" title="개념 검색 (/)"></button>
+        <button id="theme-toggle" type="button" class="hud-icon-btn" aria-label="다크 모드 전환" aria-pressed="false" title="다크 모드 전환"></button>
+        <div class="settings-wrap">
+          <button id="settings-open" type="button" class="hud-icon-btn" aria-label="지도 환경 설정" aria-controls="settings" aria-expanded="false" title="지도 설정"></button>
+          <div id="settings" class="floating-popover" role="region" aria-label="지도 환경 설정" hidden>
+            <p class="popover-title">지도 탐색 설정</p>
+            <label class="toggle-row"><input type="checkbox" id="opt-zoom-drill"> <span>휠 확대·축소로 C4 레이어 이동</span></label>
+            <label class="toggle-row"><input type="checkbox" id="opt-motion"> <span>연결선 라이브 모션 패킷</span></label>
+            <p class="popover-hint">단축키: <code>M</code> 트리 · <code>I</code> 해설 · <code>/</code> 검색 · <code>Backspace</code> 상위</p>
+          </div>
+        </div>
+        <button id="detail-open" type="button" class="hud-pill-btn accent-soft" aria-controls="sidebar" aria-expanded="false" title="해설 인스펙터 (I)"></button>
+      </div>
     </div>
-    <div id="bottombar">
-      <button id="prev" type="button">이전</button>
-      <span id="order"></span>
-      <button id="next" type="button">다음</button>
+
+    <div id="hud-bottom">
+      <div id="hud-bottom-left" class="hud-island" aria-label="C4 계층 축척">
+        <button id="zoom-out-parent" type="button" class="hud-pill-btn up-btn" hidden></button>
+        <div id="level-pills" role="group" aria-label="C4 계층 축척"></div>
+        <span id="scope" class="scope-label"></span>
+      </div>
+
+      <div id="hud-bottom-center" aria-label="컨텍스트 제어">
+        <div id="casebar" class="hud-island" hidden role="region" aria-label="진단 사례"></div>
+        <div id="player" class="hud-island" hidden role="region" aria-label="시퀀스 재생">
+          <button id="play" type="button" class="hud-pill-btn"></button>
+          <input type="range" id="step-range" min="1" value="1" aria-label="단계">
+          <span id="step-label"></span>
+          <select id="speed" aria-label="재생 속도">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="hud-bottom-right" aria-label="지도 줌 및 미니맵">
+        <div id="minimap" class="hud-island" aria-label="지도 미니맵" hidden></div>
+        <div id="zoom-controls" class="hud-island" role="group" aria-label="확대·축소">
+          <button id="zoom-out" type="button" class="hud-icon-btn" aria-label="축소" title="축소"></button>
+          <button id="zoom-fit" type="button" class="zoom-pct-btn" aria-label="화면 맞춤" title="화면 맞춤 (0)">100%</button>
+          <button id="zoom-in" type="button" class="hud-icon-btn" aria-label="확대" title="확대"></button>
+          <span class="hud-sep" aria-hidden="true"></span>
+          <button id="motion-toggle" type="button" class="hud-icon-btn" aria-pressed="true" aria-label="모션 토글" title="모션 일시정지"></button>
+        </div>
+      </div>
     </div>
+
+    <aside id="tree-drawer" class="floating-drawer left" hidden aria-label="C4 계층 목차 트리"></aside>
   </main>
-  <aside id="sidebar" aria-label="설명"></aside>
+
+  <aside id="sidebar" class="inspector closed" aria-label="상세 해설">
+    <div id="sidebar-head">
+      <span id="sidebar-eyebrow" class="sidebar-eyebrow">해설 인스펙터</span>
+      <div class="sidebar-head-actions">
+        <button id="sidebar-pin" type="button" class="hud-icon-btn" aria-pressed="false" aria-label="패널 고정" title="패널 고정 (지도 옆에 도킹)"></button>
+        <button id="sidebar-close" type="button" class="hud-icon-btn" aria-label="패널 닫기" title="닫기 (ESC)"></button>
+      </div>
+    </div>
+    <div id="sidebar-body"></div>
+  </aside>
 </div>
-<div id="search" hidden>
+
+<div id="search" role="dialog" aria-modal="true" aria-label="개념 검색" hidden>
   <div class="panel">
-    <input id="search-input" placeholder="개념 이름이나 설명으로 찾기" autocomplete="off">
+    <div class="search-head">
+      <span class="search-icon-slot" aria-hidden="true"></span>
+      <input id="search-input" placeholder="개념, 컴포넌트, 지도로 바로 이동..." autocomplete="off">
+      <kbd class="kbd-hint">ESC</kbd>
+    </div>
     <div id="search-results"></div>
   </div>
 </div>
+
 <script type="application/json" id="atlas-data">/*DATA*/</script>
 <script>/*APP*/</script>
 </body>

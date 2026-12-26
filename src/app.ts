@@ -1,10 +1,12 @@
 import { BookReader } from "./book.ts";
 import { Camera } from "./camera.ts";
-import { Chrome } from "./chrome.ts";
 import { clear } from "./dom.ts";
-import { Graph } from "./graph.ts";
+import { Graph, type ParentContextInfo } from "./graph.ts";
+import { Hud } from "./hud.ts";
+import { uiIcon } from "./icons.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
+import { OverlayManager } from "./overlay.ts";
 import { formatBookHash, formatHash, parseBookHash, parseHash, parseSimHash } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
@@ -15,7 +17,7 @@ import { networkPacketSimulator } from "./simulator/network-packet.ts";
 import { osKernelSimulator } from "./simulator/os-kernel.ts";
 import { SimulatorPanel } from "./simulator/panel.ts";
 import { mapKey, store } from "./store.ts";
-import { Toc } from "./toc.ts";
+import { TreeDrawer } from "./tree.ts";
 import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
@@ -30,6 +32,7 @@ function rootRoute(bundle: TopicBundle): { topic: string; mapId: string; selecti
   return { topic: bundle.topic.id, mapId: bundle.topic.root, selection: null };
 }
 
+const workspaceEl = document.getElementById("workspace")!;
 const canvas = document.getElementById("canvas")!;
 const world = document.getElementById("world")!;
 const player = document.getElementById("player")!;
@@ -37,8 +40,22 @@ const stepRange = document.getElementById("step-range") as HTMLInputElement;
 const stepLabel = document.getElementById("step-label")!;
 const playButton = document.getElementById("play") as HTMLButtonElement;
 const speedSelect = document.getElementById("speed") as HTMLSelectElement;
-const topbarEl = document.getElementById("topbar")!;
-const motionToggle = document.getElementById("motion-toggle") as HTMLButtonElement;
+const sidebarEl = document.getElementById("sidebar")!;
+const sidebarBodyEl = document.getElementById("sidebar-body")!;
+const sidebarEyebrowEl = document.getElementById("sidebar-eyebrow")!;
+const sidebarPinBtn = document.getElementById("sidebar-pin") as HTMLButtonElement;
+const sidebarCloseBtn = document.getElementById("sidebar-close") as HTMLButtonElement;
+const detailToggle = document.getElementById("detail-open") as HTMLButtonElement;
+const treeOpenBtn = document.getElementById("tree-open") as HTMLButtonElement;
+const topicBtn = document.getElementById("topic-btn") as HTMLButtonElement;
+const topicMenuEl = document.getElementById("topic-menu")!;
+const settingsOpenBtn = document.getElementById("settings-open") as HTMLButtonElement;
+const settingsEl = document.getElementById("settings")!;
+const searchOpenBtn = document.getElementById("search-open") as HTMLButtonElement;
+const themeToggleBtn = document.getElementById("theme-toggle") as HTMLButtonElement;
+const motionToggleBtn = document.getElementById("motion-toggle") as HTMLButtonElement;
+const casebarEl = document.getElementById("casebar")!;
+const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
 
 let model = new Model(findTopicBundle(store.lastTopic()) ?? defaultBundle);
 const motion = new AtlasMotion();
@@ -54,7 +71,87 @@ let preSimRoute: { hash: string; targetMapId: string } | null = null;
 let isBookSync = false;
 let isSimInit = false;
 let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
+let pendingEntrance: "in" | "out" | null = null;
+let pendingPulseNodeId: string | null = null;
+let darkEnabled = store.settings().dark;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let inspectorPinned = Boolean(store.settings().pinnedInspector);
+let inspectorOpen = false;
+let wheelInCount = 0;
+let wheelOutCount = 0;
+
+function isCompactViewport(): boolean {
+  return window.matchMedia("(max-width: 960px)").matches;
+}
+
+/** 지도 모드에서 인스펙터가 고정 도킹 상태인지(또는 책/시뮬레이터 렌즈로 도킹 중인지) 반환한다. */
+function isInspectorDocked(): boolean {
+  if (!inspectorOpen) return false;
+  if (isCompactViewport()) return false;
+  return viewMode === "book" || viewMode === "sim" || inspectorPinned;
+}
+
+function syncInspectorLayout(refitCamera = true): void {
+  const docked = isInspectorDocked();
+  sidebarEl.classList.toggle("closed", !inspectorOpen);
+  sidebarEl.classList.toggle("docked", docked);
+  sidebarEl.classList.toggle("floating", inspectorOpen && !docked);
+  workspaceEl.classList.toggle("inspector-docked", docked);
+  workspaceEl.classList.toggle("mode-book", viewMode === "book");
+  workspaceEl.classList.toggle("mode-sim", viewMode === "sim");
+
+  sidebarPinBtn.hidden = viewMode !== "map" || isCompactViewport();
+  sidebarPinBtn.setAttribute("aria-pressed", String(inspectorPinned));
+  sidebarPinBtn.title = inspectorPinned ? "고정 해제 (자동 닫힘 모드로 전환)" : "패널 고정 (지도 옆에 비겹침 도킹)";
+  sidebarPinBtn.setAttribute("aria-label", inspectorPinned ? "패널 고정 해제" : "패널 고정");
+
+  if (viewMode === "book") sidebarEyebrowEl.textContent = "책 읽기 렌즈";
+  else if (viewMode === "sim") sidebarEyebrowEl.textContent = "라이브 시뮬레이션";
+  else if (selection?.type === "node") sidebarEyebrowEl.textContent = "노드 상세";
+  else if (selection?.type === "edge") sidebarEyebrowEl.textContent = "연결 관계";
+  else sidebarEyebrowEl.textContent = "지도 해설";
+
+  hud.syncDetailButton(inspectorOpen);
+  if (refitCamera && graph && camera) {
+    requestAnimationFrame(() => {
+      camera?.fit();
+      hud.updateMinimapViewport(camera);
+    });
+  } else if (refitCamera && sequence) {
+    requestAnimationFrame(() => fitSequence());
+  }
+}
+
+function openInspector(focusFirst = false): void {
+  const wasDocked = isInspectorDocked();
+  inspectorOpen = true;
+  if (!isInspectorDocked()) overlays.closeOthers("inspector");
+  syncInspectorLayout(wasDocked !== isInspectorDocked());
+  if (focusFirst) {
+    const target = sidebarEl.querySelector<HTMLElement>("button, [tabindex='0'], a");
+    target?.focus();
+  }
+}
+
+function closeInspector(): void {
+  if (!inspectorOpen) return;
+  const wasDocked = isInspectorDocked();
+  inspectorOpen = false;
+  if (viewMode === "book" || viewMode === "sim") {
+    setMode("map");
+    return;
+  }
+  syncInspectorLayout(wasDocked);
+}
+
+function clearSelection(): void {
+  if (!currentMap || selection === null) return;
+  selection = null;
+  history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+  syncGraphOverlay();
+  syncSide();
+  syncInspectorLayout(false);
+}
 
 function exitBookLock(): void {
   if (viewMode === "book" && !isBookSync) {
@@ -68,7 +165,6 @@ function go(mapId: string, next: Selection | null = null): void {
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
 }
 
-/** 재생 중 단계를 옮긴다. 방문 기록에 남기지 않는다. 남기면 뒤로 가기를 단계 수만큼 눌러야 이전 지도로 돌아간다. */
 function goQuietly(mapId: string, next: Selection): void {
   history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId, selection: next }));
   render();
@@ -77,7 +173,37 @@ function goQuietly(mapId: string, next: Selection): void {
 function stop(): void {
   stopPlayback?.();
   stopPlayback = null;
-  playButton.textContent = "재생";
+  syncPlayButton(false);
+}
+
+function syncPlayButton(playing: boolean): void {
+  playButton.replaceChildren(uiIcon(playing ? "pause" : "play", 13), document.createTextNode(playing ? "일시정지" : "재생"));
+}
+
+function fitSequence(): void {
+  if (!sequence) return;
+  const { clientWidth: cw, clientHeight: ch } = canvas;
+  if (cw <= 0 || ch <= 0) return;
+  const padTop = 76;
+  const padBottom = 92;
+  const availW = Math.max(120, cw - 64);
+  const availH = Math.max(120, ch - padTop - padBottom);
+  const fit = Math.min(availW / sequence.size.width, availH / sequence.size.height, 1.35);
+  world.style.transform = `translate(${(cw - sequence.size.width * fit) / 2}px, ${padTop + (availH - sequence.size.height * fit) / 2}px) scale(${fit})`;
+}
+
+/** 현재 지도에서 상위 C4 레이어로 부드럽게 줌아웃한다. */
+function zoomOutToParent(): void {
+  if (!currentMap) return;
+  const parent = model.parentOf(currentMap.id);
+  if (!parent) return;
+  exitBookLock();
+  pendingEntrance = "out";
+  pendingPulseNodeId = parent.node.id;
+  wheelInCount = 0;
+  wheelOutCount = 0;
+  hud.showZoomHint(null);
+  location.hash = formatHash({ topic: model.bundle.topic.id, mapId: parent.map.id, selection: null });
 }
 
 function bindTopic(bundle: TopicBundle): void {
@@ -93,24 +219,28 @@ function bindTopic(bundle: TopicBundle): void {
   activeCaseId = null;
   preSimRoute = null;
   bookSectionOverlay = null;
-  wheelCount = 0;
+  pendingEntrance = null;
+  pendingPulseNodeId = null;
+  wheelInCount = 0;
+  wheelOutCount = 0;
   viewMode = "map";
+  inspectorOpen = inspectorPinned && !isCompactViewport();
   model = new Model(bundle);
-  chrome.setModel(model);
-  chrome.syncTopic(bundle.topic.id);
+  hud.setModel(model);
+  hud.syncTopic(data.topics, bundle.topic.id);
   sidebar.setModel(model);
-  toc.setModel(model);
+  treeDrawer.setModel(model);
   search.setModel(model);
   bookReader.setTopic(bundle.topic.title);
   store.setLastTopic(bundle.topic.id);
+  syncInspectorLayout(false);
 }
 
-/** 활성 주제를 전환하고 해당 주제의 시작 지도로 이동한다. */
 function switchTopic(topicId: string): void {
   const bundle = findTopicBundle(topicId);
   if (!bundle) return;
   if (model.bundle.topic.id === bundle.topic.id && viewMode === "map") {
-    chrome.syncTopic(bundle.topic.id);
+    hud.syncTopic(data.topics, bundle.topic.id);
     return;
   }
   const targetHash = formatHash(rootRoute(bundle));
@@ -130,12 +260,13 @@ function fallbackToDefaultMap(): void {
     bookReader.deactivate();
     bookSectionOverlay = null;
     preSimRoute = null;
-    chrome.syncMode(viewMode);
+    hud.syncMode(viewMode);
+    inspectorOpen = inspectorPinned && !isCompactViewport();
+    syncInspectorLayout(false);
   }
   renderRoute(rootRoute(defaultBundle));
 }
 
-/** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
 function render(): void {
   if (!isBookSync) {
     const bookRoute = parseBookHash(location.hash);
@@ -147,10 +278,8 @@ function render(): void {
       }
       if (bookBundle.topic.id !== model.bundle.topic.id) bindTopic(bookBundle);
       viewMode = "book";
-      if (sidebarEl.classList.contains("closed")) {
-        sidebarEl.classList.remove("closed");
-        syncDetailToggle();
-      }
+      inspectorOpen = true;
+      syncInspectorLayout(false);
       const entry = bookReader.activate(model.bundle.chapters ?? [], {
         chapterId: bookRoute.chapterId,
         sectionId: bookRoute.sectionId,
@@ -171,6 +300,8 @@ function render(): void {
       }
       if (simBundle.topic.id !== model.bundle.topic.id) bindTopic(simBundle);
       viewMode = "sim";
+      inspectorOpen = true;
+      syncInspectorLayout(false);
       bookReader.deactivate();
       bookSectionOverlay = null;
       isSimInit = true;
@@ -202,7 +333,6 @@ function render(): void {
 function renderRoute(initialRoute: { topic: string; mapId: string; selection: Selection | null }): void {
   let route = initialRoute;
   const bundle: TopicBundle = model.bundle;
-  // 주소가 가리키는 지도가 이 주제에 없으면 시작 지도로 돌아간다. 정적 사이트에는 404 화면이 없다.
   if (!bundle.maps.some((m) => m.id === route.mapId)) route = rootRoute(bundle);
   const map = model.map(route.mapId);
   const sameMap = currentMap?.id === map.id;
@@ -212,32 +342,40 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
     bookSectionOverlay = null;
   }
 
-  // 주소가 가리키는 노드나 선이 이 지도에 없거나 단계 번호가 범위를 벗어나면 선택을 무시한다.
-  // 손으로 쓴 주소에서 사이드바가 비고 오류가 나는 것을 막는다.
   selection = selectionOn(map, route.selection);
   if (selection === null) route = { ...route, selection: null };
+
+  // 노드나 선을 선택하면 지도 모드에서 해설 인스펙터를 자동으로 연다.
+  if (viewMode === "map" && selection !== null) {
+    inspectorOpen = true;
+  }
+
   if (sameMap) {
     syncGraphOverlay();
     sequence?.show(selection?.type === "step" ? selection.index : sequence.steps - 1);
     syncPlayer();
-    syncChrome();
+    syncHud();
     syncSide();
+    syncInspectorLayout(false);
     return;
   }
 
   stop();
-  // 이전 지도의 카메라가 등록한 이벤트 처리기를 떼어 낸다. 그대로 두면 지도를 바꿀 때마다 처리기가 쌓인다.
   camera?.destroy();
   camera = null;
   motion.destroy();
   graph?.destroy();
   currentMap = map;
   canvas.dataset.mapId = map.id;
+  wheelInCount = 0;
+  wheelOutCount = 0;
+
   if (viewMode === "book" && isBookSync && bookSectionOverlay?.mapId === map.id && bookSectionOverlay.caseId) {
     activeCaseId = bookSectionOverlay.caseId;
   } else {
     activeCaseId = map.evidence?.[0]?.id ?? null;
   }
+
   clear(world);
   player.hidden = map.diagram.kind !== "sequence";
   if (map.diagram.kind === "sequence") {
@@ -245,20 +383,44 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
     graph = null;
     sequence.root.querySelectorAll<SVGGElement>(".msg").forEach((el, i) => {
       el.addEventListener("click", () => jumpTo(i));
+      el.addEventListener("keydown", (ev) => {
+        if (ev instanceof KeyboardEvent && (ev.key === "Enter" || ev.key === " ")) {
+          ev.preventDefault();
+          jumpTo(i);
+        }
+      });
     });
     world.append(sequence.root);
-    // 순서 다이어그램은 확대하거나 옮기지 않는다. 대신 처음 한 번 화면에 맞춘다.
-    const { clientWidth: cw, clientHeight: ch } = canvas;
-    if (cw > 0 && ch > 0) {
-      const fit = Math.min(cw / sequence.size.width, ch / sequence.size.height, 1.5) * 0.92;
-      world.style.transform = `translate(${(cw - sequence.size.width * fit) / 2}px, ${(ch - sequence.size.height * fit) / 2}px) scale(${fit})`;
-    }
+    hud.renderMinimap(null, null);
+    fitSequence();
     sequence.show(selection?.type === "step" ? selection.index : viewMode === "book" ? sequence.steps - 1 : -1);
   } else {
-    graph = new Graph(bundle, map, (s) => go(map.id, s), openDrill, (portalMapId) => go(portalMapId));
+    const parent = model.parentOf(map.id);
+    const parentInfo: ParentContextInfo | null = parent
+      ? {
+          parentMapId: parent.map.id,
+          parentMapTitle: parent.map.title,
+          parentNodeName: bundle.elements.nodes[parent.node.id]?.name ?? parent.map.title,
+          levelLabel: model.levelName(map.level),
+        }
+      : null;
+
+    graph = new Graph(
+      bundle,
+      map,
+      (s) => go(map.id, s),
+      openDrill,
+      (portalMapId) => go(portalMapId),
+      parentInfo,
+      parent ? zoomOutToParent : undefined,
+    );
     sequence = null;
     world.append(graph.root);
     camera = new Camera(canvas, world, graph.size);
+    camera.onViewChange = (view, fitScale) => {
+      hud.syncZoomPercent(view.scale, fitScale);
+      hud.updateMinimapViewport(camera);
+    };
     camera.onInteract = () => {
       if (viewMode === "book" && !isBookSync) {
         exitBookLock();
@@ -266,16 +428,37 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
         syncCasebar();
       }
     };
+    camera.onCanvasClick = () => {
+      overlays.closeUnpinned("outside");
+      if (selection !== null && viewMode === "map") {
+        clearSelection();
+      }
+    };
     motion.mount(graph.root, motionEnabled);
     syncGraphOverlay();
-    setupZoomDrill();
+    setupSemanticWheelZoom();
+    hud.renderMinimap(graph, camera);
+    hud.syncZoomPercent(camera.view.scale, camera.fitScale);
+
+    if (pendingEntrance) {
+      const dir = pendingEntrance;
+      pendingEntrance = null;
+      camera.animateEntrance(dir);
+    }
+    if (pendingPulseNodeId) {
+      const pulseId = pendingPulseNodeId;
+      pendingPulseNodeId = null;
+      graph.pulseNode(pulseId);
+    }
   }
+
   store.markRead(mapKey(bundle.topic.id, map.id));
   store.setLastTopic(bundle.topic.id);
   syncPlayer();
-  syncChrome();
+  syncHud();
   syncSide();
-  toc.render(map.id);
+  syncInspectorLayout(false);
+  treeDrawer.render(map.id);
 }
 
 function applyBookSection(
@@ -305,7 +488,6 @@ function applyBookSection(
   }
 }
 
-/** 지도 위에서 실제로 가리킬 수 있는 선택만 돌려준다. 없으면 null이다. */
 function selectionOn(map: Map, sel: Selection | null): Selection | null {
   if (!sel) return null;
   if (sel.type === "node" || sel.type === "edge") {
@@ -332,10 +514,10 @@ function syncPlayer(): void {
   stepLabel.textContent = `${Math.max(0, sequence.current + 1)} / ${sequence.steps}`;
 }
 
-function syncChrome(): void {
+function syncHud(): void {
   if (!currentMap) return;
-  chrome.render(currentMap);
-  chrome.syncMode(viewMode);
+  hud.render(currentMap);
+  hud.syncMode(viewMode);
   syncCasebar();
   document.title = `${currentMap.title} · Atlas`;
 }
@@ -343,7 +525,7 @@ function syncChrome(): void {
 function syncCasebar(): void {
   if (!currentMap) return;
   if (viewMode === "sim") {
-    chrome.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
+    hud.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
     simulatorPanel.renderCasebar();
     return;
   }
@@ -352,10 +534,10 @@ function syncCasebar(): void {
       currentMap.evidence?.length &&
       (bookReader.isExploring() || (bookSectionOverlay?.mapId === currentMap.id && bookSectionOverlay.caseId)),
     );
-    chrome.renderCasebar(showEvidence ? currentMap : { ...currentMap, evidence: undefined }, activeCaseId, selectCase);
+    hud.renderCasebar(showEvidence ? currentMap : { ...currentMap, evidence: undefined }, activeCaseId, selectCase);
     return;
   }
-  chrome.renderCasebar(currentMap, activeCaseId, selectCase);
+  hud.renderCasebar(currentMap, activeCaseId, selectCase);
 }
 
 function currentEvidenceCase(map: Map): EvidenceCase | null {
@@ -433,6 +615,7 @@ function selectCase(caseId: string): void {
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
   }
   sidebar.showTab("evidence");
+  openInspector(false);
   syncCasebar();
   syncSide();
   syncGraphOverlay();
@@ -441,17 +624,15 @@ function selectCase(caseId: string): void {
 function setMode(next: ViewMode): void {
   const prevMode = viewMode;
   viewMode = next;
-  chrome.syncMode(viewMode);
+  hud.syncMode(viewMode);
   if (prevMode === "book" && viewMode !== "book") {
     bookReader.deactivate();
     bookSectionOverlay = null;
   }
   if (viewMode === "book") {
     preSimRoute = null;
-    if (sidebarEl.classList.contains("closed")) {
-      sidebarEl.classList.remove("closed");
-      syncDetailToggle();
-    }
+    inspectorOpen = true;
+    syncInspectorLayout(false);
     const entry = bookReader.activate(model.bundle.chapters ?? [], { mapId: currentMap?.id });
     if (entry && currentMap && entry.section.mapId === currentMap.id && selection === null) {
       bookSectionOverlay = { mapId: entry.section.mapId, focusNode: entry.section.focusNode, caseId: entry.section.caseId };
@@ -467,12 +648,14 @@ function setMode(next: ViewMode): void {
     }
     syncCasebar();
     syncGraphOverlay();
-    camera?.fit();
+    syncInspectorLayout(true);
     return;
   }
   if (viewMode === "sim") {
     const prevHash = location.hash;
     const prevMapId = currentMap?.id;
+    inspectorOpen = true;
+    syncInspectorLayout(false);
     simulatorPanel.activate(model.bundle.topic.id);
     const activePlugin = simulatorPanel.activePlugin();
     if (prevMode === "map" && activePlugin && prevMapId !== activePlugin.mapId) {
@@ -482,7 +665,7 @@ function setMode(next: ViewMode): void {
     }
     syncCasebar();
     syncGraphOverlay();
-    camera?.fit();
+    syncInspectorLayout(true);
     return;
   }
   if (viewMode === "map" && prevMode === "sim" && preSimRoute) {
@@ -491,9 +674,10 @@ function setMode(next: ViewMode): void {
     const restoreHash = preSimRoute.hash;
     preSimRoute = null;
     if (shouldRestore) {
+      inspectorOpen = inspectorPinned && !isCompactViewport();
       history.replaceState(null, "", restoreHash);
       render();
-      camera?.fit();
+      syncInspectorLayout(true);
       return;
     }
   } else {
@@ -502,10 +686,13 @@ function setMode(next: ViewMode): void {
   if (viewMode === "map" && (prevMode === "book" || prevMode === "sim") && (parseBookHash(location.hash) || parseSimHash(location.hash)) && currentMap) {
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
   }
+  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim")) {
+    inspectorOpen = inspectorPinned && !isCompactViewport();
+  }
   syncCasebar();
   syncSide();
   syncGraphOverlay();
-  camera?.fit();
+  syncInspectorLayout(true);
 }
 
 function syncSide(): void {
@@ -522,24 +709,16 @@ function syncSide(): void {
   sidebar.render(currentMap.id, selection, store.isMarked(key), activeCaseId, selectCase);
 }
 
-function syncTopbarHeight(): void {
-  document.documentElement.style.setProperty("--topbar-h", `${topbarEl.getBoundingClientRect().height}px`);
-}
+const DRILL_MS = 380;
 
-function syncMotionButton(): void {
-  motionToggle.setAttribute("aria-pressed", String(motionEnabled));
-  motionToggle.textContent = motionEnabled ? "⏸ 모션" : "▶ 모션";
-  motionToggle.title = motionEnabled ? "모션 일시정지" : "모션 재생";
-  document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
-}
-
-const DRILL_MS = 420;
-
-/** 노드를 누르면 그 노드가 화면을 채우도록 확대하고, 확대가 끝나면 하위 지도로 주소를 바꾼다. */
+/** 노드의 + 버튼·더블클릭·휠 확대로 하위 C4 지도로 부드럽게 줌인한다. */
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
   exitBookLock();
+  overlays.closeUnpinned("program");
+  pendingEntrance = "in";
+  hud.showZoomHint(null);
   const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
@@ -548,7 +727,7 @@ function openDrill(nodeId: string): void {
   const cam = camera;
   const at = graph.nodeCenter(nodeId);
   const start = { ...cam.view };
-  const endScale = start.scale * 4;
+  const endScale = start.scale * 3.4;
   const end = {
     scale: endScale,
     x: canvas.clientWidth / 2 - at.x * endScale,
@@ -557,7 +736,7 @@ function openDrill(nodeId: string): void {
   const t0 = performance.now();
   const tick = (now: number): void => {
     const t = Math.min(1, (now - t0) / DRILL_MS);
-    const eased = t * t * (3 - 2 * t);
+    const eased = 1 - Math.pow(1 - t, 3);
     cam.setView({
       scale: start.scale + (end.scale - start.scale) * eased,
       x: start.x + (end.x - start.x) * eased,
@@ -569,57 +748,117 @@ function openDrill(nodeId: string): void {
   requestAnimationFrame(tick);
 }
 
-/** 재생 중에 타이머가 다음 단계로 간다. 마지막 단계에 이르면 재생을 멈춘다. */
 function advance(index: number): void {
   if (!sequence || !currentMap) return;
   goQuietly(currentMap.id, { type: "step", index });
   if (index >= sequence.steps - 1) stop();
 }
 
-/** 사용자가 단계를 직접 고른다. 재생 중이었다면 멈추고 그 단계에서 다시 재생한다. */
 function jumpTo(index: number): void {
   if (!sequence || !currentMap) return;
   const wasPlaying = stopPlayback !== null;
   stop();
   go(currentMap.id, { type: "step", index });
-  // go()는 주소만 바꾼다. 현재 단계 값은 화면이 다시 그려질 때 갱신되므로 시작 단계를 직접 넘긴다.
   if (wasPlaying && index < sequence.steps - 1) play(index);
 }
 
-/** 현재 단계부터 재생한다. 마지막 단계라면 처음부터 시작한다. */
 function play(from?: number): void {
   if (!sequence || !currentMap) return;
-  // 시작 단계를 항상 직접 정한다. go()는 주소만 바꾸므로 화면이 갱신되기 전에는 현재 단계 값이 옛것이다.
   const start = from ?? (sequence.current >= sequence.steps - 1 ? 0 : sequence.current);
   if (from === undefined && start !== sequence.current) go(currentMap.id, { type: "step", index: start });
   stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance, from: start });
-  playButton.textContent = "일시정지";
+  syncPlayButton(true);
 }
 
-const rowEl = document.getElementById("row")!;
-const sidebarEl = document.getElementById("sidebar")!;
-const casebarEl = document.getElementById("casebar")!;
-const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
-const chrome = new Chrome(model, go);
+function applyTheme(dark: boolean): void {
+  darkEnabled = dark;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  hud.syncThemeIcon(dark);
+}
+
+function syncMotion(): void {
+  document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
+  hud.syncMotionButton(motionEnabled);
+  motionOptToggle.checked = motionEnabled;
+  motion.setEnabled(motionEnabled);
+}
+
+/** 양방향 시맨틱 줌: 드릴 노드 위 확대 시 하위 레이어 진입, 최소 배율(0.58×)에서 한 번 더 축소 시 상위 레이어 복귀 */
+function setupSemanticWheelZoom(): void {
+  if (!camera) return;
+  camera.onZoom = (zoomIn, clientX, clientY) => {
+    if (!zoomDrillToggle.checked || !camera || !currentMap) {
+      wheelInCount = 0;
+      wheelOutCount = 0;
+      return;
+    }
+
+    if (zoomIn) {
+      wheelOutCount = 0;
+      if (camera.view.scale < camera.fitScale * 1.65) {
+        wheelInCount = 0;
+        return;
+      }
+      const target = document.elementFromPoint(clientX, clientY)?.closest<SVGGElement>(".node");
+      const nodeId = target?.dataset.id;
+      if (!nodeId || !graph?.drillTarget(nodeId)) {
+        wheelInCount = 0;
+        return;
+      }
+      wheelInCount += 1;
+      if (wheelInCount === 1) {
+        const name = model.bundle.elements.nodes[nodeId]?.name ?? nodeId;
+        hud.showZoomHint(`한 번 더 확대하면 「${name}」 내부 레이어로 진입합니다`);
+      } else if (wheelInCount >= 2) {
+        wheelInCount = 0;
+        openDrill(nodeId);
+      }
+      return;
+    }
+
+    // 축소 시 상위 레이어 복귀 (2단계 완충: 최소 배율 0.58× 이하에서 한 번 더 축소)
+    wheelInCount = 0;
+    const parent = model.parentOf(currentMap.id);
+    if (!parent || camera.view.scale > camera.fitScale * 0.58) {
+      wheelOutCount = 0;
+      return;
+    }
+    wheelOutCount += 1;
+    if (wheelOutCount === 1) {
+      hud.showZoomHint(`한 번 더 축소하면 상위 지도(${parent.map.title})로 돌아갑니다`);
+    } else if (wheelOutCount >= 2) {
+      wheelOutCount = 0;
+      zoomOutToParent();
+    }
+  };
+}
+
+// ── 컴포넌트 초기화 및 통합 OverlayManager 등록 ──────────────────────
+const hud = new Hud(model, go, zoomOutToParent);
+const overlays = new OverlayManager(() => {
+  if (selection !== null && viewMode === "map") clearSelection();
+});
+
 const bookReader = new BookReader({
-  sidebarEl,
-  rowEl,
+  sidebarEl: sidebarBodyEl,
+  rowEl: workspaceEl,
   returnBtn: returnToBookBtn,
   topicTitle: model.bundle.topic.title,
   onSectionChange: (section, chapter) => applyBookSection(chapter.id, section),
   onBackToMap: () => setMode("map"),
 });
+
 const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
   store.toggleMark(key);
   syncSide();
-  // 목차의 별도 같은 키를 쓰므로 함께 다시 그린다.
-  if (currentMap) toc.render(currentMap.id);
+  if (currentMap) treeDrawer.render(currentMap.id);
 });
+
 simulatorRegistry.register(k8sReconcileSimulator);
 simulatorRegistry.register(networkPacketSimulator);
 simulatorRegistry.register(osKernelSimulator);
 const simulatorPanel = new SimulatorPanel({
-  sidebarEl,
+  sidebarEl: sidebarBodyEl,
   casebarEl,
   registry: simulatorRegistry,
   onResult: (result, plugin) => {
@@ -640,132 +879,222 @@ const simulatorPanel = new SimulatorPanel({
   },
   onBackToMap: () => setMode("map"),
 });
-const toc = new Toc(model, (mapId) => {
-  const key = mapKey(model.bundle.topic.id, mapId);
-  store.toggleMark(key);
-  if (currentMap) toc.render(currentMap.id);
-  syncSide();
-});
-const search = new Search(model, (mapId, nodeId) => go(mapId, { type: "node", id: nodeId }));
 
-document.getElementById("menu")!.addEventListener("click", () => {
-  syncTopbarHeight();
-  toc.toggle();
+const treeDrawer = new TreeDrawer(
+  model,
+  (mapId) => go(mapId),
+  (mapId) => {
+    const key = mapKey(model.bundle.topic.id, mapId);
+    store.toggleMark(key);
+    if (currentMap) treeDrawer.render(currentMap.id);
+    syncSide();
+  },
+  () => treeOpenBtn.focus(),
+);
+
+const search = new Search(
+  model,
+  (mapId, nodeId) => go(mapId, nodeId ? { type: "node", id: nodeId } : null),
+  () => searchOpenBtn.focus(),
+);
+
+// 모든 오버레이를 단일 접근성 관리자에 등록(바깥 클릭·focusout·ESC·포커스 복원 일관 처리)
+overlays.register({
+  id: "search",
+  el: search.root.querySelector<HTMLElement>(".panel")!,
+  trigger: searchOpenBtn,
+  priority: 30,
+  isOpen: () => search.isOpen(),
+  close: () => search.close(),
 });
-chrome.renderTopics(data.topics, model.bundle.topic.id, (topicId) => switchTopic(topicId));
+overlays.register({
+  id: "topic-menu",
+  el: topicMenuEl,
+  trigger: topicBtn,
+  priority: 22,
+  isOpen: () => hud.isTopicMenuOpen(),
+  dismissOnFocusOut: true,
+  close: () => hud.closeTopicMenu(),
+});
+overlays.register({
+  id: "settings",
+  el: settingsEl,
+  trigger: settingsOpenBtn,
+  priority: 20,
+  isOpen: () => !settingsEl.hidden,
+  dismissOnFocusOut: true,
+  close: () => {
+    settingsEl.hidden = true;
+    settingsOpenBtn.setAttribute("aria-expanded", "false");
+  },
+});
+overlays.register({
+  id: "tree",
+  el: treeDrawer.el,
+  trigger: treeOpenBtn,
+  priority: 15,
+  isOpen: () => treeDrawer.isOpen(),
+  dismissOnFocusOut: true,
+  close: () => treeDrawer.close(),
+});
+overlays.register({
+  id: "inspector",
+  el: sidebarEl,
+  trigger: detailToggle,
+  priority: 10,
+  isOpen: () => inspectorOpen,
+  isPinned: () => isInspectorDocked(),
+  dismissOnFocusOut: true,
+  // 캔버스 노드/선 클릭이나 하단 사례 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
+  ignoreOutside: (target) =>
+    target instanceof Element && Boolean(target.closest("g.node, g.edge, #casebar, #mode-switch")),
+  close: () => {
+    inspectorOpen = false;
+    syncInspectorLayout(false);
+  },
+});
+
+// ── 이벤트 바인딩 ─────────────────────────────────────────────────────
+treeOpenBtn.addEventListener("click", () => {
+  if (!treeDrawer.isOpen()) overlays.closeOthers("tree");
+  treeDrawer.toggle();
+});
+
+hud.renderTopics(data.topics, model.bundle.topic.id, (topicId) => switchTopic(topicId));
+topicBtn.addEventListener("click", () => {
+  if (hud.isTopicMenuOpen()) {
+    hud.closeTopicMenu();
+  } else {
+    overlays.closeOthers("topic-menu");
+    hud.openTopicMenu();
+  }
+});
+
 document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const mode = btn.dataset.mode as ViewMode | undefined;
     if (mode === "map" || mode === "book" || mode === "sim") setMode(mode);
   });
 });
-syncMotionButton();
-motionToggle.addEventListener("click", () => {
+
+searchOpenBtn.addEventListener("click", () => {
+  overlays.closeOthers("search");
+  search.open();
+});
+
+themeToggleBtn.addEventListener("click", () => {
+  const next = !darkEnabled;
+  store.setSetting("dark", next);
+  applyTheme(next);
+});
+
+const zoomDrillToggle = document.getElementById("opt-zoom-drill") as HTMLInputElement;
+const motionOptToggle = document.getElementById("opt-motion") as HTMLInputElement;
+zoomDrillToggle.checked = store.settings().zoomDrill;
+motionOptToggle.checked = motionEnabled;
+
+settingsOpenBtn.addEventListener("click", () => {
+  const willOpen = settingsEl.hidden;
+  if (willOpen) overlays.closeOthers("settings");
+  settingsEl.hidden = !willOpen;
+  settingsOpenBtn.setAttribute("aria-expanded", String(willOpen));
+  if (willOpen) zoomDrillToggle.focus();
+});
+
+zoomDrillToggle.addEventListener("change", () => {
+  store.setSetting("zoomDrill", zoomDrillToggle.checked);
+});
+
+motionOptToggle.addEventListener("change", () => {
+  motionEnabled = motionOptToggle.checked;
+  store.setSetting("motion", motionEnabled);
+  syncMotion();
+});
+
+motionToggleBtn.addEventListener("click", () => {
   motionEnabled = !motionEnabled;
   store.setSetting("motion", motionEnabled);
-  syncMotionButton();
-  motion.setEnabled(motionEnabled);
+  syncMotion();
 });
-document.getElementById("search-open")!.addEventListener("click", () => search.open());
+
 document.getElementById("zoom-in")!.addEventListener("click", () => {
   exitBookLock();
-  camera?.zoomAt(center().x, center().y, 1.3);
+  const c = center();
+  camera?.zoomAt(c.x, c.y, 1.28);
 });
 document.getElementById("zoom-out")!.addEventListener("click", () => {
   exitBookLock();
-  camera?.zoomAt(center().x, center().y, 1 / 1.3);
+  const c = center();
+  camera?.zoomAt(c.x, c.y, 1 / 1.28);
 });
 document.getElementById("zoom-fit")!.addEventListener("click", () => {
   exitBookLock();
-  camera?.fit();
+  camera?.animateTo("fit", 220);
 });
-// 사이드바는 모든 화면에서 접을 수 있다. 좁은 화면에서는 지도를 가리는 시트가 되므로 처음에는 접어 둔다.
-const detailToggle = document.getElementById("detail-open")!;
-if (window.matchMedia("(max-width: 860px)").matches) sidebarEl.classList.add("closed");
-function syncDetailToggle(): void {
-  const open = !sidebarEl.classList.contains("closed");
-  detailToggle.textContent = open ? "닫기" : "설명";
-  detailToggle.setAttribute("aria-expanded", String(open));
-  detailToggle.setAttribute("aria-controls", "sidebar");
-}
+
 detailToggle.addEventListener("click", () => {
-  sidebarEl.classList.toggle("closed");
-  syncDetailToggle();
-  camera?.fit();
+  if (inspectorOpen) closeInspector();
+  else openInspector(true);
 });
-syncDetailToggle();
+
+sidebarCloseBtn.addEventListener("click", () => {
+  closeInspector();
+  detailToggle.focus();
+});
+
+sidebarPinBtn.addEventListener("click", () => {
+  inspectorPinned = !inspectorPinned;
+  store.setSetting("pinnedInspector", inspectorPinned);
+  syncInspectorLayout(true);
+});
 
 function center(): { x: number; y: number } {
   const rect = canvas.getBoundingClientRect();
   return { x: rect.left + canvas.clientWidth / 2, y: rect.top + canvas.clientHeight / 2 };
 }
 
-applyTheme(store.settings().dark);
-const darkToggle = document.getElementById("opt-dark") as HTMLInputElement;
-const zoomDrillToggle = document.getElementById("opt-zoom-drill") as HTMLInputElement;
-darkToggle.checked = store.settings().dark;
-zoomDrillToggle.checked = store.settings().zoomDrill;
-document.getElementById("settings-open")!.addEventListener("click", () => {
-  syncTopbarHeight();
-  const panel = document.getElementById("settings")!;
-  panel.hidden = !panel.hidden;
-});
-darkToggle.addEventListener("change", () => {
-  store.setSetting("dark", darkToggle.checked);
-  applyTheme(darkToggle.checked);
-});
-document.getElementById("opt-zoom-drill")!.addEventListener("change", () => {
-  store.setSetting("zoomDrill", zoomDrillToggle.checked);
-});
-
-function applyTheme(dark: boolean): void {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-}
-
-/** 줌 인으로 하위 지도를 연다. 설정이 켜져 있고, 확대하고 있는 노드에 drill이 있을 때만 동작한다. */
-let wheelCount = 0;
-
-function setupZoomDrill(): void {
-  if (!camera) return;
-  camera.onZoom = (zoomIn, clientX, clientY) => {
-    if (!zoomDrillToggle.checked || !zoomIn) {
-      wheelCount = 0;
-      return;
-    }
-    if (camera!.view.scale < camera!.fitScale * 1.65) {
-      wheelCount = 0;
-      return;
-    }
-    const target = document.elementFromPoint(clientX, clientY)?.closest<SVGGElement>(".node");
-    if (!target || !target.dataset.id) {
-      wheelCount = 0;
-      return;
-    }
-    wheelCount += 1;
-    if (wheelCount >= 2) {
-      wheelCount = 0;
-      if (currentMap) openDrill(target.dataset.id);
-    }
-  };
-}
-
 window.addEventListener("hashchange", render);
 window.addEventListener("resize", () => {
-  syncTopbarHeight();
+  syncInspectorLayout(false);
   if (graph) camera?.fit();
-});
-window.addEventListener("keydown", (e) => {
-  if (e.key === "/" && !isTyping()) {
-    e.preventDefault();
-    search.open();
-  }
+  else if (sequence) fitSequence();
 });
 
-/** 입력창에 글을 쓰고 있으면 / 키를 가로채지 않는다. */
 function isTyping(): boolean {
   const el = document.activeElement;
-  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 }
+
+window.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    overlays.closeOthers("search");
+    search.open();
+    return;
+  }
+  if (isTyping() || overlays.hasOpenModal()) return;
+  if (e.key === "/") {
+    e.preventDefault();
+    overlays.closeOthers("search");
+    search.open();
+  } else if (e.key.toLowerCase() === "m") {
+    e.preventDefault();
+    if (!treeDrawer.isOpen()) overlays.closeOthers("tree");
+    treeDrawer.toggle();
+  } else if (e.key.toLowerCase() === "i") {
+    e.preventDefault();
+    if (inspectorOpen) closeInspector();
+    else openInspector(true);
+  } else if (e.key === "Backspace" || e.key === "[") {
+    if (currentMap && model.parentOf(currentMap.id)) {
+      e.preventDefault();
+      zoomOutToParent();
+    }
+  } else if (e.key === "0") {
+    e.preventDefault();
+    camera?.animateTo("fit", 220);
+  }
+});
 
 playButton.addEventListener("click", () => {
   if (!sequence) return;
@@ -777,14 +1106,19 @@ stepRange.addEventListener("input", () => {
   if (!sequence) return;
   jumpTo(Number(stepRange.value) - 1);
 });
+
 speedSelect.addEventListener("change", () => {
   if (!stopPlayback) return;
   stop();
   play();
 });
 
-// 빈 주소로 열리면 시작 지도를 보여 주되 주소 표시줄이 빈 채로 남는다. 그러면 방문 기록에 "빈 주소"가 남아
-// 뒤로 가기를 눌렀을 때 지도가 없는 화면으로 돌아간다. 현재 기록 항목의 주소를 시작 지도로 바꿔 둔다.
+// 초기 설정 적용: 데스크톱에서도 인스펙터는 핀 고정 시에만 열리고, 기본은 100% 풀스크린 지도다.
+applyTheme(darkEnabled);
+syncMotion();
+syncPlayButton(false);
+inspectorOpen = inspectorPinned && !isCompactViewport();
+syncInspectorLayout(false);
+
 if (!location.hash) history.replaceState(null, "", formatHash(rootRoute(model.bundle)));
 render();
-syncTopbarHeight();

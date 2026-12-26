@@ -245,13 +245,14 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
   await expect(page.locator("#world .motion-layer .motion-token")).toHaveCount(1);
   await expect(page.locator("#world .motion-layer")).toBeVisible();
 
-  // 중첩 role="button" 위반이 없어야 하며 portal-badge는 g.node 바깥 형제 레이어에 위치한다.
+  // 중첩 role="button" 위반이 없어야 하며 drill-badge와 portal-badge는 g.node 바깥 형제 레이어에 위치한다.
   await expect(page.locator('[role="button"] [role="button"]')).toHaveCount(0);
   await expect(page.locator("#world g.portal-layer > g.portal-badge")).toHaveCount(1);
+  await expect(page.locator("#world g.drill-layer > g.drill-badge")).toHaveCount(1);
 
   // drill(+)와 portal(↗) 배지가 같은 노드에 함께 있어도 겹치지 않는다.
   const badgeOverlap = await page.evaluate(() => {
-    const drill = document.querySelector("#world g.node[data-id='cluster'] circle.drill")!.getBoundingClientRect();
+    const drill = document.querySelector("#world g.drill-badge[data-node-id='cluster'] circle.drill")!.getBoundingClientRect();
     const portal = document.querySelector("#world g.portal-badge[data-node-id='cluster'] circle.portal")!.getBoundingClientRect();
     return !(drill.right <= portal.left || portal.right <= drill.left || drill.bottom <= portal.top || portal.bottom <= drill.top);
   });
@@ -271,8 +272,7 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
   await expect(page.locator("#world g.node.ev-fault")).toHaveCount(1);
   await expect(page.locator("#world .motion-layer .motion-token")).toHaveCount(1);
 
-  await page.locator("#settings-open").click();
-  await page.locator("#opt-dark").check();
+  await page.locator("#theme-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const collisionsDark = await collectCollisions(page);
   expect(collisionsDark).toEqual([]);

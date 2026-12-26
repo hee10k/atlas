@@ -26,9 +26,9 @@ test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전
   ).toHaveAttribute("data-active", "true");
 
   // 자유 탐색(하위 지도 드릴)으로 이동하면 본문 복귀 알약 버튼이 나타난다.
-  const drillable = page.locator("#world svg g.node:has(circle.drill)").first();
+  const drillable = page.locator("#world svg g.drill-badge").first();
   await expect(drillable).toBeVisible();
-  await drillable.dblclick();
+  await drillable.click();
   const returnBtn = page.locator("#return-to-book");
   await expect(returnBtn).toBeVisible();
   await expect(returnBtn).toContainText("본문 복귀");

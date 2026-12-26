@@ -2,10 +2,11 @@ export interface Settings {
   dark: boolean;
   zoomDrill: boolean;
   motion?: boolean;
+  pinnedInspector?: boolean;
 }
 
 const KEY = "atlas";
-const DEFAULT_SETTINGS: Settings = { dark: false, zoomDrill: true };
+const DEFAULT_SETTINGS: Settings = { dark: false, zoomDrill: true, pinnedInspector: false };
 
 interface Stored {
   read: string[];
@@ -31,6 +32,7 @@ function load(): Stored {
         dark: flag(rawSettings.dark, DEFAULT_SETTINGS.dark),
         zoomDrill: flag(rawSettings.zoomDrill, DEFAULT_SETTINGS.zoomDrill),
         ...(typeof rawSettings.motion === "boolean" ? { motion: rawSettings.motion } : {}),
+        ...(typeof rawSettings.pinnedInspector === "boolean" ? { pinnedInspector: rawSettings.pinnedInspector } : {}),
       },
       ...(typeof data?.lastTopic === "string" && data.lastTopic ? { lastTopic: data.lastTopic } : {}),
     };
