@@ -7,6 +7,20 @@ export const LEVEL_ORDER: Record<Level, number> = {
   context: 0, container: 1, component: 2, detail: 3,
 };
 
+export const LEVEL_LADDER: readonly { level: Level; label: string }[] = [
+  { level: "context", label: "L1" },
+  { level: "container", label: "L2" },
+  { level: "component", label: "L3" },
+  { level: "detail", label: "L4" },
+];
+
+export interface LadderEntry {
+  level: Level;
+  label: string;
+  map: Map | null;
+  current: boolean;
+}
+
 export class Model {
   private readonly byId: globalThis.Map<string, Map>;
 
@@ -55,6 +69,35 @@ export class Model {
       }
     }
     return [this.map(mapId)];
+  }
+
+  /** 현재 지도의 상위·하위 drill 사다리를 따라 L1~L4 계층별 이동 대상을 찾는다. */
+  ladder(mapId: string): LadderEntry[] {
+    const current = this.map(mapId);
+    const byLevel = new BuiltInMap<Level, Map>();
+    for (const ancestor of this.crumbs(mapId)) byLevel.set(ancestor.level, ancestor);
+
+    const visited = new Set<string>([mapId]);
+    const queue: string[] = [mapId];
+    while (queue.length) {
+      const id = queue.shift()!;
+      const map = this.map(id);
+      if (map.diagram.kind !== "graph") continue;
+      for (const node of map.diagram.nodes) {
+        if (!node.drill || visited.has(node.drill)) continue;
+        visited.add(node.drill);
+        const child = this.map(node.drill);
+        if (!byLevel.has(child.level)) byLevel.set(child.level, child);
+        queue.push(node.drill);
+      }
+    }
+
+    return LEVEL_LADDER.map(({ level, label }) => ({
+      level,
+      label,
+      map: byLevel.get(level) ?? null,
+      current: current.level === level,
+    }));
   }
 
   /** 이 노드가 하위 지도를 가진 상위 지도와 그 지도 안의 노드 참조를 찾는다. */

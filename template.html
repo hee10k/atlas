@@ -8,12 +8,18 @@
 </head>
 <body>
 <header id="topbar">
-  <button id="menu" aria-label="목차" aria-expanded="false">☰</button>
+  <button id="menu" type="button" aria-label="목차" aria-expanded="false">☰</button>
+  <select id="topic-select" aria-label="주제 선택" hidden></select>
   <nav id="crumb" aria-label="계층 경로"></nav>
   <span class="grow"></span>
-  <button id="detail-open" aria-controls="sidebar" aria-expanded="false">설명</button>
-  <button id="search-open">검색</button>
-  <button id="settings-open">설정</button>
+  <div id="mode-switch" role="group" aria-label="보기 모드">
+    <button type="button" data-mode="map" aria-pressed="true">지도</button>
+    <button type="button" data-mode="book" aria-pressed="false">책 읽기</button>
+    <button type="button" data-mode="sim" aria-pressed="false">시뮬레이터</button>
+  </div>
+  <button id="detail-open" type="button" aria-controls="sidebar" aria-expanded="false">설명</button>
+  <button id="search-open" type="button">검색</button>
+  <button id="settings-open" type="button">설정</button>
 </header>
 <nav id="toc" hidden aria-label="목차"></nav>
 <div id="settings" hidden>
@@ -24,13 +30,18 @@
   <main>
     <div id="layerbar">
       <span id="scope"></span>
-      <button id="zoom-out" aria-label="축소">−</button>
-      <button id="zoom-in" aria-label="확대">+</button>
-      <button id="zoom-fit">화면 맞춤</button>
+      <div id="level-pills" role="group" aria-label="계층 축척"></div>
+      <span id="map-question" class="layer-question" hidden></span>
+      <span class="grow"></span>
+      <button id="motion-toggle" type="button" aria-pressed="true" aria-label="모션 토글" title="모션 일시정지">⏸ 모션</button>
+      <button id="zoom-out" type="button" aria-label="축소">−</button>
+      <button id="zoom-in" type="button" aria-label="확대">+</button>
+      <button id="zoom-fit" type="button">화면 맞춤</button>
     </div>
     <div id="canvas"><div id="world"></div></div>
+    <div id="casebar" hidden role="region" aria-label="진단 사례"></div>
     <div id="player" hidden>
-      <button id="play">재생</button>
+      <button id="play" type="button">재생</button>
       <input type="range" id="step-range" min="1" value="1" aria-label="단계">
       <span id="step-label"></span>
       <select id="speed" aria-label="속도">
@@ -40,9 +51,9 @@
       </select>
     </div>
     <div id="bottombar">
-      <button id="prev">이전</button>
+      <button id="prev" type="button">이전</button>
       <span id="order"></span>
-      <button id="next">다음</button>
+      <button id="next" type="button">다음</button>
     </div>
   </main>
   <aside id="sidebar" aria-label="설명"></aside>

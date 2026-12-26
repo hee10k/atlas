@@ -2,13 +2,20 @@ import { html } from "./dom.ts";
 import type { Model } from "./model.ts";
 import { formatHash } from "./route.ts";
 import { mapKey } from "./store.ts";
-import { stepId, type Map, type NodeInfo, type Selection, type TopicBundle } from "./types.ts";
+import { stepId, type EvidenceCase, type Map, type NodeInfo, type Quiz, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
+
+type SidebarTab = "guide" | "evidence" | "quiz";
+
+const BuiltInMap = globalThis.Map;
 
 export class Sidebar {
   readonly el: HTMLElement;
   private readonly model: Model;
   private readonly navigate: (route: { mapId: string; selection: Selection | null }) => void;
   private readonly toggleMark: (key: string) => void;
+  private lastMapId: string | null = null;
+  private activeTab: SidebarTab = "guide";
+  private readonly quizAnswers = new BuiltInMap<string, number>();
 
   constructor(model: Model, navigate: (route: { mapId: string; selection: Selection | null }) => void, toggleMark: (key: string) => void) {
     this.model = model;
@@ -17,18 +24,121 @@ export class Sidebar {
     this.el = document.getElementById("sidebar")!;
   }
 
-  render(mapId: string, selection: Selection | null, marked: boolean): void {
+  showTab(tab: SidebarTab): void {
+    this.activeTab = tab;
+  }
+
+  renderModeNotice(mode: Exclude<ViewMode, "map">, onBackToMap: () => void): void {
+    const title = mode === "book" ? "책 읽기 모드" : "시뮬레이터 모드";
+    const desc = mode === "book"
+      ? "지도와 연결된 본문 챕터 보기는 후속 단계에서 연결됩니다. 상단 보기 모드에서 지도로 돌아갈 수 있습니다."
+      : "상태 변화 시뮬레이터 제어 패널은 후속 단계에서 연결됩니다. 상단 보기 모드에서 지도로 돌아갈 수 있습니다.";
+    this.el.replaceChildren(
+      html("h1", {}, title),
+      html("p", { class: "meta" }, "준비 중"),
+      html("p", {}, desc),
+      html("p", {}, html("button", { type: "button", class: "primary", onclick: onBackToMap }, "지도로 돌아가기")),
+    );
+  }
+
+  render(
+    mapId: string,
+    selection: Selection | null,
+    marked: boolean,
+    activeCaseId?: string | null,
+    onSelectCase?: (caseId: string) => void,
+  ): void {
     const { el, model } = this;
     const bundle: TopicBundle = model.bundle;
     const map = model.map(mapId);
+    if (this.lastMapId !== mapId) {
+      this.lastMapId = mapId;
+      this.activeTab = "guide";
+    }
     el.replaceChildren();
 
+    const evidence = map.evidence ?? [];
+    const quiz = map.quiz;
+    const tabs: { id: SidebarTab; label: string }[] = [];
+    if (evidence.length || quiz) {
+      tabs.push({ id: "guide", label: "해설" });
+      if (evidence.length) tabs.push({ id: "evidence", label: "관찰 증거" });
+      if (quiz) tabs.push({ id: "quiz", label: "확인·실습" });
+    }
+    if (!tabs.some((t) => t.id === this.activeTab)) this.activeTab = "guide";
+
+    const rerender = (): void => this.render(mapId, selection, marked, activeCaseId, onSelectCase);
+
+    if (tabs.length) {
+      const tablist = html("div", { class: "side-tabs", role: "tablist", "aria-label": "설명 패널 탭" });
+      tabs.forEach((tab, idx) => {
+        const selected = tab.id === this.activeTab;
+        const btn = html("button", {
+          type: "button",
+          role: "tab",
+          class: "side-tab",
+          id: `side-tab-${tab.id}`,
+          "aria-controls": `side-panel-${tab.id}`,
+          "aria-selected": String(selected),
+          tabindex: selected ? 0 : -1,
+          onclick: () => {
+            this.activeTab = tab.id;
+            rerender();
+          },
+          onkeydown: (ev) => {
+            if (!(ev instanceof KeyboardEvent)) return;
+            let nextIdx = -1;
+            if (ev.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+            else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (ev.key === "Home") nextIdx = 0;
+            else if (ev.key === "End") nextIdx = tabs.length - 1;
+            if (nextIdx === -1) return;
+            ev.preventDefault();
+            const next = tabs[nextIdx]!;
+            this.activeTab = next.id;
+            rerender();
+            document.getElementById(`side-tab-${next.id}`)?.focus();
+          },
+        }, tab.label);
+        tablist.append(btn);
+      });
+      el.append(tablist);
+
+      const panel = html("div", {
+        role: "tabpanel",
+        class: "side-panel",
+        id: `side-panel-${this.activeTab}`,
+        "aria-labelledby": `side-tab-${this.activeTab}`,
+      });
+      if (this.activeTab === "evidence") {
+        this.renderEvidence(panel, evidence, activeCaseId ?? null, onSelectCase);
+      } else if (this.activeTab === "quiz" && quiz) {
+        this.renderQuiz(panel, mapId, quiz, rerender);
+      } else {
+        this.renderGuide(panel, bundle, map, mapId, selection, marked);
+      }
+      el.append(panel);
+      return;
+    }
+
+    this.renderGuide(el, bundle, map, mapId, selection, marked);
+  }
+
+  private renderGuide(
+    targetEl: HTMLElement,
+    bundle: TopicBundle,
+    map: Map,
+    mapId: string,
+    selection: Selection | null,
+    marked: boolean,
+  ): void {
+    const { model } = this;
     const heading = (text: string, tag: "h1" | "h2" = "h1"): HTMLHeadingElement => html(tag, {}, text);
     const para = (text: string): HTMLParagraphElement => html("p", {}, text);
 
     if (selection?.type === "edge") {
       const info = bundle.elements.edges[selection.id]!;
-      el.append(
+      targetEl.append(
         heading(info.label),
         para(`${bundle.elements.nodes[info.from]!.name} → ${bundle.elements.nodes[info.to]!.name}`),
         html("p", { class: "meta" }, `선 · ${map.title}`),
@@ -43,7 +153,7 @@ export class Sidebar {
         const step = diagram.steps[selection.index];
         if (step) {
           const info = bundle.elements.edges[stepId(step.from, step.to)]!;
-          el.append(
+          targetEl.append(
             heading(`단계 ${selection.index + 1}`),
             para(`${bundle.elements.nodes[step.from]!.name} → ${bundle.elements.nodes[step.to]!.name} · ${step.label ?? info.label}`),
             para(step.explanation ?? info.explanation),
@@ -57,14 +167,15 @@ export class Sidebar {
       const info: NodeInfo = bundle.elements.nodes[selection.id]!;
       const drill = model.parentOf(mapId);
       const target = graphDrillTarget(model.map(mapId), selection.id);
-      el.append(
+      targetEl.append(
         heading(info.name),
         html("p", {}, html("span", { class: "tag" }, info.kind)),
-        para(info.summary),
       );
-      if (info.detail) el.append(para(info.detail));
+      if (info.roleLine) targetEl.append(html("p", { class: "meta" }, info.roleLine));
+      targetEl.append(para(info.summary));
+      if (info.detail) targetEl.append(para(info.detail));
       if (drill) {
-        el.append(html("p", { class: "meta" }, `상위 지도: ${drill.map.title}`));
+        targetEl.append(html("p", { class: "meta" }, `상위 지도: ${drill.map.title}`));
       }
 
       const edges = model.touchingEdges(mapId, selection.id);
@@ -77,11 +188,11 @@ export class Sidebar {
             html("button", { class: "primary", onclick: () => this.navigate({ mapId, selection: { type: "edge", id: e.id } }) }, `${arrow} ${bundle.elements.nodes[other]!.name} · ${e.info.label}`),
           ));
         }
-        el.append(heading("연결된 개념", "h2"), list);
+        targetEl.append(heading("연결된 개념", "h2"), list);
       }
 
       if (target) {
-        el.append(
+        targetEl.append(
           heading("하위 지도", "h2"),
           html("p", {}, html("button", { class: "primary", onclick: () => this.navigate({ mapId: target, selection: null }) }, "하위 지도 열기")),
         );
@@ -91,7 +202,7 @@ export class Sidebar {
       if (others.length) {
         const list = html("ul");
         for (const m of others) list.append(html("li", {}, this.link(m.id, null, m.title)));
-        el.append(heading("이 개념이 나오는 다른 지도", "h2"), list);
+        targetEl.append(heading("이 개념이 나오는 다른 지도", "h2"), list);
       }
 
       if (info.related.length) {
@@ -100,7 +211,7 @@ export class Sidebar {
           const where = model.findNode(id);
           if (where) list.append(html("li", {}, this.link(where, { type: "node", id }, `${bundle.elements.nodes[id]!.name} · ${model.map(where).title}`)));
         }
-        el.append(heading("관련 개념", "h2"), list);
+        targetEl.append(heading("관련 개념", "h2"), list);
       }
       return;
     }
@@ -108,16 +219,16 @@ export class Sidebar {
     // 지도 설명
     // 북마크 키는 주제와 지도를 함께 구분한다. 목차와 같은 키를 써야 양쪽 표시가 일치한다.
     const readKey = mapKey(bundle.topic.id, mapId);
-    el.append(
+    targetEl.append(
       heading(map.title),
       html("p", { class: "meta" }, `${model.levelName(map.level)} · ${map.order} / ${model.ordered().length}`),
-      html("button", { onclick: () => this.toggleMark(readKey) }, marked ? "★ 북마크됨" : "☆ 북마크"),
+      html("button", { type: "button", onclick: () => this.toggleMark(readKey) }, marked ? "★ 북마크됨" : "☆ 북마크"),
       para(map.summary),
     );
-    if (map.detail) el.append(para(map.detail));
+    if (map.detail) targetEl.append(para(map.detail));
     const parent = model.parentOf(mapId);
     if (parent) {
-      el.append(
+      targetEl.append(
         html("p", { class: "meta" }, "이 지도는 다음 개념을 확대한 것이다"),
         this.link(parent.map.id, { type: "node", id: parent.node.id }, `${parent.map.title} · ${bundle.elements.nodes[parent.node.id]!.name}`),
       );
@@ -128,14 +239,136 @@ export class Sidebar {
       for (const c of children) {
         list.append(html("li", {}, this.link(c.mapId, null, `${bundle.elements.nodes[c.nodeId]!.name} → ${model.map(c.mapId).title}`)));
       }
-      el.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), list);
+      targetEl.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), list);
     }
     const glossary = bundle.topic.glossary;
     const terms = Object.keys(glossary).filter((k) => map.summary.includes(k) || (map.detail ?? "").includes(k));
     if (terms.length) {
       const dl = html("dl");
       for (const t of terms) dl.append(html("dt", {}, t), html("dd", {}, glossary[t]!));
-      el.append(heading("용어", "h2"), dl);
+      targetEl.append(heading("용어", "h2"), dl);
+    }
+  }
+
+  private renderEvidence(
+    targetEl: HTMLElement,
+    evidence: EvidenceCase[],
+    activeCaseId: string | null,
+    onSelectCase?: (caseId: string) => void,
+  ): void {
+    const active = evidence.find((c) => c.id === activeCaseId) ?? evidence[0]!;
+    const activeIndex = evidence.indexOf(active);
+
+    if (onSelectCase && evidence.length > 1) {
+      const pills = html(
+        "div",
+        { class: "evidence-cases", role: "group", "aria-label": "사례 선택" },
+        ...evidence.map((c, i) =>
+          html(
+            "button",
+            {
+              type: "button",
+              class: "case-btn",
+              "aria-pressed": String(c.id === active.id),
+              onclick: () => onSelectCase(c.id),
+            },
+            `${String(i + 1).padStart(2, "0")} ${c.label}`,
+          ),
+        ),
+      );
+      targetEl.append(pills);
+    }
+
+    targetEl.append(
+      html("h2", { class: "evidence-title" }, `${String(activeIndex + 1).padStart(2, "0")} · ${active.label}`),
+      html("p", {}, active.summary),
+      html(
+        "pre",
+        { class: "evidence-term", tabindex: 0, "aria-label": "터미널 관찰 결과" },
+        html("code", {}, active.terminal),
+      ),
+    );
+
+    if (active.diff?.length) {
+      targetEl.append(
+        html(
+          "table",
+          { class: "diff-table" },
+          html(
+            "thead",
+            {},
+            html("tr", {},
+              html("th", { scope: "col" }, "항목"),
+              html("th", { scope: "col" }, "변경 전"),
+              html("th", { scope: "col" }, "변경 후"),
+            ),
+          ),
+          html(
+            "tbody",
+            {},
+            ...active.diff.map((row) =>
+              html(
+                "tr",
+                { class: row.changed ? "changed" : undefined },
+                html("th", { scope: "row" }, row.changed ? `${row.field} (변경)` : row.field),
+                html("td", {}, row.before),
+                html("td", {}, row.after),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    targetEl.append(
+      html(
+        "div",
+        { class: "callout-next" },
+        html("strong", {}, "다음 확인"),
+        html("p", {}, active.nextCheck),
+      ),
+    );
+  }
+
+  private renderQuiz(targetEl: HTMLElement, mapId: string, quiz: Quiz, rerender: () => void): void {
+    const picked = this.quizAnswers.get(mapId);
+    const choices = html(
+      "div",
+      { class: "quiz-choices", role: "group", "aria-label": "선택지" },
+      ...quiz.choices.map((choice, idx) => {
+        const isPicked = picked === idx;
+        const isCorrect = idx === quiz.answer;
+        const cls = isPicked ? (isCorrect ? "quiz-choice correct" : "quiz-choice wrong") : "quiz-choice";
+        return html(
+          "button",
+          {
+            type: "button",
+            class: cls,
+            "aria-pressed": String(isPicked),
+            onclick: () => {
+              this.quizAnswers.set(mapId, idx);
+              rerender();
+            },
+          },
+          `${idx + 1}. ${choice}`,
+        );
+      }),
+    );
+
+    targetEl.append(
+      html("h2", { class: "quiz-title" }, "개념 확인"),
+      html("p", { class: "quiz-question" }, quiz.question),
+      choices,
+    );
+
+    if (picked !== undefined) {
+      const ok = picked === quiz.answer;
+      const msg = ok
+        ? "정답입니다."
+        : `선택한 답은 정답이 아닙니다. 정답은 ${quiz.answer + 1}번("${quiz.choices[quiz.answer]}")입니다.`;
+      targetEl.append(
+        html("p", { class: ok ? "quiz-feedback ok" : "quiz-feedback err", role: "status", "aria-live": "polite" }, msg),
+      );
     }
   }
 

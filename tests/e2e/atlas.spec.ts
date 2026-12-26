@@ -216,3 +216,129 @@ test("목차를 열면 모든 지도가 나오고 메뉴 버튼으로 다시 닫
   await expect(page.locator("#toc")).toBeHidden();
   await expect(page.locator("#menu")).toHaveAttribute("aria-expanded", "false");
 });
+
+test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증거가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.resourceType() !== "document" || url.pathname !== "/") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.text();
+    const patched = body.replace(
+      /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
+      (_m, raw: string) => {
+        const data = JSON.parse(raw);
+        const c1 = data.topics[0].maps.find((m: { id: string }) => m.id === "C1-01");
+        c1.question = "사용자의 요청은 어떤 경로로 클러스터에 들어가나요?";
+        c1.evidence = [
+          {
+            id: "normal",
+            label: "정상",
+            summary: "kubectl 요청이 API 서버를 거쳐 정상 처리되는 상태다.",
+            statusStrip: "상태: 정상 · Endpoints 2/2 준비됨",
+            terminal: "$ kubectl get svc app -o wide\nNAME   TYPE        CLUSTER-IP     ENDPOINTS\napp    ClusterIP   10.96.0.10     10.244.1.4:8080,10.244.2.5:8080",
+            diff: [
+              { field: "selector", before: "app=web", after: "app=web", changed: false },
+              { field: "endpoints", before: "2개 준비됨", after: "2개 준비됨", changed: false },
+            ],
+            nextCheck: "Pod 라벨을 변경한 뒤 Endpoints 변화를 비교한다.",
+          },
+          {
+            id: "label-mismatch",
+            label: "라벨 변경",
+            summary: "selector와 Pod 라벨이 어긋나 Endpoints가 비어 있는 상태다.",
+            statusStrip: "상태: 단절 · Endpoints 0/2",
+            terminal: "$ kubectl get endpoints app\nNAME   ENDPOINTS   AGE\napp    <none>      4m",
+            diff: [
+              { field: "selector", before: "app=web", after: "app=web", changed: false },
+              { field: "pod label", before: "app=web", after: "app=api", changed: true },
+              { field: "endpoints", before: "2개 준비됨", after: "<none>", changed: true },
+            ],
+            nextCheck: "kubectl describe svc app으로 Selector와 Pod 라벨을 대조한다.",
+          },
+        ];
+        c1.quiz = {
+          question: "Service Endpoints가 <none>일 때 가장 먼저 확인할 항목은?",
+          choices: ["Node 디스크 사용량", "Service selector와 Pod 라벨", "Container 이미지 태그"],
+          answer: 1,
+        };
+        return `<script type="application/json" id="atlas-data">${JSON.stringify(data)}</script>`;
+      },
+    );
+    await route.fulfill({ response, body: patched });
+  });
+
+  await page.goto("/");
+  const topbarHeight = await page.locator("#topbar").evaluate((el) => el.getBoundingClientRect().height);
+  const layerbarHeight = await page.locator("#layerbar").evaluate((el) => el.getBoundingClientRect().height);
+  expect(topbarHeight).toBeLessThanOrEqual(48);
+  expect(layerbarHeight).toBeLessThanOrEqual(44);
+  expect(topbarHeight + layerbarHeight).toBeLessThanOrEqual(116);
+
+  await expect(page.locator("#topic-select")).toBeHidden();
+  await expect(page.locator("#mode-switch button")).toHaveCount(3);
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#level-pills button")).toHaveCount(4);
+  await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L1");
+  await expect(page.locator("#motion-toggle")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#motion-toggle").click();
+  await expect(page.locator("#motion-toggle")).toHaveAttribute("aria-pressed", "false");
+
+  // Casebar switching updates status strip, switches sidebar to evidence tab, and renders terminal + diff table
+  await expect(page.locator("#casebar")).toBeVisible();
+  await expect(page.locator("#casebar button")).toHaveCount(2);
+  await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 2/2");
+
+  await page.locator("#casebar button", { hasText: "라벨 변경" }).click();
+  await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0/2");
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("관찰 증거");
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("kubectl get endpoints app");
+  await expect(page.locator("#sidebar pre.evidence-term")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator("#sidebar table.diff-table tr.changed")).toHaveCount(2);
+  await expect(page.locator("#sidebar .callout-next")).toContainText("다음 확인");
+
+  // Quiz tab gives instant interactive feedback
+  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await page.locator("#sidebar .quiz-choice", { hasText: "Node 디스크 사용량" }).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답이 아닙니다");
+  await page.locator("#sidebar .quiz-choice", { hasText: "Service selector와 Pod 라벨" }).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
+
+  // Mode switch placeholder notices
+  await page.locator('#mode-switch button[data-mode="book"]').click();
+  await expect(page.locator('#mode-switch button[data-mode="book"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#sidebar")).toContainText("책 읽기 모드");
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page.locator("#sidebar")).toContainText("시뮬레이터 모드");
+  await page.locator('#mode-switch button[data-mode="map"]').click();
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("확인·실습");
+  await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
+  await page.locator('#sidebar [role="tab"][aria-selected="true"]').press("ArrowRight");
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("해설");
+  await expect(page.locator("#sidebar")).toContainText("클러스터 전체 구성");
+});
+
+test("계층 축척 알약으로 상위·하위 지도를 오가고 모바일 가로 넘침이 없다", async ({ page }) => {
+  await page.goto("/#/k8s/C3-01");
+  await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L3");
+  await page.locator('#level-pills button', { hasText: "L2" }).click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
+  await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L2");
+
+  // Evidence-less map keeps #casebar hidden
+  await expect(page.locator("#casebar")).toBeHidden();
+
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(vp);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow, `horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
+  }
+});

@@ -9,7 +9,7 @@ import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
 import { mapKey, store } from "./store.ts";
 import { Toc } from "./toc.ts";
-import { edgeId, type AtlasData, type Map, type Selection, type TopicBundle } from "./types.ts";
+import { edgeId, type AtlasData, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
 const DEFAULT_ROUTE = { topic: data.topics[0]!.topic.id, mapId: data.topics[0]!.topic.root, selection: null };
@@ -21,6 +21,8 @@ const stepRange = document.getElementById("step-range") as HTMLInputElement;
 const stepLabel = document.getElementById("step-label")!;
 const playButton = document.getElementById("play") as HTMLButtonElement;
 const speedSelect = document.getElementById("speed") as HTMLSelectElement;
+const topbarEl = document.getElementById("topbar")!;
+const motionToggle = document.getElementById("motion-toggle") as HTMLButtonElement;
 
 const model = new Model(data.topics[0]!);
 let currentMap: Map | undefined;
@@ -29,6 +31,9 @@ let sequence: Sequence | null = null;
 let camera: Camera | null = null;
 let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
+let viewMode: ViewMode = "map";
+let activeCaseId: string | null = null;
+let motionEnabled = true;
 
 function go(mapId: string, next: Selection | null = null): void {
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
@@ -74,6 +79,7 @@ function render(): void {
   camera = null;
   graph?.destroy();
   currentMap = map;
+  activeCaseId = map.evidence?.[0]?.id ?? null;
   clear(world);
   player.hidden = map.diagram.kind !== "sequence";
   if (map.diagram.kind === "sequence") {
@@ -134,13 +140,47 @@ function syncPlayer(): void {
 function syncChrome(): void {
   if (!currentMap) return;
   chrome.render(currentMap);
+  chrome.syncMode(viewMode);
+  syncCasebar();
   document.title = `${currentMap.title} · Atlas`;
+}
+
+function syncCasebar(): void {
+  if (!currentMap) return;
+  if (viewMode !== "map") {
+    chrome.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
+    return;
+  }
+  chrome.renderCasebar(currentMap, activeCaseId, selectCase);
+}
+
+function selectCase(caseId: string): void {
+  if (!currentMap?.evidence?.length) return;
+  activeCaseId = caseId;
+  sidebar.showTab("evidence");
+  syncCasebar();
+  syncSide();
+}
+
+function setMode(next: ViewMode): void {
+  viewMode = next;
+  chrome.syncMode(viewMode);
+  syncCasebar();
+  syncSide();
 }
 
 function syncSide(): void {
   if (!currentMap) return;
+  if (viewMode !== "map") {
+    sidebar.renderModeNotice(viewMode, () => setMode("map"));
+    return;
+  }
   const key = mapKey(model.bundle.topic.id, currentMap.id);
-  sidebar.render(currentMap.id, selection, store.isMarked(key));
+  sidebar.render(currentMap.id, selection, store.isMarked(key), activeCaseId, selectCase);
+}
+
+function syncTopbarHeight(): void {
+  document.documentElement.style.setProperty("--topbar-h", `${topbarEl.getBoundingClientRect().height}px`);
 }
 
 const DRILL_MS = 420;
@@ -149,7 +189,7 @@ const DRILL_MS = 420;
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
     return;
@@ -220,7 +260,25 @@ const toc = new Toc(model, (mapId) => {
 });
 const search = new Search(model, (mapId, nodeId) => go(mapId, { type: "node", id: nodeId }));
 
-document.getElementById("menu")!.addEventListener("click", () => toc.toggle());
+document.getElementById("menu")!.addEventListener("click", () => {
+  syncTopbarHeight();
+  toc.toggle();
+});
+chrome.renderTopics(data.topics, model.bundle.topic.id, () => {});
+document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.mode as ViewMode | undefined;
+    if (mode === "map" || mode === "book" || mode === "sim") setMode(mode);
+  });
+});
+document.documentElement.dataset.motion = "on";
+motionToggle.addEventListener("click", () => {
+  motionEnabled = !motionEnabled;
+  motionToggle.setAttribute("aria-pressed", String(motionEnabled));
+  motionToggle.textContent = motionEnabled ? "⏸ 모션" : "▶ 모션";
+  motionToggle.title = motionEnabled ? "모션 일시정지" : "모션 재생";
+  document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
+});
 document.getElementById("search-open")!.addEventListener("click", () => search.open());
 document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));
 document.getElementById("zoom-out")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1 / 1.3));
@@ -297,6 +355,7 @@ function setupZoomDrill(): void {
 
 window.addEventListener("hashchange", render);
 window.addEventListener("resize", () => {
+  syncTopbarHeight();
   if (graph) camera?.fit();
 });
 window.addEventListener("keydown", (e) => {

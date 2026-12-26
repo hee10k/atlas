@@ -1,10 +1,15 @@
 import { html } from "./dom.ts";
 import type { Model } from "./model.ts";
-import type { Map } from "./types.ts";
+import type { Map, TopicBundle, ViewMode } from "./types.ts";
 
 export class Chrome {
   private readonly crumb = document.getElementById("crumb")!;
   private readonly scope = document.getElementById("scope")!;
+  private readonly levelPills = document.getElementById("level-pills")!;
+  private readonly mapQuestion = document.getElementById("map-question")!;
+  private readonly topicSelect = document.getElementById("topic-select") as HTMLSelectElement;
+  private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]"));
+  private readonly casebar = document.getElementById("casebar")!;
   private readonly order = document.getElementById("order")!;
   private readonly prev = document.getElementById("prev") as HTMLButtonElement;
   private readonly next = document.getElementById("next") as HTMLButtonElement;
@@ -15,6 +20,26 @@ export class Chrome {
   constructor(model: Model, go: (mapId: string) => void) {
     this.model = model;
     this.go = go;
+  }
+
+  renderTopics(topics: TopicBundle[], activeTopicId: string, onSelect: (topicId: string) => void): void {
+    if (topics.length <= 1) {
+      this.topicSelect.hidden = true;
+      this.topicSelect.replaceChildren();
+      this.topicSelect.onchange = null;
+      return;
+    }
+    this.topicSelect.replaceChildren(
+      ...topics.map((t) => html("option", { value: t.topic.id, selected: t.topic.id === activeTopicId }, t.topic.title)),
+    );
+    this.topicSelect.hidden = false;
+    this.topicSelect.onchange = () => onSelect(this.topicSelect.value);
+  }
+
+  syncMode(mode: ViewMode): void {
+    for (const btn of this.modeButtons) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
+    }
   }
 
   render(map: Map): void {
@@ -31,6 +56,33 @@ export class Chrome {
     this.crumb.replaceChildren(...parts);
     this.scope.textContent = this.model.levelName(map.level);
 
+    const pills = this.model.ladder(map.id).map((entry) => {
+      const target = entry.map;
+      const levelText = this.model.levelName(entry.level);
+      const attrs = {
+        type: "button" as const,
+        class: "level-pill",
+        "data-level": entry.level,
+        "aria-current": entry.current ? "step" : undefined,
+        disabled: !target,
+        title: target ? `${entry.label} · ${target.title}` : `${entry.label} · 연결 지도 없음`,
+        "aria-label": target ? `${entry.label} ${levelText}: ${target.title}` : `${entry.label} ${levelText} (연결 지도 없음)`,
+        onclick: target && !entry.current ? () => this.go(target.id) : undefined,
+      };
+      return html("button", attrs, entry.label);
+    });
+    this.levelPills.replaceChildren(...pills);
+
+    if (map.question) {
+      this.mapQuestion.textContent = map.question;
+      this.mapQuestion.title = map.question;
+      this.mapQuestion.hidden = false;
+    } else {
+      this.mapQuestion.textContent = "";
+      this.mapQuestion.removeAttribute("title");
+      this.mapQuestion.hidden = true;
+    }
+
     const list = this.model.ordered();
     const index = list.findIndex((m) => m.id === map.id);
     this.order.textContent = `${index + 1} / ${list.length}`;
@@ -38,5 +90,34 @@ export class Chrome {
     this.next.disabled = index >= list.length - 1;
     this.prev.onclick = () => this.go(list[index - 1]!.id);
     this.next.onclick = () => this.go(list[index + 1]!.id);
+  }
+
+  renderCasebar(map: Map, activeCaseId: string | null, onSelectCase: (caseId: string) => void): void {
+    const cases = map.evidence;
+    if (!cases?.length) {
+      this.casebar.hidden = true;
+      this.casebar.replaceChildren();
+      return;
+    }
+    const active = cases.find((c) => c.id === activeCaseId) ?? cases[0]!;
+    const buttons = cases.map((c, i) =>
+      html(
+        "button",
+        {
+          type: "button",
+          class: "case-btn",
+          "data-case-id": c.id,
+          "aria-pressed": String(c.id === active.id),
+          onclick: () => onSelectCase(c.id),
+        },
+        `${String(i + 1).padStart(2, "0")} ${c.label}`,
+      ),
+    );
+    const items: HTMLElement[] = [...buttons];
+    if (active.statusStrip) {
+      items.push(html("span", { class: "status-strip", role: "status", "aria-live": "polite" }, active.statusStrip));
+    }
+    this.casebar.replaceChildren(...items);
+    this.casebar.hidden = false;
   }
 }
