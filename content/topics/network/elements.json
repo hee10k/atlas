@@ -909,7 +909,7 @@
     "aead_record_pipe": {
       "name": "AEAD 암호화 파이프",
       "kind": "l7",
-      "roleLine": "AES-GCM / ChaCha20 기밀성+무결성",
+      "roleLine": "AES-GCM · ChaCha20 기밀·무결성",
       "summary": "Finished 검증을 마친 뒤 모든 HTTP 데이터를 AEAD(인증된 암호화) 레코드로 감싸 도청 방지(기밀성)와 1비트 변조 탐지(무결성)를 동시에 보장한다.",
       "analogy": "내용물을 암호로 적고 변조 방지 특수 밀랍 봉인(인증 태그)까지 찍어 보내는 보안 파우치와 같다. 봉인이 깨지면 즉시 폐기한다.",
       "detail": "TLS 1.3은 AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 같은 AEAD 스위트만 사용한다. 각 레코드마다 고유 논스(Nonce)와 16바이트 인증 태그가 붙는다.",

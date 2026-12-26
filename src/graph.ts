@@ -157,10 +157,10 @@ function estimateTextWidth(text: string, size = 12): number {
   const ratio = size / 12;
   let w = 0;
   for (const ch of text) {
-    if (/[\uac00-\ud7a3\u3000-\u303f\uff00-\uffef]/.test(ch)) w += 12.6;
-    else if (/[MWmw@#%&A-Z]/.test(ch)) w += 8;
+    if (/[\uac00-\ud7a3\u3000-\u303f\uff00-\uffef]/.test(ch)) w += 12.8;
+    else if (/[MWmw@#%&A-Z]/.test(ch)) w += 8.6;
     else if (/[ilI.,:;!| ]/.test(ch)) w += 4.6;
-    else w += 6.8;
+    else w += 7.2;
   }
   return w * ratio;
 }
@@ -548,7 +548,7 @@ export class Graph {
       );
 
       if (info.roleLine) {
-        const roleText = truncateText(info.roleLine, CELL.width - 24, 11.2);
+        const roleText = truncateText(info.roleLine, CELL.width - 34, 11.2);
         const roleEl = svg(
           "text",
           {
