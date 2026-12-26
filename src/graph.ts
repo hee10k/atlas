@@ -207,6 +207,7 @@ export class Graph {
   private readonly onOpen: (nodeId: string) => void;
   private readonly onPortal?: (mapId: string) => void;
   private readonly nodeEls = new BuiltInMap<string, SVGGElement>();
+  private readonly portalEls = new BuiltInMap<string, SVGGElement>();
   private readonly edgeEls = new BuiltInMap<string, SVGGElement>();
   private readonly faultEls: SVGGElement[] = [];
   /** 아직 실행되지 않은 클릭 선택 타이머. 지도가 사라질 때 취소한다. */
@@ -263,17 +264,26 @@ export class Graph {
     const byId = new BuiltInMap(this.placed.map((n) => [n.id, n] as const));
     const kinds = edgeKinds(bundle);
 
-    // 그룹 배경은 선과 노드 뒤쪽에 그린다.
+    const occupied: Box[] = diagram.nodes.map((node) => {
+      const p = byId.get(node.id)!;
+      return { l: p.x - 4, r: p.x + CELL.width + 4, t: p.y - 4, b: p.y + CELL.height + 4 };
+    });
+
+    // 그룹 배경은 선과 노드 뒤쪽에 그리고, 그룹 제목 알약 영역은 선 라벨 충돌 회피 목록에 등록한다.
     for (const grp of groups) {
       const labelW = Math.ceil(estimateTextWidth(grp.label, 11.5)) + 18;
+      const labelX = grp.x + 12;
+      const labelY = grp.y + 9;
+      const labelH = 20;
+      occupied.push({ l: labelX - 4, r: labelX + labelW + 4, t: labelY - 4, b: labelY + labelH + 4 });
       const g = svg("g", { class: "group-frame", "data-group-id": grp.id, "data-tone": grp.tone });
       g.append(
         svg("rect", { class: "group-rect", x: grp.x, y: grp.y, width: grp.width, height: grp.height, rx: 14 }),
-        svg("rect", { class: "group-label-bg", x: grp.x + 12, y: grp.y + 9, width: labelW, height: 20, rx: 10 }),
+        svg("rect", { class: "group-label-bg", x: labelX, y: labelY, width: labelW, height: labelH, rx: 10 }),
         svg("text", {
           class: "group-label",
-          x: grp.x + 12 + labelW / 2,
-          y: grp.y + 19,
+          x: labelX + labelW / 2,
+          y: labelY + labelH / 2,
           "dominant-baseline": "central",
           "text-anchor": "middle",
         }, grp.label),
@@ -291,11 +301,6 @@ export class Graph {
       outCount.set(edge.from, (outCount.get(edge.from) ?? 0) + 1);
       inCount.set(edge.to, (inCount.get(edge.to) ?? 0) + 1);
     }
-
-    const occupied: Box[] = diagram.nodes.map((node) => {
-      const p = byId.get(node.id)!;
-      return { l: p.x - 4, r: p.x + CELL.width + 4, t: p.y - 4, b: p.y + CELL.height + 4 };
-    });
 
     for (const edge of diagram.edges) {
       const id = edgeId(edge.from, edge.to);
@@ -339,6 +344,8 @@ export class Graph {
       this.edgeEls.set(id, g);
       this.root.append(g);
     }
+
+    const portalLayer = svg("g", { class: "portal-layer" });
 
     for (const node of diagram.nodes) {
       const { x, y } = byId.get(node.id)!;
@@ -407,8 +414,11 @@ export class Graph {
       if (node.portal) {
         const portalCx = node.drill ? CELL.width - 41 : CELL.width - 17;
         const portalTarget = node.portal;
+        // 중첩된 role="button"을 피하기 위해 포털 배지는 g.node 바깥의 형제 레이어에 둔다.
         const portalBadge = svg("g", {
           class: "portal-badge",
+          "data-node-id": node.id,
+          transform: `translate(${x} ${y})`,
           role: "button",
           tabindex: 0,
           "aria-label": `연결 지도로 이동 (${portalTarget})`,
@@ -435,7 +445,8 @@ export class Graph {
             openPortal(e);
           }
         });
-        g.append(portalBadge);
+        this.portalEls.set(node.id, portalBadge);
+        portalLayer.append(portalBadge);
       }
 
       if (node.drill) {
@@ -482,6 +493,8 @@ export class Graph {
       this.nodeEls.set(node.id, g);
       this.root.append(g);
     }
+
+    if (portalLayer.childNodes.length) this.root.append(portalLayer);
   }
 
   /** 선택을 화면에 반영한다. 선이 선택되면 그 선과 양 끝 노드만 밝게 한다. */
@@ -494,8 +507,15 @@ export class Graph {
       ends.add(info.to);
     }
     for (const [id, el] of this.nodeEls) {
-      el.classList.toggle("lit", selection?.type === "node" ? id === selection.id : ends.has(id));
-      el.classList.toggle("faded", selection !== null && !el.classList.contains("lit"));
+      const lit = selection?.type === "node" ? id === selection.id : ends.has(id);
+      const faded = selection !== null && !lit;
+      el.classList.toggle("lit", lit);
+      el.classList.toggle("faded", faded);
+      const portalEl = this.portalEls.get(id);
+      if (portalEl) {
+        portalEl.classList.toggle("lit", lit);
+        portalEl.classList.toggle("faded", faded);
+      }
     }
     for (const [id, el] of this.edgeEls) {
       el.classList.toggle("lit", selection?.type === "edge" && id === selection.id);
@@ -508,6 +528,7 @@ export class Graph {
     for (const badge of this.faultEls) badge.remove();
     this.faultEls.length = 0;
     for (const el of this.nodeEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
+    for (const el of this.portalEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
     for (const el of this.edgeEls.values()) el.classList.remove("ev-active", "ev-dim");
     if (!c) return;
 
@@ -517,8 +538,10 @@ export class Graph {
     if (!activeNodes.size && !faultNodes.size && !activeEdges.size) return;
 
     for (const [id, el] of this.nodeEls) {
+      const portalEl = this.portalEls.get(id);
       if (faultNodes.has(id)) {
         el.classList.add("ev-fault", "ev-active");
+        portalEl?.classList.add("ev-fault", "ev-active");
         const text = `× ${c.faultBadges?.[id] ?? "오류"}`;
         const w = Math.max(48, Math.ceil(estimateTextWidth(text, 11)) + 16);
         const badge = svg(
@@ -537,8 +560,10 @@ export class Graph {
         this.faultEls.push(badge);
       } else if (activeNodes.has(id)) {
         el.classList.add("ev-active");
+        portalEl?.classList.add("ev-active");
       } else {
         el.classList.add("ev-dim");
+        portalEl?.classList.add("ev-dim");
       }
     }
 

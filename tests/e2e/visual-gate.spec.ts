@@ -15,27 +15,66 @@ const GRAPH_MAPS = [
 async function collectCollisions(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const nodes = Array.from(document.querySelectorAll("svg g.node rect.node-box")).map((el) => el.getBoundingClientRect());
+    const groupLabels = Array.from(document.querySelectorAll("svg g.group-frame rect.group-label-bg")).map((el) => ({
+      id: el.closest("g.group-frame")?.getAttribute("data-group-id") ?? "?",
+      rect: el.getBoundingClientRect(),
+    }));
+    const faultBadges = Array.from(document.querySelectorAll("svg g.fault-badge rect.fault-pill")).map((el) => ({
+      id: el.closest("g.node")?.getAttribute("data-id") ?? "?",
+      rect: el.getBoundingClientRect(),
+    }));
     const labels = Array.from(document.querySelectorAll("svg rect.edge-pill")).map((el) => ({
       id: el.closest("g.edge")?.getAttribute("data-id") ?? "?",
       rect: el.getBoundingClientRect(),
     }));
+    const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+      !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
     const hits: string[] = [];
     for (let i = 0; i < labels.length; i++) {
       const a = labels[i]!.rect;
       for (let j = i + 1; j < labels.length; j++) {
-        const b = labels[j]!.rect;
-        if (!(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)) {
-          hits.push(`label[${labels[i]!.id}]<->label[${labels[j]!.id}]`);
-        }
+        if (overlaps(a, labels[j]!.rect)) hits.push(`label[${labels[i]!.id}]<->label[${labels[j]!.id}]`);
       }
       for (let k = 0; k < nodes.length; k++) {
-        const n = nodes[k]!;
-        if (!(a.right <= n.left + 1 || n.right <= a.left + 1 || a.bottom <= n.top + 1 || n.bottom <= a.top + 1)) {
-          hits.push(`label[${labels[i]!.id}]<->node[${k}]`);
-        }
+        if (overlaps(a, nodes[k]!)) hits.push(`label[${labels[i]!.id}]<->node[${k}]`);
+      }
+      for (const gl of groupLabels) {
+        if (overlaps(a, gl.rect)) hits.push(`label[${labels[i]!.id}]<->groupLabel[${gl.id}]`);
+      }
+    }
+    for (const gl of groupLabels) {
+      for (const fb of faultBadges) {
+        if (overlaps(gl.rect, fb.rect)) hits.push(`groupLabel[${gl.id}]<->faultBadge[${fb.id}]`);
       }
     }
     return hits;
+  });
+}
+
+async function collectTextOverflows(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const issues: string[] = [];
+    for (const edge of Array.from(document.querySelectorAll("svg g.edge"))) {
+      const pill = edge.querySelector("rect.edge-pill");
+      const text = edge.querySelector<SVGTextElement>("text.edge-label");
+      if (!pill || !text) continue;
+      const pillW = Number(pill.getAttribute("width"));
+      const textW = text.getComputedTextLength();
+      if (textW > pillW - 4) {
+        issues.push(`edge-label[${edge.getAttribute("data-id")}]: ${textW.toFixed(1)} > ${pillW - 4}`);
+      }
+    }
+    for (const node of Array.from(document.querySelectorAll("svg g.node"))) {
+      const box = node.querySelector("rect.node-box");
+      const role = node.querySelector<SVGTextElement>("text.role-line");
+      if (!box || !role) continue;
+      const maxW = Number(box.getAttribute("width")) - 20;
+      const textW = role.getComputedTextLength();
+      if (textW > maxW) {
+        issues.push(`role-line[${node.getAttribute("data-id")}]: ${textW.toFixed(1)} > ${maxW}`);
+      }
+    }
+    return issues;
   });
 }
 
@@ -70,6 +109,8 @@ test("전체 22개 K8s 그래프 지도에서 라벨·노드 겹침이 0건이�
     await expect(page.locator("#world svg g.node rect.node-box").first()).toBeVisible();
     const collisions = await collectCollisions(page);
     expect(collisions, `${mapId} 충돌`).toEqual([]);
+    const overflows = await collectTextOverflows(page);
+    expect(overflows, `${mapId} 텍스트 폭 초과`).toEqual([]);
   }
   expect(errors).toEqual([]);
 });
@@ -108,6 +149,15 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
             terminal: "connection refused",
             nextCheck: "서비스 상태를 확인한다.",
           },
+          {
+            id: "normal",
+            label: "정상",
+            summary: "요청이 정상 전달되는 상태",
+            highlightNodes: ["user", "cluster"],
+            highlightEdges: ["user--cluster"],
+            terminal: "200 OK",
+            nextCheck: "응답 지연을 점검한다.",
+          },
         ];
         return `<script type="application/json" id="atlas-data">${JSON.stringify(data)}</script>`;
       },
@@ -134,21 +184,31 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
   await expect(page.locator("#world .motion-layer .motion-token")).toHaveCount(1);
   await expect(page.locator("#world .motion-layer")).toBeVisible();
 
+  // 중첩 role="button" 위반이 없어야 하며 portal-badge는 g.node 바깥 형제 레이어에 위치한다.
+  await expect(page.locator('[role="button"] [role="button"]')).toHaveCount(0);
+  await expect(page.locator("#world g.portal-layer > g.portal-badge")).toHaveCount(1);
+
   // drill(+)와 portal(↗) 배지가 같은 노드에 함께 있어도 겹치지 않는다.
   const badgeOverlap = await page.evaluate(() => {
     const drill = document.querySelector("#world g.node[data-id='cluster'] circle.drill")!.getBoundingClientRect();
-    const portal = document.querySelector("#world g.node[data-id='cluster'] circle.portal")!.getBoundingClientRect();
+    const portal = document.querySelector("#world g.portal-badge[data-node-id='cluster'] circle.portal")!.getBoundingClientRect();
     return !(drill.right <= portal.left || portal.right <= drill.left || drill.bottom <= portal.top || portal.bottom <= drill.top);
   });
   expect(badgeOverlap).toBe(false);
 
-  // 역할 설명 텍스트가 노드 카드 안쪽 폭(좌우 여백 포함)에 머문다.
-  const roleFits = await page.evaluate(() => {
-    const box = document.querySelector("#world g.node[data-id='user'] rect.node-box")!.getBoundingClientRect();
-    const role = document.querySelector("#world g.node[data-id='user'] text.role-line")!.getBoundingClientRect();
-    return role.left >= box.left && role.right <= box.right;
-  });
-  expect(roleFits).toBe(true);
+  // 그룹 제목과 오류 배지, 선 라벨 사이에 겹침이 없고 role-line과 edge-label 실제 글자 폭이 상자 안에 들어온다.
+  expect(await collectCollisions(page)).toEqual([]);
+  expect(await collectTextOverflows(page)).toEqual([]);
+
+  // 노드를 선택했다가 사례 버튼을 다시 누르면 선택이 해제되고 해당 사례의 강조·오류 배지가 즉시 적용된다.
+  await page.locator("#world g.node[data-id='registry']").click();
+  await expect(page).toHaveURL(/node\/registry$/);
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+  await page.locator("#casebar button", { hasText: "장애" }).click();
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(1);
+  await expect(page.locator("#world g.node.ev-fault")).toHaveCount(1);
+  await expect(page.locator("#world .motion-layer .motion-token")).toHaveCount(1);
 
   await page.locator("#settings-open").click();
   await page.locator("#opt-dark").check();

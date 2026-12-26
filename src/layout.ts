@@ -91,7 +91,7 @@ export function fixedOf(nodes: NodeRef[]): Record<string, { x: number; y: number
 }
 
 const GROUP_PAD_X = 24;
-const GROUP_PAD_TOP = 36;
+const GROUP_PAD_TOP = 48;
 const GROUP_PAD_BOTTOM = 22;
 
 /** 각 그룹에 속한 노드들을 여백 있게 감싸는 배경 사각형을 계산한다. 소속 노드가 없는 그룹은 생략한다. */

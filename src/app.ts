@@ -178,7 +178,7 @@ function syncGraphOverlay(): void {
     motion.focus(new Set([selection.id]));
   } else if (selection?.type === "node") {
     const touching = new Set(model.touchingEdges(currentMap.id, selection.id).map((e) => e.id));
-    motion.focus(touching.size ? touching : null);
+    motion.focus(touching);
   } else if (ev?.highlightEdges?.length) {
     motion.focus(new Set(ev.highlightEdges));
   } else {
@@ -189,6 +189,10 @@ function syncGraphOverlay(): void {
 function selectCase(caseId: string): void {
   if (!currentMap?.evidence?.length) return;
   activeCaseId = caseId;
+  if (selection !== null) {
+    selection = null;
+    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+  }
   sidebar.showTab("evidence");
   syncCasebar();
   syncSide();
