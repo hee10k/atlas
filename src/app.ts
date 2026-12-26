@@ -8,6 +8,8 @@ import { parseHash, formatHash } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
+import { simulatorRegistry } from "./simulator/engine.ts";
+import { SimulatorPanel } from "./simulator/panel.ts";
 import { mapKey, store } from "./store.ts";
 import { Toc } from "./toc.ts";
 import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
@@ -152,6 +154,11 @@ function syncChrome(): void {
 
 function syncCasebar(): void {
   if (!currentMap) return;
+  if (viewMode === "sim") {
+    chrome.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
+    simulatorPanel.renderCasebar();
+    return;
+  }
   if (viewMode !== "map") {
     chrome.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
     return;
@@ -166,6 +173,24 @@ function currentEvidenceCase(map: Map): EvidenceCase | null {
 
 function syncGraphOverlay(): void {
   if (!graph || !currentMap) return;
+  if (viewMode === "sim") {
+    const simOverlay = simulatorPanel.activeOverlay();
+    if (selection !== null) {
+      graph.applyEvidence(null);
+      graph.select(selection);
+      if (selection.type === "edge") {
+        motion.focus(new Set([selection.id]));
+      } else if (selection.type === "node") {
+        const touching = new Set(model.touchingEdges(currentMap.id, selection.id).map((e) => e.id));
+        motion.focus(touching);
+      }
+      return;
+    }
+    graph.select(null);
+    graph.applyEvidence(simOverlay);
+    motion.focus(simOverlay ? new Set(simOverlay.highlightEdges ?? []) : null);
+    return;
+  }
   const ev = currentEvidenceCase(currentMap);
   if (selection !== null) {
     graph.applyEvidence(null);
@@ -202,6 +227,12 @@ function selectCase(caseId: string): void {
 function setMode(next: ViewMode): void {
   viewMode = next;
   chrome.syncMode(viewMode);
+  if (viewMode === "sim") {
+    simulatorPanel.activate(model.bundle.topic.id);
+    syncCasebar();
+    syncGraphOverlay();
+    return;
+  }
   syncCasebar();
   syncSide();
   syncGraphOverlay();
@@ -209,6 +240,10 @@ function setMode(next: ViewMode): void {
 
 function syncSide(): void {
   if (!currentMap) return;
+  if (viewMode === "sim") {
+    simulatorPanel.sync(model.bundle.topic.id);
+    return;
+  }
   if (viewMode !== "map") {
     sidebar.renderModeNotice(viewMode, () => setMode("map"));
     return;
@@ -290,12 +325,36 @@ function play(from?: number): void {
   playButton.textContent = "일시정지";
 }
 
+const sidebarEl = document.getElementById("sidebar")!;
+const casebarEl = document.getElementById("casebar")!;
 const chrome = new Chrome(model, go);
 const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
   store.toggleMark(key);
   syncSide();
   // 목차의 별도 같은 키를 쓰므로 함께 다시 그린다.
   if (currentMap) toc.render(currentMap.id);
+});
+const simulatorPanel = new SimulatorPanel({
+  sidebarEl,
+  casebarEl,
+  registry: simulatorRegistry,
+  onResult: (result, plugin) => {
+    if (viewMode !== "sim") return;
+    if (selection !== null) {
+      selection = null;
+      history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap?.id ?? plugin.mapId, selection: null }));
+    }
+    if (currentMap?.id !== plugin.mapId) {
+      go(plugin.mapId);
+      return;
+    }
+    if (graph) {
+      graph.select(null);
+      graph.applyEvidence(result.overlay);
+      motion.focus(new Set(result.overlay.highlightEdges ?? []));
+    }
+  },
+  onBackToMap: () => setMode("map"),
 });
 const toc = new Toc(model, (mapId) => {
   const key = mapKey(model.bundle.topic.id, mapId);
@@ -328,7 +387,6 @@ document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoom
 document.getElementById("zoom-out")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1 / 1.3));
 document.getElementById("zoom-fit")!.addEventListener("click", () => camera?.fit());
 // 사이드바는 모든 화면에서 접을 수 있다. 좁은 화면에서는 지도를 가리는 시트가 되므로 처음에는 접어 둔다.
-const sidebarEl = document.getElementById("sidebar")!;
 const detailToggle = document.getElementById("detail-open")!;
 if (window.matchMedia("(max-width: 860px)").matches) sidebarEl.classList.add("closed");
 function syncDetailToggle(): void {

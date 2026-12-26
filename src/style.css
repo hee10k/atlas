@@ -260,6 +260,27 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .callout-next strong { display: block; font-size: 12.5px; margin-bottom: 2px; color: var(--accent); }
 #sidebar .callout-next p { margin: 0; }
 
+.sim-dock h2 { margin-top: 16px; }
+.sim-plugins, .sim-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.sim-action { font-size: 13px; font-weight: 500; padding: 5px 10px; background: var(--bg); color: var(--fg); }
+.sim-action[data-kind="fault"] { border-color: var(--err); color: var(--err); }
+.sim-action[data-kind="fault"]:hover { background: var(--err-bg); }
+.sim-action[data-kind="repair"] { border-color: var(--ok); color: var(--ok); }
+.sim-action[data-kind="repair"]:hover { background: var(--ok-bg); }
+.sim-action[data-kind="reset"] { color: var(--muted); }
+.sim-headline {
+  margin: 10px 0; padding: 8px 10px;
+  border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0;
+  background: var(--surface); color: var(--fg); font-size: 13.5px; font-weight: 600;
+}
+.sim-trace {
+  margin: 8px 0 12px; padding-left: 20px;
+  font-size: 13px; line-height: 1.5; word-break: break-word;
+}
+.sim-trace li { margin: 4px 0; }
+.sim-download-row { margin: 10px 0; }
+.sim-case-label { font-size: 12.5px; font-weight: 600; color: var(--fg); white-space: nowrap; flex-shrink: 0; }
+
 #sidebar .quiz-title { margin-top: 6px; }
 .quiz-question { font-weight: 600; }
 .quiz-choices { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
