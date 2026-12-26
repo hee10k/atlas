@@ -1,10 +1,11 @@
+import { BookReader } from "./book.ts";
 import { Camera } from "./camera.ts";
 import { Chrome } from "./chrome.ts";
 import { clear } from "./dom.ts";
 import { Graph } from "./graph.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
-import { parseHash, formatHash } from "./route.ts";
+import { parseBookHash, parseHash, parseSimHash, formatHash } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
@@ -39,9 +40,16 @@ let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
 let preSimRoute: { hash: string; targetMapId: string } | null = null;
+let isBookSync = false;
+let isSimInit = false;
+let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function go(mapId: string, next: Selection | null = null): void {
+  if (viewMode === "book" && !isBookSync) {
+    bookReader.markExploring();
+    bookSectionOverlay = null;
+  }
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
 }
 
@@ -59,12 +67,56 @@ function stop(): void {
 
 /** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
 function render(): void {
-  let route = parseHash(location.hash) ?? DEFAULT_ROUTE;
+  if (!isBookSync) {
+    const bookRoute = parseBookHash(location.hash);
+    if (bookRoute) {
+      viewMode = "book";
+      if (sidebarEl.classList.contains("closed")) {
+        sidebarEl.classList.remove("closed");
+        syncDetailToggle();
+      }
+      const entry = bookReader.activate(model.bundle.chapters ?? [], {
+        chapterId: bookRoute.chapterId,
+        sectionId: bookRoute.sectionId,
+      });
+      if (entry) {
+        applyBookSection(entry.section);
+        return;
+      }
+    }
+    const simRoute = parseSimHash(location.hash);
+    if (simRoute) {
+      viewMode = "sim";
+      bookReader.deactivate();
+      bookSectionOverlay = null;
+      isSimInit = true;
+      try {
+        simulatorPanel.activate(model.bundle.topic.id, simRoute.simId);
+      } finally {
+        isSimInit = false;
+      }
+      const activePlugin = simulatorPanel.activePlugin();
+      const targetMapId = activePlugin?.mapId ?? DEFAULT_ROUTE.mapId;
+      renderRoute({ topic: model.bundle.topic.id, mapId: targetMapId, selection: null });
+      return;
+    }
+  }
+  const route = parseHash(location.hash) ?? DEFAULT_ROUTE;
+  renderRoute(route);
+}
+
+function renderRoute(initialRoute: { topic: string; mapId: string; selection: Selection | null }): void {
+  let route = initialRoute;
   const bundle: TopicBundle = model.bundle;
   // 주소가 가리키는 지도가 이 주제에 없으면 시작 지도로 돌아간다. 정적 사이트에는 404 화면이 없다.
   if (!bundle.maps.some((m) => m.id === route.mapId)) route = DEFAULT_ROUTE;
   const map = model.map(route.mapId);
   const sameMap = currentMap?.id === map.id;
+
+  if (viewMode === "book" && !isBookSync && currentMap && !sameMap && !bookReader.isExploring()) {
+    bookReader.markExploring();
+    bookSectionOverlay = null;
+  }
 
   // 주소가 가리키는 노드나 선이 이 지도에 없거나 단계 번호가 범위를 벗어나면 선택을 무시한다.
   // 손으로 쓴 주소에서 사이드바가 비고 오류가 나는 것을 막는다.
@@ -86,7 +138,11 @@ function render(): void {
   motion.destroy();
   graph?.destroy();
   currentMap = map;
-  activeCaseId = map.evidence?.[0]?.id ?? null;
+  if (viewMode === "book" && isBookSync && bookSectionOverlay?.mapId === map.id && bookSectionOverlay.caseId) {
+    activeCaseId = bookSectionOverlay.caseId;
+  } else {
+    activeCaseId = map.evidence?.[0]?.id ?? null;
+  }
   clear(world);
   player.hidden = map.diagram.kind !== "sequence";
   if (map.diagram.kind === "sequence") {
@@ -102,12 +158,20 @@ function render(): void {
       const fit = Math.min(cw / sequence.size.width, ch / sequence.size.height, 1.5) * 0.92;
       world.style.transform = `translate(${(cw - sequence.size.width * fit) / 2}px, ${(ch - sequence.size.height * fit) / 2}px) scale(${fit})`;
     }
-    sequence.show(selection?.type === "step" ? selection.index : -1);
+    sequence.show(selection?.type === "step" ? selection.index : viewMode === "book" ? sequence.steps - 1 : -1);
   } else {
     graph = new Graph(bundle, map, (s) => go(map.id, s), openDrill, (portalMapId) => go(portalMapId));
     sequence = null;
     world.append(graph.root);
     camera = new Camera(canvas, world, graph.size);
+    camera.onInteract = () => {
+      if (viewMode === "book" && !isBookSync) {
+        bookReader.markExploring();
+        bookSectionOverlay = null;
+        syncGraphOverlay();
+        syncCasebar();
+      }
+    };
     motion.mount(graph.root, motionEnabled);
     syncGraphOverlay();
     setupZoomDrill();
@@ -117,6 +181,30 @@ function render(): void {
   syncChrome();
   syncSide();
   toc.render(map.id);
+}
+
+function applyBookSection(section: { mapId: string; focusNode?: string; caseId?: string }): void {
+  if (viewMode !== "book") return;
+  isBookSync = true;
+  try {
+    bookSectionOverlay = { mapId: section.mapId, focusNode: section.focusNode, caseId: section.caseId };
+    const nextSel: Selection | null = !section.caseId && section.focusNode
+      ? { type: "node", id: section.focusNode }
+      : null;
+    if (section.caseId) activeCaseId = section.caseId;
+    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel }));
+    renderRoute({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel });
+    if (graph && camera) {
+      const box = section.focusNode && !section.caseId ? graph.nodeBox(section.focusNode) : null;
+      if (box) camera.animateTo(box, 280);
+      else camera.animateTo("fit", 280);
+    } else if (sequence) {
+      sequence.show(sequence.steps - 1);
+      syncPlayer();
+    }
+  } finally {
+    isBookSync = false;
+  }
 }
 
 /** 지도 위에서 실제로 가리킬 수 있는 선택만 돌려준다. 없으면 null이다. */
@@ -161,15 +249,29 @@ function syncCasebar(): void {
     simulatorPanel.renderCasebar();
     return;
   }
-  if (viewMode !== "map") {
-    chrome.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
+  if (viewMode === "book") {
+    const showEvidence = Boolean(
+      currentMap.evidence?.length &&
+      (bookReader.isExploring() || (bookSectionOverlay?.mapId === currentMap.id && bookSectionOverlay.caseId)),
+    );
+    chrome.renderCasebar(showEvidence ? currentMap : { ...currentMap, evidence: undefined }, activeCaseId, selectCase);
     return;
   }
   chrome.renderCasebar(currentMap, activeCaseId, selectCase);
 }
 
 function currentEvidenceCase(map: Map): EvidenceCase | null {
-  if (viewMode !== "map" || !map.evidence?.length) return null;
+  if (!map.evidence?.length) return null;
+  if (viewMode === "book") {
+    if (bookReader.isExploring()) {
+      return map.evidence.find((c) => c.id === activeCaseId) ?? map.evidence[0] ?? null;
+    }
+    if (bookSectionOverlay?.mapId === map.id && bookSectionOverlay.caseId) {
+      return map.evidence.find((c) => c.id === bookSectionOverlay!.caseId) ?? null;
+    }
+    return null;
+  }
+  if (viewMode !== "map") return null;
   return map.evidence.find((c) => c.id === activeCaseId) ?? map.evidence[0] ?? null;
 }
 
@@ -217,6 +319,17 @@ function syncGraphOverlay(): void {
 function selectCase(caseId: string): void {
   if (!currentMap?.evidence?.length) return;
   activeCaseId = caseId;
+  if (viewMode === "book") {
+    bookSectionOverlay = { mapId: currentMap.id, caseId };
+    bookReader.markExploring();
+    if (selection !== null) {
+      selection = null;
+      history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+    }
+    syncCasebar();
+    syncGraphOverlay();
+    return;
+  }
   if (selection !== null) {
     selection = null;
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
@@ -231,6 +344,26 @@ function setMode(next: ViewMode): void {
   const prevMode = viewMode;
   viewMode = next;
   chrome.syncMode(viewMode);
+  if (prevMode === "book" && viewMode !== "book") {
+    bookReader.deactivate();
+    bookSectionOverlay = null;
+  }
+  if (viewMode === "book") {
+    preSimRoute = null;
+    if (sidebarEl.classList.contains("closed")) {
+      sidebarEl.classList.remove("closed");
+      syncDetailToggle();
+    }
+    const entry = bookReader.activate(model.bundle.chapters ?? [], { mapId: currentMap?.id });
+    if (entry && currentMap && entry.section.mapId === currentMap.id && selection === null) {
+      bookSectionOverlay = { mapId: entry.section.mapId, focusNode: entry.section.focusNode, caseId: entry.section.caseId };
+      if (entry.section.caseId) activeCaseId = entry.section.caseId;
+    }
+    syncCasebar();
+    syncGraphOverlay();
+    camera?.fit();
+    return;
+  }
   if (viewMode === "sim") {
     const prevHash = location.hash;
     const prevMapId = currentMap?.id;
@@ -241,6 +374,7 @@ function setMode(next: ViewMode): void {
     }
     syncCasebar();
     syncGraphOverlay();
+    camera?.fit();
     return;
   }
   if (viewMode === "map" && prevMode === "sim" && preSimRoute) {
@@ -251,6 +385,7 @@ function setMode(next: ViewMode): void {
     if (shouldRestore) {
       history.replaceState(null, "", restoreHash);
       render();
+      camera?.fit();
       return;
     }
   } else {
@@ -259,6 +394,7 @@ function setMode(next: ViewMode): void {
   syncCasebar();
   syncSide();
   syncGraphOverlay();
+  camera?.fit();
 }
 
 function syncSide(): void {
@@ -267,8 +403,8 @@ function syncSide(): void {
     simulatorPanel.sync(model.bundle.topic.id);
     return;
   }
-  if (viewMode !== "map") {
-    sidebar.renderModeNotice(viewMode, () => setMode("map"));
+  if (viewMode === "book") {
+    bookReader.syncHighlight();
     return;
   }
   const key = mapKey(model.bundle.topic.id, currentMap.id);
@@ -292,6 +428,10 @@ const DRILL_MS = 420;
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
+  if (viewMode === "book" && !isBookSync) {
+    bookReader.markExploring();
+    bookSectionOverlay = null;
+  }
   const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
@@ -348,9 +488,18 @@ function play(from?: number): void {
   playButton.textContent = "일시정지";
 }
 
+const rowEl = document.getElementById("row")!;
 const sidebarEl = document.getElementById("sidebar")!;
 const casebarEl = document.getElementById("casebar")!;
+const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
 const chrome = new Chrome(model, go);
+const bookReader = new BookReader({
+  sidebarEl,
+  rowEl,
+  returnBtn: returnToBookBtn,
+  onSectionChange: (section) => applyBookSection(section),
+  onBackToMap: () => setMode("map"),
+});
 const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
   store.toggleMark(key);
   syncSide();
@@ -363,7 +512,7 @@ const simulatorPanel = new SimulatorPanel({
   casebarEl,
   registry: simulatorRegistry,
   onResult: (result, plugin) => {
-    if (viewMode !== "sim") return;
+    if (viewMode !== "sim" || isSimInit) return;
     if (selection !== null) {
       selection = null;
       history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap?.id ?? plugin.mapId, selection: null }));

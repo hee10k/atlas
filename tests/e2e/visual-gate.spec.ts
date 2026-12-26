@@ -168,7 +168,8 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
   await page.goto("/");
   await expect(page.locator("#world g.group-frame")).toHaveCount(1);
   await expect(page.locator("#world g.portal-badge")).toHaveCount(1);
-  await expect(page.locator("#world text.role-line")).toHaveCount(1);
+  await expect(page.locator("#world text.role-line")).toHaveCount(4);
+  await expect(page.locator('#world g.node[data-id="user"] text.role-line')).toBeVisible();
   await expect(page.locator("#world g.fault-badge")).toHaveCount(1);
   await expect(page.locator("#world g.fault-badge")).toContainText("단절");
   await expect(page.locator("#world g.node.ev-fault")).toHaveCount(1);

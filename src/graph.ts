@@ -201,6 +201,7 @@ export class Graph {
   readonly root: SVGSVGElement;
   readonly placed: PlacedNode[];
   readonly size: { width: number; height: number };
+  readonly origin: { x: number; y: number };
   readonly map: Map;
   private readonly bundle: TopicBundle;
   private readonly onSelect: (selection: Selection) => void;
@@ -239,6 +240,7 @@ export class Graph {
     const minY = Math.min(0, ...groups.map((g) => g.y - 12));
     const viewW = this.size.width - minX;
     const viewH = this.size.height - minY;
+    this.origin = { x: minX, y: minY };
     this.size = { width: viewW, height: viewH };
 
     this.root = svg("svg", {
@@ -582,7 +584,14 @@ export class Graph {
   nodeCenter(id: string): { x: number; y: number } {
     const node = this.placed.find((n) => n.id === id);
     if (!node) throw new Error(`노드가 없다: ${id}`);
-    return { x: node.x + CELL.width / 2, y: node.y + CELL.height / 2 };
+    return { x: node.x - this.origin.x + CELL.width / 2, y: node.y - this.origin.y + CELL.height / 2 };
+  }
+
+  /** 카메라 초점 이동을 위해 노드의 월드 좌표 사각형을 돌려준다. */
+  nodeBox(id: string): { x: number; y: number; w: number; h: number } | null {
+    const node = this.placed.find((n) => n.id === id);
+    if (!node) return null;
+    return { x: node.x - this.origin.x, y: node.y - this.origin.y, w: CELL.width, h: CELL.height };
   }
 
   drillTarget(id: string): string | undefined {

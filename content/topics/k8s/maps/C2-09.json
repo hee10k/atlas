@@ -95,5 +95,75 @@
         "kind": "admin"
       }
     ]
-  }
+  },
+  "question": "API 서버 요청은 인증, 인가, 어드미션을 통과할 때 어디서 거절될 수 있나요?",
+  "evidence": [
+    {
+      "id": "rbac-ok",
+      "label": "허용 통과",
+      "summary": "유효한 신원(인증)과 RoleBinding 권한(인가), 어드미션 검사를 통과한 요청만 저장 단계로 간다.",
+      "statusStrip": "상태: 허용 · 200 OK · RBAC 통과",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "sc_authn",
+        "sc_authz",
+        "sc_binding",
+        "sc_role",
+        "sc_admission"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--sc_authn",
+        "apiserver--sc_authz",
+        "sc_authz--sc_binding",
+        "sc_binding--sc_role",
+        "apiserver--sc_admission"
+      ],
+      "terminal": "$ kubectl auth can-i get pods --as=system:serviceaccount:default:api-reader\nyes",
+      "nextCheck": "ServiceAccount에 최소 권한 Role만 연결되어 있는지 점검한다."
+    },
+    {
+      "id": "rbac-denied",
+      "label": "RBAC 403 거부",
+      "summary": "인증에는 성공했지만 RoleBinding에 허용 규칙이 없으면 인가 단계에서 403 Forbidden으로 거부된다.",
+      "statusStrip": "상태: 거부 · 403 Forbidden · 인가 실패",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "sc_authn",
+        "sc_sa"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--sc_authn",
+        "apiserver--sc_authz",
+        "sc_binding--sc_sa"
+      ],
+      "faultNodes": [
+        "sc_authz",
+        "sc_binding"
+      ],
+      "faultBadges": {
+        "sc_authz": "403 거부",
+        "sc_binding": "규칙 누락"
+      },
+      "terminal": "$ kubectl get secrets --as=system:serviceaccount:default:api-reader\nError from server (Forbidden): secrets is forbidden: User \"system:serviceaccount:default:api-reader\" cannot list resource \"secrets\" in API group \"\" in the namespace \"default\"",
+      "diff": [
+        {
+          "field": "인증(AuthN)",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "인가(AuthZ)",
+          "before": "200 Allowed",
+          "after": "403 Forbidden",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl describe rolebinding으로 대상 주체와 verbs·resources를 대조한다."
+    }
+  ]
 }

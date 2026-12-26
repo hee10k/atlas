@@ -116,5 +116,73 @@
         "to": "wk_app"
       }
     ]
-  }
+  },
+  "question": "Pod 안에서 여러 컨테이너는 어떻게 IP와 볼륨을 공유하나요?",
+  "evidence": [
+    {
+      "id": "c2-04-normal",
+      "label": "정상 기동",
+      "summary": "Pause 컨테이너가 공유 네임스페이스를 붙잡고 초기화 컨테이너 종료 뒤 앱과 사이드카가 같은 IP로 기동한다.",
+      "statusStrip": "상태: 정상 · Init 완료 · 앱·사이드카 2/2 Ready",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_pause",
+        "wk_netns",
+        "wk_init",
+        "wk_app",
+        "wk_sidecar",
+        "wk_volume"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_pause",
+        "wk_pause--wk_netns",
+        "wk_pause--wk_app",
+        "wk_pause--wk_sidecar",
+        "wk_init--wk_app",
+        "wk_app--wk_sidecar",
+        "wk_volume--wk_app"
+      ],
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   0          5m",
+      "nextCheck": "앱 컨테이너가 localhost로 사이드카와 통신하는 구조를 확인한다."
+    },
+    {
+      "id": "c2-04-init-fail",
+      "label": "Init 대기",
+      "summary": "초기화 컨테이너가 성공적으로 끝나지 않으면 앱 컨테이너는 시작되지 않고 Init:0/1에 머문다.",
+      "statusStrip": "상태: 대기 · Init:CrashLoopBackOff",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_pause"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_pause"
+      ],
+      "faultNodes": [
+        "wk_init"
+      ],
+      "faultBadges": {
+        "wk_init": "Init 실패"
+      },
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS                  RESTARTS   AGE\napi-1   0/2     Init:CrashLoopBackOff   3          2m",
+      "diff": [
+        {
+          "field": "Init 상태",
+          "before": "Completed",
+          "after": "CrashLoopBackOff",
+          "changed": true
+        },
+        {
+          "field": "앱 컨테이너",
+          "before": "Running",
+          "after": "PodInitializing",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl logs api-1 -c init-config로 선행 작업 실패 원인을 확인한다."
+    }
+  ]
 }

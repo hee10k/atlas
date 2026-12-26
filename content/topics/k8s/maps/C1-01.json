@@ -35,5 +35,62 @@
         "to": "registry"
       }
     ]
-  }
+  },
+  "question": "외부 사용자와 운영자의 요청은 어떤 경계를 통해 클러스터에 들어가나요?",
+  "evidence": [
+    {
+      "id": "c1-normal",
+      "label": "정상 경로",
+      "summary": "운영자는 kubectl로 원하는 상태를 선언하고, 사용자는 클러스터가 실행 중인 서비스에 접속한다.",
+      "statusStrip": "상태: 정상 · 클러스터 Ready · 이미지 Pull 가능",
+      "highlightNodes": [
+        "user",
+        "operator",
+        "cluster",
+        "registry"
+      ],
+      "highlightEdges": [
+        "user--cluster",
+        "operator--cluster",
+        "cluster--registry"
+      ],
+      "terminal": "$ kubectl cluster-info\nKubernetes control plane is running at https://10.0.0.10:6443\n$ curl -i https://app.example.com/healthz\nHTTP/2 200 OK",
+      "nextCheck": "클러스터 노드를 더블클릭해 컨트롤 플레인과 워커 노드의 분리 구조를 확인한다."
+    },
+    {
+      "id": "c1-image-pull",
+      "label": "이미지 Pull 실패",
+      "summary": "클러스터가 이미지 레지스트리에서 컨테이너 이미지를 받지 못하면 새 Pod가 기동되지 않는다.",
+      "statusStrip": "상태: 대기 · ImagePullBackOff 발생",
+      "highlightNodes": [
+        "operator",
+        "cluster"
+      ],
+      "highlightEdges": [
+        "operator--cluster"
+      ],
+      "faultNodes": [
+        "registry"
+      ],
+      "faultBadges": {
+        "registry": "Pull 실패"
+      },
+      "terminal": "$ kubectl get pods\nNAME                   READY   STATUS             RESTARTS   AGE\napi-7c9f8b7d4-x2k9p    0/1     ImagePullBackOff   0          2m",
+      "diff": [
+        {
+          "field": "레지스트리 응답",
+          "before": "200 OK",
+          "after": "401 Unauthorized",
+          "changed": true
+        },
+        {
+          "field": "Pod 상태",
+          "before": "Running (1/1)",
+          "after": "ImagePullBackOff (0/1)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "이미지 태그 오타와 imagePullSecrets 설정을 점검한다."
+    }
+  ]
 }

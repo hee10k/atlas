@@ -54,5 +54,65 @@
         "to": "apiserver"
       }
     ]
-  }
+  },
+  "question": "etcd, 스케줄러, 컨트롤러 매니저는 왜 모두 API 서버만 통해 대화하나요?",
+  "evidence": [
+    {
+      "id": "cp-normal",
+      "label": "정상 협력",
+      "summary": "API 서버가 모든 상태 읽기와 쓰기의 단일 창구이며, etcd만 직접 연결해 일관성을 유지한다.",
+      "statusStrip": "상태: 정상 · etcd healthy · 제어 루프 활성",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "etcd",
+        "scheduler",
+        "cm"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--etcd",
+        "scheduler--apiserver",
+        "cm--apiserver"
+      ],
+      "terminal": "$ kubectl get --raw='/readyz?verbose'\n[+]etcd ok\n[+]informer-sync ok\n[+]poststarthook/scheduling/bootstrap-system-priority-classes ok\nreadyz check passed",
+      "nextCheck": "API 서버를 더블클릭해 요청 처리 파이프라인 단계를 확인한다."
+    },
+    {
+      "id": "cp-etcd-down",
+      "label": "etcd 장애",
+      "summary": "etcd가 응답하지 않으면 API 서버가 새 상태를 저장하지 못해 스케줄링과 컨트롤러 조정이 멈춘다.",
+      "statusStrip": "상태: 장애 · etcd timeout · API 쓰기 중단",
+      "highlightNodes": [
+        "operator",
+        "apiserver"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--etcd"
+      ],
+      "faultNodes": [
+        "etcd"
+      ],
+      "faultBadges": {
+        "etcd": "응답 없음"
+      },
+      "terminal": "$ kubectl apply -f deploy.yaml\nError from server (Timeout): etcdserver: request timed out",
+      "diff": [
+        {
+          "field": "etcd readyz",
+          "before": "ok",
+          "after": "timeout",
+          "changed": true
+        },
+        {
+          "field": "API 쓰기 요청",
+          "before": "저장 성공",
+          "after": "504 Timeout",
+          "changed": true
+        }
+      ],
+      "nextCheck": "etcd 멤버의 quorum 상태와 디스크 지연 지표를 우선 확인한다."
+    }
+  ]
 }

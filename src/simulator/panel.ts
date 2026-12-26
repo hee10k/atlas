@@ -52,7 +52,7 @@ export class SimulatorPanel {
     return this.currentResult?.overlay ?? null;
   }
 
-  activate(topicId: string): void {
+  activate(topicId: string, preferredPluginId?: string): void {
     const plugins = this.registry.byTopic(topicId);
     this.activeTopicId = topicId;
     if (plugins.length === 0) {
@@ -62,7 +62,8 @@ export class SimulatorPanel {
       this.renderCasebar();
       return;
     }
-    const plugin = (this.activePluginId ? plugins.find((p) => p.id === this.activePluginId) : undefined) ?? plugins[0]!;
+    const preferred = preferredPluginId ? plugins.find((p) => p.id === preferredPluginId) : undefined;
+    const plugin = preferred ?? (this.activePluginId ? plugins.find((p) => p.id === this.activePluginId) : undefined) ?? plugins[0]!;
     this.selectPlugin(plugin.id, plugins);
   }
 

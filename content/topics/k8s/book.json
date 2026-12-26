@@ -1,0 +1,182 @@
+[
+  {
+    "id": "ch1-context",
+    "part": "1장",
+    "title": "클러스터 전체 맥락과 요청의 두 경로",
+    "question": "외부 사용자 요청과 운영자 선언 요청은 클러스터에서 어떻게 만나고 갈라지는가?",
+    "sections": [
+      {
+        "id": "sec-c1-01",
+        "title": "클러스터를 하나의 시스템으로 보기",
+        "body": "Kubernetes를 처음 볼 때 수많은 컴포넌트 이름부터 외우면 전체 흐름을 놓치기 쉽습니다. 가장 바깥 경계에서 보면 클러스터는 두 종류의 요청을 받습니다. 사용자는 배포된 서비스의 응답을 원하고, 운영자는 원하는 상태를 선언해 클러스터에 전달합니다. 이미지 레지스트리는 실행할 컨테이너 이미지를 공급하는 외부 저장소입니다.",
+        "mapId": "C1-01",
+        "focusNode": "cluster",
+        "callout": "사용자 트래픽, 운영자 제어, 이미지 공급이라는 세 화살표를 먼저 머릿속에 두면 하위 지도가 자연스럽게 연결됩니다."
+      },
+      {
+        "id": "sec-c2-01",
+        "title": "실행 구조의 두 입구: Ingress와 컨트롤 플레인",
+        "body": "클러스터 내부로 한 단계 확대하면 역할이 선명하게 나뉩니다. 운영자의 kubectl 요청은 API 서버가 있는 컨트롤 플레인으로 들어가 원하는 상태가 저장됩니다. 반대로 사용자의 HTTP 요청은 컨트롤 플레인을 거치지 않고 Ingress 컨트롤러를 통해 워커 노드 위의 앱 Pod으로 향합니다.",
+        "mapId": "C2-01",
+        "focusNode": "ingress",
+        "callout": "장애가 났을 때 먼저 관리 경로(API 서버) 문제인지, 데이터 경로(Ingress·Service·Pod) 문제인지 가르는 습관이 중요합니다."
+      }
+    ]
+  },
+  {
+    "id": "ch2-control-loop",
+    "part": "2장",
+    "title": "선언형 워크로드와 제어 루프",
+    "question": "운영자가 YAML을 한 번 적용한 뒤에도 클러스터가 계속 상태를 맞추는 원리는 무엇인가?",
+    "sections": [
+      {
+        "id": "sec-c2-08",
+        "title": "워크로드 종류별로 다른 Pod 수명 주기",
+        "body": "운영자는 보통 Pod을 직접 하나씩 만들지 않고 목적에 맞는 상위 워크로드 객체를 선언합니다. Deployment는 무상태 앱의 복제 수와 무중단 롤링 교체를, StatefulSet은 고정 이름과 순서·영구 볼륨을, DaemonSet은 노드마다 하나씩 도는 에이전트를, Job과 CronJob은 완료형 배치 작업을 담당합니다.",
+        "mapId": "C2-08",
+        "focusNode": "dp_deploy",
+        "callout": "Pod이 죽었을 때 자동으로 다시 뜨는 이유는 Pod 자체의 기능이 아니라 상위 컨트롤러가 개수를 계속 감시하기 때문입니다."
+      },
+      {
+        "id": "sec-c3-01",
+        "title": "API 서버를 중심으로 모이는 컨트롤 플레인",
+        "body": "컨트롤 플레인의 etcd, 스케줄러, 컨트롤러 매니저는 서로 직접 호출하지 않습니다. 모든 읽기·쓰기와 상태 감시가 API 서버를 거칩니다. 덕분에 인증·인가·검증 규칙이 한곳에서 일관되게 적용되고, 여러 컨트롤러가 같은 상태를 바라보며 독립적으로 제어 루프를 돌릴 수 있습니다.",
+        "mapId": "C3-01",
+        "focusNode": "apiserver",
+        "callout": "etcd에 직접 접근하는 컴포넌트는 API 서버 하나뿐입니다. etcd 지연이 곧 전체 제어 기능 지연으로 이어집니다."
+      },
+      {
+        "id": "sec-dyn-02",
+        "title": "Deployment 변경이 새 Pod 생성으로 이어지는 순서",
+        "body": "Deployment의 이미지 태그를 수정하면 변경 이벤트가 API 서버를 통해 공유 인포머로 퍼집니다. Deployment 컨트롤러는 새 ReplicaSet을 만들고 크기를 키우며, ReplicaSet 컨트롤러는 부족한 수만큼 Pod 객체를 생성합니다. 이어서 스케줄러가 노드를 고르고 kubelet이 실제 실행을 시작합니다.",
+        "mapId": "DYN-02",
+        "callout": "각 컨트롤러는 다음 컨트롤러를 직접 깨우지 않고 오직 API 서버의 상태 변화를 보고 자신의 몫만 수행합니다."
+      },
+      {
+        "id": "sec-dyn-03",
+        "title": "스케줄러가 Pod의 노드를 고르는 단계",
+        "body": "새로 만들어진 Pod은 아직 nodeName이 비어 있습니다. 스케줄러는 이 Pod을 대기 큐에서 꺼내 필터링 단계로 실행 불가능한 노드를 제외합니다. CPU·메모리 여유, taint, 친화성 조건을 통과한 후보마다 점수를 매겨 가장 적합한 노드를 고른 뒤 API 서버에 바인딩을 기록합니다.",
+        "mapId": "DYN-03",
+        "callout": "Pod이 Pending에 멈춰 있다면 Events의 FailedScheduling 메시지로 필터링 탈락 사유부터 읽어야 합니다."
+      }
+    ]
+  },
+  {
+    "id": "ch3-worker-pod",
+    "part": "3장",
+    "title": "워커 노드와 Pod 실행·자원 배치",
+    "question": "스케줄러가 노드를 결정한 뒤 실제 프로세스가 뜨고 격리되기까지 노드 안에서는 무슨 일이 벌어지는가?",
+    "sections": [
+      {
+        "id": "sec-c2-02",
+        "title": "워커 노드의 세 축: kubelet, 런타임, kube-proxy",
+        "body": "워커 노드는 세 가지 핵심 에이전트가 나눠 맡습니다. kubelet은 자기 노드에 배정된 Pod을 실행하고 상태를 API 서버에 보고합니다. 컨테이너 런타임은 이미지를 받고 컨테이너 프로세스를 띄웁니다. kube-proxy는 Service 가상 IP로 들어오는 트래픽을 실제 Pod IP로 넘기는 규칙을 관리합니다.",
+        "mapId": "C2-02",
+        "focusNode": "kubelet",
+        "callout": "노드가 NotReady로 바뀌면 먼저 kubelet 프로세스와 API 서버로의 Lease 갱신 상태를 확인합니다."
+      },
+      {
+        "id": "sec-c2-03",
+        "title": "CNI, 네임스페이스, cgroup이 만드는 실행 경계",
+        "body": "컨테이너는 마법 같은 가상 머신이 아니라 리눅스 커널 기능의 조합입니다. 런타임이 컨테이너를 띄울 때 CNI 플러그인이 Pod IP와 네트워크 인터페이스를 연결하고, 커널 네임스페이스가 프로세스 시야를 격리하며, cgroup이 CPU와 메모리 사용량 상한을 실제로 강제합니다.",
+        "mapId": "C2-03",
+        "focusNode": "cri",
+        "callout": "OOMKilled가 반복되면 앱 코드뿐 아니라 cgroup 메모리 limit 설정과 실제 사용 패턴을 함께 점검합니다."
+      },
+      {
+        "id": "sec-c2-04",
+        "title": "Pod 내부 구조: Pause, Init, 앱과 사이드카",
+        "body": "Pod 안의 컨테이너들은 Pause 컨테이너가 유지하는 네트워크·IPC 네임스페이스를 공유합니다. 그래서 앱과 사이드카 컨테이너는 같은 IP 주소를 쓰고 localhost로 직접 통신할 수 있습니다. 초기화 컨테이너가 모두 성공적으로 종료된 뒤에야 앱 컨테이너가 기동됩니다.",
+        "mapId": "C2-04",
+        "focusNode": "wk_pause",
+        "callout": "Pod이 Running 대신 Init:0/1이나 CrashLoopBackOff에 머물면 어느 컨테이너 단계에서 막혔는지 구분해 로그를 봅니다."
+      }
+    ]
+  },
+  {
+    "id": "ch4-service-debug",
+    "part": "4장",
+    "title": "Service와 EndpointSlice 연결 진단·복구",
+    "question": "모든 Pod이 Ready 3/3인데도 Service 호출이 Connection refused로 실패하는 이유와 복구 절차는?",
+    "sections": [
+      {
+        "id": "sec-c2-05",
+        "title": "클러스터 네트워킹의 이름 풀이와 전달 계층",
+        "body": "Pod은 언제든 교체되며 IP가 바뀝니다. 그래서 앱은 개별 Pod IP 대신 Service 이름과 고정 가상 IP(ClusterIP)로 호출합니다. CoreDNS가 Service 이름을 ClusterIP로 풀어 주면 kube-proxy가 커널 전달 규칙으로 살아 있는 Pod IP 중 하나에 패킷을 보냅니다.",
+        "mapId": "C2-05",
+        "focusNode": "nw_svc",
+        "callout": "Service는 실제 트래픽을 받아 처리하는 프로세스가 아니라, 전달 규칙과 EndpointSlice를 묶어 주는 논리적 추상화입니다."
+      },
+      {
+        "id": "sec-c2-06-01",
+        "title": "01 정상: selector와 Pod 라벨이 일치할 때",
+        "body": "초기 상태에서 Service api의 selector는 app=api이고 실행 중인 세 Pod의 라벨도 모두 app=api입니다. EndpointSlice 컨트롤러가 조건에 맞고 Ready 상태인 Pod 3개의 IP와 포트 8080을 자동으로 기록합니다. kube-proxy는 이 목록을 보고 DNAT 규칙을 채웁니다.",
+        "mapId": "C2-06",
+        "caseId": "svc-01-normal",
+        "callout": "Endpoints가 채워지려면 Ready 상태와 selector 라벨 일치 두 조건을 모두 만족해야 합니다."
+      },
+      {
+        "id": "sec-c2-06-02",
+        "title": "02 라벨 변경: Ready 3/3인데 Endpoints 0개인 함정",
+        "body": "배포 중 Pod 라벨이 app=backend로 바뀌었지만 Service selector가 app=api에 남아 있으면 어떤 일이 벌어질까요? kubectl get pods에서는 3/3 Running/Ready로 멀쩡해 보입니다. 그러나 EndpointSlice는 빈 목록이 되고 kube-proxy는 전달 대상이 없어 Connection refused를 반환합니다.",
+        "mapId": "C2-06",
+        "caseId": "svc-02-label-changed",
+        "callout": "Pod이 건강한데 접속만 실패하면 로그를 파고들기 전에 kubectl get endpointslices로 연결 목록부터 확인합니다."
+      },
+      {
+        "id": "sec-c2-06-03",
+        "title": "03 조건 수정: selector 정렬과 제어 루프 재계산",
+        "body": "Service의 selector를 app=backend로 수정해 Pod 라벨과 맞추면 사람이 수동으로 IP 목록을 고칠 필요가 없습니다. API 서버 변경을 감지한 EndpointSlice 컨트롤러가 즉시 3개 Pod IP를 다시 채우고, kube-proxy가 이를 받아 각 노드의 전달 규칙을 갱신합니다.",
+        "mapId": "C2-06",
+        "caseId": "svc-03-selector-fixed",
+        "callout": "선언형 시스템에서는 결과(EndpointSlice)를 직접 고치지 않고 원인 조건(selector 또는 라벨)을 바로잡습니다."
+      },
+      {
+        "id": "sec-c2-06-04",
+        "title": "04 응답 검증: ClusterIP HTTP 200 회복 확인",
+        "body": "규칙이 반영되었는지 실제 요청으로 끝까지 검증합니다. ClusterIP 10.96.0.10:80으로 curl 요청을 보내면 HTTP/1.1 200 OK가 돌아옵니다. 이제 상단 보기 모드에서 시뮬레이터를 열어 Pod 라벨 변경, Readiness 실패, CPU 요청 과다, 노드 드레인을 직접 실험해 볼 수 있습니다.",
+        "mapId": "C2-06",
+        "caseId": "svc-04-verified",
+        "callout": "설정 수정 뒤에는 항상 Pod 상태, EndpointSlice 개수, 실제 HTTP 응답 세 가지를 순서대로 확인해 복구를 확정합니다."
+      }
+    ]
+  },
+  {
+    "id": "ch5-storage-security-recovery",
+    "part": "5장",
+    "title": "스토리지, 접근 제어와 장애 대응",
+    "question": "영구 데이터 보존, 요청 권한 통제, 노드 장애 복구는 어떤 객체와 제어 루프로 완성되는가?",
+    "sections": [
+      {
+        "id": "sec-c2-07",
+        "title": "PVC·PV·StorageClass로 분리된 영구 스토리지",
+        "body": "컨테이너의 임시 파일 시스템은 Pod이 재시작되면 사라집니다. 영구 저장이 필요한 앱은 PVC로 원하는 용량과 접근 모드를 선언하고, StorageClass와 CSI 드라이버가 실제 스토리지 시스템에 볼륨을 만들어 PV로 연결합니다. Pod은 이 PVC를 볼륨으로 참조해 안전하게 마운트합니다.",
+        "mapId": "C2-07",
+        "focusNode": "st_pvc",
+        "callout": "앱 선언(PVC)과 인프라 세부 구현(PV·CSI)을 분리해 두면 같은 매니페스트로 여러 환경을 운영할 수 있습니다."
+      },
+      {
+        "id": "sec-c2-09",
+        "title": "인증과 RBAC 인가로 막히는 401·403 구분하기",
+        "body": "API 요청은 인증으로 누구인지 확인한 뒤 인가로 허용된 자원·동사인지 검사합니다. 신원 확인에 실패하면 401 Unauthorized, 신원은 맞지만 RoleBinding에 허용 규칙이 없으면 403 Forbidden이 반환됩니다. 오른쪽 관찰 증거처럼 필요한 최소 권한만 ServiceAccount에 연결합니다.",
+        "mapId": "C2-09",
+        "caseId": "rbac-denied",
+        "callout": "권한 오류를 풀 때는 넓은 ClusterAdmin을 붙이지 말고 kubectl auth can-i로 정확한 자원·동사 누락을 확인합니다."
+      },
+      {
+        "id": "sec-dyn-08",
+        "title": "장애 난 노드의 Pod이 다른 노드에서 복구되는 흐름",
+        "body": "워커 노드가 멈춰 Lease 갱신이 끊기면 노드 상태 컨트롤러가 Ready 조건을 Unknown으로 바꾸고 unreachable 테인트를 추가합니다. 일정 유예 시간 뒤 Pod이 축출·삭제되면 ReplicaSet 컨트롤러가 부족해진 복제본을 다시 생성하고, 스케줄러가 건강한 노드를 골라 실행을 복구합니다.",
+        "mapId": "DYN-08",
+        "callout": "무상태 워크로드의 자가 치유는 기존 컨테이너를 옮기는 것이 아니라 건강한 노드에 새 Pod을 다시 만드는 과정입니다."
+      },
+      {
+        "id": "sec-dyn-09",
+        "title": "etcd 저장 전 API 요청이 통과하는 마지막 관문",
+        "body": "인증과 RBAC 인가를 모두 통과해도 요청이 바로 etcd에 저장되지는 않습니다. 변형 어드미션이 기본값과 보안 설정을 채우고, 스키마 검증과 검증 어드미션이 클러스터 정책과 ResourceQuota를 마지막으로 확인합니다. 모든 관문을 통과한 유효한 객체만 etcd에 기록됩니다.",
+        "mapId": "DYN-09",
+        "callout": "kubectl apply가 거부될 때 오류 메시지에 Webhook이나 quota가 보이면 어드미션 단계를 의심하면 됩니다."
+      }
+    ]
+  }
+]

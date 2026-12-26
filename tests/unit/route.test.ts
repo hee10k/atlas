@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatHash, parseHash } from "../../src/route.ts";
+import { formatBookHash, formatHash, formatSimHash, parseBookHash, parseHash, parseSimHash } from "../../src/route.ts";
 
 test("지도 주소를 읽는다", () => {
   assert.deepEqual(parseHash("#/k8s/C2-01"), { topic: "k8s", mapId: "C2-01", selection: null });
@@ -24,4 +24,14 @@ test("빈 주소와 잘못된 주소는 null을 돌려준다", () => {
 test("주소를 만든다", () => {
   assert.equal(formatHash({ topic: "k8s", mapId: "C2-01", selection: null }), "#/k8s/C2-01");
   assert.equal(formatHash({ topic: "k8s", mapId: "DYN-01", selection: { type: "step", index: 2 } }), "#/k8s/DYN-01/step/3");
+});
+
+test("책 읽기와 시뮬레이터 주소를 읽고 만든다", () => {
+  assert.deepEqual(parseBookHash("#/k8s/book/ch1/sec-c2-01"), { topic: "k8s", chapterId: "ch1", sectionId: "sec-c2-01" });
+  assert.deepEqual(parseBookHash("#/k8s/book/ch1"), { topic: "k8s", chapterId: "ch1" });
+  assert.equal(parseBookHash("#/k8s/C2-01"), null);
+  assert.deepEqual(parseSimHash("#/k8s/sim/k8s-reconcile"), { topic: "k8s", simId: "k8s-reconcile" });
+  assert.equal(parseSimHash("#/k8s/sim"), null);
+  assert.equal(formatBookHash("k8s", "ch1", "sec-c2-01"), "#/k8s/book/ch1/sec-c2-01");
+  assert.equal(formatSimHash("k8s", "k8s-reconcile"), "#/k8s/sim/k8s-reconcile");
 });

@@ -364,7 +364,9 @@ test("계층 축척 알약으로 상위·하위 지도를 오가고 모바일 �
   await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
   await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L2");
 
-  // Evidence-less map keeps #casebar hidden
+  // Evidence map shows #casebar; evidence-less map keeps #casebar hidden
+  await expect(page.locator("#casebar")).toBeVisible();
+  await page.goto("/#/k8s/C2-02");
   await expect(page.locator("#casebar")).toBeHidden();
 
   for (const vp of [

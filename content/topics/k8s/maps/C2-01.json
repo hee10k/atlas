@@ -74,5 +74,70 @@
         "kind": "admin"
       }
     ]
-  }
+  },
+  "question": "사용자 트래픽과 운영자 관리 요청은 클러스터 안에서 어떻게 갈라지나요?",
+  "evidence": [
+    {
+      "id": "c2-01-normal",
+      "label": "두 경로 정상",
+      "summary": "운영자의 관리 요청은 컨트롤 플레인(API 서버)으로, 사용자의 HTTP 요청은 Ingress를 거쳐 워커 노드로 들어간다.",
+      "statusStrip": "상태: 정상 · 관리 경로·트래픽 경로 분리 동작",
+      "highlightNodes": [
+        "user",
+        "ingress",
+        "operator",
+        "controlplane",
+        "worker",
+        "registry"
+      ],
+      "highlightEdges": [
+        "user--ingress",
+        "ingress--worker",
+        "operator--controlplane",
+        "controlplane--worker",
+        "worker--registry"
+      ],
+      "terminal": "$ kubectl get nodes\nNAME         STATUS   ROLES           AGE\ncp-1         Ready    control-plane   14d\nworker-1     Ready    <none>          14d\nworker-2     Ready    <none>          14d",
+      "nextCheck": "컨트롤 플레인을 열어 API 서버·etcd·스케줄러·컨트롤러 매니저의 협력을 확인한다."
+    },
+    {
+      "id": "c2-01-node-down",
+      "label": "워커 노드 단절",
+      "summary": "워커 노드 응답이 끊기면 Ingress가 보내는 요청과 컨트롤 플레인의 제어 명령이 해당 노드에 닿지 못한다.",
+      "statusStrip": "상태: 장애 · worker-1 NotReady",
+      "highlightNodes": [
+        "user",
+        "ingress",
+        "operator",
+        "controlplane"
+      ],
+      "highlightEdges": [
+        "user--ingress",
+        "operator--controlplane",
+        "controlplane--worker"
+      ],
+      "faultNodes": [
+        "worker"
+      ],
+      "faultBadges": {
+        "worker": "NotReady"
+      },
+      "terminal": "$ kubectl get nodes\nNAME         STATUS     ROLES           AGE\ncp-1         Ready      control-plane   14d\nworker-1     NotReady   <none>          14d",
+      "diff": [
+        {
+          "field": "worker-1 STATUS",
+          "before": "Ready",
+          "after": "NotReady",
+          "changed": true
+        },
+        {
+          "field": "Lease 갱신",
+          "before": "2s 전",
+          "after": "45s 지연",
+          "changed": true
+        }
+      ],
+      "nextCheck": "해당 노드의 kubelet 상태와 네트워크 연결을 점검한다."
+    }
+  ]
 }

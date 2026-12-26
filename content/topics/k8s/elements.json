@@ -6,7 +6,8 @@
       "summary": "클러스터가 실행한 서비스를 이용한다.",
       "related": [
         "ingress"
-      ]
+      ],
+      "roleLine": "외부 서비스 요청자"
     },
     "operator": {
       "name": "운영자",
@@ -14,7 +15,8 @@
       "summary": "kubectl로 원하는 상태를 전달하고 클러스터를 점검한다.",
       "related": [
         "apiserver"
-      ]
+      ],
+      "roleLine": "kubectl 상태 선언·점검"
     },
     "registry": {
       "name": "이미지 레지스트리",
@@ -22,7 +24,8 @@
       "summary": "컨테이너 이미지를 보관하고 노드에 제공한다.",
       "related": [
         "cri"
-      ]
+      ],
+      "roleLine": "컨테이너 이미지 저장소"
     },
     "cluster": {
       "name": "클러스터",
@@ -31,7 +34,8 @@
       "related": [
         "controlplane",
         "worker"
-      ]
+      ],
+      "roleLine": "앱 배치·상태 유지 경계"
     },
     "controlplane": {
       "name": "컨트롤 플레인",
@@ -41,7 +45,8 @@
         "apiserver",
         "scheduler",
         "cm"
-      ]
+      ],
+      "roleLine": "상태 보관·제어 루프 묶음"
     },
     "worker": {
       "name": "워커 노드",
@@ -50,7 +55,8 @@
       "related": [
         "kubelet",
         "kproxy"
-      ]
+      ],
+      "roleLine": "Pod 실제 실행 서버"
     },
     "apiserver": {
       "name": "API 서버",
@@ -61,7 +67,8 @@
         "scheduler",
         "cm",
         "kubelet"
-      ]
+      ],
+      "roleLine": "모든 요청 입구·상태 관문"
     },
     "etcd": {
       "name": "etcd",
@@ -69,7 +76,8 @@
       "summary": "클러스터의 모든 상태를 키-값으로 보관한다.",
       "related": [
         "apiserver"
-      ]
+      ],
+      "roleLine": "클러스터 상태 키-값 저장"
     },
     "scheduler": {
       "name": "스케줄러",
@@ -77,7 +85,8 @@
       "summary": "새 Pod을 어느 노드에 둘지 정한다.",
       "related": [
         "apiserver"
-      ]
+      ],
+      "roleLine": "Pending Pod 노드 배치"
     },
     "cm": {
       "name": "컨트롤러 매니저",
@@ -85,7 +94,8 @@
       "summary": "현재 상태가 원하는 상태와 다르면 조치한다.",
       "related": [
         "apiserver"
-      ]
+      ],
+      "roleLine": "제어 루프 실행 묶음"
     },
     "kubelet": {
       "name": "kubelet",
@@ -94,7 +104,8 @@
       "related": [
         "cri",
         "apiserver"
-      ]
+      ],
+      "roleLine": "노드 Pod 실행·상태 보고"
     },
     "kproxy": {
       "name": "kube-proxy",
@@ -102,7 +113,8 @@
       "summary": "노드에 Service 트래픽을 Pod으로 보내는 전달 규칙을 설정한다.",
       "related": [
         "pod"
-      ]
+      ],
+      "roleLine": "Service 전달 규칙 관리"
     },
     "cri": {
       "name": "컨테이너 런타임",
@@ -110,7 +122,8 @@
       "summary": "컨테이너를 실제로 실행한다.",
       "related": [
         "registry"
-      ]
+      ],
+      "roleLine": "이미지·컨테이너 실행기"
     },
     "ingress": {
       "name": "Ingress 컨트롤러",
@@ -118,7 +131,8 @@
       "summary": "Ingress 규칙에 따라 외부 요청을 Service에 전달한다.",
       "related": [
         "kproxy"
-      ]
+      ],
+      "roleLine": "호스트·경로 외부 입구"
     },
     "pod": {
       "name": "Pod",
@@ -127,7 +141,8 @@
       "related": [
         "kubelet",
         "kproxy"
-      ]
+      ],
+      "roleLine": "컨테이너 배치·실행 단위"
     },
     "cp_authn": {
       "name": "인증",
@@ -136,7 +151,8 @@
       "related": [
         "cp_authz",
         "apiserver"
-      ]
+      ],
+      "roleLine": "요청 주체 신원 확인"
     },
     "cp_authz": {
       "name": "인가",
@@ -145,7 +161,8 @@
       "related": [
         "cp_authn",
         "cp_mutating"
-      ]
+      ],
+      "roleLine": "RBAC 자원·동사 권한 검사"
     },
     "cp_mutating": {
       "name": "변경 승인",
@@ -155,7 +172,8 @@
         "cp_authz",
         "cp_validate",
         "cp_webhook"
-      ]
+      ],
+      "roleLine": "기본값 채움·객체 변경"
     },
     "cp_validate": {
       "name": "스키마 검증",
@@ -165,7 +183,8 @@
         "cp_mutating",
         "cp_openapi",
         "cp_validating"
-      ]
+      ],
+      "roleLine": "자원 스키마 형식 검증"
     },
     "cp_validating": {
       "name": "검증 승인",
@@ -174,7 +193,8 @@
       "related": [
         "cp_validate",
         "apiserver"
-      ]
+      ],
+      "roleLine": "정책 규칙 최종 통과 검사"
     },
     "cp_webhook": {
       "name": "승인 웹훅",
@@ -183,7 +203,8 @@
       "related": [
         "cp_mutating",
         "cp_validating"
-      ]
+      ],
+      "roleLine": "외부 정책·변경 HTTP 서버"
     },
     "cp_openapi": {
       "name": "OpenAPI 스키마",
@@ -192,7 +213,8 @@
       "related": [
         "cp_validate",
         "apiserver"
-      ]
+      ],
+      "roleLine": "자원 필드 구조 명세서"
     },
     "cp_watch": {
       "name": "감시 스트림",
@@ -201,7 +223,8 @@
       "related": [
         "apiserver",
         "kubelet"
-      ]
+      ],
+      "roleLine": "변경 사항 실시간 전달"
     },
     "cp_deploy": {
       "name": "Deployment",
@@ -210,7 +233,8 @@
       "related": [
         "cp_rs",
         "cp_deploy_ctrl"
-      ]
+      ],
+      "roleLine": "무중단 교체·복제 수 선언"
     },
     "cp_rs": {
       "name": "ReplicaSet",
@@ -220,7 +244,8 @@
         "cp_deploy",
         "cp_rs_ctrl",
         "pod"
-      ]
+      ],
+      "roleLine": "라벨 일치 Pod 수 유지"
     },
     "cp_informers": {
       "name": "공유 인포머",
@@ -232,7 +257,8 @@
         "cp_rs_ctrl",
         "cp_node_ctrl",
         "cp_endpoint_ctrl"
-      ]
+      ],
+      "roleLine": "공유 캐시·변경 대기열"
     },
     "cp_deploy_ctrl": {
       "name": "Deployment 컨트롤러",
@@ -242,7 +268,8 @@
         "cp_deploy",
         "cp_rs_ctrl",
         "apiserver"
-      ]
+      ],
+      "roleLine": "ReplicaSet 생성·교체 제어"
     },
     "cp_rs_ctrl": {
       "name": "ReplicaSet 컨트롤러",
@@ -252,7 +279,8 @@
         "cp_rs",
         "cp_deploy_ctrl",
         "apiserver"
-      ]
+      ],
+      "roleLine": "Pod 생성·삭제로 수 유지"
     },
     "cp_node_ctrl": {
       "name": "Node 컨트롤러",
@@ -262,7 +290,8 @@
         "worker",
         "cp_informers",
         "apiserver"
-      ]
+      ],
+      "roleLine": "노드 상태·CIDR 감시"
     },
     "cp_endpoint_ctrl": {
       "name": "Endpoint 컨트롤러",
@@ -272,7 +301,8 @@
         "kproxy",
         "pod",
         "apiserver"
-      ]
+      ],
+      "roleLine": "준비 Pod IP 목록 갱신"
     },
     "cp_sched_queue": {
       "name": "스케줄 큐",
@@ -281,7 +311,8 @@
       "related": [
         "scheduler",
         "cp_filter"
-      ]
+      ],
+      "roleLine": "미배정 Pod 우선순위 큐"
     },
     "cp_filter": {
       "name": "필터링",
@@ -293,7 +324,8 @@
         "cp_node_res",
         "cp_taint",
         "cp_affinity"
-      ]
+      ],
+      "roleLine": "실행 불가 노드 제외"
     },
     "cp_score": {
       "name": "점수 계산",
@@ -303,7 +335,8 @@
         "cp_filter",
         "cp_bind",
         "cp_node_res"
-      ]
+      ],
+      "roleLine": "후보 노드 적합 점수 합산"
     },
     "cp_bind": {
       "name": "노드 바인딩",
@@ -312,7 +345,8 @@
       "related": [
         "cp_score",
         "apiserver"
-      ]
+      ],
+      "roleLine": "선택 노드를 Pod에 기록"
     },
     "cp_node_res": {
       "name": "노드 자원",
@@ -322,7 +356,8 @@
         "worker",
         "cp_filter",
         "cp_score"
-      ]
+      ],
+      "roleLine": "노드 CPU·메모리 가용량"
     },
     "cp_taint": {
       "name": "taint와 toleration",
@@ -332,7 +367,8 @@
         "worker",
         "cp_filter",
         "cp_affinity"
-      ]
+      ],
+      "roleLine": "노드 배치 제한·허용 규칙"
     },
     "cp_affinity": {
       "name": "친화성 규칙",
@@ -342,7 +378,8 @@
         "cp_filter",
         "cp_score",
         "cp_taint"
-      ]
+      ],
+      "roleLine": "라벨 기반 배치 선호 규칙"
     },
     "wk_cni": {
       "name": "CNI 플러그인",
@@ -352,7 +389,8 @@
         "kubelet",
         "pod",
         "wk_netns"
-      ]
+      ],
+      "roleLine": "Pod 인터페이스·IP 할당"
     },
     "wk_ns": {
       "name": "커널 네임스페이스",
@@ -362,7 +400,8 @@
         "wk_kernel",
         "wk_cgroup",
         "wk_netns"
-      ]
+      ],
+      "roleLine": "프로세스·네트워크 격리"
     },
     "wk_cgroup": {
       "name": "cgroup",
@@ -371,7 +410,8 @@
       "related": [
         "wk_kernel",
         "wk_ns"
-      ]
+      ],
+      "roleLine": "CPU·메모리 상한 제한"
     },
     "wk_kernel": {
       "name": "리눅스 커널",
@@ -381,7 +421,8 @@
         "wk_ns",
         "wk_cgroup",
         "kproxy"
-      ]
+      ],
+      "roleLine": "격리·제한·패킷 실제 적용"
     },
     "wk_manifest": {
       "name": "Pod 정의",
@@ -390,7 +431,8 @@
       "related": [
         "kubelet",
         "pod"
-      ]
+      ],
+      "roleLine": "API 서버 저장 Pod 명세"
     },
     "wk_pause": {
       "name": "Pause 컨테이너",
@@ -400,7 +442,8 @@
         "pod",
         "cri",
         "wk_netns"
-      ]
+      ],
+      "roleLine": "Pod 네임스페이스 유지"
     },
     "wk_netns": {
       "name": "Pod 네임스페이스",
@@ -410,7 +453,8 @@
         "wk_ns",
         "wk_pause",
         "pod"
-      ]
+      ],
+      "roleLine": "컨테이너 공유 IP·IPC"
     },
     "wk_app": {
       "name": "앱 컨테이너",
@@ -421,7 +465,8 @@
         "wk_sidecar",
         "wk_init",
         "wk_volume"
-      ]
+      ],
+      "roleLine": "실제 서비스 앱 컨테이너"
     },
     "wk_sidecar": {
       "name": "사이드카 컨테이너",
@@ -430,7 +475,8 @@
       "related": [
         "wk_app",
         "pod"
-      ]
+      ],
+      "roleLine": "로그·프록시 보조 컨테이너"
     },
     "wk_init": {
       "name": "초기화 컨테이너",
@@ -439,7 +485,8 @@
       "related": [
         "wk_app",
         "pod"
-      ]
+      ],
+      "roleLine": "앱 시작 전 선행 초기화"
     },
     "wk_volume": {
       "name": "볼륨",
@@ -449,7 +496,8 @@
         "pod",
         "kubelet",
         "wk_volmgr"
-      ]
+      ],
+      "roleLine": "컨테이너 공유 마운트 공간"
     },
     "wk_podworker": {
       "name": "Pod 워커",
@@ -460,7 +508,8 @@
         "wk_pleg",
         "wk_volmgr",
         "wk_probe"
-      ]
+      ],
+      "roleLine": "단일 Pod 전담 동기화"
     },
     "wk_pleg": {
       "name": "Pod 생명주기 감시(PLEG)",
@@ -469,7 +518,8 @@
       "related": [
         "cri",
         "wk_podworker"
-      ]
+      ],
+      "roleLine": "런타임 상태 변화 감지"
     },
     "wk_probe": {
       "name": "헬스 검사(프로브)",
@@ -479,7 +529,8 @@
         "kubelet",
         "pod",
         "wk_podworker"
-      ]
+      ],
+      "roleLine": "생존·준비 상태 점검"
     },
     "wk_status": {
       "name": "상태 보고(Status Manager)",
@@ -489,7 +540,8 @@
         "apiserver",
         "kubelet",
         "wk_podworker"
-      ]
+      ],
+      "roleLine": "Pod 상태 변경 일괄 보고"
     },
     "wk_volmgr": {
       "name": "볼륨 관리자",
@@ -499,7 +551,8 @@
         "kubelet",
         "wk_volume",
         "wk_podworker"
-      ]
+      ],
+      "roleLine": "볼륨 연결·마운트 확인"
     },
     "wk_nodelease": {
       "name": "노드 등록·Lease 갱신",
@@ -508,7 +561,8 @@
       "related": [
         "apiserver",
         "kubelet"
-      ]
+      ],
+      "roleLine": "노드 등록·생존 신호 갱신"
     },
     "wk_eviction": {
       "name": "축출 관리자",
@@ -517,7 +571,8 @@
       "related": [
         "kubelet",
         "apiserver"
-      ]
+      ],
+      "roleLine": "자원 부족 시 Pod 축출"
     },
     "wk_ims": {
       "name": "이미지 저장소",
@@ -527,7 +582,8 @@
         "cri",
         "registry",
         "wk_snapshot"
-      ]
+      ],
+      "roleLine": "노드 로컬 이미지 캐시"
     },
     "wk_snapshot": {
       "name": "스냅샷",
@@ -536,7 +592,8 @@
       "related": [
         "wk_ims",
         "wk_task"
-      ]
+      ],
+      "roleLine": "공유 레이어 파일 시스템"
     },
     "wk_sandbox": {
       "name": "Pod 샌드박스",
@@ -547,7 +604,8 @@
         "wk_ns",
         "wk_pause",
         "wk_task"
-      ]
+      ],
+      "roleLine": "Pod 격리 네임스페이스 틀"
     },
     "wk_task": {
       "name": "컨테이너 프로세스",
@@ -558,7 +616,8 @@
         "wk_runc",
         "wk_cgroup",
         "wk_snapshot"
-      ]
+      ],
+      "roleLine": "실행 중 컨테이너 프로세스"
     },
     "wk_runc": {
       "name": "OCI 런타임",
@@ -567,7 +626,8 @@
       "related": [
         "wk_task",
         "cri"
-      ]
+      ],
+      "roleLine": "OCI 저수준 프로세스 실행"
     },
     "nw_svc": {
       "name": "Service",
@@ -579,7 +639,8 @@
         "nw_nodeport",
         "kproxy",
         "ingress"
-      ]
+      ],
+      "roleLine": "고정 가상 IP·이름 제공"
     },
     "nw_ep": {
       "name": "Endpoints",
@@ -590,7 +651,8 @@
         "kproxy",
         "pod",
         "cm"
-      ]
+      ],
+      "roleLine": "준비된 Pod IP·포트 목록"
     },
     "nw_clusterip": {
       "name": "ClusterIP Service",
@@ -600,7 +662,8 @@
         "nw_svc",
         "kproxy",
         "ingress"
-      ]
+      ],
+      "roleLine": "클러스터 내부 전용 IP"
     },
     "nw_nodeport": {
       "name": "NodePort Service",
@@ -610,7 +673,8 @@
         "nw_svc",
         "nw_lbalancer",
         "kproxy"
-      ]
+      ],
+      "roleLine": "전 노드 공통 외부 포트"
     },
     "nw_lbalancer": {
       "name": "클라우드 부하 분산기",
@@ -619,7 +683,8 @@
       "related": [
         "nw_nodeport",
         "user"
-      ]
+      ],
+      "roleLine": "외부 IP 트래픽 분산 입구"
     },
     "nw_cni": {
       "name": "CNI 플러그인",
@@ -629,7 +694,8 @@
         "nw_podnet",
         "pod",
         "kubelet"
-      ]
+      ],
+      "roleLine": "Pod IP·노드 간 경로 구성"
     },
     "nw_podnet": {
       "name": "Pod 네트워크",
@@ -638,7 +704,8 @@
       "related": [
         "nw_cni",
         "pod"
-      ]
+      ],
+      "roleLine": "충돌 없는 Pod 가상망"
     },
     "nw_dns": {
       "name": "CoreDNS",
@@ -649,7 +716,8 @@
         "nw_dnsrecord",
         "nw_upstream",
         "apiserver"
-      ]
+      ],
+      "roleLine": "Service 이름·IP 풀이"
     },
     "nw_ingctl": {
       "name": "컨트롤러 코어",
@@ -659,7 +727,8 @@
         "nw_ingress",
         "nw_ingconf",
         "apiserver"
-      ]
+      ],
+      "roleLine": "Ingress 규칙 설정 변환"
     },
     "nw_ingress": {
       "name": "Ingress 리소스",
@@ -669,7 +738,8 @@
         "nw_ingctl",
         "nw_ingclass",
         "nw_tlssecret"
-      ]
+      ],
+      "roleLine": "호스트·경로 라우팅 규칙"
     },
     "nw_ingclass": {
       "name": "IngressClass",
@@ -678,7 +748,8 @@
       "related": [
         "nw_ingress",
         "nw_ingctl"
-      ]
+      ],
+      "roleLine": "담당 Ingress 컨트롤러 지정"
     },
     "nw_tlssecret": {
       "name": "TLS Secret",
@@ -687,7 +758,8 @@
       "related": [
         "nw_ingress",
         "nw_ingctl"
-      ]
+      ],
+      "roleLine": "HTTPS 인증서·키 저장"
     },
     "nw_ingconf": {
       "name": "라우팅 설정",
@@ -696,7 +768,8 @@
       "related": [
         "nw_ingctl",
         "nw_proxy"
-      ]
+      ],
+      "roleLine": "프록시 라우팅 설정 파일"
     },
     "nw_proxy": {
       "name": "리버스 프록시",
@@ -706,7 +779,8 @@
         "nw_ingconf",
         "nw_svc",
         "user"
-      ]
+      ],
+      "roleLine": "TLS 종단·요청 실제 전달"
     },
     "nw_resolv": {
       "name": "Pod의 DNS 설정",
@@ -716,7 +790,8 @@
         "pod",
         "nw_dnssvc",
         "kubelet"
-      ]
+      ],
+      "roleLine": "Pod 내부 DNS 조회 설정"
     },
     "nw_dnssvc": {
       "name": "kube-dns Service",
@@ -726,7 +801,8 @@
         "nw_dns",
         "nw_resolv",
         "kproxy"
-      ]
+      ],
+      "roleLine": "CoreDNS 고정 ClusterIP"
     },
     "nw_dnszone": {
       "name": "클러스터 도메인",
@@ -735,7 +811,8 @@
       "related": [
         "nw_dnsrecord",
         "nw_dns"
-      ]
+      ],
+      "roleLine": "내부 도메인 접미사 규칙"
     },
     "nw_dnsrecord": {
       "name": "Service 레코드",
@@ -745,7 +822,8 @@
         "nw_dns",
         "nw_dnszone",
         "nw_svc"
-      ]
+      ],
+      "roleLine": "Service별 A·SRV 레코드"
     },
     "nw_upstream": {
       "name": "업스트림 DNS",
@@ -753,7 +831,8 @@
       "summary": "클러스터 밖의 이름을 풀어 주는 DNS 서버다. 인터넷 도메인 같은 외부 이름은 CoreDNS가 여기에 넘겨 조회한다.",
       "related": [
         "nw_dns"
-      ]
+      ],
+      "roleLine": "외부 인터넷 도메인 조회"
     },
     "st_pv": {
       "name": "PersistentVolume",
@@ -763,7 +842,8 @@
         "st_pvc",
         "st_sc",
         "st_backend"
-      ]
+      ],
+      "roleLine": "실제 영구 저장 공간 객체"
     },
     "st_pvc": {
       "name": "PersistentVolumeClaim",
@@ -773,7 +853,8 @@
         "st_pv",
         "st_sc",
         "st_vol"
-      ]
+      ],
+      "roleLine": "Pod 영구 저장 공간 요청"
     },
     "st_sc": {
       "name": "StorageClass",
@@ -782,7 +863,8 @@
       "related": [
         "st_csi",
         "st_pvc"
-      ]
+      ],
+      "roleLine": "동적 볼륨 생성 기준 틀"
     },
     "st_csi": {
       "name": "CSI 드라이버",
@@ -792,7 +874,8 @@
         "st_sc",
         "st_backend",
         "st_csi_controller"
-      ]
+      ],
+      "roleLine": "표준 스토리지 연동 플러그인"
     },
     "st_backend": {
       "name": "스토리지 시스템",
@@ -801,7 +884,8 @@
       "related": [
         "st_csi",
         "st_pv"
-      ]
+      ],
+      "roleLine": "실제 데이터 보관 시스템"
     },
     "st_vol": {
       "name": "볼륨",
@@ -811,7 +895,8 @@
         "pod",
         "st_pvc",
         "kubelet"
-      ]
+      ],
+      "roleLine": "Pod 내 PVC 연결 마운트"
     },
     "st_csi_controller": {
       "name": "CSI 컨트롤러 플러그인",
@@ -821,7 +906,8 @@
         "st_provisioner",
         "st_attacher",
         "st_backend"
-      ]
+      ],
+      "roleLine": "볼륨 생성·연결·확장 API"
     },
     "st_csi_node": {
       "name": "CSI 노드 플러그인",
@@ -831,7 +917,8 @@
         "kubelet",
         "st_registrar",
         "st_csi_controller"
-      ]
+      ],
+      "roleLine": "노드 포맷·경로 마운트"
     },
     "st_provisioner": {
       "name": "external-provisioner",
@@ -841,7 +928,8 @@
         "st_pvc",
         "st_sc",
         "st_csi_controller"
-      ]
+      ],
+      "roleLine": "PVC 감지 후 볼륨 생성"
     },
     "st_attacher": {
       "name": "external-attacher",
@@ -850,7 +938,8 @@
       "related": [
         "st_va",
         "st_csi_controller"
-      ]
+      ],
+      "roleLine": "노드 볼륨 연결 처리"
     },
     "st_resizer": {
       "name": "external-resizer",
@@ -859,7 +948,8 @@
       "related": [
         "st_pvc",
         "st_csi_controller"
-      ]
+      ],
+      "roleLine": "PVC 용량 확장 요청 처리"
     },
     "st_snapshotter": {
       "name": "external-snapshotter",
@@ -868,7 +958,8 @@
       "related": [
         "st_csi_controller",
         "st_pv"
-      ]
+      ],
+      "roleLine": "볼륨 스냅샷 생성 처리"
     },
     "st_registrar": {
       "name": "node-driver-registrar",
@@ -877,7 +968,8 @@
       "related": [
         "st_csi_node",
         "kubelet"
-      ]
+      ],
+      "roleLine": "노드 드라이버 kubelet 등록"
     },
     "st_va": {
       "name": "VolumeAttachment",
@@ -887,7 +979,8 @@
         "st_attacher",
         "kubelet",
         "st_pv"
-      ]
+      ],
+      "roleLine": "노드 볼륨 연결 상태 기록"
     },
     "dp_deploy": {
       "name": "Deployment",
@@ -897,7 +990,8 @@
         "dp_rs",
         "dp_deployctl",
         "dp_sts"
-      ]
+      ],
+      "roleLine": "무상태 앱 선언·롤링 교체"
     },
     "dp_rs": {
       "name": "ReplicaSet",
@@ -907,7 +1001,8 @@
         "dp_deploy",
         "dp_rsctl",
         "pod"
-      ]
+      ],
+      "roleLine": "라벨 일치 Pod 복제 수 유지"
     },
     "dp_sts": {
       "name": "StatefulSet",
@@ -916,7 +1011,8 @@
       "related": [
         "dp_deploy",
         "pod"
-      ]
+      ],
+      "roleLine": "고정 이름·순서·볼륨 유지"
     },
     "dp_ds": {
       "name": "DaemonSet",
@@ -926,7 +1022,8 @@
         "dp_deploy",
         "pod",
         "kubelet"
-      ]
+      ],
+      "roleLine": "모든 노드에 Pod 1개 실행"
     },
     "dp_job": {
       "name": "Job",
@@ -935,7 +1032,8 @@
       "related": [
         "dp_cronjob",
         "pod"
-      ]
+      ],
+      "roleLine": "완료까지 재시도 배치 작업"
     },
     "dp_cronjob": {
       "name": "CronJob",
@@ -943,7 +1041,8 @@
       "summary": "Cron 표현식에 따라 주기적으로 Job을 만든다. 정기 백업처럼 반복 실행되는 작업에 쓴다.",
       "related": [
         "dp_job"
-      ]
+      ],
+      "roleLine": "주기적 Job 예약 실행기"
     },
     "dp_deployctl": {
       "name": "Deployment 컨트롤러",
@@ -954,7 +1053,8 @@
         "dp_newrs",
         "dp_oldrs",
         "dp_rollout"
-      ]
+      ],
+      "roleLine": "새·옛 ReplicaSet 크기 조정"
     },
     "dp_newrs": {
       "name": "새 ReplicaSet",
@@ -964,7 +1064,8 @@
         "dp_oldrs",
         "dp_deployctl",
         "dp_rsctl"
-      ]
+      ],
+      "roleLine": "새 템플릿 ReplicaSet"
     },
     "dp_oldrs": {
       "name": "이전 ReplicaSet",
@@ -974,7 +1075,8 @@
         "dp_newrs",
         "dp_revhist",
         "dp_rollback"
-      ]
+      ],
+      "roleLine": "롤백용 이전 ReplicaSet"
     },
     "dp_rsctl": {
       "name": "ReplicaSet 컨트롤러",
@@ -985,7 +1087,8 @@
         "dp_newrs",
         "dp_deployctl",
         "pod"
-      ]
+      ],
+      "roleLine": "부족 Pod 생성·초과 삭제"
     },
     "dp_strategy": {
       "name": "업데이트 전략",
@@ -994,7 +1097,8 @@
       "related": [
         "dp_deploy",
         "dp_deployctl"
-      ]
+      ],
+      "roleLine": "교체 속도·중단 상한 규칙"
     },
     "dp_rollout": {
       "name": "롤아웃 상태",
@@ -1003,7 +1107,8 @@
       "related": [
         "dp_deploy",
         "dp_deployctl"
-      ]
+      ],
+      "roleLine": "롤아웃 진행·완료 조건"
     },
     "dp_revhist": {
       "name": "리비전 이력",
@@ -1012,7 +1117,8 @@
       "related": [
         "dp_oldrs",
         "dp_rollback"
-      ]
+      ],
+      "roleLine": "롤백용 템플릿 이력 저장"
     },
     "dp_rollback": {
       "name": "롤백",
@@ -1021,7 +1127,8 @@
       "related": [
         "dp_deploy",
         "dp_revhist"
-      ]
+      ],
+      "roleLine": "이전 리비전 재롤아웃"
     },
     "dp_node": {
       "name": "장애 난 노드",
@@ -1031,7 +1138,8 @@
         "worker",
         "kubelet",
         "dp_nodelifecycle"
-      ]
+      ],
+      "roleLine": "응답 끊긴 워커 노드"
     },
     "dp_nodelifecycle": {
       "name": "노드 상태 컨트롤러",
@@ -1041,7 +1149,8 @@
         "dp_node",
         "apiserver",
         "cm"
-      ]
+      ],
+      "roleLine": "응답 중단 노드 테인트 부여"
     },
     "sc_authn": {
       "name": "인증 모듈",
@@ -1052,7 +1161,8 @@
         "sc_idp",
         "sc_sa",
         "apiserver"
-      ]
+      ],
+      "roleLine": "토큰·인증서 신원 검증"
     },
     "sc_authz": {
       "name": "인가 모듈",
@@ -1063,7 +1173,8 @@
         "sc_admission",
         "sc_role",
         "sc_binding"
-      ]
+      ],
+      "roleLine": "RBAC 허용 여부 403 판정"
     },
     "sc_admission": {
       "name": "어드미션",
@@ -1074,7 +1185,8 @@
         "sc_mut",
         "sc_val",
         "sc_whcfg"
-      ]
+      ],
+      "roleLine": "저장 전 객체 변경·검증"
     },
     "sc_idp": {
       "name": "OIDC 제공자",
@@ -1083,7 +1195,8 @@
       "related": [
         "sc_authn",
         "operator"
-      ]
+      ],
+      "roleLine": "외부 OIDC 로그인 토큰"
     },
     "sc_sa": {
       "name": "ServiceAccount",
@@ -1093,7 +1206,8 @@
         "sc_binding",
         "sc_mut",
         "sc_dockercfg"
-      ]
+      ],
+      "roleLine": "Pod용 API 내부 계정"
     },
     "sc_role": {
       "name": "Role·ClusterRole",
@@ -1102,7 +1216,8 @@
       "related": [
         "sc_binding",
         "sc_authz"
-      ]
+      ],
+      "roleLine": "자원·동사 권한 규칙 묶음"
     },
     "sc_binding": {
       "name": "RoleBinding·ClusterRoleBinding",
@@ -1112,7 +1227,8 @@
         "sc_role",
         "sc_sa",
         "sc_authz"
-      ]
+      ],
+      "roleLine": "권한을 주체에 연결"
     },
     "sc_mut": {
       "name": "변형 어드미션",
@@ -1123,7 +1239,8 @@
         "sc_val",
         "sc_whweb",
         "sc_sa"
-      ]
+      ],
+      "roleLine": "검증 전 객체 필드 보정"
     },
     "sc_val": {
       "name": "검증 어드미션",
@@ -1134,7 +1251,8 @@
         "sc_mut",
         "sc_whweb",
         "sc_quota"
-      ]
+      ],
+      "roleLine": "정책·할당량 위반 거부"
     },
     "sc_whweb": {
       "name": "Webhook 서버",
@@ -1145,7 +1263,8 @@
         "sc_val",
         "sc_whcfg",
         "sc_secret"
-      ]
+      ],
+      "roleLine": "외부 검증 HTTPS 서버"
     },
     "sc_whcfg": {
       "name": "Webhook 설정",
@@ -1155,7 +1274,8 @@
         "sc_admission",
         "sc_whweb",
         "apiserver"
-      ]
+      ],
+      "roleLine": "Webhook 호출 대상 설정"
     },
     "sc_quota": {
       "name": "ResourceQuota",
@@ -1164,7 +1284,8 @@
       "related": [
         "sc_val",
         "sc_admission"
-      ]
+      ],
+      "roleLine": "네임스페이스 자원 상한"
     },
     "sc_cm": {
       "name": "ConfigMap",
@@ -1175,7 +1296,8 @@
         "sc_env",
         "sc_vol",
         "apiserver"
-      ]
+      ],
+      "roleLine": "비기밀 설정 키-값 저장"
     },
     "sc_secret": {
       "name": "Secret",
@@ -1186,7 +1308,8 @@
         "sc_enc",
         "sc_vol",
         "sc_dockercfg"
-      ]
+      ],
+      "roleLine": "민감 인증·암호 데이터"
     },
     "sc_enc": {
       "name": "저장 데이터 암호화",
@@ -1196,7 +1319,8 @@
         "apiserver",
         "sc_secret",
         "etcd"
-      ]
+      ],
+      "roleLine": "etcd 저장 전 데이터 암호화"
     },
     "sc_env": {
       "name": "환경 변수",
@@ -1207,7 +1331,8 @@
         "sc_secret",
         "sc_vol",
         "pod"
-      ]
+      ],
+      "roleLine": "설정을 환경 변수로 주입"
     },
     "sc_vol": {
       "name": "볼륨 마운트",
@@ -1219,7 +1344,8 @@
         "sc_env",
         "kubelet",
         "pod"
-      ]
+      ],
+      "roleLine": "설정을 파일로 마운트 주입"
     },
     "sc_dockercfg": {
       "name": "이미지 내려받기 비밀",
@@ -1229,7 +1355,8 @@
         "sc_secret",
         "sc_sa",
         "kubelet"
-      ]
+      ],
+      "roleLine": "개인 레지스트리 인증 비밀"
     }
   },
   "edges": {

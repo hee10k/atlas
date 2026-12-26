@@ -121,5 +121,74 @@
         "to": "pod"
       }
     ]
-  }
+  },
+  "question": "Ingress 컨트롤러가 Service를 보고도 kube-proxy를 거치지 않고 Pod으로 바로 보내는 이유는?",
+  "evidence": [
+    {
+      "id": "ing-normal",
+      "label": "정상 라우팅",
+      "summary": "컨트롤러 코어가 Ingress 규칙과 EndpointSlice를 감시해 NGINX 설정에 Pod IP를 직접 반영한다.",
+      "statusStrip": "상태: 정상 · HTTPS 종단 · Pod 직접 전달",
+      "highlightNodes": [
+        "user",
+        "nw_ingress",
+        "nw_ingctl",
+        "nw_ingconf",
+        "nw_proxy",
+        "nw_svc",
+        "nw_ep",
+        "pod"
+      ],
+      "highlightEdges": [
+        "user--nw_proxy",
+        "nw_ingress--nw_ingctl",
+        "nw_ingctl--nw_ingconf",
+        "nw_ingconf--nw_proxy",
+        "nw_svc--nw_ep",
+        "nw_ep--pod",
+        "nw_proxy--pod"
+      ],
+      "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 200\nserver: nginx",
+      "nextCheck": "Pod 노드를 더블클릭해 외부 요청의 단계별 시퀀스를 확인한다."
+    },
+    {
+      "id": "ing-503",
+      "label": "503 백엔드 없음",
+      "summary": "Service는 존재하지만 EndpointSlice에 준비된 Pod IP가 없으면 리버스 프록시가 503을 돌려준다.",
+      "statusStrip": "상태: 장애 · 503 Service Unavailable",
+      "highlightNodes": [
+        "user",
+        "nw_proxy",
+        "nw_svc"
+      ],
+      "highlightEdges": [
+        "user--nw_proxy",
+        "nw_svc--nw_ep"
+      ],
+      "faultNodes": [
+        "nw_ep",
+        "pod"
+      ],
+      "faultBadges": {
+        "nw_ep": "0개",
+        "pod": "미연결"
+      },
+      "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 503\nserver: nginx\n<html><title>503 Service Temporarily Unavailable</title></html>",
+      "diff": [
+        {
+          "field": "upstream endpoints",
+          "before": "3 backends",
+          "after": "0 backends",
+          "changed": true
+        },
+        {
+          "field": "HTTP 상태 코드",
+          "before": "200 OK",
+          "after": "503 Service Unavailable",
+          "changed": true
+        }
+      ],
+      "nextCheck": "C2-06 지도에서 Service selector와 Pod 라벨 불일치 여부를 대조한다."
+    }
+  ]
 }

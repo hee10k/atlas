@@ -117,5 +117,64 @@
         "to": "pod"
       }
     ]
-  }
+  },
+  "question": "Deployment, StatefulSet, DaemonSet, Job은 각각 어떤 Pod 수명 주기를 맡나요?",
+  "evidence": [
+    {
+      "id": "wl-steady",
+      "label": "정상 유지",
+      "summary": "Deployment는 ReplicaSet을 거쳐 무상태 Pod 복제 수를 지키고, kubelet이 각 노드에서 실행을 유지한다.",
+      "statusStrip": "상태: 정상 · Deployment 3/3 Available",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "dp_deploy",
+        "dp_rs",
+        "pod",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "dp_deploy--apiserver",
+        "dp_deploy--dp_rs",
+        "dp_rs--pod",
+        "kubelet--pod"
+      ],
+      "terminal": "$ kubectl get deploy api\nNAME   READY   UP-TO-DATE   AVAILABLE   AGE\napi    3/3     3            3           6d",
+      "nextCheck": "Deployment 노드를 더블클릭해 새·이전 ReplicaSet 교체 과정을 확인한다."
+    },
+    {
+      "id": "wl-rollout",
+      "label": "롤아웃 진행",
+      "summary": "이미지 버전을 바꾸면 새 ReplicaSet이 Pod을 올리고, 준비가 끝나야 이전 Pod 수를 줄인다.",
+      "statusStrip": "상태: 갱신 중 · Updated 2/3 · Available 3/3",
+      "highlightNodes": [
+        "apiserver",
+        "dp_deploy",
+        "dp_rs",
+        "pod"
+      ],
+      "highlightEdges": [
+        "dp_deploy--dp_rs",
+        "dp_rs--pod",
+        "dp_rs--apiserver"
+      ],
+      "terminal": "$ kubectl rollout status deploy/api\nWaiting for deployment \"api\" rollout to finish: 2 out of 3 new replicas have been updated...",
+      "diff": [
+        {
+          "field": "UP-TO-DATE",
+          "before": "3",
+          "after": "2 (진행 중)",
+          "changed": true
+        },
+        {
+          "field": "이미지 태그",
+          "before": "v1.4.0",
+          "after": "v1.5.0",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl get rs -l app=api로 새 ReplicaSet과 이전 ReplicaSet 크기를 비교한다."
+    }
+  ]
 }
