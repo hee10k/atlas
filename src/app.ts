@@ -3,13 +3,14 @@ import { Chrome } from "./chrome.ts";
 import { clear } from "./dom.ts";
 import { Graph } from "./graph.ts";
 import { Model } from "./model.ts";
+import { AtlasMotion } from "./motion.ts";
 import { parseHash, formatHash } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
 import { mapKey, store } from "./store.ts";
 import { Toc } from "./toc.ts";
-import { edgeId, type AtlasData, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
+import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
 const DEFAULT_ROUTE = { topic: data.topics[0]!.topic.id, mapId: data.topics[0]!.topic.root, selection: null };
@@ -25,6 +26,7 @@ const topbarEl = document.getElementById("topbar")!;
 const motionToggle = document.getElementById("motion-toggle") as HTMLButtonElement;
 
 const model = new Model(data.topics[0]!);
+const motion = new AtlasMotion();
 let currentMap: Map | undefined;
 let graph: Graph | null = null;
 let sequence: Sequence | null = null;
@@ -33,7 +35,7 @@ let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
-let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function go(mapId: string, next: Selection | null = null): void {
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
@@ -65,7 +67,7 @@ function render(): void {
   selection = selectionOn(map, route.selection);
   if (selection === null) route = { ...route, selection: null };
   if (sameMap) {
-    graph?.select(selection);
+    syncGraphOverlay();
     sequence?.show(selection?.type === "step" ? selection.index : sequence.steps - 1);
     syncPlayer();
     syncChrome();
@@ -77,6 +79,7 @@ function render(): void {
   // 이전 지도의 카메라가 등록한 이벤트 처리기를 떼어 낸다. 그대로 두면 지도를 바꿀 때마다 처리기가 쌓인다.
   camera?.destroy();
   camera = null;
+  motion.destroy();
   graph?.destroy();
   currentMap = map;
   activeCaseId = map.evidence?.[0]?.id ?? null;
@@ -97,10 +100,12 @@ function render(): void {
     }
     sequence.show(selection?.type === "step" ? selection.index : -1);
   } else {
-    graph = new Graph(bundle, map, (s) => go(map.id, s), openDrill);
+    graph = new Graph(bundle, map, (s) => go(map.id, s), openDrill, (portalMapId) => go(portalMapId));
     sequence = null;
     world.append(graph.root);
     camera = new Camera(canvas, world, graph.size);
+    motion.mount(graph.root, motionEnabled);
+    syncGraphOverlay();
     setupZoomDrill();
   }
   store.markRead(mapKey(bundle.topic.id, map.id));
@@ -154,12 +159,40 @@ function syncCasebar(): void {
   chrome.renderCasebar(currentMap, activeCaseId, selectCase);
 }
 
+function currentEvidenceCase(map: Map): EvidenceCase | null {
+  if (viewMode !== "map" || !map.evidence?.length) return null;
+  return map.evidence.find((c) => c.id === activeCaseId) ?? map.evidence[0] ?? null;
+}
+
+function syncGraphOverlay(): void {
+  if (!graph || !currentMap) return;
+  const ev = currentEvidenceCase(currentMap);
+  if (selection !== null) {
+    graph.applyEvidence(null);
+    graph.select(selection);
+  } else {
+    graph.select(null);
+    graph.applyEvidence(ev);
+  }
+  if (selection?.type === "edge") {
+    motion.focus(new Set([selection.id]));
+  } else if (selection?.type === "node") {
+    const touching = new Set(model.touchingEdges(currentMap.id, selection.id).map((e) => e.id));
+    motion.focus(touching.size ? touching : null);
+  } else if (ev?.highlightEdges?.length) {
+    motion.focus(new Set(ev.highlightEdges));
+  } else {
+    motion.focus(null);
+  }
+}
+
 function selectCase(caseId: string): void {
   if (!currentMap?.evidence?.length) return;
   activeCaseId = caseId;
   sidebar.showTab("evidence");
   syncCasebar();
   syncSide();
+  syncGraphOverlay();
 }
 
 function setMode(next: ViewMode): void {
@@ -167,6 +200,7 @@ function setMode(next: ViewMode): void {
   chrome.syncMode(viewMode);
   syncCasebar();
   syncSide();
+  syncGraphOverlay();
 }
 
 function syncSide(): void {
@@ -281,7 +315,9 @@ document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").f
 syncMotionButton();
 motionToggle.addEventListener("click", () => {
   motionEnabled = !motionEnabled;
+  store.setSetting("motion", motionEnabled);
   syncMotionButton();
+  motion.setEnabled(motionEnabled);
 });
 document.getElementById("search-open")!.addEventListener("click", () => search.open());
 document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));

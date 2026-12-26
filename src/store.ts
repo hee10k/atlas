@@ -1,6 +1,7 @@
 export interface Settings {
   dark: boolean;
   zoomDrill: boolean;
+  motion?: boolean;
 }
 
 const KEY = "atlas";
@@ -28,6 +29,7 @@ function load(): Stored {
       settings: {
         dark: flag(rawSettings.dark, DEFAULT_SETTINGS.dark),
         zoomDrill: flag(rawSettings.zoomDrill, DEFAULT_SETTINGS.zoomDrill),
+        ...(typeof rawSettings.motion === "boolean" ? { motion: rawSettings.motion } : {}),
       },
     };
   } catch {
