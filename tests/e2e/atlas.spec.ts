@@ -640,3 +640,73 @@ test("책 읽기 모드에서 시뮬레이터를 거쳐 지도로 돌아오면 �
   await expect(page.locator("#book-pane")).toHaveCount(0);
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
 });
+
+test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이터 모드, 뒤로·앞으로 가기가 정상 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+
+  await page.goto("/");
+  const topicSelect = page.locator("#topic-select");
+  await expect(topicSelect).toBeVisible();
+  await expect(topicSelect.locator("option")).toHaveCount(3);
+
+  const topics = [
+    { id: "k8s", rootTitle: "클러스터 전체 구성", sectionId: "sec-c1-01", simId: "k8s-reconcile", simMapId: "C2-06" },
+    { id: "os", rootTitle: "사용자 앱과 커널 권한 경계", sectionId: "sec-os-c1-01", simId: "os-kernel", simMapId: "C2-01" },
+    { id: "network", rootTitle: "브라우저 요청에서 서비스 응답까지의 전체 네트워크 여정", sectionId: "sec-net-c1-01", simId: "network-packet", simMapId: "C2-01" },
+  ] as const;
+
+  // 각 주제에서 지도 -> 책 읽기 -> 시뮬레이터 -> 지도 모드를 실제 데이터로 검증한다.
+  for (const t of topics) {
+    await topicSelect.selectOption(t.id);
+    await expect(page).toHaveURL(new RegExp(`#/${t.id}/C1-01$`));
+    await expect(topicSelect).toHaveValue(t.id);
+    await expect(page.locator("#crumb")).toContainText(t.rootTitle);
+    await expect(page.locator("#world .node")).toHaveCount(4);
+
+    await page.locator('#mode-switch button[data-mode="book"]').click();
+    await expect(page.locator("#book-pane")).toBeVisible();
+    await expect(page.locator(`#book-pane section.book-sec[data-section="${t.sectionId}"]`)).toBeVisible();
+
+    await page.locator('#mode-switch button[data-mode="sim"]').click();
+    await expect(page.locator(`#sidebar .sim-dock[data-sim-plugin-id="${t.simId}"]`)).toBeVisible();
+    if (t.id === "network") {
+      await expect(page.locator('#sidebar button[data-sim-download="true"]')).toContainText("atlas-capture.pcap");
+    }
+
+    await page.locator('#mode-switch button[data-mode="map"]').click();
+    await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#book-pane")).toHaveCount(0);
+    await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", t.simMapId);
+    await expect(page).toHaveURL(new RegExp(`#/${t.id}/${t.simMapId}$`));
+  }
+
+  // 별도 클린 세션에서 3개 주제를 순차 이동한 뒤 뒤로·앞으로 가기를 검증한다.
+  await page.goto("/#/k8s/C1-01");
+  await topicSelect.selectOption("os");
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await topicSelect.selectOption("network");
+  await expect(page).toHaveURL(/#\/network\/C1-01$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await expect(topicSelect).toHaveValue("os");
+  await expect(page.locator("#crumb")).toContainText("사용자 앱과 커널 권한 경계");
+
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(topicSelect).toHaveValue("k8s");
+  await expect(page.locator("#crumb")).toContainText("클러스터 전체 구성");
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await expect(topicSelect).toHaveValue("os");
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/network\/C1-01$/);
+  await expect(topicSelect).toHaveValue("network");
+  await expect(page.locator("#crumb")).toContainText("브라우저 요청에서 서비스 응답까지의 전체 네트워크 여정");
+
+  expect(errors).toEqual([]);
+});
