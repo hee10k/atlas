@@ -1,0 +1,56 @@
+{
+  "id": "C2-03",
+  "level": "container",
+  "title": "L3 IPv4 라우팅 · NAT(SNAT/DNAT) · MTU/PMTUD",
+  "order": 4,
+  "question": "라우터는 목적지 IP를 보고 어떤 경로로 내보내며, 주소 변환과 패킷 크기 제한은 어떻게 처리하나요?",
+  "summary": "L3 라우터는 LPM으로 다음 홉을 찾고 TTL을 1 감소시키며, 경계에서는 NAT/conntrack으로 주소를 변환하고 MTU 초과 DF 패킷에 대해 PMTUD를 수행한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "l3_core", "label": "L3 라우팅 · NAT · MTU", "tone": "blue" }
+    ],
+    "nodes": [
+      { "id": "ip_packet", "group": "l3_core", "x": 0, "y": 1 },
+      { "id": "routing_eng", "group": "l3_core", "drill": "C3-02", "x": 1, "y": 1 },
+      { "id": "nat_engine", "group": "l3_core", "drill": "DYN-02", "x": 2, "y": 0 },
+      { "id": "pmtud_ctrl", "group": "l3_core", "x": 2, "y": 2 },
+      { "id": "next_hop", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "ip_packet", "to": "routing_eng" },
+      { "from": "routing_eng", "to": "nat_engine" },
+      { "from": "routing_eng", "to": "pmtud_ctrl" },
+      { "from": "nat_engine", "to": "next_hop" },
+      { "from": "pmtud_ctrl", "to": "next_hop" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-c2-03-route",
+      "label": "LPM 경로 조회",
+      "summary": "외부 목적지 203.0.113.20이 기본 경로(0.0.0.0/0)를 타며 게이트웨이 192.168.1.1로 나간다.",
+      "statusStrip": "상태: 정상 · LPM 매칭 via 192.168.1.1 · dev eth0",
+      "highlightNodes": ["ip_packet", "routing_eng", "nat_engine", "next_hop"],
+      "highlightEdges": ["ip_packet--routing_eng", "routing_eng--nat_engine", "nat_engine--next_hop"],
+      "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 192.168.1.1 dev eth0 src 192.168.1.10 uid 1000\n    cache mtu 1500",
+      "nextCheck": "NAT / conntrack 노드를 더블클릭해 SNAT/DNAT 왕복 시퀀스를 확인한다."
+    },
+    {
+      "id": "net-c2-03-mtu",
+      "label": "MTU 블랙홀 징후",
+      "summary": "1500B DF 패킷이 1400B 터널 구간을 만나 폐기되지만 ICMP 알림이 차단되어 크기를 줄이지 못한다.",
+      "statusStrip": "상태: 정체 · DF=1 1500B > tunnel MTU 1400B",
+      "highlightNodes": ["ip_packet", "routing_eng"],
+      "highlightEdges": ["ip_packet--routing_eng", "routing_eng--pmtud_ctrl"],
+      "faultNodes": ["pmtud_ctrl"],
+      "faultBadges": { "pmtud_ctrl": "ICMP 차단" },
+      "terminal": "$ ping -M do -s 1472 203.0.113.20\nPING 203.0.113.20 (203.0.113.20) 1472(1500) bytes of data.\n(no answer - 100% packet loss)\n$ ping -M do -s 1372 203.0.113.20\n64 bytes from 203.0.113.20: icmp_seq=1 ttl=57 time=12.4 ms",
+      "diff": [
+        { "field": "1500B DF ping", "before": "응답 정상", "after": "100% 손실 (블랙홀)", "changed": true },
+        { "field": "1400B DF ping", "before": "응답 정상", "after": "응답 정상 (12.4ms)", "changed": false }
+      ],
+      "nextCheck": "라우팅 엔진 노드를 열어 LPM 트라이와 conntrack 테이블을 비교한다."
+    }
+  ]
+}

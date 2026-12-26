@@ -104,6 +104,15 @@ for (const vp of VIEWPORTS) {
       const collisions = await collectCollisions(page);
       expect(collisions, `os/${mapId} 충돌 (${vp.name})`).toEqual([]);
     }
+    for (const mapId of ["C1-01", "C2-01", "DYN-06"]) {
+      await page.goto(`/#/network/${mapId}`);
+      const isSeq = mapId.startsWith("DYN-");
+      await expect(page.locator(isSeq ? "#world svg .actor rect" : "#world svg g.node rect.node-box").first()).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow, `network/${mapId} 가로 넘침 (${vp.name})`).toBe(false);
+      const collisions = await collectCollisions(page);
+      expect(collisions, `network/${mapId} 충돌 (${vp.name})`).toEqual([]);
+    }
     expect(errors).toEqual([]);
   });
 }
@@ -141,6 +150,27 @@ test("전체 12개 OS 그래프 지도에서 라벨·노드 겹침과 텍스트 
     expect(collisions, `os/${mapId} 충돌`).toEqual([]);
     const overflows = await collectTextOverflows(page);
     expect(overflows, `os/${mapId} 텍스트 폭 초과`).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
+const NETWORK_GRAPH_MAPS = [
+  "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06",
+  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05",
+];
+
+test("전체 12개 Network 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  for (const mapId of NETWORK_GRAPH_MAPS) {
+    await page.goto(`/#/network/${mapId}`);
+    await expect(page.locator("#world svg g.node rect.node-box").first()).toBeVisible();
+    const collisions = await collectCollisions(page);
+    expect(collisions, `network/${mapId} 충돌`).toEqual([]);
+    const overflows = await collectTextOverflows(page);
+    expect(overflows, `network/${mapId} 텍스트 폭 초과`).toEqual([]);
   }
   expect(errors).toEqual([]);
 });

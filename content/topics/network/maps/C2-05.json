@@ -1,0 +1,55 @@
+{
+  "id": "C2-05",
+  "level": "container",
+  "title": "L7 DNS · TLS 1.3 · HTTP · 리버스 프록시",
+  "order": 6,
+  "question": "도메인 해석부터 TLS 1.3 암호화, HTTP 요청, 리버스 프록시 502 오류까지는 어떻게 연결되나요?",
+  "summary": "L7 계층은 재귀 DNS로 IP를 확보한 뒤 TLS 1.3(SNI/ALPN)으로 안전한 채널을 열고, HTTP 요청을 리버스 프록시를 통해 오리진 앱에 전달한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "l7_edge", "label": "L7 애플리케이션 계층", "tone": "amber" }
+    ],
+    "nodes": [
+      { "id": "dns_client", "group": "l7_edge", "drill": "C3-04", "x": 0, "y": 0 },
+      { "id": "tls_layer", "group": "l7_edge", "drill": "DYN-04", "x": 1, "y": 1 },
+      { "id": "http_codec", "group": "l7_edge", "x": 2, "y": 1 },
+      { "id": "rev_proxy", "group": "l7_edge", "x": 3, "y": 1 },
+      { "id": "origin_app", "x": 4, "y": 1 }
+    ],
+    "edges": [
+      { "from": "dns_client", "to": "tls_layer" },
+      { "from": "tls_layer", "to": "http_codec" },
+      { "from": "http_codec", "to": "rev_proxy" },
+      { "from": "rev_proxy", "to": "origin_app" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-c2-05-tls",
+      "label": "TLS 1.3 · h2 정상",
+      "summary": "ALPN으로 h2를 협상하고 TLS 1.3 인증서 검증 후 200 OK를 받는다.",
+      "statusStrip": "상태: 정상 · TLSv1.3 · ALPN:h2 · 200 OK",
+      "highlightNodes": ["dns_client", "tls_layer", "http_codec", "rev_proxy", "origin_app"],
+      "highlightEdges": ["dns_client--tls_layer", "tls_layer--http_codec", "http_codec--rev_proxy", "rev_proxy--origin_app"],
+      "terminal": "$ curl -sSv --http2 https://api.example.com/health 2>&1 | grep -E 'ALPN|SSL connection|< HTTP'\n* ALPN: server accepted h2\n* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n< HTTP/2 200",
+      "nextCheck": "TLS 1.3 계층 노드를 더블클릭해 DNS+TLS+HTTP 전체 왕복 시퀀스를 확인한다."
+    },
+    {
+      "id": "net-c2-05-502",
+      "label": "프록시 502 Bad Gateway",
+      "summary": "외부 DNS와 TLS는 정상 통과했지만 사설 오리진 앱의 8080 포트가 내려가 프록시가 502를 돌려준다.",
+      "statusStrip": "장애: L7 502 · 업스트림 10.10.20.11:8080 연결 거부",
+      "highlightNodes": ["dns_client", "tls_layer", "http_codec", "rev_proxy"],
+      "highlightEdges": ["dns_client--tls_layer", "tls_layer--http_codec", "http_codec--rev_proxy", "rev_proxy--origin_app"],
+      "faultNodes": ["origin_app"],
+      "faultBadges": { "origin_app": "502 다운" },
+      "terminal": "$ curl -i https://api.example.com/health\nHTTP/2 502\nserver: envoy\n\nupstream connect error or disconnect/reset before headers (connection refused 10.10.20.11:8080)",
+      "diff": [
+        { "field": "DNS / TLS", "before": "정상", "after": "정상 (외부 경로 통과)", "changed": false },
+        { "field": "오리진 8080", "before": "HTTP 200 OK", "after": "RST -> HTTP 502", "changed": true }
+      ],
+      "nextCheck": "DNS 해석기 노드를 열어 DNS 캐시, SNI/ALPN, HTTP/2 내부 구성을 확인한다."
+    }
+  ]
+}

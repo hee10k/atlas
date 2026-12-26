@@ -11,6 +11,7 @@ import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
 import { simulatorRegistry } from "./simulator/engine.ts";
 import { k8sReconcileSimulator } from "./simulator/k8s-reconcile.ts";
+import { networkPacketSimulator } from "./simulator/network-packet.ts";
 import { osKernelSimulator } from "./simulator/os-kernel.ts";
 import { SimulatorPanel } from "./simulator/panel.ts";
 import { mapKey, store } from "./store.ts";
@@ -598,6 +599,7 @@ const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
   if (currentMap) toc.render(currentMap.id);
 });
 simulatorRegistry.register(k8sReconcileSimulator);
+simulatorRegistry.register(networkPacketSimulator);
 simulatorRegistry.register(osKernelSimulator);
 const simulatorPanel = new SimulatorPanel({
   sidebarEl,

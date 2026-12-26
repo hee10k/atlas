@@ -1,0 +1,55 @@
+{
+  "id": "C2-02",
+  "level": "container",
+  "title": "L1/L2 이더넷 · MAC 학습 · ARP · VLAN(802.1Q)",
+  "order": 3,
+  "question": "같은 서브넷 안에서 IP 패킷은 어떻게 MAC 주소와 VLAN 태그를 얻어 스위치 포트를 찾나요?",
+  "summary": "호스트 NIC는 ARP로 게이트웨이 MAC을 조회한 뒤 이더넷 프레임을 만들고, 액세스 스위치는 MAC 학습 테이블과 802.1Q VLAN 태그로 격리된 브로드캐스트 도메인 안에서 전달한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "l2_domain", "label": "L2 브로드캐스트 도메인", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "host_nic", "group": "l2_domain", "x": 0, "y": 1 },
+      { "id": "arp_proto", "group": "l2_domain", "drill": "DYN-01", "x": 1, "y": 0 },
+      { "id": "l2_switch", "group": "l2_domain", "drill": "C3-01", "x": 1, "y": 1 },
+      { "id": "vlan_trunk", "group": "l2_domain", "x": 2, "y": 1 },
+      { "id": "gw_port", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "host_nic", "to": "l2_switch" },
+      { "from": "l2_switch", "to": "arp_proto" },
+      { "from": "l2_switch", "to": "vlan_trunk" },
+      { "from": "vlan_trunk", "to": "gw_port" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-c2-02-arp",
+      "label": "ARP 캐시 조회",
+      "summary": "게이트웨이 192.168.1.1의 MAC이 REACHABLE 상태로 캐시되어 브로드캐스트 없이 바로 송신된다.",
+      "statusStrip": "상태: 정상 · ARP REACHABLE · VLAN 10",
+      "highlightNodes": ["host_nic", "l2_switch", "arp_proto"],
+      "highlightEdges": ["host_nic--l2_switch", "l2_switch--arp_proto"],
+      "terminal": "$ ip neigh show dev eth0\n192.168.1.1 lladdr 00:50:56:c0:00:01 REACHABLE\n$ tcpdump -enn arp\n14:02:11.002 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ARP, Who has 192.168.1.1? Tell 192.168.1.10\n14:02:11.003 00:50:56:c0:00:01 > 02:42:ac:11:00:0a, ARP, Reply 192.168.1.1 is-at 00:50:56:c0:00:01",
+      "nextCheck": "ARP 해석기를 더블클릭해 브로드캐스트와 유니캐스트 전환 시퀀스를 확인한다."
+    },
+    {
+      "id": "net-c2-02-vlan",
+      "label": "VLAN 태그 불일치",
+      "summary": "액세스 포트가 VLAN 10인데 트렁크 허용 목록에 VLAN 10이 빠져 게이트웨이로 넘어가지 못한다.",
+      "statusStrip": "상태: 단절 · 802.1Q VID 10 미허용 · ARP 무응답",
+      "highlightNodes": ["host_nic", "l2_switch"],
+      "highlightEdges": ["host_nic--l2_switch", "l2_switch--vlan_trunk"],
+      "faultNodes": ["vlan_trunk"],
+      "faultBadges": { "vlan_trunk": "VID 누락" },
+      "terminal": "$ tcpdump -enn -i eth0 'vlan or arp'\n14:05:10.100 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ethertype 802.1Q (0x8100), vlan 10, ARP Who has 192.168.1.1?\n(no ARP reply received)",
+      "diff": [
+        { "field": "트렁크 허용 VID", "before": "10, 20, 30", "after": "20, 30 (10 누락)", "changed": true },
+        { "field": "ARP 상태", "before": "REACHABLE", "after": "INCOMPLETE / FAILED", "changed": true }
+      ],
+      "nextCheck": "액세스 스위치 노드를 열어 MAC 테이블과 802.1Q 태거 구조를 살펴본다."
+    }
+  ]
+}

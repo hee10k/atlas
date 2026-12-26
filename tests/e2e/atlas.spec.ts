@@ -232,7 +232,8 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
       /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
       (_m, raw: string) => {
         const data = JSON.parse(raw);
-        const c1 = data.topics[0].maps.find((m: { id: string }) => m.id === "C1-01");
+        const k8sTopic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
+        const c1 = k8sTopic.maps.find((m: { id: string }) => m.id === "C1-01");
         c1.question = "사용자의 요청은 어떤 경로로 클러스터에 들어가나요?";
         c1.evidence = [
           {
@@ -280,7 +281,7 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   expect(topbarHeight + layerbarHeight).toBeLessThanOrEqual(116);
 
   await expect(page.locator("#topic-select")).toBeVisible();
-  await expect(page.locator("#topic-select option")).toHaveCount(2);
+  await expect(page.locator("#topic-select option")).toHaveCount(3);
   await expect(page.locator("#mode-switch button")).toHaveCount(3);
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#level-pills button")).toHaveCount(4);
@@ -412,7 +413,8 @@ test("멀티-토픽 전환 시 지도, 목차, 검색, 상태 격리, 히스토�
       /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
       (_m, raw: string) => {
         const data = JSON.parse(raw);
-        const k8sC1 = data.topics[0].maps.find((m: { id: string }) => m.id === "C1-01");
+        const k8sTopic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
+        const k8sC1 = k8sTopic.maps.find((m: { id: string }) => m.id === "C1-01");
         k8sC1.evidence = [
           {
             id: "normal",
@@ -428,8 +430,8 @@ test("멀티-토픽 전환 시 지도, 목차, 검색, 상태 격리, 히스토�
           choices: ["etcd", "procfs"],
           answer: 0,
         };
-        // 기본 번들에 실제 os 토픽이 포함되어 있으므로 멀티-토픽 격리 테스트용 픽스처로 교체한다.
-        data.topics = [data.topics[0]];
+        // 기본 번들에 실제 os·network 토픽이 포함되어 있으므로 멀티-토픽 격리 테스트용 픽스처로 교체한다.
+        data.topics = data.topics.filter((t: { topic: { id: string } }) => t.topic.id === "k8s");
         data.topics.push({
           topic: {
             id: "os",

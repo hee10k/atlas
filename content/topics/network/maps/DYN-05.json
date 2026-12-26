@@ -1,0 +1,37 @@
+{
+  "id": "DYN-05",
+  "level": "detail",
+  "title": "MTU 블랙홀과 PMTUD(ICMP Fragmentation Needed) 진단",
+  "order": 17,
+  "question": "TCP 3-Way Handshake는 성공했는데 왜 큰 TLS 응답이나 파일 전송만 멈추나요?",
+  "summary": "작은 SYN/ACK는 1400B 터널 MTU를 지나지만 1500B DF 패킷이 버려지고 ICMP Fragmentation Needed마저 방화벽에 막히면 블랙홀이 발생하며, MSS Clamping으로 해결한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["client", "nat_router", "firewall", "l7_proxy"],
+    "steps": [
+      { "from": "client", "to": "nat_router", "label": "SYN (작은 패킷 통과)", "explanation": "60바이트 TCP SYN은 1400B 링크도 문제없이 통과한다." },
+      { "from": "client", "to": "nat_router", "label": "1500B DF=1 전송", "explanation": "단편화 금지(DF)가 켜진 대용량 TLS/HTTP 패킷을 보낸다." },
+      { "from": "nat_router", "to": "firewall", "label": "1400B 초과 폐기", "explanation": "터널 MTU 1400을 넘어 더 이상 전달하지 못하고 패킷을 버린다." },
+      { "from": "firewall", "to": "nat_router", "label": "ICMP Type3/Code4 차단", "explanation": "방화벽이 Fragmentation Needed를 막아 송신자가 크기를 모른다." },
+      { "from": "nat_router", "to": "client", "label": "응답 없음(타임아웃)", "explanation": "클라이언트는 계속 1500B만 재전송하다 연결이 멈춘다." },
+      { "from": "firewall", "to": "l7_proxy", "label": "MSS 1360 보정 복구", "explanation": "TCP MSS Clamping으로 1360B 이하 세그먼트만 오가게 해 복구한다." }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-dyn-05-mtu",
+      "label": "ICMP 차단 블랙홀",
+      "summary": "ping -M do -s 1472는 100% 손실되지만 -s 1372는 통과해 경로 MTU가 1400B임을 확정한다.",
+      "statusStrip": "장애: MTU 블랙홀 · path MTU 1400B · ICMP 3/4 차단",
+      "highlightNodes": ["client", "l7_proxy"],
+      "faultNodes": ["nat_router", "firewall"],
+      "faultBadges": { "nat_router": "MTU 1400", "firewall": "ICMP 차단" },
+      "terminal": "$ ping -M do -s 1472 -c 2 203.0.113.20\n2 packets transmitted, 0 received, 100% packet loss\n$ ping -M do -s 1372 -c 2 203.0.113.20\n2 packets transmitted, 2 received, 0% packet loss, rtt avg=12.4ms",
+      "diff": [
+        { "field": "패킷 크기", "before": "60B SYN (통과)", "after": "1500B DF=1 (폐기)", "changed": true },
+        { "field": "복구 수단", "before": "ICMP 차단으로 PMTUD 실패", "after": "MSS Clamping 1360 적용", "changed": true }
+      ],
+      "nextCheck": "상단 시뮬레이터의 'MTU 블랙홀' 시나리오를 실행해 PCAP 프레임을 확인한다."
+    }
+  ]
+}

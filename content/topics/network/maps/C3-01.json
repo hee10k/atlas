@@ -1,0 +1,26 @@
+{
+  "id": "C3-01",
+  "level": "component",
+  "title": "스위치 MAC 테이블 · ARP 캐시 · 802.1Q 트렁크",
+  "order": 8,
+  "question": "스위치 내부의 MAC 학습 테이블, ARP 캐시, 802.1Q 태거는 어떤 순서로 프레임을 처리하나요?",
+  "summary": "프레임 파서가 헤더와 FCS를 검증하면 스위치는 MAC 학습 테이블로 포트를 찾고, 이웃 IP/MAC은 ARP 캐시로 관리하며, 트렁크 송출 시 802.1Q VID 태그를 붙이거나 뗀다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "switch_mem", "label": "스위치 내부 테이블·태거", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "frame_parser", "group": "switch_mem", "x": 0, "y": 1 },
+      { "id": "mac_table", "group": "switch_mem", "x": 1, "y": 0 },
+      { "id": "arp_cache", "group": "switch_mem", "x": 1, "y": 2 },
+      { "id": "tag_8021q", "group": "switch_mem", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "frame_parser", "to": "mac_table" },
+      { "from": "frame_parser", "to": "arp_cache" },
+      { "from": "mac_table", "to": "tag_8021q" },
+      { "from": "arp_cache", "to": "tag_8021q" }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "C3-03",
+  "level": "component",
+  "title": "TCP 상태 머신 · 수신/혼잡 윈도우(rwnd/cwnd) · Fast Retransmit",
+  "order": 10,
+  "question": "TCP 연결 하나 안에서는 상태 전이와 윈도우 제어, 빠른 재전송이 어떤 구조로 협력하나요?",
+  "summary": "TCP 상태 머신이 연결 수명주기를 추적하는 동안 rwnd(수신 여유)와 cwnd(혼잡 제어)가 송신량을 제한하고, Fast Retransmit이 3x Dup ACK를 감지해 유실 세그먼트를 즉시 복구한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "tcp_ctrl", "label": "TCP 제어 엔진", "tone": "purple" }
+    ],
+    "nodes": [
+      { "id": "tcp_fsm", "group": "tcp_ctrl", "x": 0, "y": 1 },
+      { "id": "rwnd_buf", "group": "tcp_ctrl", "x": 1, "y": 0 },
+      { "id": "cwnd_ctrl", "group": "tcp_ctrl", "x": 1, "y": 2 },
+      { "id": "dup_ack_det", "group": "tcp_ctrl", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "tcp_fsm", "to": "rwnd_buf" },
+      { "from": "tcp_fsm", "to": "cwnd_ctrl" },
+      { "from": "rwnd_buf", "to": "dup_ack_det" },
+      { "from": "cwnd_ctrl", "to": "dup_ack_det" }
+    ]
+  }
+}

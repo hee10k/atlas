@@ -1,0 +1,36 @@
+{
+  "id": "DYN-02",
+  "level": "detail",
+  "title": "SNAT·DNAT 주소 변환과 응답 역변환(conntrack)",
+  "order": 14,
+  "question": "사설 클라이언트에서 출발한 패킷이 공인 IP와 사설 앱 주소를 거쳐 어떻게 정확히 되돌아오나요?",
+  "summary": "NAT 라우터가 출발지를 192.168.1.10에서 203.0.113.10으로 바꾸고(SNAT), L7 프록시가 목적지를 10.10.20.11:8080으로 변환하며(DNAT), 돌아오는 응답은 conntrack으로 역변환된다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["client", "nat_router", "l7_proxy", "app_server"],
+    "steps": [
+      { "from": "client", "to": "nat_router", "label": "192.168.1.10 송출", "explanation": "사설 출발지와 공인 목적지(203.0.113.20:443)로 패킷을 보낸다." },
+      { "from": "nat_router", "to": "l7_proxy", "label": "SNAT 203.0.113.10", "explanation": "출발지를 공인 IP로 바꾸고 원본·변환 쌍을 conntrack에 기록한다." },
+      { "from": "l7_proxy", "to": "app_server", "label": "DNAT 10.10.20.11", "explanation": "TLS를 종료하고 목적지를 사설 백엔드 10.10.20.11:8080으로 바꾼다." },
+      { "from": "app_server", "to": "l7_proxy", "label": "200 OK 응답", "explanation": "사설 앱 서버가 처리 결과를 프록시로 돌려준다." },
+      { "from": "l7_proxy", "to": "nat_router", "label": "203.0.113.10 복귀", "explanation": "응답 목적지를 클라이언트의 공인 SNAT 주소로 보낸다." },
+      { "from": "nat_router", "to": "client", "label": "역변환 192.168.1.10", "explanation": "conntrack 역lookup으로 원래 사설 단말에 패킷을 복귀시킨다." }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-dyn-02-nat",
+      "label": "conntrack 왕복 매핑",
+      "summary": "정방향과 역방향 주소 튜플이 모두 conntrack에 [ASSURED]로 기록되어 응답이 정확히 돌아온다.",
+      "statusStrip": "상태: 정상 · SNAT 203.0.113.10 · DNAT 10.10.20.11:8080",
+      "highlightNodes": ["client", "nat_router", "l7_proxy", "app_server"],
+      "terminal": "$ conntrack -L -p tcp --dport 443\ntcp 6 431990 ESTABLISHED src=192.168.1.10 dst=203.0.113.20 sport=52340 dport=443 \\\n  src=203.0.113.20 dst=203.0.113.10 sport=443 dport=52340 [ASSURED]",
+      "diff": [
+        { "field": "Client -> Router", "before": "src=192.168.1.10", "after": "dst=203.0.113.20:443", "changed": false },
+        { "field": "Router -> Proxy", "before": "src=192.168.1.10", "after": "src=203.0.113.10 (SNAT)", "changed": true },
+        { "field": "Proxy -> App", "before": "dst=203.0.113.20:443", "after": "dst=10.10.20.11:8080 (DNAT)", "changed": true }
+      ],
+      "nextCheck": "상단 시뮬레이터의 'SNAT/DNAT 헤더 추적' 버튼으로 홉별 IP/MAC 변화를 확인한다."
+    }
+  ]
+}

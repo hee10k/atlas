@@ -1,0 +1,74 @@
+{
+  "id": "C2-01",
+  "level": "container",
+  "title": "엔드투엔드 홉 경로 토폴로지",
+  "order": 2,
+  "question": "패킷이 Client에서 App 서버까지 이동하는 동안 각 홉은 어떤 헤더를 바꾸고 어디서 막히나요?",
+  "summary": "사설 단말(192.168.1.10)의 요청은 L2 스위치, NAT 라우터(재귀 DNS 연동), 방화벽/SG, L7 프록시를 거쳐 사설 앱 서버(10.10.20.11:8080)에 도달한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "lan_zone", "label": "사내 LAN (192.168.1.0/24)", "tone": "teal" },
+      { "id": "vpc_zone", "label": "클라우드 VPC (10.10.20.0/24)", "tone": "blue" }
+    ],
+    "nodes": [
+      { "id": "client", "group": "lan_zone", "x": 0, "y": 1 },
+      { "id": "switch", "group": "lan_zone", "drill": "C2-02", "x": 1, "y": 1 },
+      { "id": "dns_resolver", "x": 2, "y": 0 },
+      { "id": "nat_router", "drill": "C2-03", "x": 2, "y": 1 },
+      { "id": "firewall", "group": "vpc_zone", "drill": "C2-06", "x": 3, "y": 1 },
+      { "id": "l7_proxy", "group": "vpc_zone", "drill": "C2-05", "x": 3, "y": 2 },
+      { "id": "app_server", "group": "vpc_zone", "drill": "C2-04", "x": 4, "y": 2 }
+    ],
+    "edges": [
+      { "from": "client", "to": "switch" },
+      { "from": "switch", "to": "nat_router" },
+      { "from": "nat_router", "to": "dns_resolver" },
+      { "from": "nat_router", "to": "firewall" },
+      { "from": "firewall", "to": "l7_proxy" },
+      { "from": "l7_proxy", "to": "app_server" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-c2-01-ok",
+      "label": "정상 홉 통과",
+      "summary": "DNS 질의, SNAT, 방화벽 443 허용, TLS 종료, DNAT 중계가 모두 통과해 200 OK를 받는다.",
+      "statusStrip": "상태: 정상 · 5홉 통과 · HTTP/1.1 200 OK",
+      "highlightNodes": ["client", "switch", "nat_router", "dns_resolver", "firewall", "l7_proxy", "app_server"],
+      "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--dns_resolver", "nat_router--firewall", "firewall--l7_proxy", "l7_proxy--app_server"],
+      "terminal": "$ dig +short api.example.com\n203.0.113.20\n$ curl -sS -o /dev/null -w \"%{http_code} %{remote_ip}\\n\" https://api.example.com/health\n200 203.0.113.20",
+      "nextCheck": "상단 시뮬레이터 모드로 전환해 장애 주입과 .pcap 다운로드를 직접 실험한다."
+    },
+    {
+      "id": "net-c2-01-fw443",
+      "label": "방화벽 443 차단",
+      "summary": "방화벽이 203.0.113.10 -> 203.0.113.20:443 SYN을 DROP해 클라이언트가 재전송 후 멈춘다.",
+      "statusStrip": "상태: 차단 · firewall TCP 443 DROP · SYN 재전송",
+      "highlightNodes": ["client", "switch", "nat_router"],
+      "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--firewall"],
+      "faultNodes": ["firewall"],
+      "faultBadges": { "firewall": "TCP 443 차단" },
+      "terminal": "$ tcpdump -nn 'tcp port 443'\n14:10:01.001 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 1001, length 0\n14:10:02.012 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 1001, length 0\n14:10:04.040 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 1001, length 0",
+      "diff": [
+        { "field": "방화벽 판정", "before": "ALLOW TCP/443", "after": "DROP TCP/443", "changed": true },
+        { "field": "응답 결과", "before": "SYN-ACK -> 200 OK", "after": "무응답 (타임아웃)", "changed": true }
+      ],
+      "nextCheck": "방화벽 노드를 더블클릭해 NACL/Security Group 규칙과 진단 흐름을 확인한다."
+    },
+    {
+      "id": "net-c2-01-nat",
+      "label": "SNAT/DNAT 변환",
+      "summary": "출발지 사설 IP가 공인 IP로 바뀌고(SNAT), 프록시 뒤에서 목적지가 사설 앱 IP로 바뀐다(DNAT).",
+      "statusStrip": "추적: 192.168.1.10 -> 203.0.113.10 -> 10.10.20.11",
+      "highlightNodes": ["client", "nat_router", "l7_proxy", "app_server"],
+      "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--firewall", "firewall--l7_proxy", "l7_proxy--app_server"],
+      "terminal": "$ conntrack -L -p tcp --dport 443\ntcp 6 431999 ESTABLISHED src=192.168.1.10 dst=203.0.113.20 sport=52340 dport=443 src=203.0.113.20 dst=203.0.113.10 sport=443 dport=52340 [ASSURED]",
+      "diff": [
+        { "field": "출발지 IP (SNAT)", "before": "192.168.1.10", "after": "203.0.113.10", "changed": true },
+        { "field": "목적지 IP (DNAT)", "before": "203.0.113.20:443", "after": "10.10.20.11:8080", "changed": true }
+      ],
+      "nextCheck": "NAT 라우터 노드를 열어 LPM 라우팅과 conntrack 구조를 살펴본다."
+    }
+  ]
+}

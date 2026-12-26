@@ -1,0 +1,130 @@
+[
+  {
+    "id": "ch1-packet-journey",
+    "part": "1장",
+    "title": "한 번의 HTTPS 요청이 건너는 홉",
+    "question": "브라우저 주소창에서 엔터를 누른 요청은 어떤 장비와 계층을 차례로 통과하는가?",
+    "sections": [
+      {
+        "id": "sec-net-c1-01",
+        "title": "전체 경로 조감: 단말에서 백엔드까지",
+        "body": "네트워크는 한 번에 끝점으로 순간이동하는 파이프가 아닙니다. 브라우저가 만든 HTTPS 요청은 L2 스위치, NAT 라우터, 방화벽, L7 리버스 프록시를 차례로 건너며 매 홉마다 다른 계층 헤더가 읽히고 바뀝니다.",
+        "mapId": "C1-01",
+        "focusNode": "network_fabric",
+        "callout": "장애가 나면 '네트워크가 안 된다'고 뭉뚱그리지 말고 몇 번째 홉과 계층(L2/L3/L4/L7)에서 멈췄는지 먼저 자릅니다."
+      },
+      {
+        "id": "sec-net-c2-01",
+        "title": "엔드투엔드 홉 경로 토폴로지",
+        "body": "이 지도는 사설망 단말(192.168.1.10)이 스위치, NAT 라우터, 재귀 DNS, 방화벽, L7 프록시를 거쳐 사설 앱 서버(10.10.20.11)에 도달하는 표준 경로입니다. 상단 보기 모드에서 시뮬레이터를 열면 각 홉의 헤더 변화와 장애를 직접 주입할 수 있습니다.",
+        "mapId": "C2-01",
+        "focusNode": "nat_router",
+        "callout": "모든 실습 시나리오는 이 지도의 실제 노드(dns_resolver, nat_router, firewall, l7_proxy)에 오류 배지로 즉시 표시됩니다."
+      },
+      {
+        "id": "sec-net-c2-01-fw",
+        "title": "방화벽 443 차단은 타임아웃으로 드러난다",
+        "body": "방화벽이 TCP 443을 DROP으로 막으면 클라이언트는 SYN 패킷을 재전송하다가 결국 연결 타임아웃을 만납니다. 반면 서버가 살아 있고 포트만 닫혀 있다면 즉시 RST가 돌아와 Connection refused 오류가 찍힙니다.",
+        "mapId": "C2-01",
+        "caseId": "net-c2-01-fw443",
+        "callout": "DROP(무응답 타임아웃)과 REJECT/미오픈(즉시 RST)의 차이를 구분하는 것만으로도 방화벽 여부를 빠르게 좁힐 수 있습니다."
+      }
+    ]
+  },
+  {
+    "id": "ch2-l2-l3-nat",
+    "part": "2장",
+    "title": "L2 이더넷·ARP와 L3 라우팅·NAT",
+    "question": "IP 주소는 끝까지 유지되는데 왜 매 홉마다 MAC과 때로는 NAT 주소가 바뀌는가?",
+    "sections": [
+      {
+        "id": "sec-net-c2-02",
+        "title": "L2 스위치 MAC 학습, ARP, VLAN(802.1Q)",
+        "body": "같은 서브넷 안에서 프레임을 배달하는 책임은 L2 이더넷이 집니다. 출발지 호스트는 ARP 브로드캐스트로 기본 게이트웨이의 MAC을 알아내고, 스위치는 출발지 MAC을 포트와 학습해 두었다가 같은 VLAN 안에서만 프레임을 포워딩합니다.",
+        "mapId": "C2-02",
+        "caseId": "net-c2-02-arp",
+        "callout": "L2 스위치는 IP 헤더를 건드리지 않지만, VLAN ID(802.1Q)가 어긋나면 같은 스위치에 꽂혀 있어도 통신되지 않습니다."
+      },
+      {
+        "id": "sec-net-c2-03",
+        "title": "L3 IPv4 LPM 라우팅과 MTU 경계",
+        "body": "서브넷을 벗어난 패킷은 L3 라우터가 받습니다. 라우터는 가장 길게 일치하는 접두사(LPM)로 다음 홉을 고르고, TTL을 1 줄이며, 새 링크의 MAC 주소로 다시 감싸 보냅니다. 이때 출구 링크 MTU보다 큰 DF 패킷이 오면 단편화 대신 ICMP 알림이 필요합니다.",
+        "mapId": "C2-03",
+        "caseId": "net-c2-03-route",
+        "callout": "ip route get <목적지IP> 명령 하나로 커널이 실제로 고를 출력 인터페이스와 다음 홉을 바로 확인합니다."
+      },
+      {
+        "id": "sec-net-dyn-02",
+        "title": "SNAT·DNAT 변환과 conntrack 역변환",
+        "body": "사설 IP(192.168.1.10)는 인터넷에서 라우팅할 수 없으므로 NAT 라우터가 출발지 IP를 공인 IP(203.0.113.10)로 바꿉니다(SNAT). 인입 경계에서는 반대로 공인 VIP를 내부 앱 주소(10.10.20.11)로 바꿉니다(DNAT). 응답이 정확히 되돌아오는 이유는 커널 conntrack 테이블이 원본·변환 쌍을 기억하기 때문입니다.",
+        "mapId": "DYN-02",
+        "caseId": "net-dyn-02-nat",
+        "callout": "패킷 캡처에서 출발지/목적지가 달라 보여도 conntrack 매핑을 양쪽으로 대조해야 NAT 경계 오류를 정확히 찾습니다."
+      }
+    ]
+  },
+  {
+    "id": "ch3-l4-l7-tls",
+    "part": "3장",
+    "title": "L4 TCP 제어와 L7 DNS·TLS 1.3·HTTP",
+    "question": "신뢰성 있는 TCP 스트림 위로 DNS, TLS 1.3, HTTP/2가 안전하게 왕복하는 과정은 무엇인가?",
+    "sections": [
+      {
+        "id": "sec-net-c2-04",
+        "title": "TCP 3-Way Handshake와 흐름·혼잡 제어",
+        "body": "TCP는 SYN, SYN-ACK, ACK로 연결을 연 뒤 수신 버퍼 여유(rwnd)와 네트워크 혼잡 추정치(cwnd) 중 작은 값만큼만 보냅니다. 중간 세그먼트가 유실되면 중복 ACK 3회로 Fast Retransmit이 발동해 긴 타임아웃을 피합니다.",
+        "mapId": "C2-04",
+        "caseId": "net-c2-04-ss",
+        "callout": "ss -ti 출력에서 rtt, cwnd, retrans 세 항목만 보아도 링크 지연인지 패킷 손실인지 바로 드러납니다."
+      },
+      {
+        "id": "sec-net-c2-05",
+        "title": "DNS 해석, TLS 1.3, 리버스 프록시 502",
+        "body": "HTTPS 요청은 먼저 재귀 DNS에서 A 레코드를 얻은 뒤 TCP 연결 위에서 TLS 1.3 핸드셰이크(SNI/ALPN 포함)를 1-RTT로 끝냅니다. 그 뒤 리버스 프록시가 암호를 풀고 사설 앱으로 HTTP 요청을 넘기며, 앱 프로세스가 죽어 있으면 프록시는 502 Bad Gateway를 반환합니다.",
+        "mapId": "C2-05",
+        "caseId": "net-c2-05-tls",
+        "callout": "HTTP 502는 DNS나 외부 방화벽이 이미 통과했다는 뜻이므로 조사 범위를 프록시와 백엔드 사이로 좁힙니다."
+      },
+      {
+        "id": "sec-net-dyn-04",
+        "title": "재귀 DNS부터 TLS 1.3 200 OK까지 한눈에 보기",
+        "body": "순서 다이어그램으로 DNS 질의, A 레코드 반환, ClientHello(SNI/KeyShare), ServerHello+Certificate, HTTP/2 GET, 200 OK를 따라가며 어느 단계에서 실패했는지 curl -v 로그와 짝지어 봅니다.",
+        "mapId": "DYN-04",
+        "caseId": "net-dyn-04-tls",
+        "callout": "curl -v에서 'Could not resolve host'는 DNS, 'SSL certificate problem'은 TLS, '502'는 업스트림 계층 문제입니다."
+      }
+    ]
+  },
+  {
+    "id": "ch4-vpc-troubleshooting",
+    "part": "4장",
+    "title": "클라우드 VPC 경계와 실전 장애 진단",
+    "question": "운영 환경의 방화벽 차단, DNS 실패, MTU 블랙홀, 502 오류를 어떤 순서로 판별하는가?",
+    "sections": [
+      {
+        "id": "sec-net-c2-06",
+        "title": "VPC 라우트 테이블, NACL vs Security Group",
+        "body": "클라우드 VPC에서 퍼블릭·프라이빗 서브넷을 가르는 기준은 라우트 테이블의 기본 경로(IGW vs NAT GW)입니다. NACL은 stateless라 응답 임시 포트까지 명시해야 하지만, Security Group은 stateful이라 허용된 연결의 응답을 자동으로 통과시킵니다.",
+        "mapId": "C2-06",
+        "caseId": "net-c2-06-fw",
+        "callout": "TCP 연결이 열리지 않을 때 VPC 라우트, NACL(양방향), SG, 호스트 방화벽/프로세스 리슨 네 곳을 순서대로 대조합니다."
+      },
+      {
+        "id": "sec-net-dyn-05",
+        "title": "MTU 블랙홀: 핸드셰이크는 되는데 멈춘다",
+        "body": "작은 패킷인 SYN/ACK와 짧은 GET 요청은 1400B 터널을 쉽게 지나갑니다. 하지만 큰 TLS 인증서나 응답 본문이 1500B DF 패킷으로 전송되다가 ICMP Fragmentation Needed까지 막히면 연결이 중간에 조용히 멈춥니다.",
+        "mapId": "DYN-05",
+        "caseId": "net-dyn-05-mtu",
+        "callout": "TCP 연결은 ESTABLISHED인데 TLS ServerHello나 대용량 응답만 정체된다면 MSS Clamping과 MTU를 최우선으로 의심합니다."
+      },
+      {
+        "id": "sec-net-dyn-06",
+        "title": "계층별 장애 추적 시퀀스 (DNS·FW·502)",
+        "body": "장애가 터졌을 때는 아래에서 위로 또는 dig -> curl -v -> tcpdump/ss 순으로 가지를 쳐 나갑니다. NXDOMAIN이면 DNS, SYN 재전송 후 무응답이면 방화벽/NACL, TLS는 통과했는데 502면 백엔드 업스트림으로 원인 계층을 확정합니다.",
+        "mapId": "DYN-06",
+        "caseId": "net-dyn-06-fw",
+        "callout": "상단 시뮬레이터에서 네 가지 장애를 직접 눌러 보고 생성된 atlas-capture.pcap을 내려받아 패킷 헤더를 확인해 보세요."
+      }
+    ]
+  }
+]

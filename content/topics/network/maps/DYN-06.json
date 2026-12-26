@@ -1,0 +1,60 @@
+{
+  "id": "DYN-06",
+  "level": "detail",
+  "title": "방화벽 443 차단 vs DNS 실패 vs L7 502 장애 추적",
+  "order": 18,
+  "question": "서비스 접속 불가 장애가 들어왔을 때 DNS 실패, 방화벽 443 차단, 프록시 502를 어떻게 단번에 가르나요?",
+  "summary": "dig로 DNS 해석 여부(NXDOMAIN)를 먼저 확인하고, tcpdump/curl -v로 TCP 443 SYN 드롭(타임아웃)인지, TLS 통과 후 업스트림 502인지 계층별로 원인을 확정한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["client", "dns_resolver", "firewall", "l7_proxy", "app_server"],
+    "steps": [
+      { "from": "client", "to": "dns_resolver", "label": "1. DNS 질의 확인", "explanation": "가장 먼저 도메인이 A 레코드로 풀리는지 dig로 점검한다." },
+      { "from": "dns_resolver", "to": "client", "label": "IP 또는 NXDOMAIN", "explanation": "NXDOMAIN이면 방화벽/서버를 보기 전에 DNS 존을 고친다." },
+      { "from": "client", "to": "firewall", "label": "2. TCP 443 SYN", "explanation": "IP를 얻었으면 포트 443 연결이 방화벽을 지나는지 확인한다." },
+      { "from": "firewall", "to": "client", "label": "DROP(타임아웃) 판별", "explanation": "SYN 재전송 후 무응답이면 방화벽/SG/NACL 차단이다." },
+      { "from": "client", "to": "l7_proxy", "label": "3. TLS·HTTP 요청", "explanation": "TCP가 열리면 TLS 핸드셰이크와 HTTP 응답 코드를 확인한다." },
+      { "from": "l7_proxy", "to": "app_server", "label": "4. 업스트림 전달", "explanation": "프록시가 사설 백엔드 8080 포트로 연결을 시도한다." },
+      { "from": "app_server", "to": "l7_proxy", "label": "502 또는 200 OK", "explanation": "포트가 내려가면 502, 정상이면 200 OK로 계층을 확정한다." }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-dyn-06-fw",
+      "label": "방화벽 443 차단",
+      "summary": "DNS는 정상(203.0.113.20)이지만 TCP 443 SYN이 방화벽에서 DROP되어 타임아웃된다.",
+      "statusStrip": "진단 완료: DNS OK · firewall TCP 443 DROP",
+      "highlightNodes": ["client", "dns_resolver"],
+      "faultNodes": ["firewall"],
+      "faultBadges": { "firewall": "TCP 443 차단" },
+      "terminal": "$ dig +short api.example.com\n203.0.113.20\n$ curl -v --max-time 4 https://api.example.com/health\n* Trying 203.0.113.20:443...\ncurl: (28) Connection timed out after 4001 milliseconds",
+      "nextCheck": "상단 시뮬레이터에서 '방화벽 TCP 443 차단'을 눌러 패킷 캡처를 내려받는다."
+    },
+    {
+      "id": "net-dyn-06-dns",
+      "label": "DNS 실패 (NXDOMAIN)",
+      "summary": "재귀 DNS가 NXDOMAIN을 반환해 TCP SYN조차 나가지 못하는 상태다.",
+      "statusStrip": "진단 완료: DNS NXDOMAIN · TCP 연결 미시도",
+      "highlightNodes": ["client"],
+      "faultNodes": ["dns_resolver"],
+      "faultBadges": { "dns_resolver": "NXDOMAIN" },
+      "terminal": "$ dig api.example.com\n;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 41822\n$ curl -v https://api.example.com/health\ncurl: (6) Could not resolve host: api.example.com",
+      "nextCheck": "권한 DNS 존의 A/CNAME 레코드와 /etc/resolv.conf 설정을 확인한다."
+    },
+    {
+      "id": "net-dyn-06-502",
+      "label": "L7 프록시 502",
+      "summary": "DNS·방화벽·TLS는 모두 통과했으나 사설 앱 서버 8080이 RST를 반환해 프록시가 502를 응답한다.",
+      "statusStrip": "진단 완료: L3/L4/TLS 정상 · app_server 502 다운",
+      "highlightNodes": ["client", "dns_resolver", "firewall", "l7_proxy"],
+      "faultNodes": ["app_server"],
+      "faultBadges": { "app_server": "502 다운" },
+      "terminal": "$ curl -sS -o /dev/null -w \"%{http_code}\\n\" https://api.example.com/health\n502\n$ ss -lntp | grep 8080\n(no listener on 10.10.20.11:8080)",
+      "diff": [
+        { "field": "실패 계층", "before": "방화벽/DNS 의심", "after": "L7 업스트림 (app_server:8080)", "changed": true },
+        { "field": "오류 코드", "before": "curl (28) / (6)", "after": "HTTP 502 Bad Gateway", "changed": true }
+      ],
+      "nextCheck": "백엔드 앱 프로세스 기동 상태와 헬스 체크 로그를 확인한다."
+    }
+  ]
+}

@@ -267,3 +267,39 @@ test("라이브 OS 커널 상태 시뮬레이터가 C2-01에 연결되어 D-상�
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });
+
+test("라이브 Network 패킷 시뮬레이터가 C2-01에 연결되어 장애 주입과 atlas-capture.pcap 다운로드를 제공한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/network/C2-01");
+
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page).toHaveURL(/#\/network\/C2-01$/);
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="network-packet"]')).toBeVisible();
+  await expect(page.locator('#sidebar button[data-sim-download="true"]')).toBeVisible();
+  await expect(page.locator('#sidebar button[data-sim-download="true"]')).toContainText("atlas-capture.pcap");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  await page.locator('#sidebar button[data-sim-action="drop-fw-443"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("DROP");
+  await expect(page.locator('#world g.node[data-id="firewall"] g.fault-badge')).toBeVisible();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator('#sidebar button[data-sim-download="true"]').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("atlas-capture.pcap");
+
+  await page.locator('#sidebar button[data-sim-action="break-dns"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("NXDOMAIN");
+  await expect(page.locator('#world g.node[data-id="dns_resolver"] g.fault-badge')).toBeVisible();
+
+  await page.locator('#sidebar button[data-sim-action="mtu-blackhole"]').click();
+  await expect(page.locator('#world g.node[data-id="nat_router"] g.fault-badge')).toBeVisible();
+
+  await page.locator('#sidebar button[data-sim-action="normal"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("200 OK");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});

@@ -1,0 +1,26 @@
+{
+  "id": "C3-05",
+  "level": "component",
+  "title": "VPC 라우트 테이블 · NACL vs Security Group · tcpdump/ss",
+  "order": 12,
+  "question": "VPC 안의 라우트 테이블, stateless NACL, stateful SG를 tcpdump와 ss로 어떻게 검증하나요?",
+  "summary": "라우트 테이블이 경로를 정한 뒤 NACL과 SG가 패킷을 각각 양방향 명시(stateless) 또는 세션 추적(stateful)으로 검사하며, tcpdump와 ss가 실제 통과·드롭 증거를 남긴다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "vpc_ctrl", "label": "VPC 정책 · 관측 구성", "tone": "rose" }
+    ],
+    "nodes": [
+      { "id": "vpc_rt", "group": "vpc_ctrl", "x": 0, "y": 1 },
+      { "id": "nacl_stateless", "group": "vpc_ctrl", "x": 1, "y": 0 },
+      { "id": "sg_stateful", "group": "vpc_ctrl", "x": 1, "y": 2 },
+      { "id": "pkt_probe", "group": "vpc_ctrl", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "vpc_rt", "to": "nacl_stateless" },
+      { "from": "vpc_rt", "to": "sg_stateful" },
+      { "from": "nacl_stateless", "to": "pkt_probe" },
+      { "from": "sg_stateful", "to": "pkt_probe" }
+    ]
+  }
+}

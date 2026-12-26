@@ -1,0 +1,27 @@
+{
+  "id": "C3-04",
+  "level": "component",
+  "title": "재귀 DNS 해석 · TLS 1.3 핸드셰이크 · SNI/ALPN",
+  "order": 11,
+  "question": "DNS 캐시, 권한 존, TLS 1.3 키 교환, SNI/ALPN 확장은 HTTP/2 연결까지 어떻게 이어지나요?",
+  "summary": "재귀 DNS 캐시가 미스면 권한 존에서 레코드를 확인하고, TLS 1.3 키 교환이 SNI/ALPN 확장을 협상한 뒤 단일 TCP 위에서 HTTP/2 멀티플렉싱을 연다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "l7_ctrl", "label": "DNS · TLS 1.3 · HTTP/2 엔진", "tone": "amber" }
+    ],
+    "nodes": [
+      { "id": "dns_cache", "group": "l7_ctrl", "x": 0, "y": 0 },
+      { "id": "auth_zone", "group": "l7_ctrl", "x": 1, "y": 0 },
+      { "id": "tls_kex", "group": "l7_ctrl", "x": 0, "y": 2 },
+      { "id": "sni_alpn", "group": "l7_ctrl", "x": 1, "y": 2 },
+      { "id": "http2_mux", "group": "l7_ctrl", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "dns_cache", "to": "auth_zone" },
+      { "from": "auth_zone", "to": "http2_mux" },
+      { "from": "tls_kex", "to": "sni_alpn" },
+      { "from": "sni_alpn", "to": "http2_mux" }
+    ]
+  }
+}

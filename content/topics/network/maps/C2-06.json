@@ -1,0 +1,58 @@
+{
+  "id": "C2-06",
+  "level": "container",
+  "title": "클라우드 VPC · NAT GW · 방화벽/SG · 장애 진단 허브",
+  "order": 7,
+  "question": "클라우드 VPC 안에서 외부 인바운드와 사설 아웃바운드는 어떤 보안 경계와 게이트웨이를 지나나요?",
+  "summary": "외부 트래픽은 IGW, stateless NACL, stateful Security Group을 거쳐 워크로드에 닿고, 사설 워크로드의 외부 호출은 NAT Gateway를 통해 SNAT되어 나간다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "vpc_net", "label": "클라우드 VPC 보안 경계", "tone": "rose" }
+    ],
+    "nodes": [
+      { "id": "igw_edge", "x": 0, "y": 1 },
+      { "id": "nacl_gate", "group": "vpc_net", "drill": "C3-05", "x": 1, "y": 1 },
+      { "id": "sg_filter", "group": "vpc_net", "drill": "DYN-06", "x": 2, "y": 1 },
+      { "id": "nat_gw", "group": "vpc_net", "drill": "DYN-05", "x": 2, "y": 0 },
+      { "id": "priv_workload", "group": "vpc_net", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "igw_edge", "to": "nacl_gate" },
+      { "from": "nacl_gate", "to": "sg_filter" },
+      { "from": "sg_filter", "to": "priv_workload" },
+      { "from": "priv_workload", "to": "nat_gw" },
+      { "from": "nat_gw", "to": "igw_edge" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "net-c2-06-fw",
+      "label": "NACL 임시 포트 누락",
+      "summary": "인바운드 443은 열었지만 stateless NACL의 아웃바운드 1024-65535가 막혀 SYN-ACK 응답이 돌아가지 못한다.",
+      "statusStrip": "장애: NACL 아웃바운드 차단 · SYN-ACK 폐기",
+      "highlightNodes": ["igw_edge", "sg_filter"],
+      "highlightEdges": ["igw_edge--nacl_gate", "nacl_gate--sg_filter"],
+      "faultNodes": ["nacl_gate"],
+      "faultBadges": { "nacl_gate": "응답 차단" },
+      "terminal": "$ tcpdump -nn 'tcp port 443'\n14:21:00.100 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S]\n14:21:00.101 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]\n(client never receives SYN-ACK - dropped by egress NACL)",
+      "diff": [
+        { "field": "NACL Egress", "before": "ALLOW 1024-65535", "after": "DENY all (누락)", "changed": true },
+        { "field": "클라이언트 증상", "before": "200 OK", "after": "TCP 타임아웃", "changed": true }
+      ],
+      "nextCheck": "NACL 노드를 열어 VPC 라우트 테이블과 NACL vs SG 비교 구성을 확인한다."
+    },
+    {
+      "id": "net-c2-06-mtu",
+      "label": "터널 MTU 블랙홀",
+      "summary": "NAT GW를 지나는 오버레이 캡슐화 구간에서 1500B DF 패킷이 1400B 한도를 넘어 정체된다.",
+      "statusStrip": "장애: NAT GW MTU 1400B · 큰 TLS 응답 멈춤",
+      "highlightNodes": ["priv_workload", "nat_gw", "igw_edge"],
+      "highlightEdges": ["priv_workload--nat_gw", "nat_gw--igw_edge"],
+      "faultNodes": ["nat_gw"],
+      "faultBadges": { "nat_gw": "MTU 1400" },
+      "terminal": "$ ip link show tun0\n4: tun0: <POINTOPOINT,UP> mtu 1400 qdisc fq_codel state UP\n$ iptables -t mangle -L FORWARD -n -v | grep TCPMSS\n(no TCPMSS clamping rule configured)",
+      "nextCheck": "NAT Gateway 노드를 더블클릭해 MTU 블랙홀 진단 시퀀스를 본다."
+    }
+  ]
+}
