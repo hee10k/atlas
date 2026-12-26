@@ -4,7 +4,9 @@
   "title": "시스템 콜 트랩 왕복 (Ring 3 ↔ Ring 0)",
   "order": 13,
   "question": "앱의 read() 한 번이 커널을 거쳐 다시 사용자 모드로 돌아오는 정확한 순서는?",
-  "summary": "표준 라이브러리가 레지스터를 세팅해 syscall 명령을 실행하면 CPU가 Ring 0으로 전환하고, 커널 게이트가 sys_read를 호출한 뒤 sysret으로 결과를 반환한다.",
+  "summary": "표준 라이브러리(glibc)가 레지스터에 시스템 콜 번호와 인자를 세팅해 syscall 명령을 실행하면 CPU가 Ring 0으로 전환하고, 커널 게이트가 sys_read를 호출해 VFS 읽기를 마친 뒤 sysret으로 결과를 반환한다.",
+  "analogy": "민원인이 신청서(레지스터)를 작성해 보안 검색대(syscall)를 통과하면, 행정 담당관(sys_read)이 창고(VFS)에서 서류를 꺼내 복사해 준 뒤 다시 출구(sysret)로 안내하는 왕복 절차다.",
+  "detail": "짧은 바이트를 수백만 번 나눠 read/write하면 실제 복사 시간보다 Ring 3 <-> Ring 0 문맥 전환과 KPTI 전환 비용이 더 커진다. 버퍼링(bufio)이나 writev/io_uring 배칭이 %sy를 획기적으로 줄여 준다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["user_app", "libc_abi", "cpu_core", "syscall_gate", "vfs_layer"],
@@ -17,6 +19,10 @@
       { "from": "syscall_gate", "to": "user_app" }
     ]
   },
+  "relatedViews": [
+    { "mapId": "ST-01", "label": "프로세스·스레드 상태 머신", "kind": "state" },
+    { "mapId": "C3-01", "label": "EEVDF/CFS 런큐와 task_struct", "kind": "graph" }
+  ],
   "evidence": [
     {
       "id": "os-dyn-01-ok",

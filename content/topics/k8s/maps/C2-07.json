@@ -199,5 +199,17 @@
       ],
       "nextCheck": "kubectl get sc로 클러스터에 등록된 StorageClass 이름을 대조한다."
     }
-  ]
+  ],
+  "analogy": "부서가 필요한 면적만 신청서(PVC)에 적으면, 표준 카탈로그(StorageClass)에 따라 물류 대행사(CSI)가 외부 창고(스토리지 시스템)를 계약해 대장(PV)에 등록하고 사무실에 연결해 주는 구조와 같다.",
+  "detail": "앱 개발자는 스토리지 벤더 구현을 몰라도 PVC로 용량과 접근 모드만 선언하면 된다. StorageClass와 CSI 드라이버가 동적 프로비저닝과 노드 연결·마운트를 자동화하며, volumeBindingMode: WaitForFirstConsumer를 쓰면 Pod의 가용 영역(AZ)에 맞춰 안전하게 볼륨이 생성된다.",
+  "quiz": {
+    "question": "멀티 AZ 클러스터에서 새 PVC와 Pod을 함께 배포했는데, 볼륨은 zone-a에 생성되고 Pod은 zone-b에 스케줄되면서 마운트에 실패했다. 이를 근본적으로 예방하는 StorageClass 설정은?",
+    "choices": [
+      "reclaimPolicy를 Retain으로 변경한다.",
+      "allowVolumeExpansion을 false로 설정한다.",
+      "volumeBindingMode를 WaitForFirstConsumer로 설정해 Pod이 배치될 노드의 AZ가 확정된 뒤 볼륨을 프로비저닝한다.",
+      "PVC의 accessModes를 ReadOnlyMany로 바꾼다."
+    ],
+    "answer": 2
+  }
 }

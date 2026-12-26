@@ -4,7 +4,9 @@
   "title": "페이지 폴트 (Minor vs Major)와 CoW",
   "order": 15,
   "question": "메모리 접근 중 페이지 폴트가 나면 RAM에서 끝나는 경우와 디스크까지 가는 차이는?",
-  "summary": "요구 페이징이나 CoW 쓰기 보호로 #PF가 발생하면 커널이 페이지 캐시를 먼저 찾는다. RAM에 이미 있으면 Minor 폴트, NVMe에서 새로 읽어야 하면 Major 폴트다.",
+  "summary": "요구 페이징이나 CoW 쓰기 보호로 #PF 예외가 발생하면 커널이 페이지 캐시를 먼저 찾는다. RAM에서 바로 해결되면 Minor 폴트(수 us), NVMe에서 새로 읽어야 하면 Major 폴트(수 ms)다.",
+  "analogy": "책상 서랍(RAM 페이지 캐시)에서 바로 꺼내 꽂아 주면 Minor 폴트, 지하 창고(NVMe)까지 다녀와야 하면 Major 폴트다. fork 후 같은 페이지를 보다가 처음 고칠 때 복사본을 만드는 것이 CoW다.",
+  "detail": "폴트 처리가 끝나 PTE가 유효해지면 커널은 예외를 일으켰던 사용자 공간 기계어 명령을 투명하게 재시도한다. 스왑 인·아웃과 함께 Major 폴트가 급증하면 스래싱으로 시스템 전체가 급격히 느려진다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["user_proc", "tlb_cache", "page_fault", "page_cache", "blk_nvme"],
@@ -17,6 +19,11 @@
       { "from": "page_fault", "to": "user_proc" }
     ]
   },
+  "relatedViews": [
+    { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블", "kind": "anatomy" },
+    { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" },
+    { "mapId": "C3-03", "label": "4단계 페이지 테이블 · Buddy/Slab", "kind": "graph" }
+  ],
   "evidence": [
     {
       "id": "os-dyn-03-minor",

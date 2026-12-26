@@ -1,0 +1,78 @@
+{
+  "id": "C3-06",
+  "level": "component",
+  "title": "Namespace · cgroup v2 · OverlayFS 컨테이너 격리",
+  "order": 19,
+  "question": "컨테이너는 가상 머신 없이도 어떻게 독립된 OS처럼 보이고 자원 한도를 강제하나요?",
+  "summary": "Linux 컨테이너는 별도 커널을 띄우는 것이 아니라, 호스트 커널 위에서 Namespace(시야 분리), OverlayFS(이미지 계층), cgroup v2(자원 상한), seccomp·Capabilities(보안 필터)를 조합해 만든 격리 프로세스다.",
+  "analogy": "하나의 대형 빌딩(공유 호스트 커널) 안에 불투명 칸막이(Namespace), 원본 설계도 위 트레이싱지(OverlayFS), 전기·수도 차단기(cgroup v2), 출입 보안 검색대(seccomp)를 결합해 독립 사무실처럼 운영하는 구조다.",
+  "detail": "컨테이너가 실행될 때 런타임(containerd/runc)은 clone()으로 새 PID·Net·Mount·UTS·IPC namespace를 생성하고 OverlayFS의 merged 디렉터리로 pivot_root()한 뒤, 프로세스를 지정 cgroup v2에 편입하고 불필요한 Capability와 위험 시스템 콜을 차단한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "ns_layer", "label": "Namespace 시야 격리", "tone": "teal" },
+      { "id": "fs_layer", "label": "파일시스템 레이어링", "tone": "blue" },
+      { "id": "res_limit", "label": "자원 · 보안 통제", "tone": "amber" }
+    ],
+    "nodes": [
+      { "id": "ns_pid_net", "group": "ns_layer", "drill": "ANAT-02", "x": 0, "y": 0 },
+      { "id": "ns_mnt_uts", "group": "ns_layer", "x": 0, "y": 1 },
+      { "id": "overlayfs_mnt", "group": "fs_layer", "drill": "ANAT-02", "x": 1, "y": 0 },
+      { "id": "cgroup_ctrl", "group": "res_limit", "x": 1, "y": 1 },
+      { "id": "seccomp_cap", "group": "res_limit", "x": 2, "y": 0 },
+      { "id": "host_kernel_shared", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "ns_pid_net", "to": "overlayfs_mnt" },
+      { "from": "ns_mnt_uts", "to": "overlayfs_mnt" },
+      { "from": "ns_pid_net", "to": "cgroup_ctrl" },
+      { "from": "ns_mnt_uts", "to": "cgroup_ctrl" },
+      { "from": "overlayfs_mnt", "to": "seccomp_cap" },
+      { "from": "cgroup_ctrl", "to": "host_kernel_shared" },
+      { "from": "seccomp_cap", "to": "host_kernel_shared" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "ANAT-02", "label": "컨테이너 격리 해부도", "kind": "anatomy" },
+    { "mapId": "C3-05", "label": "epoll · DMA · cgroup · eBPF", "kind": "graph" },
+    { "mapId": "DYN-06", "label": "Linux 장애 진단 시퀀스", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-06-lsns",
+      "label": "정상 컨테이너 격리 확인",
+      "summary": "호스트에서 lsns와 mount를 조회하면 컨테이너 프로세스가 독립 PID·Net·Mnt namespace와 OverlayFS 위에서 동작함을 확인할 수 있다.",
+      "statusStrip": "상태: 정상 · PID/NET/MNT 격리 활성 · OverlayFS 마운트",
+      "highlightNodes": ["ns_pid_net", "ns_mnt_uts", "overlayfs_mnt", "seccomp_cap", "host_kernel_shared"],
+      "highlightEdges": ["ns_pid_net--overlayfs_mnt", "ns_mnt_uts--overlayfs_mnt", "overlayfs_mnt--seccomp_cap", "seccomp_cap--host_kernel_shared"],
+      "terminal": "$ lsns -p 18420 -o TYPE,NPROCS,PID,COMMAND\nTYPE   NPROCS   PID COMMAND\nmnt         3 18420 /usr/bin/app-server\nuts         3 18420 /usr/bin/app-server\nipc         3 18420 /usr/bin/app-server\npid         3 18420 /usr/bin/app-server\nnet         3 18420 /usr/bin/app-server\n$ mount | grep overlay | head -n 1\noverlay on /var/lib/containerd/.../rootfs type overlay (rw,lowerdir=img-a:img-b,upperdir=diff,workdir=work)",
+      "nextCheck": "PID · Net Namespace 또는 OverlayFS 노드를 더블클릭해 컨테이너 격리 해부도(ANAT-02)를 확인한다."
+    },
+    {
+      "id": "os-c3-06-oom",
+      "label": "cgroup memory.max 단독 OOM",
+      "summary": "호스트 전체 RAM은 10GiB 이상 남아 있지만 컨테이너의 cgroup v2 memory.max(512MiB)를 초과해 해당 컨테이너만 OOM Kill을 당한다.",
+      "statusStrip": "상태: 컨테이너 OOM · memory.max 512MiB 초과 · 호스트 정상",
+      "highlightNodes": ["ns_pid_net", "cgroup_ctrl", "host_kernel_shared"],
+      "highlightEdges": ["ns_pid_net--cgroup_ctrl", "cgroup_ctrl--host_kernel_shared"],
+      "faultNodes": ["cgroup_ctrl"],
+      "faultBadges": { "cgroup_ctrl": "OOM Kill" },
+      "terminal": "$ cat /sys/fs/cgroup/kubepods/pod-api/memory.max\n536870912\n$ cat /sys/fs/cgroup/kubepods/pod-api/memory.events\nlow 0\nhigh 124\nmax 18\noom 1\noom_kill 1\n$ dmesg -T | tail -n 2\n[15:04:11] Memory cgroup out of memory: Killed process 18420 (app-server) anon-rss:514200kB",
+      "diff": [
+        { "field": "호스트 available RAM", "before": "11.2Gi", "after": "10.7Gi (여유)", "changed": false },
+        { "field": "cgroup memory.events oom_kill", "before": "0", "after": "1 (컨테이너 단독 종료)", "changed": true }
+      ],
+      "nextCheck": "앱 런타임의 힙 상한이 호스트 RAM이 아니라 cgroup memory.max를 기준으로 설정되어 있는지 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "호스트 서버의 가용 RAM이 12GiB나 남아 있는데 컨테이너 프로세스만 OOM Killer(SIGKILL)로 종료되었다. 가장 정확한 원인은 무엇인가요?",
+    "choices": [
+      "컨테이너는 별도 게스트 커널을 띄우므로 호스트 RAM을 인식하지 못한다",
+      "컨테이너가 속한 cgroup v2의 memory.max 상한을 초과해 커널이 해당 cgroup 내부에서만 OOM을 발동했다",
+      "PID Namespace가 1번 프로세스에 메모리 사용 상한을 강제하기 때문이다",
+      "OverlayFS의 lowerdir가 읽기 전용이라 힙 메모리를 할당할 수 없었다"
+    ],
+    "answer": 1
+  }
+}

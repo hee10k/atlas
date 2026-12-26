@@ -165,5 +165,17 @@
       ],
       "nextCheck": "kubectl describe rolebinding으로 대상 주체와 verbs·resources를 대조한다."
     }
-  ]
+  ],
+  "analogy": "정문 신분증 확인(인증 401) -> 부서 자료실 권한 대장 대조(RBAC 인가 403) -> 규정·예산 최종 감사(어드미션)의 3단 보안 검문소와 같다.",
+  "detail": "API 서버로 들어오는 모든 요청은 인증(AuthN)에서 주체를 확정하고, 인가(AuthZ)에서 RoleBinding·ClusterRoleBinding의 허용 규칙을 대조한 뒤, 쓰기 요청에 한해 어드미션에서 변형·정책 검증을 통과해야 etcd에 저장된다.",
+  "quiz": {
+    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았다. 이 오류가 의미하는 정확한 단계와 점검 방법은?",
+    "choices": [
+      "인증(AuthN) 단계에서 토큰이 만료되었으므로 kubeconfig 인증서를 재발급해야 한다.",
+      "인증(AuthN)은 통과했지만 인가(AuthZ) 단계에서 prod 네임스페이스의 secrets 조회 권한이 없으므로, kubectl auth can-i와 해당 네임스페이스의 Role/RoleBinding을 점검해야 한다.",
+      "Validating 어드미션 웹훅이 읽기(GET) 요청을 거부했으므로 Webhook 서버를 재시작해야 한다.",
+      "etcd 암호화가 꺼져 있어서 secrets 조회가 차단되었다."
+    ],
+    "answer": 1
+  }
 }

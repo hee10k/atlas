@@ -1,0 +1,230 @@
+{
+  "id": "C4-01",
+  "level": "detail",
+  "title": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
+  "order": 34,
+  "question": "가상 주소인 ClusterIP로 보낸 패킷은 kube-proxy와 리눅스 커널 안에서 어떤 과정을 거쳐 실제 Pod IP로 변환·전달되나요?",
+  "summary": "각 노드의 kube-proxy가 API 서버의 Service와 EndpointSlice를 감시해 리눅스 커널의 iptables 체인이나 IPVS 해시 테이블에 DNAT 규칙을 동기화하고, conntrack과 커널 라우팅을 거쳐 Ready Pod으로 패킷을 전달하는 내부 서브컴포넌트 구조다.",
+  "analogy": "본사 전화번호부(EndpointSlice)가 바뀔 때마다 각 지점의 자동 교환기 규칙표(iptables/IPVS)를 최신화해 두고, 대표 번호(ClusterIP)로 온 통화의 수신 주소를 실제 상담원 내선(Pod IP)으로 바꿔 연결한 뒤 통화 기록부(conntrack)에 적어 응답까지 정확히 되돌려 주는 구조와 같다.",
+  "detail": "Service의 ClusterIP는 어떤 네트워크 카드에도 실제로 할당되어 있지 않은 가상 IP다. 패킷이 노드의 커널 네트워크 스택에 들어오면 kube-proxy가 미리 심어 둔 iptables(KUBE-SERVICES -> KUBE-SVC -> KUBE-SEP) 또는 IPVS 가상 서버 해시 테이블이 목적지 IP:Port를 Ready Pod IP:TargetPort로 DNAT 변환하고, conntrack이 그 매핑을 기억해 응답 패킷의 출발지 주소를 다시 ClusterIP로 복원한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "grp_kp_control",
+        "label": "규칙 감시·동기화 경로 (kube-proxy)",
+        "tone": "teal"
+      },
+      {
+        "id": "grp_kp_datapath",
+        "label": "커널 넷필터 · DNAT 패킷 경로",
+        "tone": "blue"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 0,
+        "drill": "C3-02"
+      },
+      {
+        "id": "nw_ep",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "kproxy",
+        "x": 1,
+        "y": 0,
+        "group": "grp_kp_control",
+        "drill": "C2-05"
+      },
+      {
+        "id": "kp_informer",
+        "x": 1,
+        "y": 1,
+        "group": "grp_kp_control"
+      },
+      {
+        "id": "kp_syncer",
+        "x": 2,
+        "y": 1,
+        "group": "grp_kp_control"
+      },
+      {
+        "id": "kp_iptables",
+        "x": 3,
+        "y": 0,
+        "group": "grp_kp_datapath"
+      },
+      {
+        "id": "kp_ipvs",
+        "x": 3,
+        "y": 2,
+        "group": "grp_kp_datapath"
+      },
+      {
+        "id": "kp_dnat",
+        "x": 4,
+        "y": 1,
+        "group": "grp_kp_datapath"
+      },
+      {
+        "id": "kp_conntrack",
+        "x": 4,
+        "y": 2,
+        "group": "grp_kp_datapath"
+      },
+      {
+        "id": "wk_kernel",
+        "x": 5,
+        "y": 1,
+        "group": "grp_kp_datapath"
+      },
+      {
+        "id": "pod",
+        "x": 5,
+        "y": 2,
+        "drill": "C2-04"
+      }
+    ],
+    "edges": [
+      {
+        "from": "apiserver",
+        "to": "kp_informer"
+      },
+      {
+        "from": "nw_ep",
+        "to": "kp_informer"
+      },
+      {
+        "from": "kproxy",
+        "to": "kp_informer"
+      },
+      {
+        "from": "kp_informer",
+        "to": "kp_syncer"
+      },
+      {
+        "from": "kp_syncer",
+        "to": "kp_iptables"
+      },
+      {
+        "from": "kp_syncer",
+        "to": "kp_ipvs"
+      },
+      {
+        "from": "kp_iptables",
+        "to": "kp_dnat"
+      },
+      {
+        "from": "kp_ipvs",
+        "to": "kp_dnat"
+      },
+      {
+        "from": "kp_dnat",
+        "to": "kp_conntrack"
+      },
+      {
+        "from": "kp_dnat",
+        "to": "wk_kernel"
+      },
+      {
+        "from": "wk_kernel",
+        "to": "pod"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "DYN-05",
+      "label": "외부 요청이 Pod에 도달하는 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C2-06",
+      "label": "Service 종류와 트래픽 경로",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "c401-dnat-ok",
+      "label": "정상 DNAT 전달",
+      "summary": "EndpointSlice의 Ready Pod 3개가 kube-proxy 동기화 루프를 통해 iptables/IPVS 규칙에 반영되고, ClusterIP 패킷이 DNAT과 conntrack을 거쳐 Pod에 도달한다.",
+      "statusStrip": "상태: 정상 · EndpointSlice 3개 동기화 · DNAT 10.96.0.10:80 -> 10.244.1.11:8080",
+      "highlightNodes": [
+        "apiserver",
+        "nw_ep",
+        "kp_informer",
+        "kp_syncer",
+        "kp_iptables",
+        "kp_dnat",
+        "kp_conntrack",
+        "wk_kernel",
+        "pod"
+      ],
+      "highlightEdges": [
+        "nw_ep--kp_informer",
+        "kp_informer--kp_syncer",
+        "kp_syncer--kp_iptables",
+        "kp_iptables--kp_dnat",
+        "kp_dnat--kp_conntrack",
+        "kp_dnat--wk_kernel",
+        "wk_kernel--pod"
+      ],
+      "terminal": "$ iptables -t nat -L KUBE-SVC-API12345 -n\nKUBE-SEP-POD1  all  --  0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.333333\nKUBE-SEP-POD2  all  --  0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.500000\nKUBE-SEP-POD3  all  --  0.0.0.0/0  0.0.0.0/0\n\n$ iptables -t nat -L KUBE-SEP-POD1 -n\nDNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp to:10.244.1.11:8080",
+      "nextCheck": "대규모 Service 클러스터에서는 ipvsadm -Ln으로 IPVS O(1) 해시 테이블 모드로 전환했을 때의 성능 차이를 비교한다."
+    },
+    {
+      "id": "c401-conntrack-full",
+      "label": "conntrack 포화 · 패킷 드롭",
+      "summary": "짧은 연결이 폭증해 노드의 nf_conntrack 테이블이 상한에 도달하면 정상 EndpointSlice가 있어도 DNAT 세션 기록에 실패해 새 패킷이 드롭된다.",
+      "statusStrip": "상태: 장애 · nf_conntrack: table full · 신규 연결 타임아웃",
+      "highlightNodes": [
+        "nw_ep",
+        "kp_informer",
+        "kp_syncer",
+        "kp_iptables",
+        "kp_dnat"
+      ],
+      "highlightEdges": [
+        "kp_iptables--kp_dnat",
+        "kp_dnat--kp_conntrack"
+      ],
+      "faultNodes": [
+        "kp_conntrack"
+      ],
+      "faultBadges": {
+        "kp_conntrack": "table full"
+      },
+      "terminal": "$ dmesg -T | grep nf_conntrack | tail -n 2\nkernel: nf_conntrack: nf_conntrack: table full, dropping packet\n\n$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 131072\nnet.netfilter.nf_conntrack_max = 131072",
+      "diff": [
+        {
+          "field": "nf_conntrack_count",
+          "before": "24,100 / 131,072",
+          "after": "131,072 / 131,072 (포화)",
+          "changed": true
+        },
+        {
+          "field": "신규 TCP/UDP 연결",
+          "before": "DNAT 성공",
+          "after": "커널 패킷 드롭 (타임아웃)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kube-proxy의 conntrack.maxPerCore와 노드 sysctl nf_conntrack_max 상한을 상향하고, 클라이언트 커넥션 풀(keep-alive) 사용을 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "수천 개의 Service가 운영되는 대규모 클러스터에서 kube-proxy를 iptables 모드 대신 IPVS 모드로 전환할 때 얻는 핵심 이점은 무엇인가?",
+    "choices": [
+      "IPVS 모드는 API 서버와 etcd를 거치지 않고 Pod끼리 직접 Endpoint를 교환한다.",
+      "iptables의 O(N) 순차 체인 탐색 대신 커널 해시 테이블 기반 O(1) 조회와 다양한 로드밸런싱 알고리즘(rr, lc, sh 등)을 사용한다.",
+      "IPVS 모드는 리눅스 커널 conntrack 테이블을 전혀 사용하지 않아 메모리 사용량이 0이 된다.",
+      "IPVS 모드는 HTTPS TLS 종단과 L7 URL 경로 라우팅을 커널에서 직접 처리한다."
+    ],
+    "answer": 1
+  }
+}

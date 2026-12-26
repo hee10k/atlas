@@ -18,6 +18,11 @@
       { "from": "app_server", "to": "l7_proxy", "label": "200 OK", "explanation": "앱 서버가 상태 코드와 응답 본문을 프록시로 반환한다." }
     ]
   },
+  "relatedViews": [
+    { "mapId": "C4-02", "label": "TLS 1.3 키 교환 · 인증서 검증 내부", "kind": "graph" },
+    { "mapId": "DYN-06", "label": "방화벽 443 vs DNS vs 502 장애 추적", "kind": "sequence" },
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" }
+  ],
   "evidence": [
     {
       "id": "net-dyn-04-tls",
@@ -26,7 +31,7 @@
       "statusStrip": "상태: 정상 · DNS 203.0.113.20 · TLSv1.3 · HTTP 200 OK",
       "highlightNodes": ["client", "dns_resolver", "l7_proxy", "app_server"],
       "terminal": "$ dig +noall +answer api.example.com\napi.example.com.\t60\tIN\tA\t203.0.113.20\n$ curl -w \"dns:%{time_namelookup}s tcp:%{time_connect}s tls:%{time_appconnect}s ttfb:%{time_starttransfer}s\\n\" -s -o /dev/null https://api.example.com/health\ndns:0.014s tcp:0.025s tls:0.047s ttfb:0.062s",
-      "nextCheck": "dns 구간이 실패하면 NXDOMAIN을, tls 이후 502가 나면 앱 서버 포트를 점검한다."
+      "nextCheck": "TLS 1.3 내부 구조(C4-02)로 전환해 ECDHE 키 교환과 인증서 체인 검증을 자세히 살펴본다."
     }
   ]
 }

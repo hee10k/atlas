@@ -122,5 +122,17 @@
       ],
       "nextCheck": "노드 네트워크 단절인지 kubelet 자체 장애인지 구분해 복구 시간을 줄인다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "DYN-03",
+      "label": "Pod을 노드에 배치하는 순서",
+      "kind": "sequence"
+    }
   ]
 }

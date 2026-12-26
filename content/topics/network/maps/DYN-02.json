@@ -17,6 +17,11 @@
       { "from": "nat_router", "to": "client", "label": "역변환 192.168.1.10", "explanation": "conntrack 역lookup으로 원래 사설 단말에 패킷을 복귀시킨다." }
     ]
   },
+  "relatedViews": [
+    { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
+    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단", "kind": "sequence" }
+  ],
   "evidence": [
     {
       "id": "net-dyn-02-nat",

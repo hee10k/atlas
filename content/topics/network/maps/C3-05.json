@@ -5,6 +5,7 @@
   "order": 12,
   "question": "VPC 안의 라우트 테이블, stateless NACL, stateful SG를 tcpdump와 ss로 어떻게 검증하나요?",
   "summary": "라우트 테이블이 경로를 정한 뒤 NACL과 SG가 패킷을 각각 양방향 명시(stateless) 또는 세션 추적(stateful)으로 검사하며, tcpdump와 ss가 실제 통과·드롭 증거를 남긴다.",
+  "analogy": "방향 표지판(라우트 테이블), 양방향 검문소(NACL), 도장 기억형 출입문(SG)을 거쳐 가는 동안 블랙박스(tcpdump/ss)로 어디서 막혔는지 촬영해 확인하는 구조다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -12,9 +13,9 @@
     ],
     "nodes": [
       { "id": "vpc_rt", "group": "vpc_ctrl", "x": 0, "y": 1 },
-      { "id": "nacl_stateless", "group": "vpc_ctrl", "x": 1, "y": 0 },
-      { "id": "sg_stateful", "group": "vpc_ctrl", "x": 1, "y": 2 },
-      { "id": "pkt_probe", "group": "vpc_ctrl", "x": 2, "y": 1 }
+      { "id": "nacl_stateless", "group": "vpc_ctrl", "drill": "DYN-05", "x": 1, "y": 0 },
+      { "id": "sg_stateful", "group": "vpc_ctrl", "drill": "DYN-06", "x": 1, "y": 2 },
+      { "id": "pkt_probe", "group": "vpc_ctrl", "drill": "ANAT-01", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "vpc_rt", "to": "nacl_stateless" },

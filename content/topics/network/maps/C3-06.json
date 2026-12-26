@@ -1,0 +1,71 @@
+{
+  "id": "C3-06",
+  "level": "component",
+  "title": "커널 네트워크 스택 · NIC · Ring Buffer · NAPI · sk_buff · 소켓",
+  "order": 20,
+  "question": "랜선으로 들어온 전기 신호가 리눅스 커널을 통과해 애플리케이션의 `recv()` 버퍼에 도달하기까지 메모리와 CPU에서는 무슨 일이 일어나나요?",
+  "summary": "NIC는 프레임을 CPU 개입 없이 DMA로 RX Ring Buffer에 적재하고, IRQ/NAPI SoftIRQ가 이를 배치로 꺼내 sk_buff 포인터 이동만으로 L2·L3·L4 헤더를 해석한 뒤 소켓 수신 버퍼에 올려 앱을 깨운다.",
+  "analogy": "무인 하역기(DMA)가 회전초밥 레일(Ring Buffer)에 접시를 올리면, 담당자(NAPI)가 몰릴 때 한꺼번에 걷어 내어 겉포장 책갈피만 넘겨 읽고(sk_buff) 배식대(소켓 버퍼)에 올려 주방(앱)을 부르는 과정이다.",
+  "detail": "패킷 드롭은 방화벽뿐 아니라 호스트 내부 RX Ring Buffer 포화(`ethtool -S`), SoftIRQ budget 부족(`/proc/net/softnet_stat`), 소켓 버퍼 넘침(`ss -tm`)에서도 일어난다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "kernel_rx", "label": "리눅스 커널 패킷 수신 파이프라인", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "nic_dma", "group": "kernel_rx", "x": 0, "y": 1 },
+      { "id": "ring_buffer", "group": "kernel_rx", "x": 1, "y": 1 },
+      { "id": "napi_softirq", "group": "kernel_rx", "x": 2, "y": 0 },
+      { "id": "sk_buff_core", "group": "kernel_rx", "drill": "ANAT-01", "x": 2, "y": 2 },
+      { "id": "socket_buf", "group": "kernel_rx", "drill": "ST-01", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "nic_dma", "to": "ring_buffer" },
+      { "from": "ring_buffer", "to": "napi_softirq" },
+      { "from": "napi_softirq", "to": "sk_buff_core" },
+      { "from": "sk_buff_core", "to": "socket_buf" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
+    { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" }
+  ],
+  "evidence": [
+    {
+      "id": "net-c3-06-normal",
+      "label": "정상 NAPI 배치 수신",
+      "summary": "RX Ring Buffer 여유가 충분하고 SoftIRQ 드롭 없이 모든 패킷이 소켓 버퍼로 전달된다.",
+      "statusStrip": "상태: 정상 · rx_missed_errors=0 · softnet drop=0",
+      "highlightNodes": ["nic_dma", "ring_buffer", "napi_softirq", "sk_buff_core", "socket_buf"],
+      "highlightEdges": ["nic_dma--ring_buffer", "ring_buffer--napi_softirq", "napi_softirq--sk_buff_core", "sk_buff_core--socket_buf"],
+      "terminal": "$ ethtool -g eth0\nRing parameters for eth0:\nPre-set maximums: RX: 4096  TX: 4096\nCurrent hardware settings: RX: 1024  TX: 1024\n$ ethtool -S eth0 | grep -E 'rx_missed|rx_dropped'\n     rx_missed_errors: 0\n     rx_dropped: 0",
+      "nextCheck": "커널 sk_buff 처리 노드를 더블클릭해 바이트 단위 패킷 캡슐화 해부도(ANAT-01)를 살펴본다."
+    },
+    {
+      "id": "net-c3-06-drop",
+      "label": "RX Ring Buffer 포화 드롭",
+      "summary": "순간 트래픽 폭주 시 RX Ring Buffer(256 슬롯)가 커널 NAPI 폴링보다 빨리 가득 차 NIC 하드웨어에서 패킷이 버려졌다.",
+      "statusStrip": "경고: RX Ring Buffer 넘침 · rx_missed_errors 급증",
+      "highlightNodes": ["nic_dma"],
+      "highlightEdges": ["nic_dma--ring_buffer", "ring_buffer--napi_softirq"],
+      "faultNodes": ["ring_buffer"],
+      "faultBadges": { "ring_buffer": "Ring 넘침" },
+      "terminal": "$ ethtool -S eth0 | grep -E 'rx_missed|rx_no_buffer'\n     rx_missed_errors: 14820\n     rx_no_buffer_count: 3910\n$ ethtool -G eth0 rx 4096  # Ring Buffer 증설로 즉시 완화",
+      "diff": [
+        { "field": "RX Ring 크기", "before": "256 슬롯 (기본)", "after": "4096 슬롯 (증설)", "changed": true },
+        { "field": "rx_missed_errors", "before": "14,820 (계속 증가)", "after": "0 (드롭 해소)", "changed": true }
+      ],
+      "nextCheck": "소켓 수신·송신 버퍼 노드를 열어 TCP 상태 머신(ST-01)과 버퍼 관계를 이어서 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "트래픽이 급증할 때 `tcpdump`에는 패킷이 찍히지도 않는데 `ethtool -S eth0`의 `rx_missed_errors`가 계속 증가합니다. 패킷이 버려지고 있는 정확한 지점은 어디인가요?",
+    "choices": [
+      "애플리케이션 HTTP/2 멀티플렉싱 파서",
+      "커널이 읽기 전에 NIC 하드웨어의 RX Ring Buffer가 가득 차서 폐기되는 구간",
+      "외부 DNS 리졸버의 캐시 만료 구간",
+      "TLS 1.3 인증서 체인 검증 구간"
+    ],
+    "answer": 1
+  }
+}

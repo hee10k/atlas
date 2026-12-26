@@ -5,16 +5,17 @@
   "order": 10,
   "question": "TCP 연결 하나 안에서는 상태 전이와 윈도우 제어, 빠른 재전송이 어떤 구조로 협력하나요?",
   "summary": "TCP 상태 머신이 연결 수명주기를 추적하는 동안 rwnd(수신 여유)와 cwnd(혼잡 제어)가 송신량을 제한하고, Fast Retransmit이 3x Dup ACK를 감지해 유실 세그먼트를 즉시 복구한다.",
+  "analogy": "통화 절차표(상태 머신)를 따르면서 상대 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 속도를 조절하고, 누락 신고가 3번 겹치면(Fast Retransmit) 즉시 재발송하는 제어 엔진이다.",
   "diagram": {
     "kind": "graph",
     "groups": [
       { "id": "tcp_ctrl", "label": "TCP 제어 엔진", "tone": "purple" }
     ],
     "nodes": [
-      { "id": "tcp_fsm", "group": "tcp_ctrl", "x": 0, "y": 1 },
-      { "id": "rwnd_buf", "group": "tcp_ctrl", "x": 1, "y": 0 },
-      { "id": "cwnd_ctrl", "group": "tcp_ctrl", "x": 1, "y": 2 },
-      { "id": "dup_ack_det", "group": "tcp_ctrl", "x": 2, "y": 1 }
+      { "id": "tcp_fsm", "group": "tcp_ctrl", "drill": "ST-01", "x": 0, "y": 1 },
+      { "id": "rwnd_buf", "group": "tcp_ctrl", "drill": "ANAT-01", "x": 1, "y": 0 },
+      { "id": "cwnd_ctrl", "group": "tcp_ctrl", "drill": "C4-01", "x": 1, "y": 2 },
+      { "id": "dup_ack_det", "group": "tcp_ctrl", "drill": "DYN-03", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "tcp_fsm", "to": "rwnd_buf" },
@@ -22,5 +23,15 @@
       { "from": "rwnd_buf", "to": "dup_ack_det" },
       { "from": "cwnd_ctrl", "to": "dup_ack_det" }
     ]
+  },
+  "quiz": {
+    "question": "`ss -tan`으로 서버 소켓 상태를 집계했을 때 `CLOSE_WAIT` 상태가 수천 개씩 계속 쌓여 결국 새 연결을 못 받는 상황입니다. 가장 정확한 원인은 무엇인가요?",
+    "choices": [
+      "서버가 연결을 먼저 끊어 2MSL(60초) 동안 정상 대기 중인 상태다",
+      "상대방이 먼저 FIN을 보냈지만 내 애플리케이션 코드가 소켓의 close()를 호출하지 않아 누수되고 있다",
+      "방화벽이 TCP 443 인바운드 SYN 패킷을 DROP하고 있다",
+      "MTU 블랙홀 때문에 ICMP Fragmentation Needed가 막혔다"
+    ],
+    "answer": 1
   }
 }

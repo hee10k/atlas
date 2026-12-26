@@ -120,5 +120,17 @@
       ],
       "nextCheck": "오류 메시지에 표시된 Webhook 또는 ResourceQuota 조건에 맞춰 매니페스트를 수정한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "C4-02",
+      "label": "etcd Raft · WAL · MVCC · Watch 상세",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-02",
+      "label": "API 서버의 요청 처리 단계",
+      "kind": "graph"
+    }
   ]
 }

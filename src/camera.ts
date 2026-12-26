@@ -280,7 +280,7 @@ export class Camera {
       if (pointers.size === 0) {
         drag = null;
         if (wasClick && startTarget instanceof Element) {
-          const hitInteractive = startTarget.closest("g.node, g.edge, g.drill-badge, g.portal-badge, g.parent-up-btn, .hud-island, button, a");
+          const hitInteractive = startTarget.closest("g.node, g.edge, g.drill-badge, g.portal-badge, g.parent-up-btn, g.state-node, g.state-tr, g.anat-item, .hud-island, button, a");
           if (!hitInteractive) this.onCanvasClick?.();
         }
         return;

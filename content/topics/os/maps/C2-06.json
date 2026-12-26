@@ -1,17 +1,19 @@
 {
   "id": "C2-06",
   "level": "container",
-  "title": "I/O·인터럽트·격리·장애 진단 허브",
+  "title": "I/O · 인터럽트 · 격리 · 장애 진단 허브",
   "order": 7,
   "question": "대규모 동시 연결을 버티고 컨테이너 자원 제한과 커널 병목을 진단하는 축은 무엇인가요?",
-  "summary": "네트워크 I/O는 DMA와 epoll 이벤트 루프로 오버헤드를 줄인다. 컨테이너는 namespace와 cgroup v2로, VM은 KVM으로 격리하며, perf와 eBPF가 실시간 병목 관측을 맡는다.",
+  "summary": "네트워크 I/O는 DMA 링 버퍼와 epoll 이벤트 루프로 오버헤드를 줄인다. 컨테이너는 namespace와 cgroup v2로, VM은 KVM으로 격리하며, perf와 eBPF가 무재기동 실시간 병목 관측을 맡는다.",
+  "analogy": "고속도로 하이패스 차로(DMA · epoll), 구역별 통행량 제한 게이트(namespace · cgroup v2), 도로 위 실시간 관제 센서(perf · eBPF)가 결합된 운영 핵심 허브다.",
+  "detail": "수만 연결을 처리하는 현대 서버는 스레드-당-연결 모델 대신 epoll을 쓰며, 컨테이너 환경에서는 호스트 지표뿐 아니라 cgroup v2의 cpu.stat(nr_throttled), memory.events, PSI 지표를 함께 봐야 숨은 병목을 놓치지 않는다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
       { "id": "net_client", "x": 0, "y": 1 },
       { "id": "epoll_loop", "drill": "C3-05", "x": 1, "y": 1 },
       { "id": "irq_dma", "x": 2, "y": 0 },
-      { "id": "ns_cgroup", "x": 2, "y": 2 },
+      { "id": "ns_cgroup", "drill": "C3-06", "x": 2, "y": 2 },
       { "id": "ebpf_diag", "drill": "DYN-06", "x": 3, "y": 1 },
       { "id": "kvm_guest", "x": 3, "y": 2 }
     ],
@@ -48,7 +50,17 @@
         { "field": "nr_throttled", "before": "0", "after": "412 / 1000", "changed": true },
         { "field": "PSI cpu some", "before": "0.2%", "after": "28.4%", "changed": true }
       ],
-      "nextCheck": "perf·eBPF 진단 노드를 더블클릭해 종합 장애 추적 시퀀스를 확인한다."
+      "nextCheck": "namespace·cgroup 노드를 더블클릭해 컨테이너 격리 내부 구성(C3-06)을 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "호스트 서버 CPU 사용률은 25%로 여유로운데 특정 컨테이너의 API 응답 지연만 100ms 단위로 주기적으로 튄다. cpu.stat에서 확인해야 할 핵심 지표는?",
+    "choices": [
+      "nr_throttled와 throttled_usec (cgroup cpu.max 쿼터 초과에 의한 CPU 스로틀)",
+      "dentry 캐시 크기",
+      "ext4 저널 블록 번호",
+      "KVM 게스트 BIOS 버전"
+    ],
+    "answer": 0
+  }
 }

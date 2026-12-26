@@ -1,10 +1,12 @@
 {
   "id": "C2-05",
   "level": "container",
-  "title": "VFS·페이지 캐시·스토리지 스택",
+  "title": "VFS · 페이지 캐시 · 스토리지 스택",
   "order": 6,
   "question": "write()는 빠른데 fsync()만 느려지고, 파일을 지워도 디스크가 비지 않는 이유는 무엇인가요?",
-  "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재된다. Dirty 페이지는 백그라운드 또는 fsync 시 ext4 저널을 거쳐 NVMe 블록 큐로 내려간다.",
+  "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재된다. 일반 write()는 Dirty 페이지만 만들고 즉시 반환하며, 내구성이 필요할 때 fsync()가 ext4 저널과 blk-mq 큐를 거쳐 NVMe까지 커밋한다.",
+  "analogy": "write()는 택배를 아파트 경비실(페이지 캐시)에 맡기고 바로 돌아오는 것이고, fsync()는 택배 트럭이 목적지 창고(NVMe)에 도착해 영수증(저널 커밋)을 찍을 때까지 기다리는 것이다.",
+  "detail": "파일 삭제(rm)는 디렉터리 이름(dentry)과 inode의 링크 수(nlink)만 0으로 줄인다. 프로세스가 여전히 FD를 열어 두고 있으면 inode 참조 카운트가 살아 있어 디스크 공간이 풀리지 않으므로 lsof +L1으로 미해제 FD를 찾아야 한다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -46,7 +48,17 @@
         { "field": "링크 수 (NLINK)", "before": "1", "after": "0 (deleted)", "changed": true },
         { "field": "열린 FD 참조", "before": "있음", "after": "있음 (해제 지연)", "changed": false }
       ],
-      "nextCheck": "VFS 노드를 더블클릭해 FD·dentry·inode 구조를 본다."
+      "nextCheck": "VFS 노드를 더블클릭해 FD·dentry·inode 구조와 블록 I/O 경로를 본다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "/var/log에서 40GB 로그 파일을 rm으로 삭제했는데 df -h 사용률은 여전히 98%이고 du 합계는 작다. 가장 먼저 실행해 원인을 확인해야 할 명령은?",
+    "choices": [
+      "sync 명령을 여러 번 실행해 페이지 캐시를 비운다",
+      "lsof +L1 로 삭제되었지만 프로세스 FD가 여전히 열려 있는 (deleted) 파일을 찾는다",
+      "vmstat 1 로 CPU 런큐 길이를 확인한다",
+      "free -h 로 익명 메모리를 확인한다"
+    ],
+    "answer": 1
+  }
 }

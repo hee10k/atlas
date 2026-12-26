@@ -17,6 +17,11 @@
       { "from": "firewall", "to": "l7_proxy", "label": "MSS 1360 보정 복구", "explanation": "TCP MSS Clamping으로 1360B 이하 세그먼트만 오가게 해 복구한다." }
     ]
   },
+  "relatedViews": [
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도 (DF·MSS)", "kind": "anatomy" },
+    { "mapId": "DYN-06", "label": "방화벽 443 vs DNS vs 502 장애 추적", "kind": "sequence" },
+    { "mapId": "DYN-02", "label": "SNAT/DNAT conntrack 시퀀스", "kind": "sequence" }
+  ],
   "evidence": [
     {
       "id": "net-dyn-05-mtu",

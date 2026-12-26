@@ -146,6 +146,58 @@ export class Sidebar {
     this.renderGuide(el, bundle, map, mapId, selection, marked);
   }
 
+  /** 5단 직관 해설 카드(비유 · 동작 원리 · 실무 관찰 예시 · 자주 겪는 오해/장애)를 렌더링한다. */
+  private appendRichGuide(
+    targetEl: HTMLElement,
+    info: { summary: string; analogy?: string; detail?: string; example?: string; pitfall?: string },
+  ): void {
+    targetEl.append(html("p", { class: "guide-summary" }, info.summary));
+    if (info.analogy) {
+      targetEl.append(
+        html(
+          "div",
+          { class: "explain-card analogy" },
+          html("strong", {}, "비유로 감 잡기"),
+          html("p", {}, info.analogy),
+        ),
+      );
+    }
+    if (info.detail) {
+      targetEl.append(
+        html("h2", { class: "guide-subhead" }, "어떻게 동작하나"),
+        html("p", { class: "guide-detail" }, info.detail),
+      );
+    }
+    if (info.example) {
+      const looksLikeCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:)/.test(info.example.trim());
+      if (looksLikeCode) {
+        targetEl.append(
+          html("h2", { class: "guide-subhead" }, "실무 관찰 · 예시"),
+          html("pre", { class: "evidence-term compact", tabindex: 0 }, html("code", {}, info.example)),
+        );
+      } else {
+        targetEl.append(
+          html(
+            "div",
+            { class: "explain-card example" },
+            html("strong", {}, "실무 장면 · 예시"),
+            html("p", {}, info.example),
+          ),
+        );
+      }
+    }
+    if (info.pitfall) {
+      targetEl.append(
+        html(
+          "div",
+          { class: "explain-card pitfall" },
+          html("strong", {}, "자주 겪는 오해 · 장애"),
+          html("p", {}, info.pitfall),
+        ),
+      );
+    }
+  }
+
   private renderGuide(
     targetEl: HTMLElement,
     bundle: TopicBundle,
@@ -185,6 +237,65 @@ export class Sidebar {
       }
     }
 
+    if (selection?.type === "state" && map.diagram.kind === "state") {
+      const st = map.diagram.states.find((s) => s.id === selection.id);
+      if (st) {
+        targetEl.append(
+          heading(st.label),
+          html("p", {}, html("span", { class: "tag" }, st.sublabel ?? "상태")),
+        );
+        this.appendRichGuide(targetEl, st);
+        const outgoing = map.diagram.transitions.filter((t) => t.from === st.id);
+        if (outgoing.length) {
+          const list = html("ul");
+          for (const tr of outgoing) {
+            const dst = map.diagram.states.find((s) => s.id === tr.to)?.label ?? tr.to;
+            list.append(
+              html(
+                "li",
+                {},
+                html(
+                  "button",
+                  { class: "primary", onclick: () => this.navigate({ mapId, selection: { type: "transition", id: tr.id } }) },
+                  `→ ${dst} · ${tr.label}`,
+                ),
+              ),
+            );
+          }
+          targetEl.append(heading("이 상태에서 일어나는 전이", "h2"), list);
+        }
+        return;
+      }
+    }
+
+    if (selection?.type === "transition" && map.diagram.kind === "state") {
+      const tr = map.diagram.transitions.find((t) => t.id === selection.id);
+      if (tr) {
+        const src = map.diagram.states.find((s) => s.id === tr.from)?.label ?? tr.from;
+        const dst = map.diagram.states.find((s) => s.id === tr.to)?.label ?? tr.to;
+        targetEl.append(
+          heading(tr.label),
+          para(`${src} → ${dst}`),
+          html("p", { class: "meta" }, `상태 전이 · ${map.title}`),
+        );
+        this.appendRichGuide(targetEl, { summary: tr.explanation, example: tr.example });
+        return;
+      }
+    }
+
+    if (selection?.type === "anatomy" && map.diagram.kind === "anatomy") {
+      const found = map.diagram.groups.flatMap((g) => g.items.map((item) => ({ group: g, item }))).find((x) => x.item.id === selection.id);
+      if (found) {
+        targetEl.append(
+          heading(found.item.label),
+          html("p", {}, html("span", { class: "tag" }, found.item.badge ?? found.group.title)),
+        );
+        if (found.item.sublabel) targetEl.append(html("p", { class: "meta" }, found.item.sublabel));
+        this.appendRichGuide(targetEl, found.item);
+        return;
+      }
+    }
+
     if (selection?.type === "node") {
       const info: NodeInfo = bundle.elements.nodes[selection.id]!;
       const drill = model.parentOf(mapId);
@@ -194,8 +305,7 @@ export class Sidebar {
         html("p", {}, html("span", { class: "tag" }, info.kind)),
       );
       if (info.roleLine) targetEl.append(html("p", { class: "meta" }, info.roleLine));
-      targetEl.append(para(info.summary));
-      if (info.detail) targetEl.append(para(info.detail));
+      this.appendRichGuide(targetEl, info);
       if (drill) {
         targetEl.append(html("p", { class: "meta" }, `상위 지도: ${drill.map.title}`));
       }
@@ -245,14 +355,25 @@ export class Sidebar {
       heading(map.title),
       html("p", { class: "meta" }, `${model.levelName(map.level)} · ${map.order} / ${model.ordered().length}`),
       html("button", { type: "button", onclick: () => this.toggleMark(readKey) }, marked ? "★ 북마크됨" : "☆ 북마크"),
-      para(map.summary),
     );
-    if (map.detail) targetEl.append(para(map.detail));
+    this.appendRichGuide(targetEl, map);
+    if (map.relatedViews?.length) {
+      const list = html("ul");
+      for (const rv of map.relatedViews) {
+        if (rv.mapId === map.id) continue;
+        list.append(html("li", {}, this.link(rv.mapId, null, `${rv.label} · ${model.map(rv.mapId).title}`)));
+      }
+      if (list.childNodes.length) targetEl.append(heading("연관 시각화 보기", "h2"), list);
+    }
     const parent = model.parentOf(mapId);
     if (parent) {
       targetEl.append(
         html("p", { class: "meta" }, "이 지도는 다음 개념을 확대한 것이다"),
-        this.link(parent.map.id, { type: "node", id: parent.node.id }, `${parent.map.title} · ${bundle.elements.nodes[parent.node.id]!.name}`),
+        this.link(
+          parent.map.id,
+          parent.node ? { type: "node", id: parent.node.id } : null,
+          parent.node ? `${parent.map.title} · ${bundle.elements.nodes[parent.node.id]!.name}` : parent.map.title,
+        ),
       );
     }
     const children = graphChildren(model.map(mapId));
@@ -295,7 +416,7 @@ export class Sidebar {
               "aria-pressed": String(c.id === active.id),
               onclick: () => onSelectCase(c.id),
             },
-            `${String(i + 1).padStart(2, "0")} ${c.label}`,
+            `${String(i + 1).padStart(2, "0")} ${c.label.replace(/^\d{2}\s+/, "")}`,
           ),
         ),
       );
@@ -303,7 +424,7 @@ export class Sidebar {
     }
 
     targetEl.append(
-      html("h2", { class: "evidence-title" }, `${String(activeIndex + 1).padStart(2, "0")} · ${active.label}`),
+      html("h2", { class: "evidence-title" }, `${String(activeIndex + 1).padStart(2, "0")} · ${active.label.replace(/^\d{2}\s+/, "")}`),
       html("p", {}, active.summary),
       html(
         "pre",

@@ -5,6 +5,7 @@
   "order": 9,
   "question": "라우터 내부에서 BGP 경로 학습, LPM 조회, conntrack NAT 변환은 어떻게 맞물리나요?",
   "summary": "BGP RIB에서 고른 최적 접두사는 LPM 라우팅 테이블로 내려가 출력 인터페이스를 결정하고, conntrack 테이블이 SNAT/DNAT 상태 튜플을 유지한 뒤 출구에서 TTL·체크섬·MAC을 갱신한다.",
+  "analogy": "기획실(BGP RIB)이 고른 노선을 고속 분류기(LPM)에 내려보내고, 교환 대장(conntrack)으로 주소를 변환한 뒤 새 겉봉투(출구 재캡슐화)를 씌우는 라우터 내부 흐름이다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -13,8 +14,8 @@
     "nodes": [
       { "id": "bgp_rib", "group": "router_mem", "x": 0, "y": 0 },
       { "id": "lpm_trie", "group": "router_mem", "x": 0, "y": 1 },
-      { "id": "conntrack_tbl", "group": "router_mem", "x": 1, "y": 1 },
-      { "id": "egress_encap", "group": "router_mem", "x": 2, "y": 1 }
+      { "id": "conntrack_tbl", "group": "router_mem", "drill": "DYN-02", "x": 1, "y": 1 },
+      { "id": "egress_encap", "group": "router_mem", "drill": "DYN-05", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "bgp_rib", "to": "lpm_trie" },

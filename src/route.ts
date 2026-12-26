@@ -18,7 +18,7 @@ export interface SimRoute {
 }
 
 const TOPIC_ID = /^[a-z0-9_-]+$/;
-const MAP_ID = /^(C1|C2|C3|DYN)-\d{2}$/;
+const MAP_ID = /^(C1|C2|C3|C4|DYN|ST|ANAT)-\d{2}$/;
 
 /** 해시 주소를 상태로 바꾼다. 형식은 #/<주제>/<지도>[/<종류>/<키>]이다. */
 export function parseHash(hash: string): Route | null {
@@ -26,8 +26,9 @@ export function parseHash(hash: string): Route | null {
   const [topic, mapId, type, key] = parts;
   if (!topic || !TOPIC_ID.test(topic) || !mapId || !MAP_ID.test(mapId)) return null;
   let selection: Selection | null = null;
-  if (type === "node" && key) selection = { type, id: key };
-  if (type === "edge" && key) selection = { type, id: key };
+  if ((type === "node" || type === "edge" || type === "state" || type === "transition" || type === "anatomy") && key) {
+    selection = { type, id: key };
+  }
   if (type === "step" && key && /^\d+$/.test(key) && Number(key) >= 1) selection = { type, index: Number(key) - 1 };
   return { topic, mapId, selection };
 }

@@ -1,0 +1,67 @@
+{
+  "id": "C4-01",
+  "level": "detail",
+  "title": "Futex 빠른 경로 (유저 CAS) vs 느린 경로 (커널 대기 큐)",
+  "order": 23,
+  "question": "Linux의 Futex 뮤텍스는 경합이 없을 때 시스템 콜 0번으로 끝나고, 경합 시에만 어떻게 커널에서 잠들고 깨어나나요?",
+  "summary": "Futex는 사용자 공간 32비트 락 워드(0=해제, 1=점유, 2=경합)를 두고 비경합 시 원자적 CAS 한 번으로 끝낸다(빠른 경로). 이미 점유 중일 때만 FUTEX_WAIT로 커널 해시 버킷과 futex_wait_queue에 들어가 수면한다(느린 경로).",
+  "analogy": "회의실 문고리 팻말('비어 있음' · '사용 중' · '대기자 있음')과 같다. 비어 있으면 관리실(커널)에 연락하지 않고 바로 들어가고, 차 있을 때만 '대기자 있음'으로 돌린 뒤 대기실 의자에 앉아 호출(FUTEX_WAKE)을 기다린다.",
+  "detail": "느린 경로로 진입할 때 가장 중요한 장치는 커널 해시 버킷 안에서의 값 재검증이다. 유저 공간에서 락이 차 있음을 보고 FUTEX_WAIT를 호출하는 찰나에 소유자가 락을 풀어 버릴 수 있으므로, 커널은 잠재우기 직전 *uaddr == 2인지 원자적으로 다시 검사해 깨움 유실(Lost Wakeup)을 원천 차단한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "fast_path", "label": "빠른 경로 (Fast Path · Ring 3 · 0 syscall)", "tone": "teal" },
+      { "id": "slow_path", "label": "느린 경로 (Slow Path · Ring 0 · 경합 시)", "tone": "purple" }
+    ],
+    "nodes": [
+      { "id": "fx_user_word", "group": "fast_path", "x": 0, "y": 0 },
+      { "id": "fx_cas_fast", "group": "fast_path", "x": 1, "y": 0 },
+      { "id": "fx_cs_exec", "group": "fast_path", "x": 2, "y": 0 },
+      { "id": "fx_wake_call", "group": "slow_path", "x": 3, "y": 0 },
+      { "id": "fx_wait_call", "group": "slow_path", "x": 1, "y": 1 },
+      { "id": "fx_hash_bucket", "group": "slow_path", "x": 2, "y": 1 },
+      { "id": "fx_wait_q", "group": "slow_path", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "fx_user_word", "to": "fx_cas_fast" },
+      { "from": "fx_cas_fast", "to": "fx_cs_exec" },
+      { "from": "fx_cas_fast", "to": "fx_wait_call" },
+      { "from": "fx_wait_call", "to": "fx_hash_bucket" },
+      { "from": "fx_hash_bucket", "to": "fx_wait_q" },
+      { "from": "fx_cs_exec", "to": "fx_wake_call" },
+      { "from": "fx_wake_call", "to": "fx_wait_q" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "DYN-02", "label": "경합 Futex 수면·기상 시퀀스", "kind": "sequence" },
+    { "mapId": "C3-02", "label": "CAS · Spinlock · Futex 대기 큐", "kind": "graph" }
+  ],
+  "evidence": [
+    {
+      "id": "os-c4-01-fast",
+      "label": "비경합 빠른 경로 (0 syscall)",
+      "summary": "경합 없이 뮤텍스를 100만 번 잠그고 풀어도 유저 공간 CAS만으로 끝나 futex 시스템 콜이 단 한 번도 발생하지 않는다.",
+      "statusStrip": "상태: 빠른 경로 · CAS 0->1->0 · futex syscall 0회",
+      "highlightNodes": ["fx_user_word", "fx_cas_fast", "fx_cs_exec"],
+      "highlightEdges": ["fx_user_word--fx_cas_fast", "fx_cas_fast--fx_cs_exec"],
+      "terminal": "$ strace -c -e trace=futex ./mutex_uncontended_1m\n% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ----------------\n  0.00    0.000000           0         0           futex\n------ ----------- ----------- --------- --------- ----------------",
+      "nextCheck": "경합 느린 경로 사례와 futex 호출 횟수·대기 시간을 비교한다."
+    },
+    {
+      "id": "os-c4-01-contended",
+      "label": "고경합 느린 경로 (커널 수면 폭증)",
+      "summary": "16개 워커가 하나의 전역 뮤텍스에 몰려 CAS가 실패하고, FUTEX_WAIT·FUTEX_WAKE 트랩과 futex_wait_queue 수면이 폭증한다.",
+      "statusStrip": "상태: 경합 병목 · futex 호출 84,210회 · %sy 상승",
+      "highlightNodes": ["fx_user_word", "fx_cas_fast", "fx_wait_call", "fx_hash_bucket", "fx_wait_q", "fx_wake_call"],
+      "highlightEdges": ["fx_cas_fast--fx_wait_call", "fx_wait_call--fx_hash_bucket", "fx_hash_bucket--fx_wait_q", "fx_wake_call--fx_wait_q"],
+      "faultNodes": ["fx_wait_q"],
+      "faultBadges": { "fx_wait_q": "경합 대기" },
+      "terminal": "$ strace -f -c -e trace=futex ./mutex_contended_16t\n% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ----------------\n100.00    4.812400          57     84210      9412 futex\n$ ps -eo pid,tid,stat,wchan:22,comm | grep futex | head -n 3\n 5120 5122 Sl   futex_wait_queue       worker\n 5120 5123 Sl   futex_wait_queue       worker",
+      "diff": [
+        { "field": "futex syscall 횟수", "before": "0회 (빠른 경로)", "after": "84,210회 (느린 경로)", "changed": true },
+        { "field": "락 워드 상태", "before": "0 <-> 1", "after": "2 (대기자 다수)", "changed": true }
+      ],
+      "nextCheck": "임계 구역을 축소하거나 샤딩된 락(Striped Lock)·RCU로 경합 자체를 분산한다."
+    }
+  ]
+}

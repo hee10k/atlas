@@ -37,7 +37,8 @@
       {
         "id": "sc_vol",
         "x": 2,
-        "y": 1
+        "y": 1,
+        "drill": "ANAT-01"
       },
       {
         "id": "kubelet",
@@ -48,7 +49,8 @@
       {
         "id": "etcd",
         "x": 0,
-        "y": 2
+        "y": 2,
+        "drill": "C4-02"
       },
       {
         "id": "sc_enc",
@@ -130,5 +132,19 @@
         "kind": "admin"
       }
     ]
-  }
+  },
+  "analogy": "일반 설정은 공용 메모판(ConfigMap)에, 비밀번호와 인증서는 잠금 캐비닛(Secret)과 암호 봉투(저장 암호화)에 분리 보관한 뒤, 작업장 책상에 포스트잇(환경 변수)이나 파일 철(볼륨 마운트)로 전달하는 구조와 같다.",
+  "detail": "ConfigMap과 Secret은 컨테이너 이미지에서 설정과 자격 증명을 분리한다. 환경 변수 주입은 시작 시 고정되지만 볼륨 마운트는 kubelet이 주기적으로 자동 갱신하며, Secret은 메모리 기반 tmpfs로 마운트되고 etcd 저장 데이터 암호화(KMS)와 RBAC으로 다층 보호해야 한다.",
+  "relatedViews": [
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "C4-02",
+      "label": "etcd Raft · WAL · MVCC · Watch 상세",
+      "kind": "graph"
+    }
+  ]
 }

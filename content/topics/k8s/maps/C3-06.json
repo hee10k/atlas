@@ -48,7 +48,8 @@
       {
         "id": "wk_ns",
         "x": 3,
-        "y": 2
+        "y": 2,
+        "drill": "ANAT-01"
       },
       {
         "id": "wk_runc",
@@ -58,7 +59,8 @@
       {
         "id": "wk_cgroup",
         "x": 4,
-        "y": 3
+        "y": 3,
+        "drill": "ST-01"
       }
     ],
     "edges": [
@@ -103,5 +105,24 @@
         "to": "wk_cgroup"
       }
     ]
-  }
+  },
+  "analogy": "자재 창고(이미지 저장소)에서 레이어를 꺼내 작업대(스냅샷)를 깔고, 사무실 골조(샌드박스)를 세운 뒤 저수준 시동 장치(runc)로 커널 격리(네임스페이스·cgroup)를 걸어 기계를 돌리는 과정과 같다.",
+  "detail": "kubelet은 구체적인 컨테이너 실행 방식을 몰라도 표준 CRI(gRPC)만 호출한다. containerd나 CRI-O 같은 고수준 런타임이 이미지 관리와 OverlayFS 스냅샷, 샌드박스를 조율하고 실제 리눅스 프로세스 생성과 커널 격리 적용은 OCI 런타임(runc)에 위임한다.",
+  "relatedViews": [
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "DYN-04",
+      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "kind": "sequence"
+    }
+  ]
 }

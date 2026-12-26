@@ -1,0 +1,215 @@
+{
+  "id": "C4-02",
+  "level": "detail",
+  "title": "etcd Raft 리더 선출 · WAL · MVCC 스냅샷 · Watch 스트림",
+  "order": 35,
+  "question": "API 서버가 보낸 쓰기 요청은 etcd 내부에서 Raft 합의, WAL 디스크 영속화, MVCC 버전 부여, Watch 이벤트 전파를 어떤 순서로 거치나요?",
+  "summary": "API 서버의 gRPC 요청이 etcd 내부에서 Raft 과반수(Quorum) 합의와 WAL 디스크 fsync를 통과해 MVCC bbolt 저장소에 Revision 번호로 기록되고, 스냅샷·압축과 Watch 브로드캐스터를 통해 전체 제어 루프로 전파되는 구조다.",
+  "analogy": "등기소 창구(gRPC)에 접수된 계약 변경이 이사회 과반수 서명(Raft)과 원본 전표 날인(WAL fsync)을 거쳐 판번호가 매겨진 등기부(MVCC)에 기록되고, 그 즉시 알림 신청자(Watch)에게 속보가 발송되는 절차와 같다.",
+  "detail": "Kubernetes의 모든 선언형 일관성과 자가 치유 속도는 etcd 내부 파이프라인에 달려 있다. 쓰기 요청은 Raft 리더가 과반수 멤버의 WAL에 fsync를 완료해야 커밋되며, 커밋과 동시에 단조 증가하는 전역 Revision(Kubernetes의 resourceVersion)이 부여된다. 이 Revision 덕분에 낙관적 동시성 제어, 시점 스냅샷 백업, 실시간 Watch 스트림이 모두 단일 저장소 위에서 일관되게 동작한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "grp_et_consensus",
+        "label": "접수 · Raft 합의 계층",
+        "tone": "blue"
+      },
+      {
+        "id": "grp_et_storage",
+        "label": "영속화 · MVCC 버전 저장 계층",
+        "tone": "amber"
+      },
+      {
+        "id": "grp_et_watch",
+        "label": "실시간 변경 전파 계층",
+        "tone": "teal"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "apiserver",
+        "x": 0,
+        "y": 1,
+        "drill": "C3-02"
+      },
+      {
+        "id": "etcd",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "et_grpc",
+        "x": 1,
+        "y": 1,
+        "group": "grp_et_consensus"
+      },
+      {
+        "id": "et_raft",
+        "x": 2,
+        "y": 0,
+        "group": "grp_et_consensus"
+      },
+      {
+        "id": "et_wal",
+        "x": 3,
+        "y": 0,
+        "group": "grp_et_storage"
+      },
+      {
+        "id": "et_mvcc",
+        "x": 3,
+        "y": 1,
+        "group": "grp_et_storage"
+      },
+      {
+        "id": "et_snapshot",
+        "x": 4,
+        "y": 0,
+        "group": "grp_et_storage"
+      },
+      {
+        "id": "et_watchhub",
+        "x": 4,
+        "y": 2,
+        "group": "grp_et_watch"
+      },
+      {
+        "id": "cp_watch",
+        "x": 2,
+        "y": 2,
+        "group": "grp_et_watch"
+      }
+    ],
+    "edges": [
+      {
+        "from": "apiserver",
+        "to": "et_grpc"
+      },
+      {
+        "from": "etcd",
+        "to": "et_grpc"
+      },
+      {
+        "from": "et_grpc",
+        "to": "et_raft"
+      },
+      {
+        "from": "et_grpc",
+        "to": "et_mvcc"
+      },
+      {
+        "from": "et_raft",
+        "to": "et_wal"
+      },
+      {
+        "from": "et_raft",
+        "to": "et_mvcc"
+      },
+      {
+        "from": "et_mvcc",
+        "to": "et_snapshot"
+      },
+      {
+        "from": "et_snapshot",
+        "to": "et_wal"
+      },
+      {
+        "from": "et_mvcc",
+        "to": "et_watchhub"
+      },
+      {
+        "from": "et_watchhub",
+        "to": "cp_watch"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "DYN-09",
+      "label": "API 요청 인증·인가·어드미션 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C3-01",
+      "label": "컨트롤 플레인의 내부 구성",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "c402-quorum-ok",
+      "label": "정상 Quorum 커밋 · Watch 전파",
+      "summary": "3대 etcd 멤버 중 과반수(2대 이상)가 WAL fsync를 마치면 MVCC에 새 Revision이 적용되고 Watch 브로드캐스터가 API 서버에 즉시 푸시한다.",
+      "statusStrip": "상태: 정상 · 3/3 Quorum 활성 · WAL fsync 2.4ms · Revision 커밋",
+      "highlightNodes": [
+        "apiserver",
+        "et_grpc",
+        "et_raft",
+        "et_wal",
+        "et_mvcc",
+        "et_watchhub",
+        "cp_watch"
+      ],
+      "highlightEdges": [
+        "apiserver--et_grpc",
+        "et_grpc--et_raft",
+        "et_raft--et_wal",
+        "et_raft--et_mvcc",
+        "et_mvcc--et_watchhub",
+        "et_watchhub--cp_watch"
+      ],
+      "terminal": "$ ETCDCTL_API=3 etcdctl endpoint status --cluster --write-out=table\n+-------------------+------------------+---------+---------+-----------+------------+-----------+------------+\n|     ENDPOINT      |        ID        | VERSION | DB SIZE | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX |\n+-------------------+------------------+---------+---------+-----------+------------+-----------+------------+\n| 10.0.0.11:2379    | 8e9e05c52164694d | 3.5.16  | 48 MB   | true      | false      |        12 |     482910 |\n| 10.0.0.12:2379    | 91bc3c398fb3c146 | 3.5.16  | 48 MB   | false     | false      |        12 |     482910 |\n| 10.0.0.13:2379    | fd422379fda50e48 | 3.5.16  | 48 MB   | false     | false      |        12 |     482910 |\n+-------------------+------------------+---------+---------+-----------+------------+-----------+------------+",
+      "nextCheck": "정기적으로 etcdctl snapshot save 백업을 외부 저장소에 보관하고 복원 리허설을 수행한다."
+    },
+    {
+      "id": "c402-wal-slow",
+      "label": "WAL 디스크 지연 · Quorum 불안정",
+      "summary": "스토리지 I/O 경합으로 WAL fsync 지연이 치솟으면 Raft 하트비트 타임아웃으로 리더 재선출이 반복되고 API 서버 쓰기가 타임아웃된다.",
+      "statusStrip": "상태: 장애 · WAL fsync 240ms 초과 · Raft 리더 재선출 반복",
+      "highlightNodes": [
+        "apiserver",
+        "et_grpc"
+      ],
+      "highlightEdges": [
+        "apiserver--et_grpc",
+        "et_grpc--et_raft",
+        "et_raft--et_wal"
+      ],
+      "faultNodes": [
+        "et_wal",
+        "et_raft"
+      ],
+      "faultBadges": {
+        "et_wal": "fsync 240ms",
+        "et_raft": "리더 상실"
+      },
+      "terminal": "$ journalctl -u etcd | grep -E 'took too long|lost leader' | tail -n 2\nwarn  rafthttp  sending buffer is full; failed to send heartbeat\nwarn  etcdserver  apply request took too long (248ms); etcdserver: leader changed\n\n$ kubectl apply -f deploy.yaml\nError from server (Timeout): etcdserver: request timed out",
+      "diff": [
+        {
+          "field": "wal_fsync_duration P99",
+          "before": "3ms",
+          "after": "248ms (임계치 10ms 초과)",
+          "changed": true
+        },
+        {
+          "field": "Raft 리더 상태",
+          "before": "안정 (Term 12)",
+          "after": "재선출 반복 (Term 12 -> 19)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "etcd 데이터 볼륨을 전용 저지연 NVMe/SSD로 분리하고, etcdctl check perf와 wal_fsync_duration_seconds 메트릭을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "3대 노드로 구성된 etcd 클러스터에서 2대가 동시에 장애로 내려갔을 때 클러스터에 벌어지는 현상과 올바른 대응은 무엇인가?",
+    "choices": [
+      "남은 1대가 자동으로 새 리더가 되어 모든 읽기·쓰기를 정상 처리한다.",
+      "과반수(Quorum=2)를 상실해 쓰기 커밋이 중단되고 API 서버 변경 요청이 타임아웃되므로, 장애 멤버를 복구하거나 스냅샷에서 새 클러스터를 복원해야 한다.",
+      "API 서버가 워커 노드의 로컬 캐시로 쓰기를 전환해 Deployment 배포를 계속 진행한다.",
+      "남은 1대가 자동으로 MVCC Compaction을 실행해 Quorum을 1로 낮춘다."
+    ],
+    "answer": 1
+  }
+}

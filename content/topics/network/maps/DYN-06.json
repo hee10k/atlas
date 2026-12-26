@@ -18,6 +18,11 @@
       { "from": "app_server", "to": "l7_proxy", "label": "502 또는 200 OK", "explanation": "포트가 내려가면 502, 정상이면 200 OK로 계층을 확정한다." }
     ]
   },
+  "relatedViews": [
+    { "mapId": "DYN-04", "label": "DNS + TLS 1.3 + HTTP 왕복 시퀀스", "kind": "sequence" },
+    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단", "kind": "sequence" },
+    { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" }
+  ],
   "evidence": [
     {
       "id": "net-dyn-06-fw",

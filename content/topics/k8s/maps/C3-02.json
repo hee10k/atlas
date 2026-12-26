@@ -20,7 +20,8 @@
       {
         "id": "etcd",
         "x": 0,
-        "y": 2
+        "y": 2,
+        "drill": "C4-02"
       },
       {
         "id": "cp_authn",
@@ -46,7 +47,8 @@
       {
         "id": "cp_validating",
         "x": 2,
-        "y": 4
+        "y": 4,
+        "drill": "DYN-09"
       },
       {
         "id": "cp_webhook",
@@ -123,5 +125,19 @@
         "kind": "data"
       }
     ]
-  }
+  },
+  "analogy": "결재 서류가 접수되면 신원 확인 -> 권한 확인 -> 기본 항목 보완 -> 양식 검사 -> 규정 최종 심사의 5개 도장을 모두 받아야 금고에 보관되고 공지가 전파되는 결재 라인과 같다.",
+  "detail": "API 서버의 쓰기 파이프라인은 인증(AuthN) -> 인가(AuthZ) -> 변경 승인(Mutating) -> OpenAPI 스키마 검증 -> 검증 승인(Validating) 순으로 엄격히 흐른다. 앞 단계에서 거부되면 뒤 단계는 실행되지 않으며, 모두 통과해 etcd에 기록된 변경만 Watch 스트림으로 전파된다.",
+  "relatedViews": [
+    {
+      "mapId": "DYN-09",
+      "label": "API 요청 인증·인가·어드미션 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C4-02",
+      "label": "etcd Raft · WAL · MVCC · Watch 상세",
+      "kind": "graph"
+    }
+  ]
 }

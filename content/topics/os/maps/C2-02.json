@@ -1,10 +1,12 @@
 {
   "id": "C2-02",
   "level": "container",
-  "title": "프로세스·스레드·CPU 스케줄링",
+  "title": "프로세스 · 스레드 · CPU 스케줄링",
   "order": 3,
   "question": "실행 대기(r) 태스크가 코어 수를 넘으면 스케줄러와 CPU 지표는 어떻게 변하나요?",
-  "summary": "프로세스 실행 문맥은 task_struct로 기술되어 런큐에 등록된다. 코어 수보다 많은 태스크가 Runnable 상태면 문맥 전환이 잦아지고 %us와 Load가 함께 상승한다.",
+  "summary": "프로세스와 스레드의 실행 문맥은 task_struct로 기술되어 각 코어 런큐에 등록된다. 코어 수보다 많은 태스크가 Runnable(R) 상태가 되면 문맥 전환이 잦아지고 런큐 대기 지연과 %us·Load가 함께 치솟는다.",
+  "analogy": "4개뿐인 마트 계산대(4코어)에 손님 12명(r=12)이 몰린 상황이다. 직원들은 100% 바쁘게 일하지만(%us 96%), 손님 입장에선 줄 서는 시간이 길어져 체감 응답이 느려진다.",
+  "detail": "CPU 바운드 포화에서는 D-상태(b)가 0이고 실행 대기(r)가 코어 수를 크게 웃돌며 %us가 90% 이상을 찍는다. 반면 특권 작업이 필요할 때마다 syscall 트랩을 통해 Ring 0으로 진입하므로 잦은 시스템 콜은 %sy 비중을 키운다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -48,7 +50,17 @@
         { "field": "D-상태 (b)", "before": "0", "after": "0", "changed": false },
         { "field": "%us", "before": "14%", "after": "96%", "changed": true }
       ],
-      "nextCheck": "task_struct를 더블클릭해 EEVDF/CFS RB 트리를 확인한다."
+      "nextCheck": "task_struct를 더블클릭해 EEVDF/CFS RB 트리와 상태 머신을 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "4코어 서버의 vmstat 출력에서 r=12, b=0, us=96, sy=3, wa=0이 지속되고 있다. 현재 시스템 상태를 가장 정확하게 설명한 것은?",
+    "choices": [
+      "디스크 I/O 정체 때문에 스레드가 D-상태에 묶여 있다",
+      "12개 태스크가 4개 CPU 코어를 두고 경쟁하는 전형적인 CPU 바운드 포화 상태다",
+      "메모리 부족으로 스왑 I/O가 폭주하고 있다",
+      "뮤텍스 교착 상태로 모든 스레드가 수면 중이다"
+    ],
+    "answer": 1
+  }
 }

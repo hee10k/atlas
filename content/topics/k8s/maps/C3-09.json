@@ -140,5 +140,7 @@
         "kind": "request"
       }
     ]
-  }
+  },
+  "analogy": "API 신청서를 감시하는 여러 전문 접수원(provisioner·attacher·resizer·snapshotter)이 중앙 물류 조정관(CSI 컨트롤러)과 각 현장 설치 기사(CSI 노드)에게 작업을 나누어 맡기는 구조와 같다.",
+  "detail": "CSI 드라이버는 표준 사이드카 컨테이너들이 Kubernetes API 객체(PVC, VolumeAttachment, VolumeSnapshot)를 감시하고, 벤더별 핵심 플러그인은 오직 표준 CSI gRPC 인터페이스만 구현하도록 책임을 깔끔히 분리한다."
 }

@@ -123,5 +123,17 @@
       ],
       "nextCheck": "새 Pod의 로그·프로브 실패 원인을 수정하거나 이전 리비전으로 롤백한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "DYN-02",
+      "label": "Deployment 변경 전달 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    }
   ]
 }

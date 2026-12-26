@@ -14,6 +14,7 @@ export class Hud {
   private readonly topicMenu = document.getElementById("topic-menu")!;
   private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]"));
   private readonly casebar = document.getElementById("casebar")!;
+  private readonly viewSwitch = document.getElementById("view-switch")!;
   private readonly zoomFitBtn = document.getElementById("zoom-fit") as HTMLButtonElement;
   private readonly minimapEl = document.getElementById("minimap")!;
   private readonly zoomHintEl = document.getElementById("zoom-hint")!;
@@ -230,6 +231,30 @@ export class Hud {
       );
     });
     this.levelPills.replaceChildren(...pills);
+
+    const views = map.relatedViews ?? [];
+    if (views.length > 1) {
+      const kindBadge: Record<string, string> = { graph: "구조", sequence: "시퀀스", state: "상태", anatomy: "해부도" };
+      this.viewSwitch.replaceChildren(
+        ...views.map((v) =>
+          html(
+            "button",
+            {
+              type: "button",
+              class: "view-pill",
+              "aria-current": v.mapId === map.id ? "page" : undefined,
+              onclick: v.mapId === map.id ? undefined : () => this.go(v.mapId),
+            },
+            html("span", { class: "view-pill-kind" }, kindBadge[v.kind] ?? v.kind),
+            html("span", {}, v.label),
+          ),
+        ),
+      );
+      this.viewSwitch.hidden = false;
+    } else {
+      this.viewSwitch.hidden = true;
+      this.viewSwitch.replaceChildren();
+    }
   }
 
   renderMinimap(graph: Graph | null, camera: Camera | null): void {
@@ -333,7 +358,7 @@ export class Hud {
           "aria-pressed": String(c.id === active.id),
           onclick: () => onSelectCase(c.id),
         },
-        `${String(i + 1).padStart(2, "0")} ${c.label}`,
+        `${String(i + 1).padStart(2, "0")} ${c.label.replace(/^\d{2}\s+/, "")}`,
       ),
     );
     const items: HTMLElement[] = [...buttons];

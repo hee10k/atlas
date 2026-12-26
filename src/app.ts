@@ -1,3 +1,4 @@
+import { AnatomyDiagramView } from "./anatomy-diagram.ts";
 import { BookReader } from "./book.ts";
 import { Camera } from "./camera.ts";
 import { clear } from "./dom.ts";
@@ -16,6 +17,7 @@ import { k8sReconcileSimulator } from "./simulator/k8s-reconcile.ts";
 import { networkPacketSimulator } from "./simulator/network-packet.ts";
 import { osKernelSimulator } from "./simulator/os-kernel.ts";
 import { SimulatorPanel } from "./simulator/panel.ts";
+import { StateDiagramView } from "./state-diagram.ts";
 import { mapKey, store } from "./store.ts";
 import { TreeDrawer } from "./tree.ts";
 import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
@@ -62,6 +64,8 @@ const motion = new AtlasMotion();
 let currentMap: Map | undefined;
 let graph: Graph | null = null;
 let sequence: Sequence | null = null;
+let stateView: StateDiagramView | null = null;
+let anatomyView: AnatomyDiagramView | null = null;
 let camera: Camera | null = null;
 let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
@@ -109,10 +113,13 @@ function syncInspectorLayout(refitCamera = true): void {
   else if (viewMode === "sim") sidebarEyebrowEl.textContent = "라이브 시뮬레이션";
   else if (selection?.type === "node") sidebarEyebrowEl.textContent = "노드 상세";
   else if (selection?.type === "edge") sidebarEyebrowEl.textContent = "연결 관계";
+  else if (selection?.type === "state") sidebarEyebrowEl.textContent = "상태 상세";
+  else if (selection?.type === "transition") sidebarEyebrowEl.textContent = "상태 전이";
+  else if (selection?.type === "anatomy") sidebarEyebrowEl.textContent = "구조 해부";
   else sidebarEyebrowEl.textContent = "지도 해설";
 
   hud.syncDetailButton(inspectorOpen);
-  if (refitCamera && graph && camera) {
+  if (refitCamera && camera) {
     requestAnimationFrame(() => {
       camera?.fit();
       hud.updateMinimapViewport(camera);
@@ -199,7 +206,7 @@ function zoomOutToParent(): void {
   if (!parent) return;
   exitBookLock();
   pendingEntrance = "out";
-  pendingPulseNodeId = parent.node.id;
+  pendingPulseNodeId = parent.node?.id ?? null;
   wheelInCount = 0;
   wheelOutCount = 0;
   hud.showZoomHint(null);
@@ -214,6 +221,8 @@ function bindTopic(bundle: TopicBundle): void {
   graph?.destroy();
   graph = null;
   sequence = null;
+  stateView = null;
+  anatomyView = null;
   currentMap = undefined;
   selection = null;
   activeCaseId = null;
@@ -352,6 +361,8 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
 
   if (sameMap) {
     syncGraphOverlay();
+    stateView?.select(selection);
+    anatomyView?.select(selection);
     sequence?.show(selection?.type === "step" ? selection.index : sequence.steps - 1);
     syncPlayer();
     syncHud();
@@ -365,6 +376,10 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   camera = null;
   motion.destroy();
   graph?.destroy();
+  graph = null;
+  sequence = null;
+  stateView = null;
+  anatomyView = null;
   currentMap = map;
   canvas.dataset.mapId = map.id;
   wheelInCount = 0;
@@ -380,7 +395,6 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   player.hidden = map.diagram.kind !== "sequence";
   if (map.diagram.kind === "sequence") {
     sequence = new Sequence(bundle, map);
-    graph = null;
     sequence.root.querySelectorAll<SVGGElement>(".msg").forEach((el, i) => {
       el.addEventListener("click", () => jumpTo(i));
       el.addEventListener("keydown", (ev) => {
@@ -394,13 +408,49 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
     hud.renderMinimap(null, null);
     fitSequence();
     sequence.show(selection?.type === "step" ? selection.index : viewMode === "book" ? sequence.steps - 1 : -1);
+  } else if (map.diagram.kind === "state") {
+    stateView = new StateDiagramView(map, (s) => go(map.id, s));
+    world.append(stateView.root);
+    camera = new Camera(canvas, world, stateView.size);
+    camera.onViewChange = (view, fitScale) => hud.syncZoomPercent(view.scale, fitScale);
+    camera.onCanvasClick = () => {
+      overlays.closeUnpinned("outside");
+      if (selection !== null && viewMode === "map") clearSelection();
+    };
+    stateView.select(selection);
+    setupSemanticWheelZoom();
+    hud.renderMinimap(null, null);
+    hud.syncZoomPercent(camera.view.scale, camera.fitScale);
+    if (pendingEntrance) {
+      const dir = pendingEntrance;
+      pendingEntrance = null;
+      camera.animateEntrance(dir);
+    }
+  } else if (map.diagram.kind === "anatomy") {
+    anatomyView = new AnatomyDiagramView(map, (s) => go(map.id, s));
+    world.append(anatomyView.root);
+    camera = new Camera(canvas, world, anatomyView.size);
+    camera.onViewChange = (view, fitScale) => hud.syncZoomPercent(view.scale, fitScale);
+    camera.onCanvasClick = () => {
+      overlays.closeUnpinned("outside");
+      if (selection !== null && viewMode === "map") clearSelection();
+    };
+    anatomyView.select(selection);
+    setupSemanticWheelZoom();
+    hud.renderMinimap(null, null);
+    hud.syncZoomPercent(camera.view.scale, camera.fitScale);
+    if (pendingEntrance) {
+      const dir = pendingEntrance;
+      pendingEntrance = null;
+      camera.animateEntrance(dir);
+    }
   } else {
     const parent = model.parentOf(map.id);
     const parentInfo: ParentContextInfo | null = parent
       ? {
           parentMapId: parent.map.id,
           parentMapTitle: parent.map.title,
-          parentNodeName: bundle.elements.nodes[parent.node.id]?.name ?? parent.map.title,
+          parentNodeName: (parent.node ? bundle.elements.nodes[parent.node.id]?.name : undefined) ?? parent.map.title,
           levelLabel: model.levelName(map.level),
         }
       : null;
@@ -493,8 +543,20 @@ function selectionOn(map: Map, sel: Selection | null): Selection | null {
   if (sel.type === "node" || sel.type === "edge") {
     return graphIds(map).has(sel.id) ? sel : null;
   }
-  const max = map.diagram.kind === "sequence" ? map.diagram.steps.length : 0;
-  return sel.index >= 0 && sel.index < max ? sel : null;
+  if (sel.type === "step") {
+    const max = map.diagram.kind === "sequence" ? map.diagram.steps.length : 0;
+    return sel.index >= 0 && sel.index < max ? sel : null;
+  }
+  if (sel.type === "state" && map.diagram.kind === "state") {
+    return map.diagram.states.some((s) => s.id === sel.id) ? sel : null;
+  }
+  if (sel.type === "transition" && map.diagram.kind === "state") {
+    return map.diagram.transitions.some((t) => t.id === sel.id) ? sel : null;
+  }
+  if (sel.type === "anatomy" && map.diagram.kind === "anatomy") {
+    return map.diagram.groups.some((g) => g.items.some((it) => it.id === sel.id)) ? sel : null;
+  }
+  return null;
 }
 
 function graphIds(map: Map): Set<string> {
@@ -945,9 +1007,9 @@ overlays.register({
   isOpen: () => inspectorOpen,
   isPinned: () => isInspectorDocked(),
   dismissOnFocusOut: true,
-  // 캔버스 노드/선 클릭이나 하단 사례 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
+  // 캔버스 노드/선/상태/해부도 클릭이나 하단 사례 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
   ignoreOutside: (target) =>
-    target instanceof Element && Boolean(target.closest("g.node, g.edge, #casebar, #mode-switch")),
+    target instanceof Element && Boolean(target.closest("g.node, g.edge, g.state-node, g.state-tr, g.anat-item, #casebar, #mode-switch")),
   close: () => {
     inspectorOpen = false;
     syncInspectorLayout(false);
@@ -1056,7 +1118,7 @@ function center(): { x: number; y: number } {
 window.addEventListener("hashchange", render);
 window.addEventListener("resize", () => {
   syncInspectorLayout(false);
-  if (graph) camera?.fit();
+  if (camera) camera.fit();
   else if (sequence) fitSequence();
 });
 

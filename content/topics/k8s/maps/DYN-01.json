@@ -89,5 +89,22 @@
       ],
       "nextCheck": "kubectl describe pod api-1의 Events에서 이미지 이름·레지스트리 인증 오류를 확인한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-04",
+      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "kind": "sequence"
+    }
   ]
 }

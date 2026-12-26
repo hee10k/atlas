@@ -32,12 +32,14 @@
       {
         "id": "nw_dnssvc",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "drill": "C4-01"
       },
       {
         "id": "nw_dns",
         "x": 2,
-        "y": 1
+        "y": 1,
+        "drill": "DYN-05"
       },
       {
         "id": "apiserver",
@@ -105,5 +107,19 @@
         "kind": "data"
       }
     ]
-  }
+  },
+  "analogy": "직원 전화기의 단축 번호 설정(/etc/resolv.conf)이 사내 안내 대표 번호(kube-dns Service)를 가리키고, 안내 센터(CoreDNS)가 사내 번호는 직접 답하고 외부 번호는 114(업스트림 DNS)에 묻는 구조와 같다.",
+  "detail": "Pod이 짧은 Service 이름으로 호출하면 /etc/resolv.conf의 search 도메인과 ndots 설정에 따라 FQDN이 완성되어 kube-dns Service ClusterIP로 질의된다. CoreDNS는 API 서버에서 Watch한 Service·EndpointSlice 레코드로 즉시 응답하고 외부 도메인은 업스트림 DNS로 포워딩한다.",
+  "relatedViews": [
+    {
+      "mapId": "DYN-05",
+      "label": "외부 요청이 Pod에 도달하는 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "kind": "graph"
+    }
+  ]
 }

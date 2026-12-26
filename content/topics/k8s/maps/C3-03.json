@@ -138,5 +138,7 @@
         "kind": "admin"
       }
     ]
-  }
+  },
+  "analogy": "공용 게시판(공유 인포머)을 함께 보며 각 담당자(Deployment·ReplicaSet·Node·Endpoint 컨트롤러)가 자기 기준과 다른 부분만 찾아 즉시 보정하는 자율 조정실과 같다.",
+  "detail": "컨트롤러 매니저 내부의 여러 컨트롤러는 API 서버에 제각각 폴링하지 않고 SharedInformer 캐시와 Workqueue를 공유한다. 각 컨트롤러는 자신의 책임 범위만 멱등적으로 수렴(reconcile)시키므로 부분 장애에도 스스로 복구된다."
 }

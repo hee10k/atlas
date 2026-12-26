@@ -16,6 +16,10 @@
       { "from": "client", "to": "switch", "label": "IP 프레임 송출", "explanation": "ARP 캐시로 게이트웨이 MAC을 채운 실제 IP 패킷을 전송한다." }
     ]
   },
+  "relatedViews": [
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
+    { "mapId": "DYN-02", "label": "SNAT/DNAT conntrack 시퀀스", "kind": "sequence" }
+  ],
   "evidence": [
     {
       "id": "net-dyn-01-arp",

@@ -206,7 +206,7 @@ test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이션 �
   const topics = [
     { id: "k8s", rootTitle: "클러스터 전체 구성", sectionId: "sec-c1-01", simId: "k8s-reconcile", simMapId: "C2-06" },
     { id: "os", rootTitle: "사용자 앱과 커널 권한 경계", sectionId: "sec-os-c1-01", simId: "os-kernel", simMapId: "C2-01" },
-    { id: "network", rootTitle: "브라우저 요청에서 서비스 응답까지의 전체 네트워크 여정", sectionId: "sec-net-c1-01", simId: "network-packet", simMapId: "C2-01" },
+    { id: "network", rootTitle: "발신 단말에서 목적지까지의 보편적 네트워크 여정", sectionId: "sec-net-c1-01", simId: "network-packet", simMapId: "C2-01" },
   ] as const;
 
   for (const t of topics) {
@@ -254,6 +254,55 @@ test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이션 �
   });
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+
+  expect(errors).toEqual([]);
+});
+
+test("신규 L4 상태 머신·해부도·5단 직관 해설·연관 뷰 전환·보편 네트워크 L4 및 퀴즈가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+
+  // 1. Network C2-01: L4 전송 계층, 로컬 피어, ISP/BGP가 존재하고 로컬 LAN 직접 통신 사례가 동작한다.
+  await page.goto("/#/network/C2-01");
+  await expect(page.locator('#world g.node[data-id="l4_transport"]')).toBeVisible();
+  await expect(page.locator('#world g.node[data-id="local_peer"]')).toBeVisible();
+  await expect(page.locator('#world g.node[data-id="isp_bgp"]')).toBeVisible();
+  await page.locator('#world g.node[data-id="l4_transport"]').click();
+  await expect(page.locator("#sidebar .explain-card.analogy")).toBeVisible();
+  await expect(page.locator("#sidebar .explain-card.pitfall")).toBeVisible();
+
+  // 2. Network ST-01 (상태 머신) & ANAT-01 (패킷 해부도) 클릭 상호작용 + 연관 뷰 전환
+  await page.goto("/#/network/ST-01");
+  await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
+  await expect(page.locator("#view-switch")).toBeVisible();
+  await page.locator("#world svg.state-svg g.state-node").first().click();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar .explain-card.analogy")).toBeVisible();
+
+  await page.locator('#view-switch button', { hasText: "해부도" }).first().click();
+  await expect(page).toHaveURL(/#\/network\/ANAT-01$/);
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+  await page.locator("#world svg.anatomy-svg g.anat-item").first().click();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar .explain-card.analogy")).toBeVisible();
+
+  // 3. OS ST-01 (프로세스 상태 머신) & ANAT-01 (가상 메모리 해부도) & ANAT-02 (컨테이너 격리 해부도)
+  await page.goto("/#/os/ST-01");
+  await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
+  await page.goto("/#/os/ANAT-01");
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+  await page.goto("/#/os/ANAT-02");
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+
+  // 4. K8s ST-01 (Pod 상태 머신) & ANAT-01 (Pod 샌드박스 해부도) + 퀴즈 탭 동작 확인
+  await page.goto("/#/k8s/ST-01");
+  await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
+  await page.locator("#detail-open").click();
+  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await expect(page.locator("#sidebar .quiz-choice").first()).toBeVisible();
+  await page.goto("/#/k8s/ANAT-01");
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
 
   expect(errors).toEqual([]);
 });

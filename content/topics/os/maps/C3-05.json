@@ -3,8 +3,10 @@
   "level": "component",
   "title": "epoll · DMA · cgroup v2 · eBPF",
   "order": 12,
-  "question": "고성능 I/O 경로와 컨테이너 격리·관측 모듈은 내부에서 어떻게 연결되나요?",
-  "summary": "DMA 링이 수신 패킷을 알리면 콜백이 Ready 리스트에 FD를 올린다. cgroup v2와 namespace가 컨테이너 경계를 이루며, eBPF 프로브가 지연과 스로틀 지표를 저비용으로 수집한다.",
+  "question": "고성능 네트워크 I/O 경로와 컨테이너 격리·eBPF 관측 모듈은 내부에서 어떻게 연결되나요?",
+  "summary": "NIC가 DMA 링 버퍼에 패킷을 올리면 커널 콜백이 준비된 소켓 FD만 epoll Ready 리스트에 적재한다. 워커는 cgroup v2와 namespace 경계 안에서 돌고, eBPF 프로브가 지연과 스로틀 지표를 무재기동으로 집계한다.",
+  "analogy": "컨베이어 벨트(DMA 링)가 도착한 택배를 픽업 선반(Ready 리스트)에 올려 주면, 구역별 제한(cgroup) 안에서 일하는 직원이 즉시 집어 가고, 천장 센서(eBPF)가 모든 구간 속도를 실시간 측정하는 구조다.",
+  "detail": "epoll 인스턴스는 감시 FD를 RB 트리로 관리하므로 연결이 10만 개로 늘어도 등록·삭제가 O(log N)이고 이벤트 수거는 O(1)이다. cgroup v2의 PSI와 eBPF tracepoint를 결합하면 네트워크 지연인지 CPU 스로틀인지 즉시 가려낼 수 있다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -14,9 +16,9 @@
       { "id": "epoll_fd", "x": 0, "y": 0 },
       { "id": "ready_list", "x": 1, "y": 0 },
       { "id": "dma_ring", "x": 2, "y": 0 },
-      { "id": "cgroup_v2", "group": "iso_box", "x": 1, "y": 1 },
-      { "id": "ns_iso", "group": "iso_box", "x": 0, "y": 1 },
-      { "id": "ebpf_probe", "x": 2, "y": 1 }
+      { "id": "ns_iso", "group": "iso_box", "drill": "ANAT-02", "x": 0, "y": 1 },
+      { "id": "cgroup_v2", "group": "iso_box", "portal": "C3-06", "x": 1, "y": 1 },
+      { "id": "ebpf_probe", "drill": "DYN-06", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "epoll_fd", "to": "ready_list" },
@@ -25,5 +27,38 @@
       { "from": "cgroup_v2", "to": "ebpf_probe" },
       { "from": "dma_ring", "to": "ebpf_probe" }
     ]
-  }
+  },
+  "relatedViews": [
+    { "mapId": "DYN-06", "label": "Linux 장애 진단 시퀀스", "kind": "sequence" },
+    { "mapId": "C3-06", "label": "Namespace · cgroup v2 · OverlayFS", "kind": "graph" },
+    { "mapId": "ANAT-02", "label": "컨테이너 격리 해부도", "kind": "anatomy" }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-05-epoll-dma",
+      "label": "epoll · DMA 링 정상 수신",
+      "summary": "DMA RX 링 드롭이 0이고, epoll 인스턴스에 수천 소켓이 등록된 상태에서 준비된 이벤트만 O(1)로 처리된다.",
+      "statusStrip": "상태: 정상 · rx_missed_errors=0 · epoll 감시 활성",
+      "highlightNodes": ["epoll_fd", "ready_list", "dma_ring", "ebpf_probe"],
+      "highlightEdges": ["epoll_fd--ready_list", "dma_ring--ready_list", "dma_ring--ebpf_probe"],
+      "terminal": "$ ethtool -S eth0 | grep -E 'rx_packets|rx_missed'\n     rx_packets: 84210940\n     rx_missed_errors: 0\n$ cat /proc/1920/fdinfo/6 | head -n 4\npos:\t0\nflags:\t02000002\ntfd:        9 events:       19 data: 7f8a10004010",
+      "nextCheck": "eBPF 프로브 노드를 더블클릭해 종합 장애 진단 시퀀스(DYN-06)를 확인한다."
+    },
+    {
+      "id": "os-c3-05-ring-drop",
+      "label": "DMA 링 오버플로 & softirq 포화",
+      "summary": "트래픽 급증 때 NET_RX softirq가 한 코어에 몰려 DMA RX 링이 넘치며 rx_missed_errors 패킷 드롭이 발생한다.",
+      "statusStrip": "상태: 드롭 · %si 92% (CPU0 편중) · rx_missed_errors 급증",
+      "highlightNodes": ["dma_ring", "ready_list", "ebpf_probe"],
+      "highlightEdges": ["dma_ring--ready_list", "dma_ring--ebpf_probe"],
+      "faultNodes": ["dma_ring"],
+      "faultBadges": { "dma_ring": "RX 드롭" },
+      "terminal": "$ ethtool -S eth0 | grep rx_missed\n     rx_missed_errors: 14820\n$ cat /proc/softirqs | grep -E 'CPU0|NET_RX'\n                    CPU0       CPU1       CPU2       CPU3\n     NET_RX:    98421000     12400      9800     11200",
+      "diff": [
+        { "field": "rx_missed_errors", "before": "0", "after": "14,820 (패킷 손실)", "changed": true },
+        { "field": "NET_RX 분산", "before": "4코어 균등", "after": "CPU0 99% 편중", "changed": true }
+      ],
+      "nextCheck": "ethtool -G로 링 버퍼를 늘리고 RSS/RPS로 코어별 softirq를 분산한다."
+    }
+  ]
 }

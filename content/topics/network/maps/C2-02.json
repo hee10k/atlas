@@ -5,13 +5,14 @@
   "order": 3,
   "question": "같은 서브넷 안에서 IP 패킷은 어떻게 MAC 주소와 VLAN 태그를 얻어 스위치 포트를 찾나요?",
   "summary": "호스트 NIC는 ARP로 게이트웨이 MAC을 조회한 뒤 이더넷 프레임을 만들고, 액세스 스위치는 MAC 학습 테이블과 802.1Q VLAN 태그로 격리된 브로드캐스트 도메인 안에서 전달한다.",
+  "analogy": "같은 층 사무실 안에서 이름(IP)만 알고 자리(MAC)를 모를 때 전체 방송(ARP)으로 자리를 물어본 뒤, 스위치 교환원이 명찰(VLAN)과 자리표(MAC 테이블)를 보고 정확히 배달하는 구조다.",
   "diagram": {
     "kind": "graph",
     "groups": [
       { "id": "l2_domain", "label": "L2 브로드캐스트 도메인", "tone": "teal" }
     ],
     "nodes": [
-      { "id": "host_nic", "group": "l2_domain", "x": 0, "y": 1 },
+      { "id": "host_nic", "group": "l2_domain", "drill": "C3-06", "x": 0, "y": 1 },
       { "id": "arp_proto", "group": "l2_domain", "drill": "DYN-01", "x": 1, "y": 0 },
       { "id": "l2_switch", "group": "l2_domain", "drill": "C3-01", "x": 1, "y": 1 },
       { "id": "vlan_trunk", "group": "l2_domain", "x": 2, "y": 1 },
@@ -51,5 +52,15 @@
       ],
       "nextCheck": "액세스 스위치 노드를 열어 MAC 테이블과 802.1Q 태거 구조를 살펴본다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "같은 물리 스위치에 꽂힌 두 서버가 같은 IP 대역(192.168.1.0/24)인데도 ARP 응답이 전혀 돌아오지 않는(INCOMPLETE) 가장 흔한 L2 원인은 무엇인가요?",
+    "choices": [
+      "IP 헤더의 TTL 값이 64로 부족해서",
+      "스위치 포트나 트렁크의 802.1Q VLAN ID(VID) 설정이 서로 어긋나서",
+      "DNS 서버가 NXDOMAIN을 반환해서",
+      "TCP 3-Way Handshake의 MSS가 1460B여서"
+    ],
+    "answer": 1
+  }
 }

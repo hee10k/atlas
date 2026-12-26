@@ -54,7 +54,8 @@
       {
         "id": "nw_ep",
         "x": 3,
-        "y": 2
+        "y": 2,
+        "drill": "C4-01"
       },
       {
         "id": "cm",
@@ -293,5 +294,29 @@
       ],
       "nextCheck": "상단 보기 모드에서 시뮬레이터를 열어 라벨 불일치·복구 루프를 직접 조작해 본다."
     }
-  ]
+  ],
+  "analogy": "사내 내선 대표 번호(ClusterIP), 건물 모든 출입구의 공통 호출벨(NodePort), 외부 도로 진입 관제소(LoadBalancer) 순으로 접근 범위를 단계적으로 넓히는 구조와 같다.",
+  "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조다. 어느 경로로 들어오든 결국 EndpointSlice에 등록된 Ready Pod 목록과 kube-proxy의 DNAT 규칙이 살아 있어야 트래픽이 정상 도달한다.",
+  "relatedViews": [
+    {
+      "mapId": "C4-01",
+      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "kind": "graph"
+    },
+    {
+      "mapId": "DYN-05",
+      "label": "외부 요청이 Pod에 도달하는 순서",
+      "kind": "sequence"
+    }
+  ],
+  "quiz": {
+    "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생한다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은?",
+    "choices": [
+      "kubectl delete pod로 모든 Pod을 재시작한다. 컨테이너 프로세스가 죽었기 때문이다.",
+      "kubectl get endpointslices(또는 endpoints)를 확인한다. Service의 selector와 Pod 라벨이 일치하지 않거나 targetPort가 틀렸을 가능성이 가장 높다.",
+      "CoreDNS Deployment를 재시작한다. ClusterIP로 직접 curl할 때도 DNS가 필수이기 때문이다.",
+      "컨트롤 플레인의 etcd 스냅샷을 복원한다."
+    ],
+    "answer": 1
+  }
 }

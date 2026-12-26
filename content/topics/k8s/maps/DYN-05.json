@@ -103,5 +103,17 @@
       ],
       "nextCheck": "C2-06 사례로 이동해 Service selector와 Pod 라벨 불일치를 확인한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "C4-01",
+      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-07",
+      "label": "Ingress 컨트롤러의 내부 구성",
+      "kind": "graph"
+    }
   ]
 }

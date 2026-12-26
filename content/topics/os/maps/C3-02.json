@@ -3,8 +3,10 @@
   "level": "component",
   "title": "CAS · Spinlock · Futex 대기 큐",
   "order": 9,
-  "question": "Linux 뮤텍스가 비경합일 때 빠른 이유와 교착 시 순환 대기 구조는 무엇인가요?",
-  "summary": "Futex는 경합이 없으면 사용자 공간 원자적 CAS 한 번으로 끝나고, 경합이 발생할 때만 커널 해시 버킷과 대기 큐로 수면시킨다. 아래쪽 순환 화살표는 역순 잠금이 만드는 교착 고리다.",
+  "question": "Linux 뮤텍스가 비경합일 때 빠른 이유와 경합·교착 시 커널 대기 구조는 무엇인가요?",
+  "summary": "Futex는 경합이 없을 때 사용자 공간 원자적 CAS 한 번으로 끝나 시스템 콜이 없다. 경합이 생길 때만 커널 해시 버킷과 대기 큐로 수면시키며, 아래쪽 순환 화살표는 역순 잠금이 만드는 교착 고리를 보여 준다.",
+  "analogy": "비어 있으면 노크 없이 바로 들어가는 문(CAS 빠른 경로)과, 차 있을 때만 대기실에 등록해 잠드는 절차(Futex 느린 경로), 그리고 두 열쇠를 엇갈려 쥔 채 멈춘 교착 고리를 한눈에 대비한 도면이다.",
+  "detail": "커널 내부 초단기 임계 구역은 수면 비용을 아끼기 위해 Spinlock으로 바쁜 대기를 하지만, 사용자 공간 뮤텍스는 오래 기다릴 수 있으므로 Futex를 통해 CPU를 다른 태스크에 양보한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -14,9 +16,9 @@
     "nodes": [
       { "id": "atomic_cas", "group": "futex_path", "x": 0, "y": 0 },
       { "id": "spin_lock", "group": "futex_path", "x": 1, "y": 0 },
-      { "id": "futex_uaddr", "group": "futex_path", "x": 1, "y": 1 },
-      { "id": "wait_queue", "group": "futex_path", "x": 2, "y": 1 },
-      { "id": "lock_a", "group": "deadlock_ring", "x": 0, "y": 2 },
+      { "id": "futex_uaddr", "group": "futex_path", "drill": "C4-01", "x": 1, "y": 1 },
+      { "id": "wait_queue", "group": "futex_path", "drill": "DYN-02", "x": 2, "y": 1 },
+      { "id": "lock_a", "group": "deadlock_ring", "drill": "DYN-02", "x": 0, "y": 2 },
       { "id": "lock_b", "group": "deadlock_ring", "x": 1, "y": 2 }
     ],
     "edges": [
@@ -26,5 +28,36 @@
       { "from": "lock_a", "to": "lock_b" },
       { "from": "lock_b", "to": "lock_a" }
     ]
-  }
+  },
+  "relatedViews": [
+    { "mapId": "C4-01", "label": "Futex 빠른 경로 vs 느린 경로", "kind": "graph" },
+    { "mapId": "DYN-02", "label": "경합 Futex 수면·기상 시퀀스", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-02-spin-vs-futex",
+      "label": "Spinlock 경합 vs Futex 수면",
+      "summary": "Spinlock 경합은 perf top에서 _raw_spin_lock CPU 소비로 드러나고, Futex 대기는 ps wchan에서 futex_wait_queue 수면으로 드러난다.",
+      "statusStrip": "상태: 진단 · Spinlock=%sy 상승 vs Futex=S 수면",
+      "highlightNodes": ["atomic_cas", "spin_lock", "futex_uaddr", "wait_queue"],
+      "highlightEdges": ["atomic_cas--spin_lock", "atomic_cas--futex_uaddr", "futex_uaddr--wait_queue"],
+      "terminal": "$ perf top -n -d 1 | head -n 4\n 38.40%  [kernel]  [k] _raw_spin_lock\n  9.12%  [kernel]  [k] futex_wait_setup\n$ ps -eo pid,tid,stat,wchan:22,comm | grep futex | head -n 2\n 3301 3302 Sl   futex_wait_queue       worker-A",
+      "nextCheck": "Futex 해시 노드를 더블클릭해 빠른 경로/느린 경로 세부 구조(C4-01)를 확인한다."
+    },
+    {
+      "id": "os-c3-02-deadlock-ring",
+      "label": "Mutex A <-> B 순환 대기",
+      "summary": "두 스레드가 서로의 뮤텍스를 점유한 채 상대 락을 요청하면서 futex_wait_queue에 영구 정지한다.",
+      "statusStrip": "상태: 교착 · Mutex A <-> Mutex B 순환 대기",
+      "highlightNodes": ["futex_uaddr", "wait_queue"],
+      "highlightEdges": ["lock_a--lock_b", "lock_b--lock_a"],
+      "faultNodes": ["lock_a", "lock_b"],
+      "faultBadges": { "lock_a": "점유 A", "lock_b": "점유 B" },
+      "terminal": "$ gdb -batch -ex 'thread apply all bt 4' -p 3301\nThread 2 (worker-A): __lll_lock_wait (mutex_b) <- holding mutex_a\nThread 3 (worker-B): __lll_lock_wait (mutex_a) <- holding mutex_b",
+      "diff": [
+        { "field": "대기 고리", "before": "없음", "after": "A -> B -> A 순환", "changed": true }
+      ],
+      "nextCheck": "대기 큐 또는 Mutex A 노드를 더블클릭해 Futex 수면·기상 시퀀스(DYN-02)를 확인한다."
+    }
+  ]
 }

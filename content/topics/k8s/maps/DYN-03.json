@@ -110,5 +110,17 @@
       ],
       "nextCheck": "노드별 allocatable 대비 requests 합계와 taint/toleration을 대조한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "DYN-01",
+      "label": "Pod이 실행되기까지 순서도",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    }
   ]
 }

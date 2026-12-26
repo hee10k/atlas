@@ -112,5 +112,17 @@
       ],
       "nextCheck": "이전 노드의 VolumeAttachment 해제 여부와 ReadWriteOnce 접근 모드를 점검한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-04",
+      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "kind": "sequence"
+    }
   ]
 }

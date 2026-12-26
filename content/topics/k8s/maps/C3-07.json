@@ -57,7 +57,8 @@
       {
         "id": "nw_ep",
         "x": 3,
-        "y": 2
+        "y": 2,
+        "drill": "C4-01"
       },
       {
         "id": "pod",
@@ -189,6 +190,20 @@
         }
       ],
       "nextCheck": "C2-06 지도에서 Service selector와 Pod 라벨 불일치 여부를 대조한다."
+    }
+  ],
+  "analogy": "안내 규칙표(Ingress)와 인증서(TLS Secret)를 읽어 매뉴얼(라우팅 설정)을 갱신하는 지원팀(컨트롤러 코어)과, 그 매뉴얼대로 손님을 부서로 직접 안내하는 로비 직원(리버스 프록시)의 분업과 같다.",
+  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 제어부(컨트롤러 코어)와 데이터부(NGINX/Envoy 프록시)로 나뉜다. 제어부가 API 서버에서 Ingress·Service·EndpointSlice·TLS Secret을 감시해 업스트림 Pod IP 목록을 갱신하면, 프록시가 HTTPS를 종단하고 kube-proxy를 생략해 Pod IP로 직접 전달한다.",
+  "relatedViews": [
+    {
+      "mapId": "DYN-05",
+      "label": "외부 요청이 Pod에 도달하는 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "kind": "graph"
     }
   ]
 }

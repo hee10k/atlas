@@ -1,10 +1,12 @@
 {
   "id": "DYN-06",
   "level": "detail",
-  "title": "Linux 장애 진단 (Load·D상태·누수·Hang)",
+  "title": "Linux 장애 진단 (Load · D상태 · 누수 · Hang)",
   "order": 18,
   "question": "운영 서버가 느리거나 멈췄을 때 네 가지 대표 병목을 어떤 순서로 가려내나요?",
-  "summary": "top/vmstat으로 CPU 포화(%us, r)인지 먼저 판별한 뒤, D-상태면 스토리지(ps wchan), 메모리 의심이면 available·dmesg·lsof +L1, CPU 유휴 Hang이면 futex_wait_queue를 확인한다.",
+  "summary": "먼저 top/vmstat으로 Load 원인이 CPU 포화(%us, r)인지 I/O 정체(%wa, D)인지 가른다. D-상태가 많으면 ps wchan과 iostat으로 스토리지를, 메모리 의심 시 available·dmesg·lsof +L1을, CPU 유휴 Hang이면 futex_wait_queue를 순서대로 추적한다.",
+  "analogy": "응급실 의사의 60초 표준 체크리스트다. 혈압·맥박(top/vmstat)을 먼저 재고, 수치가 가리키는 장기(CPU · 스토리지 · 메모리 · 락)로 바로 정밀 검사를 좁혀 오진을 막는다.",
+  "detail": "감으로 서버를 재기동하면 증거가 영영 사라진다. 4갈래 트리아지 순서(1. r/%us -> 2. D/%wa/wchan -> 3. available/dmesg/lsof +L1 -> 4. futex_wait_queue + cgroup stat)를 습관화하면 몇 분 안에 근본 원인을 특정할 수 있다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["ebpf_diag", "proc_sched", "vfs_storage", "virt_mem", "sync_lock"],
@@ -17,10 +19,15 @@
       { "from": "sync_lock", "to": "ebpf_diag" }
     ]
   },
+  "relatedViews": [
+    { "mapId": "ANAT-02", "label": "Linux 컨테이너 격리 해부도", "kind": "anatomy" },
+    { "mapId": "C3-05", "label": "epoll · DMA · cgroup v2 · eBPF", "kind": "graph" },
+    { "mapId": "C3-06", "label": "Namespace · cgroup v2 · OverlayFS", "kind": "graph" }
+  ],
   "evidence": [
     {
       "id": "os-dyn-06-dstate",
-      "label": "Load·D상태 추적",
+      "label": "Load · D상태 추적",
       "summary": "높은 Load에도 %us가 4%로 낮아 스토리지 병목으로 좁힌 뒤 ps wchan으로 원인을 확정한다.",
       "statusStrip": "진단 완료: CPU 정상 · D=16 스토리지 정체",
       "highlightNodes": ["ebpf_diag", "proc_sched"],
@@ -31,7 +38,7 @@
     },
     {
       "id": "os-dyn-06-leak",
-      "label": "누수·열린 파일 추적",
+      "label": "누수 · 열린 파일 추적",
       "summary": "free가 아닌 available 고갈과 lsof +L1 미해제 FD를 대조해 메모리/디스크 점유를 구분한다.",
       "statusStrip": "진단 완료: available 510Mi · anon-rss 누수 확인",
       "highlightNodes": ["ebpf_diag", "virt_mem"],
@@ -42,7 +49,7 @@
         { "field": "메모리 원인", "before": "페이지 캐시 의심", "after": "익명 RSS 누수 확정", "changed": true },
         { "field": "디스크 원인", "before": "파일 용량 부족", "after": "deleted FD 점유", "changed": true }
       ],
-      "nextCheck": "상단 시뮬레이터 모드로 이동해 네 가지 커널 장애를 직접 눌러 비교한다."
+      "nextCheck": "컨테이너 환경이라면 cgroup v2 memory.events와 컨테이너 해부도(ANAT-02)도 함께 확인한다."
     }
   ]
 }

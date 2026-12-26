@@ -1,10 +1,12 @@
 {
   "id": "C2-04",
   "level": "container",
-  "title": "가상 메모리·페이징·커널 할당",
+  "title": "가상 메모리 · 페이징 · 커널 할당",
   "order": 5,
   "question": "free -h의 free가 거의 0인데도 정상인 경우와 실제 OOM 직전 상태는 어떻게 구별하나요?",
-  "summary": "가상 주소 공간은 4단계 페이지 테이블로 물리 프레임에 매핑된다. 미매핑 접근은 페이지 폴트로 해결하며, 남는 RAM은 페이지 캐시로 채워두었다가 부족해지면 kswapd·Direct Reclaim·OOM Killer가 단계적으로 회수한다.",
+  "summary": "각 프로세스의 가상 주소 공간은 4단계 페이지 테이블로 물리 RAM 프레임에 매핑된다. 미매핑 접근은 페이지 폴트로 해결하며, 남는 RAM은 페이지 캐시로 활용하다가 익명 메모리 누수로 고갈되면 kswapd·Direct Reclaim·OOM Killer가 단계적으로 가동된다.",
+  "analogy": "빈 책상(free RAM)을 그냥 비워 두지 않고 자주 보는 파일 사본(페이지 캐시)을 올려 두었다가, 새 책(앱 힙)을 둘 자리가 필요하면 사본을 즉시 치워 공간을 만드는 방식이다.",
+  "detail": "Linux 메모리 진단의 핵심은 'free'가 아니라 'available'이다. buff/cache가 크고 available이 넉넉하면 건강한 상태지만, 회수 불가능한 익명 RSS(AnonPages)가 RAM을 가득 채워 available이 바닥나면 Direct Reclaim 지연 끝에 OOM Killer가 발동한다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -50,5 +52,15 @@
       ],
       "nextCheck": "회수·OOM Killer 노드를 더블클릭해 단계별 회수 시퀀스를 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "16GiB Linux 서버의 free -h 결과에서 free=240Mi, buff/cache=12.1Gi, available=11.8Gi로 표시된다. 올바른 판단은?",
+    "choices": [
+      "메모리가 98% 고갈되어 곧 OOM Killer가 실행될 위험 상태다",
+      "남는 RAM을 파일 페이지 캐시로 효율적으로 활용 중이며, 필요 시 즉시 회수 가능해 정상 상태다",
+      "스왑이 고장 났으므로 즉시 서버를 재부팅해야 한다",
+      "커널 메모리 누수로 12.1Gi가 영구 점유된 상태다"
+    ],
+    "answer": 1
+  }
 }

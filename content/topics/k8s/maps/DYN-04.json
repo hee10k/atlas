@@ -125,5 +125,22 @@
       ],
       "nextCheck": "프로브 경로·포트·초기 대기 시간(initialDelaySeconds)과 의존 서비스 연결을 확인한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-01",
+      "label": "Pod이 실행되기까지 순서도",
+      "kind": "sequence"
+    }
   ]
 }

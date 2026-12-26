@@ -1,0 +1,65 @@
+{
+  "id": "C4-02",
+  "level": "detail",
+  "title": "TLS 1.3 내부 구조 (ECDHE 키 교환 · 인증서 체인 검증 · ALPN 협상)",
+  "order": 24,
+  "question": "TLS 1.3은 단 1-RTT 만에 어떻게 도청 불가능한 세션키를 합의하고 서버 신원과 HTTP/2 프로토콜까지 검증하나요?",
+  "summary": "ClientHello에 선제 동봉된 X25519 KeyShare와 SNI/ALPN으로 1-RTT 만에 ECDHE 세션키를 유도하고, X.509 인증서 체인과 CertificateVerify 개인키 서명을 검증한 뒤 AEAD 암호화 파이프를 연다.",
+  "analogy": "첫인사와 동시에 임시 암호 열쇠(KeyShare)와 원하는 방·언어(SNI/ALPN)를 전하고, 국가 공인 신분증 사슬(X.509 체인)과 자필 서명(CertificateVerify)을 확인한 뒤 밀봉 파우치(AEAD)로 대화를 시작하는 절차다.",
+  "detail": "TLS 1.3(RFC 8446)은 정적 RSA 키 교환을 폐지해 모든 연결에 전방 비밀성(PFS)을 강제하고, 서버 인증서까지 암호화된 상태로 전송해 보안을 크게 높였다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "tls_handshake", "label": "1-RTT 키 교환 · 확장 협상", "tone": "amber" },
+      { "id": "tls_trust", "label": "신원 검증 · AEAD 암호화 채널", "tone": "rose" }
+    ],
+    "nodes": [
+      { "id": "tls_client_hello", "group": "tls_handshake", "x": 0, "y": 1 },
+      { "id": "ecdhe_keyshare", "group": "tls_handshake", "x": 1, "y": 0 },
+      { "id": "alpn_sni_ext", "group": "tls_handshake", "x": 1, "y": 2 },
+      { "id": "cert_chain_verify", "group": "tls_trust", "x": 2, "y": 1 },
+      { "id": "cert_verify_sig", "group": "tls_trust", "x": 3, "y": 0 },
+      { "id": "aead_record_pipe", "group": "tls_trust", "x": 3, "y": 2 }
+    ],
+    "edges": [
+      { "from": "tls_client_hello", "to": "ecdhe_keyshare" },
+      { "from": "tls_client_hello", "to": "alpn_sni_ext" },
+      { "from": "ecdhe_keyshare", "to": "cert_chain_verify" },
+      { "from": "alpn_sni_ext", "to": "cert_chain_verify" },
+      { "from": "cert_chain_verify", "to": "cert_verify_sig" },
+      { "from": "cert_verify_sig", "to": "aead_record_pipe" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "DYN-04", "label": "DNS + TLS 1.3 + HTTP 왕복 시퀀스", "kind": "sequence" },
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" }
+  ],
+  "evidence": [
+    {
+      "id": "net-c4-02-ok",
+      "label": "TLS 1.3 · X25519 · h2 정상",
+      "summary": "X25519 KeyShare와 SNI/ALPN(h2) 협상, 인증서 체인 검증(Verify return code: 0)을 1-RTT 만에 통과했다.",
+      "statusStrip": "상태: 정상 · TLSv1.3 · X25519 · ALPN:h2 · Verify code 0 (ok)",
+      "highlightNodes": ["tls_client_hello", "ecdhe_keyshare", "alpn_sni_ext", "cert_chain_verify", "cert_verify_sig", "aead_record_pipe"],
+      "highlightEdges": ["tls_client_hello--ecdhe_keyshare", "tls_client_hello--alpn_sni_ext", "ecdhe_keyshare--cert_chain_verify", "alpn_sni_ext--cert_chain_verify", "cert_chain_verify--cert_verify_sig", "cert_verify_sig--aead_record_pipe"],
+      "terminal": "$ openssl s_client -connect api.example.com:443 -servername api.example.com -alpn h2,http/1.1 -brief\nCONNECTION ESTABLISHED\nProtocol version: TLSv1.3\nCiphersuite: TLS_AES_256_GCM_SHA384\nPeer Temp Key: X25519, 253 bits\nALPN protocol: h2\nVerification: OK",
+      "nextCheck": "DNS+TLS+HTTP 왕복 시퀀스(DYN-04)로 전환해 시간순 메시지 흐름을 대조한다."
+    },
+    {
+      "id": "net-c4-02-cert",
+      "label": "중간 CA 누락 · 검증 실패",
+      "summary": "서버가 Leaf 인증서만 내려주고 Intermediate CA 체인을 빠뜨려 클라이언트가 Root CA까지 서명 사슬을 잇지 못했다.",
+      "statusStrip": "장애: SSL Verify Error 20 · unable to get local issuer certificate",
+      "highlightNodes": ["tls_client_hello", "ecdhe_keyshare", "alpn_sni_ext"],
+      "highlightEdges": ["tls_client_hello--ecdhe_keyshare", "tls_client_hello--alpn_sni_ext", "ecdhe_keyshare--cert_chain_verify", "alpn_sni_ext--cert_chain_verify"],
+      "faultNodes": ["cert_chain_verify"],
+      "faultBadges": { "cert_chain_verify": "체인 누락" },
+      "terminal": "$ openssl s_client -connect api.example.com:443 -servername api.example.com\nCertificate chain\n 0 s:CN = api.example.com\n   i:C = US, O = Let's Encrypt, CN = R10\nVerify return code: 20 (unable to get local issuer certificate)\n# 해결: 서버에 leaf.pem 대신 fullchain.pem(Leaf + Intermediate) 배포",
+      "diff": [
+        { "field": "배포 파일", "before": "cert.pem (Leaf 단독)", "after": "fullchain.pem (Leaf + Intermediate)", "changed": true },
+        { "field": "검증 결과", "before": "Verify code 20 (실패)", "after": "Verify code 0 (OK)", "changed": true }
+      ],
+      "nextCheck": "Nginx/Envoy의 ssl_certificate 설정이 fullchain.pem을 가리키는지 확인한다."
+    }
+  ]
+}

@@ -1,441 +1,944 @@
 {
   "nodes": {
     "browser_client": {
-      "name": "브라우저 / curl",
+      "name": "발신 단말 / 호스트",
       "kind": "client",
-      "roleLine": "HTTPS 요청 생성·검증",
-      "summary": "도메인 해석, TLS 핸드셰이크, HTTP 요청을 시작하고 최종 응답을 렌더링하는 단말 앱이다.",
-      "detail": "curl -v나 브라우저 DevTools 네트워크 탭은 DNS 시간, TCP 연결, TLS 협상, 첫 바이트 대기(TTFB)를 단계별로 분리해 보여 준다.",
+      "roleLine": "노트북·서버·모바일·CLI 요청 발신",
+      "summary": "브라우저, curl, 앱 서버, IoT 장비 등 네트워크로 첫 패킷을 내보내고 최종 응답을 수신하는 모든 출발지 호스트다.",
+      "analogy": "편지를 작성해 우체통에 넣는 발신자와 같다. 사내 옆 책상(로컬 LAN)에 직접 건넬 수도 있고, 먼 도시(인터넷·DC)로 우편망을 태울 수도 있다.",
+      "detail": "OS 커널의 소켓 API를 통해 DNS 해석, TCP/UDP 세그먼트 생성, TLS 암호화, HTTP 요청 직렬화를 수행한다. 같은 서브넷이면 바로 ARP로 상대 MAC을 찾고, 다른 네트워크면 기본 게이트웨이로 내보낸다.",
+      "example": "curl -v https://api.example.com/health  # 또는 사내 로컬 서버: ssh 192.168.1.25",
+      "pitfall": "로컬 방화벽, 프록시 환경변수(HTTP_PROXY), 잘못된 /etc/hosts나 DNS 설정 때문에 첫 패킷이 아예 엉뚱한 곳으로 향하는 경우가 잦다.",
       "related": ["network_fabric"]
     },
     "network_fabric": {
-      "name": "네트워크 계층·경로",
+      "name": "전달망 (L2·L3·L4·L7)",
       "kind": "fabric",
-      "roleLine": "L2·L3·L4·L7 전달망",
-      "summary": "사내 LAN 스위치부터 NAT 라우터, 방화벽, 리버스 프록시까지 패킷이 거쳐 가는 전체 전달 구조다.",
-      "detail": "캡슐화는 송신 시 L7에서 L2로 헤더를 덧씌우고, 각 홉은 필요한 계층까지만 열어 다음 목적지를 결정한다.",
+      "roleLine": "LAN 스위치 · 인터넷/BGP · 전송 소켓",
+      "summary": "로컬 이더넷 스위치부터 NAT 라우터, 인터넷 백본(BGP), L4 전송 계층, DNS 해석까지 패킷을 목적지 입구로 실어 나르는 보편적 전달망이다.",
+      "analogy": "골목길(L2 LAN), 시외 고속도로와 분기점(L3 IP·BGP), 화물 택배 송장과 파손 확인(L4 TCP/UDP)이 겹쳐진 종합 물류망과 같다.",
+      "detail": "송신 시 L7에서 L2로 헤더를 덧씌우는 캡슐화가 일어나고, 각 중간 장비는 자신에게 필요한 계층까지만 열어 본다. 같은 LAN 안에서는 L2 스위치만으로 통신이 끝나고, 외부 망으로 나갈 때만 L3 라우팅과 NAT·BGP가 개입한다.",
+      "example": "traceroute -n 203.0.113.20  # 1홉: 사내 게이트웨이 -> 2~5홉: ISP/BGP -> 목적지 경계",
+      "pitfall": "'네트워크는 항상 클라우드나 인터넷을 탄다'고 오해하기 쉽지만, 사내 로컬 서버나 P2P 통신은 인터넷·NAT 없이 L2 스위치만으로 끝난다.",
       "related": ["browser_client", "edge_gateway"]
     },
     "edge_gateway": {
-      "name": "엣지 게이트웨이",
+      "name": "경계 게이트웨이 · 보안",
       "kind": "gateway",
-      "roleLine": "NAT·보안·TLS 종료",
-      "summary": "외부 경계에서 방화벽 정책 검사, NAT 주소 변환, TLS 종료를 수행하는 진입 계층이다.",
+      "roleLine": "방화벽 · NAT · L4/L7 LB · TLS 종료",
+      "summary": "온프레미스 데이터센터, 클라우드 VPC, 사내망 경계에서 방화벽 정책 검사, NAT, L4 로드밸런싱, TLS 종료를 담당하는 진입 관문이다.",
+      "analogy": "건물 로비의 보안 검색대 겸 안내 데스크와 같다. 출입증(방화벽·TLS)을 확인하고 방문객을 알맞은 층과 담당자(내부 서버)로 배정한다.",
+      "detail": "외부에서 들어오는 공인 VIP 트래픽을 검사(ALLOW/DROP)한 뒤 L4 로드밸런서나 L7 리버스 프록시를 통해 내부 사설 IP로 전달한다. 사내 로컬 직접 통신에서는 이 관문을 거치지 않는다.",
+      "example": "tcpdump -nn 'tcp port 443'  # 경계 방화벽에서 SYN만 반복되면 DROP 차단 징후",
+      "pitfall": "방화벽 DROP(무응답 타임아웃)과 서버 포트 미오픈(즉시 RST)을 혼동하면 엉뚱한 장비의 정책을 뒤지며 시간을 허비한다.",
       "related": ["network_fabric", "backend_service"]
     },
     "backend_service": {
-      "name": "앱 서비스",
+      "name": "목적지 호스트 / 서비스",
       "kind": "service",
-      "roleLine": "HTTP 요청 처리·응답",
-      "summary": "프록시 뒤 사설망에서 비즈니스 로직을 실행하고 HTTP 상태 코드와 본문을 돌려주는 서버다.",
+      "roleLine": "로컬 서버 · 온프레미스 · 클라우드 · P2P",
+      "summary": "사내 NAS·프린터, 온프레미스 물리 서버, 클라우드 VPC 앱, P2P 피어 등 최종적으로 패킷을 수신해 처리하고 응답을 돌려주는 목적지다.",
+      "analogy": "택배를 받아 상자를 뜯고 주문서를 처리한 뒤 반송 물품을 포장해 보내는 최종 수취인이다.",
+      "detail": "NIC가 프레임을 DMA로 메모리에 올리면 커널 네트워크 스택이 L2/L3/L4 헤더를 차례로 벗겨 내고(역캡슐화), 포트 번호에 매칭되는 프로세스의 소켓 수신 버퍼로 데이터를 전달한다.",
+      "example": "ss -lntp | grep -E ':(443|8080|22)'  # 목적지 호스트에서 실제 리슨 중인 소켓 확인",
+      "pitfall": "외부 DNS와 방화벽이 다 열려 있어도 목적지 서버의 앱 프로세스가 127.0.0.1에만 바인딩돼 있거나 죽어 있으면 연결 거부(RST)나 502 오류가 난다.",
       "related": ["edge_gateway"]
     },
 
     "client": {
       "name": "클라이언트",
       "kind": "host",
-      "roleLine": "192.168.1.10 단말",
-      "summary": "사설 IP 192.168.1.10과 임시 포트로 HTTPS 연결을 시작하는 출발지 호스트다.",
-      "detail": "ARP로 기본 게이트웨이의 MAC을 확인한 뒤 목적지 IP는 서버로 두고 목적지 MAC만 스위치 너머 게이트웨이로 채운다.",
+      "roleLine": "192.168.1.10 발신 단말",
+      "summary": "사설 IP 192.168.1.10과 임시 포트(예: 52340)로 로컬 또는 원격 통신을 시작하는 출발지 호스트다.",
+      "analogy": "사내 사무실 10번 자리에 앉아 내부 동료에게 말을 걸거나 외부 거래처로 전화를 거는 직원과 같다.",
+      "detail": "목적지 IP에 서브넷 마스크(/24)를 비트 AND 연산해 같은 LAN이면 상대 MAC을 직접 ARP로 묻고, 다른 대역이면 기본 게이트웨이(192.168.1.1)의 MAC을 목적지 MAC으로 채워 프레임을 보낸다.",
+      "example": "ip route get 192.168.1.25  # dev eth0 (직접 전달) vs ip route get 203.0.113.20  # via 192.168.1.1",
+      "pitfall": "서브넷 마스크를 /24 대신 /16으로 잘못 설정하면 라우터를 타야 할 외부 IP를 같은 LAN으로 착각해 ARP만 보내다 통신에 실패한다.",
       "related": ["switch"]
     },
     "switch": {
       "name": "L2 스위치",
       "kind": "l2",
-      "roleLine": "MAC 학습·VLAN 전달",
-      "summary": "IP 헤더를 바꾸지 않고 이더넷 MAC 주소와 VLAN 태그만으로 프레임을 포워딩하는 L2 장비다.",
-      "related": ["client", "nat_router"]
+      "roleLine": "MAC 학습 · VLAN 로컬 스위칭",
+      "summary": "IP 헤더를 건드리지 않고 이더넷 MAC 주소와 802.1Q VLAN 태그만으로 같은 LAN 안의 포트로 프레임을 전달하는 L2 장비다.",
+      "analogy": "같은 층 사무실 내선 교환원처럼 우편물 안의 편지(IP)는 열어 보지 않고 겉봉투의 자리 번호(MAC)만 보고 책상으로 바로 건넨다.",
+      "detail": "수신 프레임의 출발지 MAC을 포트 번호와 함께 CAM 테이블에 자동 학습한다. 목적지 MAC이 테이블에 있으면 해당 포트로만 유니캐스트하고, 없으면 같은 VLAN의 모든 포트로 플러딩한다.",
+      "example": "bridge fdb show  # 리눅스 브리지/스위치의 MAC <-> 포트 학습 테이블 확인",
+      "pitfall": "같은 스위치에 케이블을 꽂아도 포트에 할당된 VLAN ID가 다르면 완전히 남남인 네트워크가 되어 ARP조차 닿지 않는다.",
+      "related": ["client", "local_peer", "nat_router"]
+    },
+    "local_peer": {
+      "name": "로컬 LAN 피어",
+      "kind": "app",
+      "roleLine": "192.168.1.25 사내 직접 통신",
+      "summary": "클라이언트와 같은 서브넷(192.168.1.0/24)에 있어 라우터·NAT·인터넷 없이 L2 스위치만으로 직접 통신하는 사내 서버·NAS·동료 PC다.",
+      "analogy": "같은 사무실 맞은편 책상에 앉은 동료와 같다. 건물 밖 우체국(인터넷)이나 경비실(NAT)을 거치지 않고 서류를 바로 주고받는다.",
+      "detail": "클라이언트가 ARP로 192.168.1.25의 MAC을 얻으면 프레임은 스위치 한 홉만 거쳐 0.3ms 안팎의 초저지연으로 도착한다. TTL 감소나 SNAT 변환도 전혀 일어나지 않는다.",
+      "example": "arping -I eth0 -c 2 192.168.1.25 && ping -c 2 192.168.1.25  # TTL=64 유지, <0.5ms 응답",
+      "pitfall": "같은 LAN인데도 클라이언트 호스트 방화벽이나 스위치 포트 격리(Private VLAN)가 켜져 있으면 로컬 피어 통신도 막힐 수 있다.",
+      "related": ["switch"]
     },
     "nat_router": {
       "name": "NAT 라우터",
       "kind": "l3",
-      "roleLine": "SNAT·라우팅·MTU 경계",
-      "summary": "LPM으로 다음 홉을 고르고 SNAT/DNAT 변환과 MTU 검사를 수행하는 L3 경계 장비다.",
-      "detail": "IP 헤더의 TTL을 1 줄이고 MAC 주소를 다음 링크 값으로 교체하며, conntrack에 원본·변환 주소 쌍을 저장한다.",
-      "related": ["switch", "dns_resolver", "firewall"]
+      "roleLine": "LPM 라우팅 · SNAT · MTU 경계",
+      "summary": "로컬 LAN의 기본 게이트웨이로서 LPM 경로 선택, 사설->공인 SNAT 변환, TTL 감소, 링크 MTU 검사를 수행하는 L3 경계 장비다.",
+      "analogy": "사내 주소록을 외부 발신 주소로 바꿔 찍고 알맞은 고속도로 출구로 차를 내보내는 물류 관문과 같다.",
+      "detail": "패킷이 통과할 때마다 IP TTL을 1 줄이고 L2 MAC 헤더를 새 링크 값으로 교체한다. SNAT 시 사설 IP:포트와 공인 IP:포트 매핑을 conntrack 테이블에 저장해 응답 패킷을 원래 단말로 되돌린다.",
+      "example": "conntrack -L -p tcp --dport 443  # src=192.168.1.10 -> SNAT 203.0.113.10 매핑 확인",
+      "pitfall": "WAN 터널(PPPoE·VPN·GRE)의 MTU가 1500B보다 작은데 ICMP Fragmentation Needed를 막아 두면 MTU 블랙홀이 발생한다.",
+      "related": ["switch", "dns_resolver", "isp_bgp", "firewall"]
     },
     "dns_resolver": {
       "name": "재귀 DNS",
       "kind": "l7",
-      "roleLine": "도메인 IP 해석(53)",
-      "summary": "UDP/TCP 53번 포트에서 도메인 질의를 받아 캐시 또는 권한 서버 조회로 A 레코드를 반환한다.",
+      "roleLine": "도메인 IP 해석 (UDP/TCP 53)",
+      "summary": "사람이 읽는 도메인 이름을 IP 주소(A/AAAA 레코드)로 바꿔 주는 캐싱 재귀 리졸버다.",
+      "analogy": "자주 찾는 전화번호는 수첩(캐시)에서 바로 알려 주고, 모르는 번호는 본부 안내(루트·TLD·권한 DNS)에 대신 물어보고 답해 주는 비서와 같다.",
+      "detail": "UDP 53번 포트로 질의를 받아 캐시 히트 시 즉시 응답하고, 캐시 미스면 루트(.) -> TLD(.com) -> 권한 네임서버 순으로 반복 조회한 뒤 TTL 시간만큼 결과를 저장한다.",
+      "example": "dig +stats api.example.com A  # Query time과 ANSWER 섹션의 TTL·IP 확인",
+      "pitfall": "DNS 레코드 변경 후 TTL이 길게 잡혀 있거나, 오타 도메인에 대한 부정 캐싱(NXDOMAIN TTL) 때문에 즉시 반영되지 않는 일이 잦다.",
       "related": ["nat_router"]
+    },
+    "isp_bgp": {
+      "name": "인터넷 · ISP/BGP 백본",
+      "kind": "l3",
+      "roleLine": "AS 간 BGP 경로 · Anycast/CDN",
+      "summary": "수만 개의 자율 시스템(AS)이 BGP로 경로 정보를 주고받으며 전 세계 어느 네트워크로든 패킷을 중계하는 공용 인터넷 백본이다.",
+      "analogy": "각 나라 항공사(AS)들이 국제 환승 허브(IXP)에서 노선표(BGP)를 공유해 승객을 최단 환승 경로로 목적지 공항까지 보내는 체계와 같다.",
+      "detail": "라우터들은 목적지 IP 접두사를 향해 AS_PATH 길이, Local Preference, 피어링 정책을 비교해 최적 경로를 고른다. CDN과 대형 서비스는 Anycast로 같은 IP를 여러 대륙에서 동시에 광고한다.",
+      "example": "mtr -r -c 5 --aslookup 203.0.113.20  # 홉별 AS 번호와 RTT·손실률 추적",
+      "pitfall": "BGP 경로 누출(Route Leak)이나 특정 해저 케이블 단절이 생기면 패킷이 지구 반 바퀴를 우회해 지연이 수백 ms로 치솟는다.",
+      "related": ["nat_router", "firewall"]
     },
     "firewall": {
       "name": "방화벽 / SG",
       "kind": "security",
-      "roleLine": "TCP 443 정책·상태 추적",
-      "summary": "출발지·목적지 IP, 포트, 프로토콜과 연결 상태를 대조해 패킷을 허용(ALLOW)하거나 드롭(DROP)한다.",
-      "related": ["nat_router", "l7_proxy"]
+      "roleLine": "TCP 443 정책 · 상태 추적(Stateful)",
+      "summary": "출발지·목적지 IP, 포트, 프로토콜과 연결 상태(NEW/ESTABLISHED)를 대조해 패킷을 허용(ALLOW)하거나 폐기(DROP)하는 보안 관문이다.",
+      "analogy": "출입 명단에 있는 손님만 들이고, 한 번 들어간 손님이 나갈 때는 자동으로 문을 열어 주는 상태 기억형 보안 게이트와 같다.",
+      "detail": "Stateful 방화벽(Security Group, iptables conntrack)은 허용된 인바운드 세션의 응답을 자동 통과시키지만, Stateless 필터(NACL)는 아웃바운드 임시 포트(1024-65535)까지 따로 열어야 한다.",
+      "example": "iptables -L -n -v  # 또는 aws ec2 describe-security-groups로 443 규칙과 패킷 카운터 확인",
+      "pitfall": "규칙을 DROP으로 설정하면 클라이언트는 1초·2초·4초 간격으로 SYN을 재전송하다 타임아웃을 맞고, ICMP까지 전부 막으면 PMTUD까지 고장 난다.",
+      "related": ["nat_router", "isp_bgp", "l4_transport", "l7_proxy"]
+    },
+    "l4_transport": {
+      "name": "L4 전송 계층 · L4 LB",
+      "kind": "l4",
+      "roleLine": "TCP/UDP 포트 · 세션 · L4 분산",
+      "summary": "IP 주소만으로는 구분할 수 없는 프로세스별 포트(443, 8080 등)와 TCP/UDP 연결을 제어하고, 대용량 트래픽을 여러 백엔드로 분산하는 L4 계층이다.",
+      "analogy": "건물 주소(IP)에 도착한 택배를 호수(포트 번호)에 맞춰 배달하고, 손님이 몰리면 여러 창구(L4 LB)로 줄을 나눠 세우는 교통정리 요원과 같다.",
+      "detail": "TCP는 3-Way Handshake, 시퀀스 번호, rwnd/cwnd, Fast Retransmit으로 신뢰성 스트림을 보장한다. L4 로드밸런서는 L7 복호화 없이 5-튜플 해시와 conntrack(NAT/DSR)만으로 초고속 분산한다.",
+      "example": "ss -s && ss -ti dst 203.0.113.20:443  # 활성 TCP 소켓 통계와 cwnd·rtt·retrans 확인",
+      "pitfall": "L4 LB의 유휴 타임아웃(idle timeout)이 앱의 HTTP Keep-Alive 시간보다 짧으면 LB가 몰래 세션을 끊어 간헐적 Connection reset이 발생한다.",
+      "related": ["firewall", "l7_proxy"]
     },
     "l7_proxy": {
       "name": "L7 프록시",
       "kind": "proxy",
-      "roleLine": "DNAT·TLS 종료·라우팅",
-      "summary": "클라이언트 TLS 1.3 세션을 종료하고 HTTP 경로 규칙에 따라 사설 백엔드로 요청을 전달한다.",
-      "related": ["firewall", "app_server"]
+      "roleLine": "DNAT · TLS 종료 · 경로 라우팅",
+      "summary": "클라이언트의 TLS 1.3 암호화를 해제하고 HTTP 호스트·URL 경로·헤더를 읽어 알맞은 내부 백엔드로 요청을 중계하는 L7 리버스 프록시다.",
+      "analogy": "외국어 암호문(TLS)을 통역하고 요청서 내용을 읽어 결제팀·주문팀(업스트림 서버)에 정확히 배분하는 총괄 접수처와 같다.",
+      "detail": "Envoy, Nginx, HAProxy 등이 대표적이다. 클라이언트와 백엔드 사이에 TCP 연결을 두 구간으로 분리해 유지하므로 백엔드 헬스 체크, 재시도, 서킷 브레이킹, 속도 제한을 수행할 수 있다.",
+      "example": "curl -sS -D - https://api.example.com/health -o /dev/null  # server: envoy 등 프록시 응답 헤더 확인",
+      "pitfall": "업스트림 백엔드가 내려가거나 느려지면 프록시는 각각 502 Bad Gateway 또는 504 Gateway Timeout을 돌려주는데, 이를 방화벽 장애로 착각하기 쉽다.",
+      "related": ["firewall", "l4_transport", "app_server"]
     },
     "app_server": {
       "name": "앱 서버",
       "kind": "app",
-      "roleLine": "10.10.20.11:8080 응답",
-      "summary": "VPC 사설 서브넷에서 TCP 8080 포트로 요청을 수신해 HTTP/1.1 200 OK를 응답한다.",
+      "roleLine": "10.10.20.11:8080 커널·프로세스 응답",
+      "summary": "사설망(온프레미스 또는 VPC)에서 TCP 8080 소켓으로 요청을 받아 비즈니스 로직을 실행하고 HTTP/1.1 200 OK를 반환하는 최종 서버다.",
+      "analogy": "접수처에서 넘어온 주문서를 받아 실제 요리를 완성해 내보내는 주방과 같다.",
+      "detail": "NIC -> RX Ring Buffer -> NAPI -> sk_buff -> 소켓 수신 버퍼를 거쳐 앱 프로세스가 요청을 읽는다. 처리 후 응답을 소켓 송신 버퍼에 쓰면 다시 L4/L3/L2 헤더가 붙어 회선으로 나간다.",
+      "example": "ss -lntp 'sport = :8080'  # Listen 백로그(Send-Q)와 현재 밀린 연결 수(Recv-Q) 확인",
+      "pitfall": "앱이 외부 연결의 소켓을 닫지 않으면 CLOSE_WAIT가 쌓여 파일 디스크립터가 고갈되고, Listen 백로그(somaxconn)가 작으면 SYN 폭주 시 연결이 드롭된다.",
       "related": ["l7_proxy"]
     },
 
     "host_nic": {
       "name": "호스트 NIC",
       "kind": "l1",
-      "roleLine": "프레임 직렬화·CRC",
-      "summary": "IP 패킷을 이더넷 프레임으로 감싸 물리 신호로 송수신하는 네트워크 인터페이스다.",
+      "roleLine": "프레임 직렬화 · FCS · DMA 송수신",
+      "summary": "IP 패킷 앞뒤에 이더넷 헤더와 오류 검출 코드(FCS/CRC)를 붙여 전기·광 신호로 내보내고 수신 프레임을 메모리에 올리는 물리 인터페이스다.",
+      "analogy": "화물을 규격 컨테이너(이더넷 프레임)에 담아 봉인 스티커(CRC)를 붙인 뒤 도로로 내보내는 선적 도크와 같다.",
+      "detail": "고유한 48비트 MAC 주소를 가지며, 수신 시 FCS 체크섬이 틀리면 커널에 올리지 않고 하드웨어에서 즉시 폐기한다. TSO/GRO 같은 오프로드 기능으로 CPU 부담을 줄인다.",
+      "example": "ethtool eth0  # 링크 속도(1000Mb/s), Full Duplex, Link detected: yes 확인",
+      "pitfall": "케이블 불량이나 Duplex 불일치(Half vs Full)가 생기면 CRC 에러가 폭증해 핑은 가는데 파일 전송 속도가 극도로 느려진다.",
       "related": ["l2_switch"]
     },
     "l2_switch": {
       "name": "액세스 스위치",
       "kind": "l2",
-      "roleLine": "MAC 학습 테이블 운영",
-      "summary": "수신 프레임의 출발지 MAC을 포트와 매핑해 저장하고 목적지 MAC 포트로만 전송한다.",
+      "roleLine": "MAC 학습 테이블 · 프레임 스위칭",
+      "summary": "수신 프레임의 출발지 MAC과 포트를 CAM 테이블에 기록하고, 목적지 MAC이 연결된 포트로만 정확히 전송하는 L2 스위치다.",
+      "analogy": "편지를 주고받을 때마다 '철수는 3번 창구'라고 메모해 두었다가 다음번엔 방송하지 않고 3번 창구로만 바로 전달하는 우체국 직원과 같다.",
+      "detail": "ASIC 하드웨어로 와이어 스피드(수십~수백 Gbps) 포워딩을 수행한다. 학습된 항목은 기본 300초(Aging Time) 동안 트래픽이 없으면 만료된다.",
+      "example": "show mac address-table dynamic  # 스위치 CLI에서 VLAN별 학습된 MAC-포트 매핑 조회",
+      "pitfall": "스위치 간 케이블을 중복 연결했는데 STP(Spanning Tree)가 꺼져 있으면 브로드캐스트 폭풍(L2 루프)으로 수 초 만에 전체 LAN이 마비된다.",
       "related": ["host_nic", "arp_proto", "vlan_trunk"]
     },
     "arp_proto": {
       "name": "ARP 해석기",
       "kind": "l2",
-      "roleLine": "IP→MAC 브로드캐스트",
-      "summary": "같은 서브넷의 대상 IP에 해당하는 MAC 주소를 ff:ff:ff:ff:ff:ff 브로드캐스트로 질의한다.",
+      "roleLine": "IP -> MAC 브로드캐스트 질의",
+      "summary": "같은 서브넷의 목적지 IP에 대응하는 48비트 MAC 주소를 알아내기 위해 브로드캐스트(ff:ff:ff:ff:ff:ff)로 질의하고 응답을 받는 프로토콜이다.",
+      "analogy": "강당 전체에 '192.168.1.1번 분 계신가요? 자리 번호(MAC) 알려 주세요!'라고 외친 뒤 당사자만 손을 들어 답하는 과정과 같다.",
+      "detail": "ARP 요청은 L2 브로드캐스트로 같은 VLAN 전체에 퍼지고, 해당 IP를 가진 호스트만 자신의 MAC을 담아 유니캐스트 ARP Reply로 응답한다. IPv6에서는 NDP(ICMPv6)가 이 역할을 대신한다.",
+      "example": "tcpdump -enn arp  # Who has 192.168.1.1? Tell 192.168.1.10 -> Reply is-at 00:50:56:c0:00:01",
+      "pitfall": "같은 LAN에서 공격자나 오설정 장비가 거짓 ARP Reply를 보내는 ARP 스푸핑이 발생하면 트래픽이 엉뚱한 호스트로 가로채인다.",
       "related": ["l2_switch"]
     },
     "vlan_trunk": {
       "name": "802.1Q 트렁크",
       "kind": "l2",
-      "roleLine": "VLAN 태그 다중화",
-      "summary": "스위치 간 링크에서 4바이트 VID 태그로 여러 가상 LAN 트래픽을 한 물리 케이블에 실어 보낸다.",
+      "roleLine": "4바이트 VID 태그 다중화",
+      "summary": "하나의 물리 케이블 위로 여러 논리적 LAN(VLAN) 트래픽을 섞어 보내기 위해 프레임에 4바이트 802.1Q 태그를 붙이는 링크다.",
+      "analogy": "고속버스 한 대에 서울팀(빨간 명찰)·부산팀(파란 명찰) 승객을 함께 태우고, 도착지에서 명찰 색깔별로 따로 내려 주는 것과 같다.",
+      "detail": "이더넷 헤더의 출발지 MAC 뒤에 TPID(0x8100) 2바이트와 PCP·DEI·12비트 VLAN ID(1~4094) 2바이트를 삽입한다. 덕분에 최대 1518B이던 프레임이 1522B까지 커진다.",
+      "example": "ip -d link show eth0.10  # 리눅스 서브 인터페이스에 설정된 802.1Q VLAN ID 10 확인",
+      "pitfall": "트렁크 양쪽 스위치의 허용 VLAN 목록이나 Native VLAN(태그 없는 기본 VLAN) 설정이 어긋나면 해당 대역 통신이 조용히 끊긴다.",
       "related": ["l2_switch", "gw_port"]
     },
     "gw_port": {
       "name": "게이트웨이 포트",
       "kind": "l3",
-      "roleLine": "서브넷 간 L3 진입점",
-      "summary": "VLAN별 기본 게이트웨이 인터페이스로 프레임을 받아 L3 라우팅 단계로 넘긴다.",
+      "roleLine": "VLAN별 L2 -> L3 라우팅 진입점",
+      "summary": "서브넷의 기본 게이트웨이 IP(예: 192.168.1.1)를 가진 라우터 인터페이스(SVI/서브인터페이스)로, L2 프레임을 벗겨 L3 라우팅으로 넘긴다.",
+      "analogy": "사내 엘리베이터에서 내려 건물 밖 도로로 나가는 1층 출입문과 같다. 여기서 브로드캐스트 도메인이 끝난다.",
+      "detail": "자신의 MAC을 목적지로 둔 프레임만 수신해 L2 헤더를 제거하고 IPv4/IPv6 패킷을 라우팅 엔진에 올린다. 브로드캐스트 프레임은 게이트웨이를 넘어가지 못한다.",
+      "example": "ip route show default  # default via 192.168.1.1 dev eth0 -> 서브넷 밖 출구 확인",
+      "pitfall": "호스트에 기본 게이트웨이가 빠져 있거나 잘못된 IP로 지정되면 같은 LAN 통신은 잘 되는데 외부 인터넷·타 서브넷만 전부 먹통이 된다.",
       "related": ["vlan_trunk"]
     },
 
     "ip_packet": {
       "name": "IPv4 패킷",
       "kind": "l3",
-      "roleLine": "IP·TTL·DF 헤더 검사",
-      "summary": "출발지/목적지 IP, TTL, Don't Fragment(DF) 플래그, 체크섬을 담는 L3 전송 단위다.",
+      "roleLine": "출발지/목적지 IP · TTL · DF 헤더",
+      "summary": "서로 다른 네트워크를 건너기 위해 출발지·목적지 논리 IP 주소, 수명(TTL), 단편화 금지(DF) 플래그, 헤더 체크섬을 담은 L3 전송 단위다.",
+      "analogy": "도시와 도로명 주소(IP), 최대 환승 횟수(TTL), '상자 쪼개기 금지(DF)' 스티커가 붙은 우편 소포와 같다.",
+      "detail": "기본 헤더 크기는 20바이트이며 Protocol 필드로 내부 페이로드가 TCP(6), UDP(17), ICMP(1) 중 무엇인지 알린다. NAT이 없다면 출발지·목적지 IP는 종단 간 끝까지 유지된다.",
+      "example": "tcpdump -nn -v -c 1 'ip and tcp port 443'  # ttl 64, id, flags [DF], proto TCP (6), length 확인",
+      "pitfall": "라우팅 루프가 생기면 TTL이 홉마다 1씩 줄다가 0이 되어 폐기되고, 라우터가 ICMP Time Exceeded를 돌려준다.",
       "related": ["routing_eng"]
     },
     "routing_eng": {
       "name": "라우팅 엔진",
       "kind": "l3",
-      "roleLine": "LPM 경로 선택·TTL 감소",
-      "summary": "목적지 IP와 가장 길게 일치하는 접두사(LPM)를 찾아 출력 인터페이스와 다음 홉을 결정한다.",
+      "roleLine": "LPM 최장 접두사 선택 · TTL 감소",
+      "summary": "목적지 IP와 라우팅 테이블을 대조해 가장 구체적인 접두사(LPM)를 골라 출력 인터페이스와 다음 홉을 결정하는 L3 두뇌다.",
+      "analogy": "'한국 전체 -> 경기 분당구 -> 판교역로 10번지'처럼 가장 세부적인 주소 안내판을 우선 따르는 내비게이션과 같다.",
+      "detail": "10.10.20.11로 갈 때 0.0.0.0/0, 10.10.0.0/16, 10.10.20.0/24가 모두 일치하면 비트 수가 가장 긴 /24를 선택한다. 선택 후 TTL을 1 줄이고 IP 헤더 체크섬을 다시 계산한다.",
+      "example": "ip route get 10.10.20.11  # 커널 FIB가 실제로 선택한 via 게이트웨이와 dev 인터페이스 출력",
+      "pitfall": "비대칭 라우팅(갈 때와 올 때 경로가 다름)이 발생하면 중간 상태 추적 방화벽이나 커널 rp_filter(역방향 경로 검증)가 응답 패킷을 폐기한다.",
       "related": ["ip_packet", "nat_engine", "pmtud_ctrl"]
     },
     "nat_engine": {
       "name": "NAT / conntrack",
       "kind": "l3",
-      "roleLine": "SNAT·DNAT 상태 변환",
-      "summary": "세션 5-튜플을 기록해 나가는 패킷은 SNAT, 들어오는 패킷은 DNAT하고 응답을 역변환한다.",
+      "roleLine": "SNAT · DNAT 상태 변환",
+      "summary": "사설 IP와 공인 IP 경계에서 출발지(SNAT)나 목적지(DNAT) 주소·포트를 바꾸고, conntrack으로 응답 패킷을 자동 역변환하는 엔진이다.",
+      "analogy": "외국 거래처에 회사 대표 번호(공인 IP)로 대신 전화를 걸어 주고, 답신이 오면 통화 기록부(conntrack)를 보고 원래 직원 내선으로 연결해 주는 교환기와 같다.",
+      "detail": "NAPT(PAT) 방식은 하나의 공인 IP를 수천 대의 사설 호스트가 공유할 수 있도록 출발지 포트 번호까지 함께 매핑한다. IP/포트가 바뀌므로 IP와 TCP/UDP 체크섬을 모두 재계산한다.",
+      "example": "sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max  # conntrack 테이블 사용량 확인",
+      "pitfall": "대규모 트래픽에서 conntrack 테이블이 가득 차면(nf_conntrack: table full) 커널이 새 연결 패킷을 조용히 드롭해 간헐적 타임아웃이 발생한다.",
       "related": ["routing_eng", "next_hop"]
     },
     "pmtud_ctrl": {
       "name": "MTU / PMTUD",
       "kind": "l3",
-      "roleLine": "DF·ICMP 단편화 알림",
-      "summary": "링크 MTU보다 큰 DF 패킷을 폐기하고 송신 측에 ICMP Fragmentation Needed로 크기를 알린다.",
+      "roleLine": "DF 패킷 크기 검사 · ICMP 3/4",
+      "summary": "패킷 크기가 출구 링크의 MTU(예: 1500B 또는 터널 1400B)를 넘는지 검사하고, DF=1이면 폐기 후 ICMP로 적정 크기를 알리는 제어기다.",
+      "analogy": "높이 2.5m 굴다리(MTU 1400B) 앞에서 3m 트럭(1500B DF)을 멈춰 세우고 '2.5m 이하로 다시 실어 오세요(ICMP 3/4)'라고 알려 주는 표지판과 같다.",
+      "detail": "VPN, VXLAN, WireGuard 같은 오버레이 터널은 외곽 헤더가 추가되므로 내부 MTU가 1400~1450B로 줄어든다. ICMP가 막히면 경계에서 TCP SYN의 MSS 값을 줄이는 MSS Clamping으로 우회한다.",
+      "example": "ping -M do -s 1472 203.0.113.20  # 1472 + 28(IP+ICMP) = 1500B DF 테스트로 경로 MTU 측정",
+      "pitfall": "보안을 이유로 방화벽에서 모든 ICMP를 일괄 차단하면 PMTUD가 동작하지 않아, 작은 핑과 TCP 연결은 되면서 큰 TLS 응답만 멈추는 MTU 블랙홀이 생긴다.",
       "related": ["routing_eng", "next_hop"]
     },
     "next_hop": {
       "name": "다음 홉 링크",
       "kind": "l3",
-      "roleLine": "새 MAC 재캡슐화 송출",
-      "summary": "IP 목적지는 유지한 채 다음 홉의 MAC 주소를 새 L2 헤더에 적어 링크로 내보낸다.",
+      "roleLine": "새 MAC 재캡슐화 · 출구 송출",
+      "summary": "라우팅이 결정한 다음 홉 라우터나 최종 호스트의 MAC 주소를 새 L2 헤더에 적어 물리 인터페이스로 내보내는 출구 단계다.",
+      "analogy": "기차 환승역에서 최종 목적지 티켓(IP)은 그대로 두고, 다음 구간 열차 번호표(MAC)만 새로 갈아 끼워 출발하는 것과 같다.",
+      "detail": "패킷이 라우터를 지날 때마다 L2 출발지/목적지 MAC은 매 홉 새로 쓰이지만, NAT 구간이 아닌 한 L3 출발지/목적지 IP는 변하지 않는다.",
+      "example": "ip neigh show  # 다음 홉 게이트웨이 IP에 매핑된 MAC 주소(REACHABLE/STALE) 확인",
+      "pitfall": "다음 홉 게이트웨이 장비가 교체돼 MAC이 바뀌었는데 Gratuitous ARP가 전파되지 않으면 캐시가 만료될 때까지 수십 초간 통신이 끊길 수 있다.",
       "related": ["nat_engine", "pmtud_ctrl"]
     },
 
     "app_socket": {
       "name": "애플리케이션 소켓",
       "kind": "l4",
-      "roleLine": "포트 기반 스트림 API",
-      "summary": "IP와 포트 번호 조합으로 프로세스별 통신 버퍼를 커널 전송 계층에 연결하는 추상화다.",
+      "roleLine": "IP:포트 기반 커널 통신 창구",
+      "summary": "프로세스가 OS 커널의 TCP/UDP 네트워크 스택과 데이터를 주고받기 위해 여는 파일 디스크립터 기반 통신 엔드포인트다.",
+      "analogy": "아파트 각 세대(프로세스)가 우편물을 넣고 꺼내는 전용 우편함(포트 번호가 적힌 소켓)과 같다.",
+      "detail": "(프로토콜, 로컬 IP, 로컬 포트, 원격 IP, 원격 포트) 5-튜플로 연결을 유일하게 식별한다. 클라이언트는 32768~60999 범위의 임시(ephemeral) 포트를 자동 할당받는다.",
+      "example": "ss -tunap | head -n 15  # 호스트에 열린 모든 TCP/UDP 소켓과 담당 프로세스(PID) 확인",
+      "pitfall": "단시간에 같은 대상 IP:포트로 짧은 연결을 초당 수천 개씩 열면 로컬 임시 포트가 고갈되어 EADDRNOTAVAIL 오류가 발생한다.",
       "related": ["tcp_core", "udp_core"]
     },
     "tcp_core": {
       "name": "TCP 엔진",
       "kind": "l4",
-      "roleLine": "3-Way·순서·재전송",
-      "summary": "연결 지향 바이트 스트림으로 시퀀스 번호, ACK, 수신 버퍼를 관리해 손실을 복구한다.",
+      "roleLine": "3-Way 연결 · 순서 보장 · 재전송",
+      "summary": "연결 지향 바이트 스트림 프로토콜로, 시퀀스 번호·ACK·체크섬·재전송을 통해 패킷 유실이나 뒤바뀜 없이 데이터를 정확히 배달한다.",
+      "analogy": "쪽번호를 매긴 등기우편을 보내고 상대가 '10쪽까지 잘 받았어요(ACK)'라고 회신해야 안심하며, 빠진 쪽은 다시 보내 주는 배달 시스템과 같다.",
+      "detail": "SYN, SYN-ACK, ACK 3-Way Handshake로 초기 시퀀스 번호(ISN)와 MSS, Window Scale 옵션을 협상한다. 전송 단위는 세그먼트이며, 애플리케이션 메시지 경계는 유지하지 않는다(바이트 스트림).",
+      "example": "tcpdump -nn 'tcp[tcpflags] & (tcp-syn|tcp-fin|tcp-rst) != 0'  # 연결 수립·종료·리셋만 필터링",
+      "pitfall": "TCP는 바이트 스트림이므로 한 번 send()한 데이터가 수신 측에서 두 번으로 쪼개지거나 합쳐져 recv()될 수 있어, 앱 계층에서 길이 헤더나 구분자로 프레이밍해야 한다.",
       "related": ["app_socket", "cc_engine"]
     },
     "udp_core": {
       "name": "UDP 엔진",
       "kind": "l4",
-      "roleLine": "비연결 저지연 데이터그램",
-      "summary": "핸드셰이크와 재전송 없이 DNS나 QUIC 같은 지연 민감 트래픽을 가볍게 보낸다.",
+      "roleLine": "8바이트 경량 · 비연결 저지연",
+      "summary": "핸드셰이크·순서 보장·재전송 없이 8바이트 최소 헤더만으로 데이터그램을 즉시 송출하는 초저지연 전송 프로토콜이다.",
+      "analogy": "수신 확인 없이 엽서를 바로 우체통에 던져 넣는 것과 같다. 빠르고 가볍지만 유실되면 발신 앱이 직접 알아서 처리해야 한다.",
+      "detail": "출발지 포트(2B), 목적지 포트(2B), 길이(2B), 체크섬(2B)만 포함한다. DNS 질의, 실시간 음성/영상(WebRTC), 그리고 UDP 위에서 자체 신뢰성과 0-RTT를 구현한 QUIC(HTTP/3)의 기반이 된다.",
+      "example": "netstat -su  # UDP receive buffer errors(버퍼 부족으로 버려진 데이터그램 수) 확인",
+      "pitfall": "UDP는 연결 상태가 없어 포트에 리스너가 없을 때만 ICMP Port Unreachable이 오고, 패킷이 중간에 유실돼도 커널이 재전송해 주지 않는다.",
       "related": ["app_socket", "nic_queue"]
     },
     "cc_engine": {
       "name": "흐름·혼잡 제어",
       "kind": "l4",
-      "roleLine": "rwnd·cwnd·CUBIC 조절",
-      "summary": "수신 여유(rwnd)와 망 상태(cwnd) 중 작은 값만큼만 송신해 버퍼 넘침과 붕괴를 막는다.",
+      "roleLine": "min(rwnd, cwnd) · CUBIC / BBR",
+      "summary": "수신 측 버퍼 여유(rwnd)와 네트워크 도로 혼잡도(cwnd) 중 작은 값만큼만 전송해 수신자 넘침과 망 붕괴를 막는 속도 조절기다.",
+      "analogy": "창고 빈 공간(rwnd)과 고속도로 교통량(cwnd)을 동시에 보며 트럭 출발 대수를 조절하는 배차 관리자와 같다.",
+      "detail": "Slow Start로 시작해 손실 없이 ACK가 오면 cwnd를 키우고, 중복 ACK 3회나 타임아웃이 생기면 전송량을 줄인다. 리눅스 기본은 손실 기반 CUBIC이며, 지연·대역폭 모델 기반 BBR도 널리 쓰인다.",
+      "example": "ss -ti dst 203.0.113.20:443  # cubic/bbr, rtt, cwnd, ssthresh, retrans 실시간 조회",
+      "pitfall": "고지연·대용량(LFN) 링크에서 TCP Window Scaling이 꺼져 있거나 소켓 버퍼(rmem_max/wmem_max)가 작으면 대역폭이 남아돌아도 속도가 제한된다.",
       "related": ["tcp_core", "nic_queue"]
     },
     "nic_queue": {
       "name": "NIC 송수신 큐",
       "kind": "l2",
-      "roleLine": "세그먼트 패킹·전송",
-      "summary": "커널 소켓 버퍼에서 내려온 L4 세그먼트를 IP/이더넷 헤더로 감싸 물리 회선에 싣는다.",
+      "roleLine": "qdisc · 세그먼트 패킹 · 커널 경계",
+      "summary": "L4에서 내려온 세그먼트를 트래픽 제어 큐(qdisc)와 IP/이더넷 헤더로 감싸 NIC 하드웨어 송신 링 버퍼로 넘기는 커널 출구다.",
+      "analogy": "포장을 마친 택배 상자들을 트럭 적재함(NIC 링 버퍼)에 싣기 직전 줄 세우는 컨베이어 벨트와 같다.",
+      "detail": "리눅스 qdisc(예: fq_codel, fq)가 패킷 스케줄링과 버퍼블로트(과도한 큐 지연) 억제를 담당한다. 더블클릭하면 NIC DMA -> Ring Buffer -> NAPI -> sk_buff 커널 내부로 들어갈 수 있다.",
+      "example": "tc -s qdisc show dev eth0  # 인터페이스 송신 큐 종류와 dropped/overlimits 카운터 확인",
+      "pitfall": "송신 큐 길이가 지나치게 크면 패킷은 버려지지 않지만 대기열 지연이 수백 ms로 부풀어 오르는 버퍼블로트(Bufferbloat)가 발생한다.",
       "related": ["cc_engine", "udp_core"]
     },
 
     "dns_client": {
       "name": "DNS 해석기",
       "kind": "l7",
-      "roleLine": "재귀 캐시·TTL 관리",
-      "summary": "도메인 이름을 IP 주소로 변환해 연결 시작 전에 목적지 주소를 확정한다.",
+      "roleLine": "도메인 -> IP 해석 · TTL 캐시",
+      "summary": "브라우저나 OS 스텁 리졸버가 /etc/hosts와 로컬 캐시를 확인한 뒤 재귀 DNS에 질의해 목적지 IP를 확정하는 L7 첫 관문이다.",
+      "analogy": "전화 걸기 전에 스마트폰 연락처(캐시)를 먼저 뒤지고 없으면 안내 번호(재귀 DNS)에 묻는 과정과 같다.",
+      "detail": "glibc의 getaddrinfo()가 IPv4(A)와 IPv6(AAAA)를 함께 조회한다. 브라우저는 IPv6와 IPv4를 미세한 시차로 동시 시도해 먼저 붙는 쪽을 고르는 Happy Eyeballs(RFC 8305)를 쓴다.",
+      "example": "getent ahosts api.example.com  # OS가 /etc/hosts와 /etc/resolv.conf를 거쳐 얻는 실제 IP 확인",
+      "pitfall": "쿠버네티스 등에서 ndots:5 설정 때문에 외부 도메인 하나를 조회할 때마다 내부 검색 도메인으로 4~5번 헛질의가 나가 DNS 지연과 부하가 폭증할 수 있다.",
       "related": ["tls_layer"]
     },
     "tls_layer": {
       "name": "TLS 1.3 계층",
       "kind": "security",
-      "roleLine": "1-RTT 키 교환·인증서",
-      "summary": "SNI로 호스트명을 알리고 서버 인증서를 검증한 뒤 대칭키로 이후 L7 데이터를 암호화한다.",
+      "roleLine": "1-RTT 키 교환 · 인증서 · 암호화",
+      "summary": "TCP 연결 위에서 단 1-RTT 만에 서버 신원을 검증하고 대칭 세션키를 합의해 이후 모든 HTTP 트래픽을 암호화하는 보안 계층이다.",
+      "analogy": "대화 시작 전 신분증(인증서)을 확인하고 둘만 아는 암호 수첩(세션키)을 1번 왕복 만에 맞춘 뒤 속삭이는 것과 같다.",
+      "detail": "TLS 1.2(2-RTT)보다 왕복을 절반으로 줄였고, 취약한 RSA 키 교환과 CBC 모드를 제거해 전방 비밀성(ECDHE)과 AEAD 암호화(AES-GCM, ChaCha20)만 허용한다.",
+      "example": "openssl s_client -connect api.example.com:443 -servername api.example.com -tls1_3",
+      "pitfall": "서버에 중간 인증서(Intermediate CA) 체인을 빠뜨리면 브라우저는 캐시로 통과할 수 있지만 curl·백엔드 SDK에서는 SSL verify error가 터진다.",
       "related": ["dns_client", "http_codec"]
     },
     "http_codec": {
-      "name": "HTTP/1.1 · h2",
+      "name": "HTTP/1.1 · h2 · h3",
       "kind": "l7",
-      "roleLine": "메서드·헤더·멀티플렉싱",
-      "summary": "ALPN으로 협상된 버전에 따라 요청·응답 메시지 또는 다중 스트림 프레임을 인코딩한다.",
+      "roleLine": "메서드 · 헤더 · 스트림 멀티플렉싱",
+      "summary": "ALPN으로 협상된 버전에 따라 텍스트 요청/응답(HTTP/1.1) 또는 바이너리 다중 스트림 프레임(HTTP/2, HTTP/3)을 인코딩한다.",
+      "analogy": "HTTP/1.1이 1차선 도로에서 앞차가 끝나야 다음 차가 가는 방식이라면, HTTP/2는 다차선으로 여러 요청을 동시에 싣는 고속도로와 같다.",
+      "detail": "HTTP/2는 HPACK 헤더 압축과 단일 TCP 위 멀티플렉싱을 지원한다. 다만 TCP 패킷 하나가 유실되면 모든 스트림이 멈추는 TCP HOL 블로킹이 남아 있어 HTTP/3(QUIC)가 이를 해결했다.",
+      "example": "curl -sI --http2 https://api.example.com/health  # HTTP/2 200 응답과 헤더 확인",
+      "pitfall": "HTTP/1.1에서 Keep-Alive 연결 재사용을 끄면 요청마다 TCP+TLS 핸드셰이크를 새로 맺어 지연과 CPU 사용량이 급증한다.",
       "related": ["tls_layer", "rev_proxy"]
     },
     "rev_proxy": {
       "name": "리버스 프록시",
       "kind": "proxy",
-      "roleLine": "TLS 종료·502 감지",
-      "summary": "외부 연결을 받아 업스트림 풀로 분배하며, 백엔드 다운이나 지연 시 502/504를 반환한다.",
+      "roleLine": "TLS 종료 · L7 라우팅 · 502/504 감지",
+      "summary": "외부 클라이언트 요청을 대리 수신해 TLS를 종료하고 Host·경로·헤더 규칙에 따라 건강한 업스트림 서버로 전달하는 L7 중계기다.",
+      "analogy": "손님 주문을 받아 주방 상황에 맞춰 빈 화구로 분배하고, 주방이 멈추면 정중히 사과 안내(502/504)를 내보내는 홀 매니저와 같다.",
+      "detail": "X-Forwarded-For 헤더로 원본 클라이언트 IP를 백엔드에 전달하고, 주기적 헬스 체크로 장애 인스턴스를 풀에서 자동 제외한다.",
+      "example": "curl -v https://api.example.com/health  # 502면 업스트림 연결 거부/리셋, 504면 업스트림 응답 타임아웃",
+      "pitfall": "프록시의 upstream keepalive 타임아웃이 백엔드 앱의 keepalive 타임아웃보다 길면, 막 닫힌 소켓에 요청을 보냈다가 간헐적 502가 발생한다.",
       "related": ["http_codec", "origin_app"]
     },
     "origin_app": {
       "name": "오리진 앱",
       "kind": "app",
-      "roleLine": "비즈니스 로직·응답",
-      "summary": "사설 포트에서 HTTP 요청을 처리해 상태 코드와 JSON/HTML 본문을 생성한다.",
+      "roleLine": "비즈니스 로직 · HTTP 응답 생성",
+      "summary": "리버스 프록시 뒤 사설 포트(예: 8080)에서 실제 API 로직과 DB 조회를 수행해 HTTP 상태 코드와 본문을 생성하는 서버 프로세스다.",
+      "analogy": "실제 주문 내용을 조리해 완성된 접시(JSON/HTML 응답)를 내놓는 최종 작업 공간이다.",
+      "detail": "TLS 암호화 부담을 앞단 프록시에 넘겨 애플리케이션 CPU를 비즈니스 로직에 집중시킨다. 헬스 체크 엔드포인트(/health)로 자신의 준비 상태를 알린다.",
+      "example": "curl -i http://10.10.20.11:8080/health  # 프록시를 거치지 않고 내부 호스트에서 직접 정상 응답 검증",
+      "pitfall": "앱 스레드풀이나 DB 커넥션 풀이 고갈되면 프로세스는 살아 있어도 응답이 밀려 앞단 프록시에서 504 Gateway Timeout이 연쇄 발생한다.",
       "related": ["rev_proxy"]
     },
 
     "igw_edge": {
       "name": "Internet Gateway",
       "kind": "l3",
-      "roleLine": "VPC 공인 출입구·NAT",
-      "summary": "VPC와 외부 인터넷 사이에서 탄력적 공인 IP와 사설 IP를 1:1 매핑하는 경계 게이트웨이다.",
+      "roleLine": "VPC 공인 출입구 · 1:1 NAT · L4 인입",
+      "summary": "VPC 내부와 외부 인터넷 사이를 연결하며 탄력적 공인 IP(EIP)와 인스턴스 사설 IP를 1:1 매핑하는 수평 확장형 경계 게이트웨이다.",
+      "analogy": "단지 전체가 바깥 국도로 나가는 유일한 정문 톨게이트와 같다. 정문 안내 표지판(라우트 테이블)에 등록된 차만 통과한다.",
+      "detail": "IGW 자체는 대역폭 병목이 없도록 분산 구현되어 있으며, 퍼블릭 서브넷의 0.0.0.0/0 경로가 IGW를 가리킬 때 외부와 양방향 통신이 열린다. 더블클릭하면 앞단 L4 로드밸런서 내부 구조도 살펴볼 수 있다.",
+      "example": "aws ec2 describe-route-tables  # 0.0.0.0/0 -> igw-xxxx 경로 존재 여부 확인",
+      "pitfall": "인스턴스에 공인 IP를 붙여 놓았더라도 속한 서브넷 라우트 테이블에 IGW 경로가 빠져 있으면 외부 접속이 전혀 열리지 않는다.",
       "related": ["nacl_gate", "nat_gw"]
     },
     "nacl_gate": {
       "name": "NACL",
       "kind": "security",
-      "roleLine": "서브넷 stateless 필터",
-      "summary": "인바운드·아웃바운드와 임시 포트(1024-65535) 응답을 각각 명시해야 하는 서브넷 방화벽이다.",
+      "roleLine": "서브넷 경계 Stateless 필터",
+      "summary": "서브넷 출입구에서 규칙 번호 순서대로 패킷을 허용(ALLOW)하거나 명시적 거부(DENY)하는 비상태형(Stateless) 방화벽이다.",
+      "analogy": "들어올 때와 나갈 때 모두 매번 새로 신분증을 검사하는 엄격한 구역 검문소와 같다.",
+      "detail": "상태를 기억하지 않으므로 인바운드 443을 열었더라도 응답이 돌아나갈 아웃바운드 임시 포트(1024-65535)를 반드시 허용해야 한다. 특정 악성 IP 대역을 명시적으로 DENY할 때 유용하다.",
+      "example": "Inbound Rule #100: ALLOW TCP 443 | Outbound Rule #100: ALLOW TCP 1024-65535",
+      "pitfall": "Security Group만 생각하고 NACL 아웃바운드 임시 포트를 닫아 두면 SYN은 서버에 닿지만 SYN-ACK가 서브넷 경계에서 버려져 타임아웃이 난다.",
       "related": ["igw_edge", "sg_filter"]
     },
     "sg_filter": {
       "name": "Security Group",
       "kind": "security",
-      "roleLine": "인스턴스 stateful 규칙",
-      "summary": "허용된 인바운드 연결의 응답 트래픽을 자동 추적해 통과시키는 가상 NIC 방화벽이다.",
+      "roleLine": "인스턴스 단위 Stateful 방화벽",
+      "summary": "가상 NIC(ENI)에 붙어 허용 규칙만 정의하고, 한 번 허용된 연결의 응답 트래픽은 상태를 기억해 자동 통과시키는 방화벽이다.",
+      "analogy": "초대장 있는 손님을 들여보내면 나갈 때는 별도 허가 없이 자동 통과시켜 주는 회원제 라운지 보안과 같다.",
+      "detail": "기본적으로 모든 인바운드를 차단(암묵적 거부)하고 필요한 포트나 다른 Security Group ID만 허용한다. IP 대신 SG ID를 소스로 지정하면 오토스케일링 시 IP가 바뀌어도 규칙을 고칠 필요가 없다.",
+      "example": "Inbound: TCP 443 from 0.0.0.0/0 | App SG Inbound: TCP 8080 from sg-proxy",
+      "pitfall": "SG는 명시적 DENY 규칙을 지원하지 않는다. 특정 공격자 IP 하나만 차단하려면 NACL이나 WAF를 사용해야 한다.",
       "related": ["nacl_gate", "priv_workload"]
     },
     "nat_gw": {
       "name": "NAT Gateway",
       "kind": "l3",
-      "roleLine": "사설망 아웃바운드 SNAT",
-      "summary": "외부에서 직접 접근할 수 없는 사설 서브넷 인스턴스가 인터넷으로 나가도록 출발지 IP를 바꾼다.",
+      "roleLine": "사설망 아웃바운드 전용 SNAT",
+      "summary": "공인 IP가 없는 사설 서브넷 서버가 패키지 업데이트나 외부 API 호출을 할 수 있도록 출발지를 공인 IP로 바꿔 주는 단방향 SNAT 게이트웨이다.",
+      "analogy": "외부에서 걸려 오는 전화는 받지 않고, 내부 직원이 바깥으로 거는 발신 전화만 대표 번호로 연결해 주는 단방향 전화국과 같다.",
+      "detail": "퍼블릭 서브넷에 배치되어 IGW로 나간다. 사설 서브넷의 기본 경로(0.0.0.0/0)를 NAT GW로 잡으면 외부의 무단 인바운드 접근을 원천 차단하면서도 아웃바운드 통신을 유지할 수 있다.",
+      "example": "프라이빗 서브넷 RT: 0.0.0.0/0 -> nat-0123456789abcdef0",
+      "pitfall": "단일 NAT GW의 공인 IP 하나당 같은 목적지 IP:포트로 열 수 있는 동시 연결은 약 55,000개로 제한되어 SNAT 포트 고갈(Port Allocation Error)이 날 수 있다.",
       "related": ["priv_workload", "igw_edge"]
     },
     "priv_workload": {
       "name": "사설 워크로드",
       "kind": "app",
-      "roleLine": "내부 서브넷 앱 노드",
-      "summary": "공인 IP 없이 VPC 내부에 배치된 서버로, 외부 호출 시 NAT GW 경로를 이용한다.",
+      "roleLine": "공인 IP 없는 내부 서브넷 노드",
+      "summary": "외부 인터넷에 직접 노출되지 않고 앞단 로드밸런서·프록시·NAT GW를 통해서만 통신하는 보안 격리형 앱·DB 서버다.",
+      "analogy": "외부인이 직접 들어올 수 없는 보안 구역 안쪽에서 정해진 통로(프록시·NAT)로만 물건을 주고받는 금고실 작업자와 같다.",
+      "detail": "사설 IP(RFC 1918: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)만 할당받는다. 장애 진단 시 배스천 호스트나 SSM 세션 매니저를 통해 내부에서 `ss`와 `curl`로 직접 점검한다.",
+      "example": "ip -4 addr show eth0  # inet 10.10.20.11/24 (사설 IP만 보유)",
+      "pitfall": "사설 워크로드가 S3나 컨테이너 레지스트리를 대량 호출할 때 VPC 엔드포인트 없이 NAT GW를 타면 불필요한 NAT 데이터 처리 비용이 폭증한다.",
       "related": ["sg_filter", "nat_gw"]
+    },
+
+    "edge_as": {
+      "name": "출발지 ISP · Edge AS",
+      "kind": "l3",
+      "roleLine": "가입자망 · 자율 시스템(AS) 경계",
+      "summary": "가정·기업의 NAT 라우터를 인터넷 백본에 연결하고, 가입자 트래픽을 피어링 또는 트랜짓 경로로 실어 나르는 ISP 자율 시스템이다.",
+      "analogy": "동네 도로에서 올라온 차들을 받아 인근 도시 직통 도로(IXP)나 전국 고속도로(Tier-1)로 올려 보내는 지역 관문과 같다.",
+      "detail": "각 ISP는 고유한 AS 번호(ASN, 예: AS4766)와 공인 IP 블록을 관리하며, BGP 라우터에서 목적지 접두사에 대한 최적의 외부 경로를 선택한다.",
+      "example": "whois -h whois.radb.net 203.0.113.0/24  # 공인 IP 대역을 광고하는 Origin ASN 조회",
+      "pitfall": "로컬 ISP의 BGP 라우팅 정책이나 해외망 대역폭 혼잡 때문에 같은 목적지라도 통신사마다 RTT와 속도가 크게 달라질 수 있다.",
+      "related": ["ixp_peering", "tier1_transit"]
+    },
+    "ixp_peering": {
+      "name": "IXP 피어링 포인트",
+      "kind": "l3",
+      "roleLine": "AS 간 직접 상호접속 · 홉 단축",
+      "summary": "여러 ISP, 클라우드, CDN 사업자가 한 거대 L2 스위치 패브릭에 모여 상위 트랜짓을 거치지 않고 트래픽을 직접 교환하는 인터넷 교환소다.",
+      "analogy": "서울 본사를 거치지 않고 인접한 두 도시가 직통 셔틀을 바로 맞대어 환승 시간과 통행료를 줄이는 환승 센터와 같다.",
+      "detail": "BGP에서 트랜짓보다 직접 피어링 경로에 높은 Local Preference를 부여해 비용을 절감하고 RTT를 수 ms 수준으로 낮춘다.",
+      "example": "traceroute -n 1.1.1.1  # 2~3홉 만에 국내 IXP를 거쳐 2~5ms 초저지연 도달",
+      "pitfall": "특정 IXP 포트가 포화되거나 BGP 세션이 흔들리면(Flapping) 트래픽이 갑자기 고비용·고지연 트랜짓 경로로 우회된다.",
+      "related": ["edge_as", "anycast_cdn"]
+    },
+    "tier1_transit": {
+      "name": "Tier-1 트랜짓 백본",
+      "kind": "l3",
+      "roleLine": "전 세계 Default-Free BGP 망",
+      "summary": "기본 경로(0.0.0.0/0) 없이 전 세계 모든 공인 IP 접두사(약 95만 개 이상)를 BGP 풀 테이블로 보유하고 대륙 간 트래픽을 중계하는 최상위 망이다.",
+      "analogy": "어느 나라 공항이든 연결되는 글로벌 허브 항공사 연합과 같다. 직항(IXP)이 없는 먼 목적지는 반드시 이곳을 경유한다.",
+      "detail": "eBGP로 인접 AS와 경로를 주고받으며 루프 방지를 위해 AS_PATH에 자신의 ASN을 덧붙인다. RPKI(ROA) 검증으로 잘못된 경로 광고를 차단한다.",
+      "example": "show bgp ipv4 unicast 203.0.113.0/24  # AS_PATH: 3356 15169, MED, LocalPref 확인",
+      "pitfall": "RPKI 검증이 미비한 구간에서 잘못된 더 구체적인 접두사(/24)가 광고되면 전 세계 트래픽이 엉뚱한 AS로 빨려 들어가는 BGP 하이재킹이 일어난다.",
+      "related": ["edge_as", "anycast_cdn"]
+    },
+    "anycast_cdn": {
+      "name": "Anycast / CDN 엣지 PoP",
+      "kind": "l7",
+      "roleLine": "동일 IP 다중 거점 · 최단 경로 응답",
+      "summary": "전 세계 수백 개 도시에 배치된 엣지 서버가 동일한 공인 IP 대역을 BGP로 동시 광고해 사용자가 가장 가까운 PoP에 자동 접속하게 한다.",
+      "analogy": "전국 어디서 119를 눌러도 가장 가까운 지역 소방서로 연결되는 것과 같은 원리다.",
+      "detail": "DNS(1.1.1.1, 8.8.8.8)와 글로벌 CDN의 핵심 기반이다. 가까운 엣지에서 TCP·TLS 핸드셰이크를 끝내고 정적 자산은 캐시에서 바로 응답해 RTT를 극적으로 줄인다.",
+      "example": "curl -sI https://example.com | grep -iE 'cf-ray|x-cache|age'  # 응답한 엣지 PoP 위치와 캐시 히트 확인",
+      "pitfall": "BGP 경로가 통신 중에 다른 PoP로 갑자기 바뀌면 기존 TCP 세션 상태가 새 PoP에 없어 연결이 RST로 끊길 수 있다.",
+      "related": ["ixp_peering", "tier1_transit", "origin_as"]
+    },
+    "origin_as": {
+      "name": "목적지 AS · 오리진 DC",
+      "kind": "service",
+      "roleLine": "최종 서비스망 · 캐시 미스 회수",
+      "summary": "CDN 엣지에 캐시되지 않은 동적 API 요청이나 직접 접속 트래픽이 최종 도착하는 기업 온프레미스 데이터센터 또는 클라우드 VPC 자율 시스템이다.",
+      "analogy": "동네 편의점(CDN 엣지)에 재고가 없는 맞춤 상품을 주문할 때 본사 중앙 공장(오리진)으로 연결되는 구조와 같다.",
+      "detail": "엣지 PoP과 오리진 사이에는 전용선이나 장수명 Keep-Alive 연결 풀을 유지해 매번 새 TCP/TLS 핸드셰이크를 맺는 비용을 줄인다.",
+      "example": "curl -H 'Cache-Control: no-cache' -w 'ttfb:%{time_starttransfer}s\\n' -o /dev/null -s https://api.example.com",
+      "pitfall": "CDN 캐시 키 설정을 잘못해 모든 요청이 오리진으로 쏟아지면(Cache Stampede) 오리진 DC가 순식간에 과부하로 마비된다.",
+      "related": ["anycast_cdn"]
     },
 
     "frame_parser": {
       "name": "프레임 파서",
       "kind": "l2",
-      "roleLine": "헤더·FCS 무결성 검증",
-      "summary": "도착한 프레임의 출발지/목적지 MAC, EtherType, VLAN 태그, 오류 체크섬을 읽는다.",
+      "roleLine": "MAC · EtherType · FCS 무결성 검증",
+      "summary": "스위치 포트로 들어온 이더넷 프레임의 앞뒤에서 목적지·출발지 MAC, 802.1Q 태그, EtherType, 그리고 끝부분 FCS 오류 체크섬을 검증한다.",
+      "analogy": "물류 센터 입구에서 택배 상자의 송장 번호를 스캔하고 파손 여부(FCS)를 먼저 걸러 내는 자동 검수 스캐너와 같다.",
+      "detail": "최소 프레임 크기(64B) 미만인 Runt 프레임이나 MTU 초과 Giant 프레임, CRC 불일치 프레임은 테이블 조회 전에 즉시 폐기해 불량 데이터가 퍼지는 것을 막는다.",
+      "example": "ethtool -S eth0 | grep -E 'crc|align|length'  # L2 프레임 파싱 오류 카운터 확인",
+      "pitfall": "점보 프레임(MTU 9000)을 서버에만 켜고 중간 스위치에 켜지 않으면 프레임 파서가 모든 대용량 프레임을 Giant 오류로 버린다.",
       "related": ["mac_table", "arp_cache"]
     },
     "mac_table": {
       "name": "MAC 학습 테이블",
       "kind": "table",
-      "roleLine": "MAC↔포트·에이징 타이머",
-      "summary": "출발지 MAC과 수신 포트를 저장하고 미등록 목적지면 같은 VLAN 전체 포트로 플러딩한다.",
+      "roleLine": "MAC <-> 포트 매핑 · 에이징 타이머",
+      "summary": "스위치가 프레임의 출발지 MAC과 수신 포트를 (VLAN, MAC -> Port) 형태로 기록하고, 목적지 MAC을 조회해 출력 포트를 고르는 고속 메모리다.",
+      "analogy": "손님이 들어올 때마다 좌석 번호를 화이트보드에 적어 두고, 다음 배달 때는 이름만 보고 바로 찾아가는 좌석 배치표와 같다.",
+      "detail": "고속 하드웨어 CAM/TCAM 메모리에 저장돼 수 나노초 만에 조회된다. 목적지 MAC이 없거나 브로드캐스트(ff:ff:ff:ff:ff:ff)이면 수신 포트를 제외한 같은 VLAN 전체로 플러딩한다.",
+      "example": "bridge fdb show dev br0  # 각 MAC 주소가 어느 포트에 연결됐는지와 permanent/stale 상태 확인",
+      "pitfall": "스위치 CAM 테이블 용량이 공격(MAC Flooding)이나 과밀 가상 머신으로 가득 차면 스위치가 허브처럼 모든 트래픽을 플러딩해 성능과 보안이 동시에 무너진다.",
       "related": ["frame_parser", "tag_8021q"]
     },
     "arp_cache": {
       "name": "ARP 캐시",
       "kind": "table",
-      "roleLine": "IP↔MAC 이웃 매핑",
-      "summary": "ip neigh로 확인되는 최근 해석 결과이며 TTL 만료 전까지 브로드캐스트를 생략한다.",
+      "roleLine": "IP <-> MAC 이웃 테이블 (ip neigh)",
+      "summary": "최근 ARP로 알아낸 같은 서브넷 이웃의 IP-MAC 매핑을 커널 메모리에 보관해 매 패킷마다 브로드캐스트하는 낭비를 없앤다.",
+      "analogy": "한 번 알아낸 동료의 자리 번호를 모니터 옆 포스트잇에 붙여 두고 한동안 다시 묻지 않는 것과 같다.",
+      "detail": "리눅스 이웃 테이블은 REACHABLE -> STALE -> DELAY -> PROBE 상태 머신으로 캐시 신선도를 관리한다. 통신이 활발한 상대는 상위 계층 확인으로 브로드캐스트 없이 유지된다.",
+      "example": "ip neigh show  # 192.168.1.1 dev eth0 lladdr 00:50:56:c0:00:01 REACHABLE",
+      "pitfall": "VIP 페일오버(Keepalived/VRRP) 시 새 마스터가 Gratuitous ARP를 보내지 않으면 주변 호스트의 오래된 ARP 캐시 때문에 트래픽이 죽은 노드로 계속 간다.",
       "related": ["frame_parser", "tag_8021q"]
     },
     "tag_8021q": {
       "name": "802.1Q 태거",
       "kind": "l2",
-      "roleLine": "VID 삽입·제거·분리",
-      "summary": "트렁크 포트 송출 시 VLAN ID 태그를 넣고 액세스 포트 전달 전 제거해 격리를 유지한다.",
+      "roleLine": "VID 삽입 · 제거 · 브로드캐스트 격리",
+      "summary": "트렁크 포트로 나갈 때 4바이트 802.1Q VLAN 태그를 붙이고, 일반 단말이 꽂힌 액세스 포트로 나갈 때 태그를 떼어 내는 처리기다.",
+      "analogy": "공항 수하물 환승 시 노선 바코드 태그를 붙였다가 최종 수취대에 내놓기 전에 떼어 주는 분류 장치와 같다.",
+      "detail": "태그 안의 12비트 VID(1~4094)로 하나의 물리 스위치에서 개발망·운영망·관리망을 논리적으로 완전히 분리한다. 3비트 PCP 필드는 L2 QoS 우선순위(음성/제어 트래픽)에 쓰인다.",
+      "example": "tcpdump -enn -i eth0 vlan  # ethertype 802.1Q (0x8100), vlan 10 태그가 붙은 프레임 확인",
+      "pitfall": "일반 서버 NIC가 VLAN 태그를 이해하지 못하는데 스위치 포트를 액세스 대신 트렁크(Tagged)로 설정하면 모든 프레임이 무시된다.",
       "related": ["mac_table", "arp_cache"]
     },
 
     "bgp_rib": {
       "name": "BGP RIB",
       "kind": "table",
-      "roleLine": "AS 경로·정책 기반 학습",
-      "summary": "인접 AS에서 받은 경로 접두사와 AS_PATH를 비교해 최적 경로를 FIB로 내려보낸다.",
+      "roleLine": "AS 경로 정책 비교 · 최적 경로 선출",
+      "summary": "인접 AS들로부터 받은 모든 BGP 경로 후보(Adj-RIB-In)를 저장하고 LocalPref·AS_PATH·MED 규칙으로 최적 경로를 고르는 제어 평면 데이터베이스다.",
+      "analogy": "여러 여행사가 보내온 항공편 노선표를 전부 모아 두고 가격·환승 횟수·신뢰도를 비교해 최종 추천 노선을 뽑는 본사 기획실과 같다.",
+      "detail": "RIB(Routing Information Base)는 제어 평면에 있고, 여기서 선출된 최선 경로만 데이터 평면의 고속 포워딩 테이블(FIB/LPM 트라이)로 내려간다.",
+      "example": "vtysh -c 'show ip bgp summary'  # FRR/BGP 네이버 상태(Established)와 수신된 접두사 개수 확인",
+      "pitfall": "BGP 세션이 끊어졌다 붙기를 반복(Flapping)하면 RIB 재계산과 FIB 갱신이 폭주해 라우터 CPU가 치솟고 패킷 손실이 번진다.",
       "related": ["lpm_trie"]
     },
     "lpm_trie": {
       "name": "LPM 라우팅 테이블",
       "kind": "table",
-      "roleLine": "최장 접두사 일치 조회",
-      "summary": "더 구체적인 서브넷(/24 > /16 > /0)을 우선 매칭해 출력 인터페이스와 게이트웨이를 고른다.",
+      "roleLine": "최장 접두사 일치(FIB) 고속 조회",
+      "summary": "목적지 IP의 상위 비트를 트리(Radix/Trie) 구조로 탐색해 가장 길게 일치하는 서브넷(/32 > /24 > /16 > /0)의 다음 홉을 찾아내는 포워딩 표다.",
+      "analogy": "우편번호 앞자리부터 한 자리씩 좁혀 가며 가장 구체적인 배달 구역을 순식간에 찾는 자동 분류기와 같다.",
+      "detail": "리눅스 커널은 LC-Trie(Level-Compressed Trie)를 사용해 수십만 개 경로 속에서도 패킷당 수십 나노초 만에 최적 경로를 찾는다.",
+      "example": "ip route show table main  # 더 구체적인 /24 경로가 0.0.0.0/0 기본 경로보다 항상 우선 적용됨",
+      "pitfall": "VPN 클라이언트가 /1 경로(0.0.0.0/1 + 128.0.0.0/1) 두 개를 추가하면 기존 0.0.0.0/0 기본 경로보다 길어 모든 트래픽이 VPN으로 빨려 들어간다.",
       "related": ["bgp_rib", "conntrack_tbl"]
     },
     "conntrack_tbl": {
       "name": "conntrack 테이블",
       "kind": "table",
-      "roleLine": "NAT 5-튜플 상태 매핑",
-      "summary": "원본·응답 패킷의 변환 IP/포트와 TCP 상태를 기억해 역방향 패킷을 정확히 되돌린다.",
+      "roleLine": "NAT 5-튜플 · 양방향 연결 상태표",
+      "summary": "리눅스 넷필터가 활성 TCP/UDP/ICMP 세션의 원본 5-튜플과 변환된 5-튜플을 해시 테이블에 기록해 방화벽 상태 추적과 NAT 역변환을 가능하게 한다.",
+      "analogy": "손님과 직원 사이를 중계하는 통역사가 'A 손님 <-> B 담당자' 짝을 메모해 두고 답장이 오면 바로 제자리에 전달하는 대장과 같다.",
+      "detail": "연결의 첫 패킷에서만 iptables NAT 규칙을 평가해 conntrack 엔트리를 만들고, 이후 같은 세션의 모든 패킷은 규칙 전체를 다시 타지 않고 conntrack 조회만으로 고속 변환한다.",
+      "example": "conntrack -L -p tcp --dport 443  # 원본(src/dst)과 응답 기대(reply src/dst) 튜플 대조",
+      "pitfall": "NAT 규칙을 방금 수정했는데도 기존 연결에 반영되지 않는 이유는 이미 생성된 conntrack 엔트리가 만료 전까지 옛 매핑을 계속 쓰기 때문이다.",
       "related": ["lpm_trie", "egress_encap"]
     },
     "egress_encap": {
       "name": "출구 재캡슐화",
       "kind": "l3",
-      "roleLine": "TTL 감소·체크섬 재계산",
-      "summary": "IPv4 헤더 체크섬과 새 L2 MAC 헤더를 갱신한 뒤 MTU 이내인지 검사해 송출한다.",
+      "roleLine": "TTL -1 · 체크섬 갱신 · 새 MAC 포장",
+      "summary": "경로와 NAT 변환이 확정된 IP 패킷의 TTL을 1 줄이고 체크섬을 재계산한 뒤, 출구 링크의 새 L2 MAC 헤더로 다시 감싸 MTU 검사 후 송출한다.",
+      "analogy": "환승 센터에서 기존 겉봉투를 버리고 다음 구간 배송 주소(새 MAC)를 붙인 뒤 무게 제한(MTU)을 최종 확인해 트럭에 싣는 마감 작업과 같다.",
+      "detail": "TTL이 1에서 0이 되면 패킷을 폐기하고 출발지로 ICMP Time Exceeded를 돌려준다. 이것이 바로 traceroute가 중간 홉 IP를 하나씩 알아내는 원리다.",
+      "example": "tcpdump -enn 'host 203.0.113.20'  # 라우터 진입 전후로 MAC 주소와 TTL(64 -> 63)이 바뀐 것 확인",
+      "pitfall": "IP 헤더나 NAT 주소를 바꾼 뒤 체크섬 재계산(또는 NIC 하드웨어 체크섬 오프로드)이 어긋나면 다음 홉에서 패킷이 조용히 버려진다.",
       "related": ["conntrack_tbl"]
     },
 
     "tcp_fsm": {
       "name": "TCP 상태 머신",
       "kind": "l4",
-      "roleLine": "SYN·ESTABLISHED·TIME_WAIT",
-      "summary": "연결 생성부터 정상 전송, 4-Way 종료까지의 허용 전이와 타이머를 관리한다.",
+      "roleLine": "CLOSED -> ESTAB -> TIME_WAIT 전이",
+      "summary": "하나의 TCP 소켓이 연결 수립(SYN_SENT/SYN_RCVD), 정상 통신(ESTABLISHED), 4-Way 종료(FIN_WAIT/TIME_WAIT/CLOSE_WAIT)를 거치는 상태 규칙이다.",
+      "analogy": "전화 통화의 '대기 -> 발신음 -> 통화 중 -> 끊는 중 -> 통화 종료'처럼 각 단계에서 허용되는 행동과 기다릴 시간을 정해 둔 절차표와 같다.",
+      "detail": "능동 종료 측이 머무는 TIME_WAIT(2MSL, 리눅스 기본 60초)는 네트워크에 늦게 떠돌던 옛 패킷이 새 연결에 섞이는 것을 막는다. 더블클릭하면 전체 TCP 상태 머신(ST-01)을 탐색할 수 있다.",
+      "example": "ss -tan | awk 'NR>1 {print $1}' | sort | uniq -c  # 호스트의 TCP 상태별 소켓 분포 집계",
+      "pitfall": "CLOSE_WAIT가 수천 개씩 쌓인다면 네트워크 문제가 아니라, 상대가 연결을 끊었는데 내 애플리케이션 코드가 socket.close()를 호출하지 않은 버그다.",
       "related": ["rwnd_buf", "cwnd_ctrl"]
     },
     "rwnd_buf": {
       "name": "수신 윈도우 (rwnd)",
       "kind": "table",
-      "roleLine": "수신 버퍼 여유 통지",
-      "summary": "상대방이 즉시 받아 둘 수 있는 남은 바이트 수를 ACK 헤더에 실어 흐름 속도를 조절한다.",
+      "roleLine": "수신 버퍼 여유 · 흐름 제어",
+      "summary": "수신 호스트가 지금 당장 커널 수신 버퍼에 더 받아들일 수 있는 남은 바이트 수를 매 ACK 헤더의 Window 필드에 실어 송신 측에 알린다.",
+      "analogy": "식당 주방이 홀에 '지금 주문 3건만 더 받을 수 있어요(rwnd)'라고 알려 줘 주문서가 쌓여 넘치지 않게 조절하는 것과 같다.",
+      "detail": "애플리케이션이 recv()로 데이터를 빨리 빼 가지 않으면 수신 버퍼가 차면서 rwnd가 0(Zero Window)이 되고, 송신 측은 전송을 멈춘 채 주기적으로 Zero Window Probe만 보낸다.",
+      "example": "tcpdump -nn 'tcp port 443' | grep 'win 0'  # 수신 측 앱 병목으로 인한 TCP Zero Window 포착",
+      "pitfall": "네트워크 회선은 멀쩡한데 전송이 멈추고 tcpdump에 win 0이 뜬다면, 네트워크가 아니라 수신 서버 앱의 CPU/GC/디스크 병목을 점검해야 한다.",
       "related": ["tcp_fsm", "dup_ack_det"]
     },
     "cwnd_ctrl": {
       "name": "혼잡 윈도우 (cwnd)",
       "kind": "l4",
-      "roleLine": "Slow Start·CUBIC 감소",
-      "summary": "손실 신호가 없으면 창을 키우고, 중복 ACK나 타임아웃이 생기면 전송량을 줄인다.",
+      "roleLine": "Slow Start · CUBIC / BBR 혼잡 제어",
+      "summary": "중간 네트워크 라우터 큐가 넘치지 않도록 ACK 도착 패턴과 손실·RTT 신호를 보고 송신 측이 스스로 유지하는 비행 중 데이터(In-Flight) 한도다.",
+      "analogy": "고속도로 앞차가 브레이크를 밟으면(손실·지연) 속도를 확 줄이고, 길이 뚫리면 서서히 가속하는 방어 운전 감각과 같다.",
+      "detail": "초기 cwnd는 보통 10 MSS(약 14.6KB)로 시작해 Slow Start 동안 RTT마다 두 배씩 늘어난다. 패킷 손실이 감지되면 ssthresh를 낮추고 cwnd를 축소해 혼잡 붕괴를 예방한다.",
+      "example": "ss -ti | grep -oE 'cwnd:[0-9]+|ssthresh:[0-9]+|rtt:[0-9./]+'  # 소켓별 혼잡 창 크기 변화 관찰",
+      "pitfall": "무선망이나 해외 링크에서 1%만 패킷 손실이 생겨도 손실 기반 알고리즘(CUBIC)은 혼잡으로 판단해 cwnd를 계속 깎아 처리량이 급락한다.",
       "related": ["tcp_fsm", "dup_ack_det"]
     },
     "dup_ack_det": {
       "name": "Fast Retransmit",
       "kind": "l4",
-      "roleLine": "3x Dup ACK 즉시 복구",
-      "summary": "중간 세그먼트가 빠졌을 때 같은 ACK 3회를 감지해 긴 RTO를 기다리지 않고 재전송한다.",
+      "roleLine": "3x Dup ACK · SACK 즉시 복구",
+      "summary": "중간 세그먼트가 유실됐을 때 긴 재전송 타임아웃(RTO, 최소 200ms+)을 기다리지 않고 같은 번호의 중복 ACK 3회를 받자마자 즉시 재전송한다.",
+      "analogy": "책 1, 2, 4, 5, 6쪽을 받은 독자가 '3쪽 주세요!'를 세 번 연속 외치면, 발송자가 마감 시간까지 기다리지 않고 바로 3쪽을 다시 보내 주는 것과 같다.",
+      "detail": "SACK(Selective ACK) 옵션이 켜져 있으면 수신 측이 '3쪽은 빠졌지만 4~6쪽은 이미 받았다'고 정확히 알려 줘 꼭 필요한 세그먼트만 골라 재전송한다.",
+      "example": "nstat -az TcpExtTCPFastRetrans TcpExtTCPSlowStartRetrans  # 빠른 재전송과 타임아웃 재전송 비율 비교",
+      "pitfall": "패킷 순서가 크게 뒤바뀌는(Reordering) 다중 경로 구간에서는 실제로 유실되지 않았는데도 3x Dup ACK가 오발동해 불필요한 재전송과 속도 저하가 생긴다.",
       "related": ["rwnd_buf", "cwnd_ctrl"]
     },
 
     "dns_cache": {
       "name": "재귀 DNS 캐시",
       "kind": "table",
-      "roleLine": "TTL 기반 응답 재사용",
-      "summary": "최근 해석한 A/AAAA/CNAME 레코드를 TTL 동안 보관해 외부 질의 지연을 줄인다.",
+      "roleLine": "TTL 기반 레코드 재사용 · 고속 응답",
+      "summary": "이전에 조회한 도메인의 A/AAAA/CNAME 레코드를 TTL(Time To Live) 초 동안 메모리에 보관해 외부 질의 왕복 없이 1ms 안팎으로 답한다.",
+      "analogy": "자주 거는 거래처 번호를 단축 다이얼에 저장해 두고 유효기간(TTL)이 지날 때까지 바로 거는 것과 같다.",
+      "detail": "응답 헤더의 남은 TTL이 1초씩 줄어들며 0이 되면 다음 질의 시 권한 서버에서 새로 가져온다. 존재하지 않는 도메인(NXDOMAIN)도 SOA의 Negative TTL 동안 캐시된다.",
+      "example": "dig api.example.com | grep -A2 'ANSWER SECTION'  # 남은 TTL 초가 호출마다 줄어드는지 확인",
+      "pitfall": "장애 복구를 위해 서버 IP를 DNS에서 급히 바꿨는데 기존 TTL이 3600초(1시간)였다면, 전 세계 캐시가 만료될 때까지 트래픽이 옛 IP로 계속 간다.",
       "related": ["auth_zone"]
     },
     "auth_zone": {
       "name": "권한 DNS 존",
       "kind": "l7",
-      "roleLine": "최종 레코드·NXDOMAIN",
-      "summary": "도메인의 공식 원본 레코드를 보유하며 없는 호스트면 NXDOMAIN을 응답한다.",
+      "roleLine": "공식 원본 레코드 · NXDOMAIN 판정",
+      "summary": "특정 도메인(예: example.com)의 공식 원본 존 파일(A, AAAA, CNAME, MX, TXT)을 보유하고 최종 정답이나 NXDOMAIN을 판정하는 네임서버다.",
+      "analogy": "동사무소 주민등록 원본 대장과 같다. 다른 곳의 사본(캐시)이 만료되면 결국 여기서 최종 사실을 확인한다.",
+      "detail": "DNS 응답의 AA(Authoritative Answer) 플래그를 세워 공식 답변임을 알린다. DNSSEC을 적용하면 레코드에 전자서명(RRSIG)을 붙여 위변조를 방지한다.",
+      "example": "dig +trace api.example.com  # 루트(.) -> .com -> 권한 네임서버까지 위임 사슬 전체 추적",
+      "pitfall": "도메인 등록기관의 NS 위임 레코드와 실제 권한 존의 NS 목록이 불일치(Lame Delegation)하면 지역마다 간헐적으로 SERVFAIL이 발생한다.",
       "related": ["dns_cache", "http2_mux"]
     },
     "tls_kex": {
       "name": "TLS 키 교환",
       "kind": "security",
-      "roleLine": "ECDHE 1-RTT 세션키",
-      "summary": "ClientHello/ServerHello 한 번의 왕복으로 전방 비밀성을 보장하는 대칭키를 유도한다.",
+      "roleLine": "ECDHE 1-RTT · 전방 비밀성(PFS)",
+      "summary": "클라이언트와 서버가 매 연결마다 일회용 타원곡선 키쌍(X25519 등)을 교환해 도청자가 절대 계산할 수 없는 대칭 세션키를 1-RTT 만에 유도한다.",
+      "analogy": "서로 공개 물감에 각자 비밀 물감을 섞어 교환하면, 엿보는 사람은 원래 비밀 물감을 모르지만 두 사람만 똑같은 최종 색깔(세션키)을 얻는 것과 같다.",
+      "detail": "TLS 1.3은 ClientHello에 미리 KeyShare를 실어 보내 왕복을 줄인다. 세션이 끝나면 임시 키를 폐기하므로 나중에 서버 개인키가 탈취돼도 과거 녹화 패킷을 풀 수 없다(PFS).",
+      "example": "openssl s_client -connect api.example.com:443 -brief  # Peer Temp Key: X25519, TLSv1.3 확인",
+      "pitfall": "오래된 중간 방화벽이나 프록시가 TLS 1.3의 KeyShare 확장을 인식하지 못하고 연결을 끊는 미들박스 간섭 문제가 레거시 망에서 종종 발생한다.",
       "related": ["sni_alpn"]
     },
     "sni_alpn": {
       "name": "SNI / ALPN",
       "kind": "l7",
-      "roleLine": "호스트·프로토콜 협상",
-      "summary": "같은 IP의 여러 인증서를 구분하고 HTTP/2(h2) 사용 여부를 핸드셰이크 중에 결정한다.",
+      "roleLine": "가상 호스트 인증서 · h2 프로토콜 협상",
+      "summary": "SNI는 같은 IP에 공존하는 여러 도메인 중 어떤 인증서를 쓸지 알리고, ALPN은 암호화 터널 위에서 HTTP/2(h2)와 HTTP/1.1 중 무엇을 쓸지 합의한다.",
+      "analogy": "호텔 로비에서 '어느 고객(SNI)을 만나러 왔는지'와 '한국어로 대화할지 영어로 할지(ALPN)'를 입장 전에 미리 맞추는 것과 같다.",
+      "detail": "둘 다 ClientHello 확장 필드에 실려 한 번의 핸드셰이크 안에서 동시에 처리된다. 덕분에 별도 왕복 없이 즉시 HTTP/2 통신을 시작한다.",
+      "example": "curl -v https://api.example.com 2>&1 | grep -E 'SNI|ALPN'  # ALPN: offers h2,http/1.1 -> server accepted h2",
+      "pitfall": "도메인 대신 IP 주소로 직접 HTTPS 접속하거나 SNI를 빠뜨리면 서버가 기본(default) 인증서를 내어 주어 호스트명 불일치(CN/SAN) 오류가 발생한다.",
       "related": ["tls_kex", "http2_mux"]
     },
     "http2_mux": {
       "name": "HTTP/2 멀티플렉싱",
       "kind": "l7",
-      "roleLine": "단일 TCP 다중 스트림",
-      "summary": "한 TLS 연결에 여러 요청을 프레임 단위로 섞어 보내 연결 수립 비용을 줄인다.",
+      "roleLine": "단일 TCP 다중 스트림 · HPACK",
+      "summary": "하나의 TCP+TLS 연결 안에서 수십~수백 개의 HTTP 요청과 응답을 작은 바이너리 프레임으로 쪼개 스트림 ID로 구분하며 동시에 주고받는다.",
+      "analogy": "여러 주문서를 하나의 큰 컨베이어 벨트 위에 번호표(Stream ID)를 붙여 동시에 싣고, 도착지에서 번호표별로 다시 조립하는 방식과 같다.",
+      "detail": "HPACK으로 반복되는 헤더(User-Agent, Cookie 등)를 압축하고, 동시 스트림 한도(MAX_CONCURRENT_STREAMS, 보통 100~128)를 SETTINGS 프레임으로 협상한다.",
+      "example": "curl --http2 -v https://api.example.com/health  # * Using HTTP2, server supports multiplexing 확인",
+      "pitfall": "HTTP/2는 하나의 TCP 연결에 모든 요청을 싣기 때문에 L4 로드밸런서 뒤에서 새 백엔드가 추가돼도 기존 긴 연결이 새 서버로 분산되지 않는 쏠림이 생길 수 있다.",
       "related": ["auth_zone", "sni_alpn"]
     },
 
     "vpc_rt": {
       "name": "VPC 라우트 테이블",
       "kind": "table",
-      "roleLine": "0.0.0.0/0→IGW/NAT GW",
-      "summary": "서브넷별 기본 경로가 IGW인지 NAT GW인지에 따라 퍼블릭·프라이빗 성격이 갈린다.",
+      "roleLine": "서브넷별 0.0.0.0/0 -> IGW / NAT GW",
+      "summary": "VPC 내 각 서브넷에서 나가는 패킷을 내부(local), 인터넷(IGW), 사설 출구(NAT GW), 피어링/VPN 중 어디로 보낼지 정하는 L3 경로표다.",
+      "analogy": "서브넷 출구마다 세워 둔 방향 표지판과 같다. '외부 도로는 정문(IGW)으로'라고 적혀 있으면 퍼블릭 서브넷, '전용 셔틀(NAT GW)로'라고 적혀 있으면 프라이빗 서브넷이다.",
+      "detail": "VPC 내부 CIDR에 대한 local 경로는 자동 생성되며 삭제할 수 없다. LPM 규칙에 따라 더 구체적인 피어링/TGW 경로가 기본 경로(0.0.0.0/0)보다 우선한다.",
+      "example": "10.10.0.0/16 -> local | 0.0.0.0/0 -> igw-xxxx (퍼블릭) 또는 nat-xxxx (프라이빗)",
+      "pitfall": "서브넷을 새로 만들고 명시적으로 라우트 테이블을 연결하지 않으면 기본(Main) 라우트 테이블이 붙어 의도치 않게 외부에 노출되거나 반대로 인터넷이 막힌다.",
       "related": ["nacl_stateless", "sg_stateful"]
     },
     "nacl_stateless": {
       "name": "NACL 규칙",
       "kind": "security",
-      "roleLine": "양방향 명시·임시 포트",
-      "summary": "응답 상태를 기억하지 않으므로 아웃바운드 임시 포트 범위 허용이 빠지면 통신이 끊긴다.",
+      "roleLine": "양방향 명시 · 번호순 평가 · DENY",
+      "summary": "서브넷 경계에서 인바운드와 아웃바운드를 각각 독립적으로 검사하며, 낮은 규칙 번호부터 첫 일치 규칙을 적용하는 Stateless 필터다.",
+      "analogy": "위에서부터 차례대로 읽어 처음 걸리는 조항을 무조건 따르고, 나갈 때도 다시 처음부터 검사하는 출입 규정집과 같다.",
+      "detail": "인바운드 443 허용뿐 아니라 응답 패킷이 나가는 아웃바운드 1024-65535 허용이 필수다. 마지막에는 모든 트래픽을 막는 기본 거부(*) 규칙이 고정돼 있다.",
+      "example": "Rule 90: DENY 198.51.100.77/32 -> Rule 100: ALLOW 0.0.0.0/0 (90번이 먼저 매칭돼 차단)",
+      "pitfall": "거부(DENY) 규칙을 허용(ALLOW) 규칙보다 큰 번호로 넣으면 앞선 허용 규칙에 먼저 걸려 차단이 전혀 작동하지 않는다.",
       "related": ["vpc_rt", "pkt_probe"]
     },
     "sg_stateful": {
       "name": "SG 상태 추적",
       "kind": "security",
-      "roleLine": "허용 세션 자동 복귀",
-      "summary": "인바운드 443을 열면 같은 연결의 응답 아웃바운드는 규칙 추가 없이 자동 통과한다.",
+      "roleLine": "인스턴스 ENI · 응답 자동 허용",
+      "summary": "인스턴스 가상 인터페이스에서 허용된 연결을 상태 테이블에 기록해 되돌아오는 응답 패킷을 규칙 추가 없이 자동 통과시키는 방화벽이다.",
+      "analogy": "출입 허용 도장을 찍어 주면 되돌아나갈 때는 도장만 보고 바로 통과시켜 주는 스마트 게이트와 같다.",
+      "detail": "여러 Security Group을 한 인스턴스에 동시에 붙이면 모든 SG의 허용 규칙이 합집합으로 평가된다. 변경 사항은 수 초 내에 즉시 반영된다.",
+      "example": "VPC Flow Logs: ACCEPT OK vs REJECT OK (SG/NACL에서 실제로 드롭됐는지 증거 확인)",
+      "pitfall": "인스턴스 SG는 열려 있는데 리눅스 OS 내부의 firewalld/ufw/iptables가 8080 포트를 막고 있어 연결이 실패하는 이중 방화벽 함정이 흔하다.",
       "related": ["vpc_rt", "pkt_probe"]
     },
     "pkt_probe": {
       "name": "tcpdump / ss",
       "kind": "diag",
-      "roleLine": "패킷·소켓 상태 캡처",
-      "summary": "어느 홉에서 SYN이 사라지거나 cwnd·재전송이 악화되는지 실시간 근거를 수집한다.",
+      "roleLine": "패킷 캡처 · 소켓 상태 실시간 관측",
+      "summary": "실제 와이어를 오가는 패킷 헤더(tcpdump)와 커널 소켓 상태·cwnd·재전송(ss)을 직접 관측해 추측 대신 증거로 장애 계층을 확정하는 진단 도구다.",
+      "analogy": "청진기와 엑스레이처럼 '아마 방화벽일 거야'라는 감을 버리고 패킷이 실제로 들어왔는지, 어디서 멈췄는지 눈으로 확인하게 해 준다.",
+      "detail": "tcpdump -w capture.pcap으로 저장해 Wireshark에서 시퀀스·재전송·TLS 핸드셰이크를 정밀 분석할 수 있고, ss -tin으로 커널 내부 TCP 지표를 즉시 본다.",
+      "example": "tcpdump -nn -i any 'host 203.0.113.20 and (tcp port 443 or icmp)'",
+      "pitfall": "tcpdump는 커널에서 NIC로 나가기 직전(오프로드 전)에 잡히므로, TSO가 켜진 송신 패킷은 실제 MTU(1500B)보다 훨씬 크게 보일 수 있다.",
       "related": ["nacl_stateless", "sg_stateful"]
+    },
+
+    "nic_dma": {
+      "name": "NIC 하드웨어 · DMA",
+      "kind": "l1",
+      "roleLine": "물리 신호 수신 · CPU 없이 RAM 적재",
+      "summary": "랜선·광섬유로 들어온 비트열을 이더넷 프레임으로 조립하고, CPU 개입 없이 DMA(Direct Memory Access)로 호스트 RAM에 직접 써 넣는 하드웨어다.",
+      "analogy": "택배 트럭이 기사님(CPU)을 매번 부르지 않고, 미리 지정된 창고 칸(RAM)에 짐을 자동으로 내려놓는 무인 하역 시스템과 같다.",
+      "detail": "매 바이트마다 CPU가 복사하면 기가비트 속도도 감당할 수 없다. NIC는 드라이버가 미리 할당해 둔 물리 메모리 주소로 프레임 전체를 DMA 전송한 뒤 완료 신호만 보낸다.",
+      "example": "lspci -vv | grep -i ethernet  # NIC PCIe 링크 대역폭과 드라이버(ixgbe, ena, mlx5) 확인",
+      "pitfall": "멀티코어 서버에서 RSS(Receive Side Scaling)가 꺼져 있으면 모든 패킷이 CPU 코어 0번 하나에만 몰려 전체 CPU가 남아도 패킷 드롭이 생긴다.",
+      "related": ["ring_buffer"]
+    },
+    "ring_buffer": {
+      "name": "RX/TX Ring Buffer",
+      "kind": "table",
+      "roleLine": "NIC-드라이버 공유 원형 큐",
+      "summary": "NIC 하드웨어와 리눅스 드라이버가 포인터를 맞물려 프레임을 주고받는 고정 길이 원형 디스크립터 큐다.",
+      "analogy": "회전초밥 레일(원형 큐)과 같다. 요리사(NIC)가 접시를 계속 올리는데 손님(커널)이 제때 집어 가지 못하면 새 접시를 올릴 자리가 없어 버려진다.",
+      "detail": "수신(RX) 링 버퍼 크기는 보통 256~4096 슬롯이다. 순간 트래픽 폭주 시 커널이 비우는 속도보다 NIC가 채우는 속도가 빠르면 하드웨어 드롭(rx_missed_errors)이 발생한다.",
+      "example": "ethtool -g eth0  # 현재 RX/TX Ring Buffer 크기와 최대 설정 가능 크기 조회",
+      "pitfall": "링 버퍼가 넘쳐 생기는 패킷 손실은 tcpdump에조차 찍히지 않는다(커널에 도달하기 전 NIC에서 버려짐). 반드시 `ethtool -S` 카운터를 봐야 잡힌다.",
+      "related": ["nic_dma", "napi_softirq"]
+    },
+    "napi_softirq": {
+      "name": "IRQ · NAPI SoftIRQ",
+      "kind": "control",
+      "roleLine": "인터럽트 폭풍 방지 · 배치 폴링",
+      "summary": "패킷이 올 때마다 CPU를 깨우는 하드웨어 인터럽트(IRQ) 대신, 트래픽이 몰리면 인터럽트를 끄고 SoftIRQ가 한 번에 묶어 꺼내 가는(NAPI) 메커니즘이다.",
+      "analogy": "편지가 한 통 올 때마다 초인종을 울리는 대신, 우편물이 쏟아질 때는 초인종을 끄고 1분에 한 번씩 우체통을 통째로 비우는 것과 같다.",
+      "detail": "첫 프레임 도착 시 Hard IRQ가 `NET_RX_SOFTIRQ`를 예약하고 인터럽트를 마스킹한다. 이후 `ksoftirqd`가 budget(기본 64패킷)만큼 링 버퍼를 배치 처리해 CPU 오버헤드를 크게 줄인다.",
+      "example": "cat /proc/net/softnet_stat  # 코어별 처리 패킷(1열), 드롭(2열), budget 시간 초과(3열) 확인",
+      "pitfall": "`top`에서 `%si`(SoftIRQ)가 100%에 육박하고 `/proc/net/softnet_stat`의 3열이 늘어나면 `net.core.netdev_budget` 조정이나 RSS 분산이 필요하다.",
+      "related": ["ring_buffer", "sk_buff_core"]
+    },
+    "sk_buff_core": {
+      "name": "커널 sk_buff 처리",
+      "kind": "l3",
+      "roleLine": "포인터 이동만으로 L2->L3->L4 역캡슐화",
+      "summary": "리눅스 커널이 패킷 데이터를 메모리에 다시 복사하지 않고 `data` 포인터만 뒤로 밀면서 이더넷·IP·TCP 헤더를 순서대로 해석하는 핵심 구조체다.",
+      "analogy": "러시아 마트료시카 인형을 열 때마다 내용물을 새 상자로 옮기지 않고 겉껍질에 책갈피(포인터)만 한 겹씩 넘겨 읽는 것과 같다.",
+      "detail": "네트워크 계층을 올라갈 때 `skb_pull()`로 헤더 길이만큼 포인터를 전진시키고, 내려갈 때는 `skb_push()`로 미리 확보된 headroom에 헤더를 덧씌운다. 더블클릭하면 패킷 바이트 해부도(ANAT-01)를 본다.",
+      "example": "perf trace -e 'net:*'  # 커널 내부 netif_receive_skb -> tcp_v4_rcv 호출 흐름 추적",
+      "pitfall": "커널에서 eBPF/XDP나 넷필터 훅이 복잡하게 걸려 `sk_buff` 복제(clone)가 잦아지면 고대역폭 환경에서 메모리 대역폭과 CPU가 급격히 소모된다.",
+      "related": ["napi_softirq", "socket_buf"]
+    },
+    "socket_buf": {
+      "name": "소켓 수신·송신 버퍼",
+      "kind": "l4",
+      "roleLine": "sk_rmem / sk_wmem · 앱 epoll 대기",
+      "summary": "L4 프로토콜 처리를 마친 순수 페이로드가 사용자 공간 앱의 `read()`/`recv()` 호출을 기다리며 머무는 소켓별 커널 메모리 큐다.",
+      "analogy": "주방으로 넘어가기 직전 배식대 위에 올려 둔 완료 트레이와 같다. 앱이 빠르게 가져가야 다음 주문(rwnd)을 계속 받을 수 있다.",
+      "detail": "소켓 수신 버퍼(`sk_rmem`)가 차면 커널은 TCP Window(`rwnd`)를 줄여 송신 측에 백프레셔를 건다. 데이터가 도착하면 `epoll`/`select`로 잠들어 있던 앱 스레드를 깨운다.",
+      "example": "ss -tm dst :443  # 각 TCP 소켓의 rmem(수신 버퍼)과 wmem(송신 버퍼) 실제 사용 바이트 확인",
+      "pitfall": "앱이 느린 동기 I/O나 긴 GC Pause로 소켓 수신 버퍼를 비우지 못하면 `Recv-Q`가 쌓이고 결국 TCP Zero Window로 전체 통신이 멈춘다.",
+      "related": ["sk_buff_core"]
+    },
+
+    "vip_ingress": {
+      "name": "VIP 진입점",
+      "kind": "l4",
+      "roleLine": "공인 가상 IP (203.0.113.20:443) 수신",
+      "summary": "클라이언트가 DNS로 얻어 접속하는 단일 대표 가상 IP(VIP)로, 대량의 L4 패킷을 받아 로드밸런서 파이프라인에 투입하는 입구다.",
+      "analogy": "수십 명의 상담원이 뒤에서 일하지만 고객에게는 단 하나의 대표 전화번호만 안내하는 콜센터 창구와 같다.",
+      "detail": "VIP는 BGP ECMP(Equal-Cost Multi-Path)로 여러 대의 L4 LB 장비에 동시에 광고되어, LB 한 대가 죽더라도 나머지 LB가 트래픽을 무중단으로 이어받는다.",
+      "example": "ipvsadm -Ln  # 가상 서비스(VIP:443)와 연결된 실제 백엔드(RIP) 목록 및 가중치 조회",
+      "pitfall": "ECMP 환경에서 LB 장비 대수가 바뀔 때 단순 모듈러 해시를 쓰면 기존 TCP 연결들이 엉뚱한 LB로 튀어 대규모 연결 끊김이 발생한다.",
+      "related": ["hash_sched"]
+    },
+    "hash_sched": {
+      "name": "일관 해시 스케줄러",
+      "kind": "l4",
+      "roleLine": "5-튜플 · Maglev 일관 해싱",
+      "summary": "패킷의 5-튜플(출발지/목적지 IP·포트·프로토콜)을 일관 해시(Consistent Hashing/Maglev)로 계산해 같은 TCP 연결의 모든 패킷을 동일한 백엔드로 보낸다.",
+      "analogy": "창구 직원이 한 명 추가되거나 빠져도 기존 손님 대부분이 원래 담당 직원에게 그대로 배정되도록 설계된 번호표 규칙과 같다.",
+      "detail": "라운드 로빈만 쓰면 같은 TCP 스트림의 패킷이 다른 서버로 흩어져 연결이 깨진다. 일관 해시는 백엔드 풀 구성이 변해도 재매핑되는 세션 비율을 최소화한다.",
+      "example": "Maglev 룩업 테이블(소수 크기 M=65537): O(1) 메모리 조회로 초당 수천만 패킷 분산",
+      "pitfall": "NAT 뒤에 수천 명의 사용자가 같은 출발지 IP를 쓰거나 HTTP/2 단일 장기 연결을 쓰면 5-튜플 해시가 특정 백엔드에 트래픽을 편중시킬 수 있다.",
+      "related": ["vip_ingress", "lb_conntrack", "dsr_mode_mac"]
+    },
+    "lb_conntrack": {
+      "name": "L4 세션 테이블",
+      "kind": "table",
+      "roleLine": "연결 고정 · 백엔드 상태 매핑",
+      "summary": "이미 맺어진 TCP/UDP 세션이 어느 백엔드 서버에 배정됐는지 기억해 백엔드 풀 변경 중에도 진행 중인 연결이 끊어지지 않게 보호한다.",
+      "analogy": "상담 진행 중인 고객은 새 배정표가 나오더라도 끝날 때까지 원래 담당자와 통화를 이어 가게 적어 둔 진행 중 명부와 같다.",
+      "detail": "IPVS, XDP(Katran), 하드웨어 LB 모두 초고속 해시 테이블로 세션 상태를 유지한다. 백엔드가 헬스 체크에 실패하면 새 연결만 제외하거나 즉시 드레인한다.",
+      "example": "ipvsadm -Lnc | head -n 10  # L4 LB가 추적 중인 활성 세션의 상태(ESTABLISHED)와 만료 타이머",
+      "pitfall": "SYN Flood 공격으로 반쯤 열린 세션이 테이블을 채우면 정상 사용자의 새 연결이 거부되므로 SYN Cookie나 XDP 필터링으로 방어해야 한다.",
+      "related": ["hash_sched", "nat_mode_dnat"]
+    },
+    "nat_mode_dnat": {
+      "name": "NAT 모드 (DNAT/SNAT)",
+      "kind": "l3",
+      "roleLine": "요청·응답 모두 LB 경유 · IP 변환",
+      "summary": "로드밸런서가 패킷의 목적지 VIP를 백엔드 사설 IP로 바꿔 전달하고(DNAT), 백엔드의 응답도 다시 LB를 거쳐 VIP로 되돌려 보내는 표준 방식이다.",
+      "analogy": "주문서와 완성된 요리 모두 안내 데스크를 거쳐 오가는 방식이다. 관리가 단순하지만 데스크가 왕복 물량을 모두 감당해야 한다.",
+      "detail": "백엔드 서버에 별도 루프백 VIP 설정이 필요 없어 클라우드·온프레미스 어디서나 쓰기 쉽다. 다만 Full-NAT 시 백엔드에서 원본 클라이언트 IP가 가려지므로 PROXY Protocol이나 헤더가 필요하다.",
+      "example": "요청: Client -> VIP(DNAT) -> RIP | 응답: RIP -> LB(역변환) -> Client",
+      "pitfall": "동영상 스트리밍처럼 응답 트래픽이 요청보다 100배 큰 서비스에서는 모든 응답이 LB를 다시 지나가야 하므로 LB 대역폭이 병목이 된다.",
+      "related": ["lb_conntrack", "backend_pool"]
+    },
+    "dsr_mode_mac": {
+      "name": "DSR 모드 (Direct Return)",
+      "kind": "l2",
+      "roleLine": "MAC/IPIP 전달 · 응답은 LB 우회",
+      "summary": "요청 패킷의 목적지 IP(VIP)는 그대로 두고 목적지 MAC(또는 IPIP 외곽 헤더)만 백엔드로 바꿔 보내, 백엔드가 LB를 거치지 않고 클라이언트로 직접 응답하게 한다.",
+      "analogy": "안내 데스크는 작은 주문 쪽지만 주방에 넘기고, 무거운 완성 요리는 주방 뒷문에서 고객에게 바로 직배송하는 고속 구조와 같다.",
+      "detail": "웹·미디어 트래픽은 대개 요청은 작고 응답이 크다. DSR(Direct Server Return)을 쓰면 LB가 응답 대역폭을 전혀 쓰지 않아 처리 용량이 수 배~수십 배 커지고 원본 클라이언트 IP도 그대로 보존된다.",
+      "example": "요청: Client -> LB(Dst MAC만 RIP로 교체) -> RIP | 응답: RIP(Src=VIP) -> Client 직행",
+      "pitfall": "백엔드 루프백(lo)에 VIP를 바인딩할 때 `arp_ignore=1`, `arp_announce=2`를 설정하지 않으면 백엔드가 ARP에 직접 응답해 LB를 우회하는 IP 충돌이 난다.",
+      "related": ["hash_sched", "backend_pool"]
+    },
+    "backend_pool": {
+      "name": "백엔드 서버 풀",
+      "kind": "app",
+      "roleLine": "다중 리얼 서버(RIP) · 헬스 체크",
+      "summary": "L4 로드밸런서 뒤에서 동일한 서비스를 수평 확장해 처리하는 여러 대의 리얼 서버(RIP) 묶음이다.",
+      "analogy": "똑같은 매뉴얼을 보고 동시에 손님을 응대해 대기 줄을 줄여 주는 여러 개의 동일 창구와 같다.",
+      "detail": "NAT 모드에서는 사설 NIC IP로 패킷을 받고, DSR 모드에서는 루프백(lo:0)에 VIP를 올려 둔 채 ARP 응답만 억제해 VIP 목적지 패킷을 자신의 것으로 수락한다.",
+      "example": "ip addr add 203.0.113.20/32 dev lo  # DSR 백엔드 루프백에 VIP 바인딩",
+      "pitfall": "L4 TCP 헬스 체크(포트 열림만 확인)만 쓰면 프로세스는 살아 있지만 HTTP 500만 뱉는 좀비 서버가 풀에서 빠지지 않는다.",
+      "related": ["nat_mode_dnat", "dsr_mode_mac"]
+    },
+
+    "tls_client_hello": {
+      "name": "ClientHello",
+      "kind": "l7",
+      "roleLine": "지원 암호 · KeyShare · SNI/ALPN 선제 송신",
+      "summary": "클라이언트가 TLS 1.3 핸드셰이크를 시작하며 랜덤값, 지원 암호 스위트, SNI, ALPN, 그리고 키 교환용 공개키(KeyShare)를 한꺼번에 보내는 첫 메시지다.",
+      "analogy": "첫인사와 동시에 '저는 이 언어로 말할 수 있고, 이 방을 찾고 있으며, 제 공개 열쇠는 이것입니다'라고 한 번에 건네는 인사장이다.",
+      "detail": "TLS 1.2에서는 서버 응답을 본 뒤에야 키 교환 값을 보냈지만, TLS 1.3은 ClientHello에 가장 흔한 곡선(X25519)의 KeyShare를 미리 실어 1-RTT 핸드셰이크를 달성한다.",
+      "example": "tshark -Y 'tls.handshake.type == 1' -V  # ClientHello의 SNI, ALPN, key_share 확장 확인",
+      "pitfall": "ClientHello의 SNI는 기본적으로 평문으로 전송되어 어떤 도메인에 접속하는지 노출될 수 있으며, 최신 브라우저는 이를 숨기기 위해 ECH(Encrypted Client Hello)를 도입하고 있다.",
+      "related": ["ecdhe_keyshare", "alpn_sni_ext"]
+    },
+    "ecdhe_keyshare": {
+      "name": "ECDHE 키 교환 · HKDF",
+      "kind": "security",
+      "roleLine": "X25519 공유 비밀 -> 대칭 세션키 유도",
+      "summary": "클라이언트와 서버의 일회용 타원곡선 KeyShare를 조합해 공유 비밀을 만들고, HKDF 키 유도 함수로 핸드셰이크키와 애플리케이션 세션키를 뽑아낸다.",
+      "analogy": "두 사람이 각자 임시 자물쇠 열쇠를 맞춰 공용 금고 비밀번호를 만든 뒤, 즉시 임시 열쇠를 파쇄해 버리는 일회용 암호 합의와 같다.",
+      "detail": "ServerHello 직후부터 이미 핸드셰이크 암호화 키가 도출되므로, TLS 1.3에서는 서버 인증서(Certificate) 메시지마저 암호화된 채 전송된다.",
+      "example": "TLS_AES_256_GCM_SHA384 + X25519 -> HKDF-Extract / HKDF-Expand로 송수신 트래픽 키 분리 생성",
+      "pitfall": "클라이언트가 선제 보낸 키 교환 그룹을 서버가 지원하지 않으면 HelloRetryRequest가 발생해 1-RTT 이점이 사라지고 2-RTT로 늘어난다.",
+      "related": ["tls_client_hello", "cert_chain_verify"]
+    },
+    "alpn_sni_ext": {
+      "name": "SNI · ALPN 확장 처리",
+      "kind": "l7",
+      "roleLine": "도메인별 인증서 선택 · h2/http1.1 합의",
+      "summary": "서버가 ClientHello의 SNI를 보고 알맞은 도메인 인증서를 고르고, ALPN 목록에서 양측이 지원하는 최선 프로토콜(h2 등)을 선택해 EncryptedExtensions로 알린다.",
+      "analogy": "하나의 접수처가 여러 회사 업무를 대행할 때 방문객이 말한 회사명(SNI)의 명함을 꺼내고 합의된 언어(ALPN)로 안내하는 것과 같다.",
+      "detail": "SNI 덕분에 공인 IPv4 주소 하나에 수천 개의 서로 다른 HTTPS 도메인을 호스팅할 수 있다. ALPN은 별도 HTTP Upgrade 왕복 없이 즉시 HTTP/2를 활성화한다.",
+      "example": "openssl s_client -connect 203.0.113.20:443 -servername api.example.com -alpn h2,http/1.1",
+      "pitfall": "gRPC처럼 HTTP/2가 필수인 서비스에서 앞단 프록시의 ALPN 설정에 h2가 빠져 있으면 연결은 열려도 프로토콜 불일치로 즉시 실패한다.",
+      "related": ["tls_client_hello", "cert_chain_verify"]
+    },
+    "cert_chain_verify": {
+      "name": "X.509 인증서 체인 검증",
+      "kind": "security",
+      "roleLine": "Leaf -> Intermediate -> OS Root CA",
+      "summary": "서버가 보낸 인증서의 도메인(SAN), 유효기간, 그리고 신뢰하는 OS/브라우저 Root CA까지 이어지는 전자서명 체인이 유효한지 검증한다.",
+      "analogy": "방문객 신분증(Leaf)이 발급 기관(Intermediate)의 도장을 받았고, 그 기관이 국가(Root CA)의 공인 기관인지 끝까지 대조하는 절차와 같다.",
+      "detail": "클라이언트는 인증서의 SAN(Subject Alternative Name)에 접속 도메인이 포함돼 있는지, 현재 시각이 NotBefore~NotAfter 범위 안인지, 폐기(OCSP/CRL)되지 않았는지 검사한다.",
+      "example": "openssl s_client -showcerts -connect api.example.com:443  # 0: Leaf, 1: Intermediate 체인 순서 확인",
+      "pitfall": "서버에 Leaf 인증서만 넣고 Intermediate CA를 빠뜨리거나, 서버 시스템 시계가 크게 틀어져 있으면 정상 인증서도 신뢰 실패로 접속이 거부된다.",
+      "related": ["ecdhe_keyshare", "alpn_sni_ext", "cert_verify_sig"]
+    },
+    "cert_verify_sig": {
+      "name": "CertificateVerify 서명 검증",
+      "kind": "security",
+      "roleLine": "서버 개인키 소유 증명 · MITM 차단",
+      "summary": "서버가 지금까지 오간 핸드셰이크 전체 해시에 자신의 개인키로 전자서명해 보내면, 클라이언트가 인증서 공개키로 이를 검증해 진짜 서버임을 확정한다.",
+      "analogy": "공개된 신분증을 훔쳐 보여 주는 사칭범을 막기 위해, 그 자리에서 본인만 쓸 수 있는 고유 자필 서명(개인키)을 받아 대조하는 것과 같다.",
+      "detail": "인증서 자체는 공개 정보라 누구나 복사해 보낼 수 있다. CertificateVerify 서명이 통과해야 비로소 상대가 인증서와 짝을 이루는 비밀 개인키를 실제로 가졌음이 증명된다.",
+      "example": "TLS 1.3 CertificateVerify (RSA-PSS 또는 ECDSA 서명) + Finished HMAC 검증 통과",
+      "pitfall": "사설 인증서 검증을 귀찮다고 코드에서 `verify=False` / `InsecureSkipVerify: true`로 꺼 두면 중간자(MITM) 공격자가 통신을 그대로 도청·변조할 수 있다.",
+      "related": ["cert_chain_verify", "aead_record_pipe"]
+    },
+    "aead_record_pipe": {
+      "name": "AEAD 암호화 파이프",
+      "kind": "l7",
+      "roleLine": "AES-GCM / ChaCha20 기밀성+무결성",
+      "summary": "Finished 검증을 마친 뒤 모든 HTTP 데이터를 AEAD(인증된 암호화) 레코드로 감싸 도청 방지(기밀성)와 1비트 변조 탐지(무결성)를 동시에 보장한다.",
+      "analogy": "내용물을 암호로 적고 변조 방지 특수 밀랍 봉인(인증 태그)까지 찍어 보내는 보안 파우치와 같다. 봉인이 깨지면 즉시 폐기한다.",
+      "detail": "TLS 1.3은 AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 같은 AEAD 스위트만 사용한다. 각 레코드마다 고유 논스(Nonce)와 16바이트 인증 태그가 붙는다.",
+      "example": "TLSv1.3 / TLS_AES_256_GCM_SHA384  # 하드웨어 AES-NI 가속으로 초당 수 GB 암호화 처리",
+      "pitfall": "TLS 레코드 크기를 최대(16KB)로 키우면 패킷 하나만 늦어져도 전체 레코드가 도착할 때까지 복호화를 시작하지 못해 첫 화면(TTFB) 지연이 커질 수 있다.",
+      "related": ["cert_verify_sig"]
     }
   },
   "edges": {
     "browser_client--network_fabric": {
       "from": "browser_client",
       "to": "network_fabric",
-      "label": "HTTPS 요청",
+      "label": "패킷 송출",
       "kind": "l7",
-      "explanation": "브라우저나 curl이 도메인 질의와 TLS/HTTP 요청을 네트워크로 내보낸다."
+      "explanation": "발신 단말이 로컬 LAN 또는 외부 망을 향해 DNS·TCP/UDP·TLS/HTTP 패킷을 내보낸다."
     },
     "network_fabric--edge_gateway": {
       "from": "network_fabric",
       "to": "edge_gateway",
-      "label": "패킷 전달",
+      "label": "경로 전달",
       "kind": "l3",
-      "explanation": "L2 스위치와 L3 라우팅 홉을 거쳐 목적지 경계 게이트웨이에 도달한다."
+      "explanation": "L2 스위치, L3 라우팅·BGP, L4 전송 제어를 거쳐 목적지 망의 경계 게이트웨이에 도달한다."
     },
     "edge_gateway--backend_service": {
       "from": "edge_gateway",
       "to": "backend_service",
-      "label": "사설 전달",
+      "label": "내부 전달",
       "kind": "l7",
-      "explanation": "방화벽 검사와 TLS 종료를 통과한 요청이 내부 서비스로 전달된다."
+      "explanation": "방화벽 검사와 L4/L7 분산, TLS 종료를 통과한 요청이 최종 목적지 호스트나 서비스로 전달된다."
     },
 
     "client--switch": {
@@ -443,14 +946,21 @@
       "to": "switch",
       "label": "L2 프레임",
       "kind": "l2",
-      "explanation": "출발지 MAC과 게이트웨이 MAC을 담은 이더넷 프레임을 스위치 포트로 송출한다."
+      "explanation": "출발지 MAC과 다음 홉(로컬 피어 또는 게이트웨이) MAC을 담은 이더넷 프레임을 스위치로 송출한다."
+    },
+    "switch--local_peer": {
+      "from": "switch",
+      "to": "local_peer",
+      "label": "LAN 직접 전달",
+      "kind": "l2",
+      "explanation": "같은 서브넷 목적지라면 라우터·NAT·인터넷을 거치지 않고 L2 스위치만으로 직접 통신이 끝난다."
     },
     "switch--nat_router": {
       "from": "switch",
       "to": "nat_router",
-      "label": "트렁크 전달",
+      "label": "게이트웨이 전달",
       "kind": "l2",
-      "explanation": "MAC 학습 테이블에 따라 기본 게이트웨이 포트로 프레임을 스위칭한다."
+      "explanation": "다른 서브넷으로 향하는 프레임은 MAC 학습 테이블에 따라 기본 게이트웨이(NAT 라우터) 포트로 스위칭된다."
     },
     "nat_router--dns_resolver": {
       "from": "nat_router",
@@ -459,12 +969,40 @@
       "kind": "l7",
       "explanation": "호스트명을 IP로 해석하기 위해 UDP/TCP 53번으로 재귀 DNS에 질의한다."
     },
+    "nat_router--isp_bgp": {
+      "from": "nat_router",
+      "to": "isp_bgp",
+      "label": "BGP 인터넷 경유",
+      "kind": "l3",
+      "explanation": "SNAT된 공인 패킷이 ISP와 자율 시스템(AS) 간 BGP 백본 경로를 따라 원격 망으로 이동한다."
+    },
+    "isp_bgp--firewall": {
+      "from": "isp_bgp",
+      "to": "firewall",
+      "label": "원격 망 인입",
+      "kind": "l3",
+      "explanation": "인터넷 백본과 Anycast/CDN 경로를 지난 패킷이 목적지 서비스망 경계 방화벽에 도착한다."
+    },
     "nat_router--firewall": {
       "from": "nat_router",
       "to": "firewall",
       "label": "SNAT 송출",
       "kind": "l3",
-      "explanation": "사설 IP를 공인 IP로 SNAT하고 TTL을 줄여 방화벽 경계로 전달한다."
+      "explanation": "사설 IP를 공인 IP로 SNAT하고 TTL을 줄여 방화벽 경계(또는 전용선/VPN 터널)로 전달한다."
+    },
+    "firewall--l4_transport": {
+      "from": "firewall",
+      "to": "l4_transport",
+      "label": "L4 포트·세션",
+      "kind": "l4",
+      "explanation": "방화벽을 통과한 패킷이 L4 전송 계층(TCP/UDP 포트·핸드셰이크·L4 LB)에서 세션 단위로 제어된다."
+    },
+    "l4_transport--l7_proxy": {
+      "from": "l4_transport",
+      "to": "l7_proxy",
+      "label": "TCP 스트림 전달",
+      "kind": "l4",
+      "explanation": "L4에서 수립·분산된 TCP 연결 스트림이 L7 프록시로 넘어가 TLS 종료와 HTTP 라우팅을 거친다."
     },
     "firewall--l7_proxy": {
       "from": "firewall",
@@ -558,7 +1096,7 @@
       "to": "udp_core",
       "label": "데이터그램",
       "kind": "l4",
-      "explanation": "DNS 질의 같은 짧은 요청을 핸드셰이크 없는 UDP로 전송한다."
+      "explanation": "DNS 질의나 QUIC처럼 지연에 민감한 트래픽을 핸드셰이크 없는 UDP로 전송한다."
     },
     "tcp_core--cc_engine": {
       "from": "tcp_core",
@@ -645,6 +1183,42 @@
       "label": "SNAT 출구",
       "kind": "l3",
       "explanation": "NAT GW가 공인 IP로 SNAT한 패킷을 IGW를 통해 인터넷으로 보낸다."
+    },
+
+    "edge_as--ixp_peering": {
+      "from": "edge_as",
+      "to": "ixp_peering",
+      "label": "직접 피어링",
+      "kind": "l3",
+      "explanation": "로컬 ISP가 IXP 스위치 패브릭을 통해 CDN·클라우드 AS와 트래픽을 직접 교환한다."
+    },
+    "edge_as--tier1_transit": {
+      "from": "edge_as",
+      "to": "tier1_transit",
+      "label": "트랜짓 중계",
+      "kind": "l3",
+      "explanation": "직접 피어링이 없는 원격 대륙이나 외부 AS로는 상위 Tier-1 트랜짓 백본을 경유한다."
+    },
+    "ixp_peering--anycast_cdn": {
+      "from": "ixp_peering",
+      "to": "anycast_cdn",
+      "label": "최단 BGP 경로",
+      "kind": "l3",
+      "explanation": "Anycast로 광고된 동일 공인 IP 중 AS_PATH가 가장 짧은 인근 엣지 PoP으로 패킷이 유도된다."
+    },
+    "tier1_transit--anycast_cdn": {
+      "from": "tier1_transit",
+      "to": "anycast_cdn",
+      "label": "AS_PATH 전파",
+      "kind": "l3",
+      "explanation": "전 세계 BGP 테이블에 전파된 경로를 따라 가장 가까운 가용 엣지 PoP에 도달한다."
+    },
+    "anycast_cdn--origin_as": {
+      "from": "anycast_cdn",
+      "to": "origin_as",
+      "label": "캐시 미스 회수",
+      "kind": "l7",
+      "explanation": "엣지에 캐시되지 않은 동적 API 요청이나 만료 콘텐츠만 오리진 DC/클라우드로 회수한다."
     },
 
     "frame_parser--mac_table": {
@@ -783,6 +1357,121 @@
       "label": "상태 확인",
       "kind": "diag",
       "explanation": "ss -ti와 캡처로 SG 차단과 앱 포트 미오픈(RST)을 구분한다."
+    },
+
+    "nic_dma--ring_buffer": {
+      "from": "nic_dma",
+      "to": "ring_buffer",
+      "label": "DMA 프레임 적재",
+      "kind": "l2",
+      "explanation": "NIC가 수신한 이더넷 프레임을 CPU 개입 없이 RAM의 RX Ring Buffer 디스크립터에 복사한다."
+    },
+    "ring_buffer--napi_softirq": {
+      "from": "ring_buffer",
+      "to": "napi_softirq",
+      "label": "IRQ · NAPI 폴링",
+      "kind": "control",
+      "explanation": "하드웨어 IRQ가 NAPI를 깨우면 SoftIRQ가 인터럽트를 끄고 링 버퍼의 패킷을 배치로 꺼낸다."
+    },
+    "napi_softirq--sk_buff_core": {
+      "from": "napi_softirq",
+      "to": "sk_buff_core",
+      "label": "sk_buff 파싱",
+      "kind": "l3",
+      "explanation": "드라이버가 sk_buff를 구성해 커널 프로토콜 스택으로 올리면 포인터 이동만으로 L2/L3/L4 헤더를 해석한다."
+    },
+    "sk_buff_core--socket_buf": {
+      "from": "sk_buff_core",
+      "to": "socket_buf",
+      "label": "소켓 큐 전달",
+      "kind": "l4",
+      "explanation": "포트와 5-튜플에 매칭되는 소켓의 수신 버퍼(sk_rmem)에 페이로드를 넣고 epoll로 앱을 깨운다."
+    },
+
+    "vip_ingress--hash_sched": {
+      "from": "vip_ingress",
+      "to": "hash_sched",
+      "label": "5-튜플 해시",
+      "kind": "l4",
+      "explanation": "VIP로 들어온 패킷의 5-튜플을 일관 해시(Maglev)로 계산해 담당 백엔드 후보를 선정한다."
+    },
+    "hash_sched--lb_conntrack": {
+      "from": "hash_sched",
+      "to": "lb_conntrack",
+      "label": "세션 조회·등록",
+      "kind": "l4",
+      "explanation": "기존 활성 세션이면 저장된 백엔드를 유지하고, 새 SYN이면 세션 테이블에 매핑을 등록한다."
+    },
+    "lb_conntrack--nat_mode_dnat": {
+      "from": "lb_conntrack",
+      "to": "nat_mode_dnat",
+      "label": "NAT 모드 분기",
+      "kind": "l3",
+      "explanation": "목적지 VIP를 백엔드 사설 IP로 DNAT하고 응답 패킷도 LB를 다시 경유해 역변환한다."
+    },
+    "hash_sched--dsr_mode_mac": {
+      "from": "hash_sched",
+      "to": "dsr_mode_mac",
+      "label": "DSR 모드 분기",
+      "kind": "l2",
+      "explanation": "목적지 IP(VIP)는 유지한 채 목적지 MAC(또는 IPIP 외곽 헤더)만 교체해 고속 전달한다."
+    },
+    "nat_mode_dnat--backend_pool": {
+      "from": "nat_mode_dnat",
+      "to": "backend_pool",
+      "label": "IP 변환 전달",
+      "kind": "l3",
+      "explanation": "DNAT된 사설 IP로 백엔드에 요청을 보내고 응답을 다시 LB로 회수한다."
+    },
+    "dsr_mode_mac--backend_pool": {
+      "from": "dsr_mode_mac",
+      "to": "backend_pool",
+      "label": "MAC 교체 직행",
+      "kind": "l2",
+      "explanation": "백엔드가 루프백 VIP로 패킷을 수신한 뒤 LB를 거치지 않고 클라이언트로 직접 응답한다."
+    },
+
+    "tls_client_hello--ecdhe_keyshare": {
+      "from": "tls_client_hello",
+      "to": "ecdhe_keyshare",
+      "label": "KeyShare 전송",
+      "kind": "control",
+      "explanation": "ClientHello에 선제 동봉된 X25519 공개키와 서버 KeyShare로 1-RTT 만에 세션키를 유도한다."
+    },
+    "tls_client_hello--alpn_sni_ext": {
+      "from": "tls_client_hello",
+      "to": "alpn_sni_ext",
+      "label": "SNI · ALPN 제안",
+      "kind": "l7",
+      "explanation": "접속 호스트명(SNI)과 선호 프로토콜 목록(h2, http/1.1)을 핸드셰이크 초기에 전달한다."
+    },
+    "ecdhe_keyshare--cert_chain_verify": {
+      "from": "ecdhe_keyshare",
+      "to": "cert_chain_verify",
+      "label": "암호화 인증서 수신",
+      "kind": "control",
+      "explanation": "도출된 핸드셰이크 키로 암호화된 서버 인증서 체인을 복호화해 신뢰 체인을 검증한다."
+    },
+    "alpn_sni_ext--cert_chain_verify": {
+      "from": "alpn_sni_ext",
+      "to": "cert_chain_verify",
+      "label": "호스트 SAN 대조",
+      "kind": "l7",
+      "explanation": "SNI로 요청한 호스트명이 서버 인증서의 SAN 항목과 일치하는지 대조한다."
+    },
+    "cert_chain_verify--cert_verify_sig": {
+      "from": "cert_chain_verify",
+      "to": "cert_verify_sig",
+      "label": "공개키 서명 검증",
+      "kind": "control",
+      "explanation": "신뢰된 인증서의 공개키로 서버의 CertificateVerify 전자서명을 검증해 개인키 소유를 확정한다."
+    },
+    "cert_verify_sig--aead_record_pipe": {
+      "from": "cert_verify_sig",
+      "to": "aead_record_pipe",
+      "label": "Finished · 통신 개시",
+      "kind": "l7",
+      "explanation": "양측 Finished MAC 검증이 끝나면 AEAD 암호화 파이프로 HTTP/2 애플리케이션 데이터를 교환한다."
     },
 
     "client-->switch": {

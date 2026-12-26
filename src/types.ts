@@ -45,6 +45,71 @@ export interface SequenceDiagram {
   steps: Step[];
 }
 
+export interface StateNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone?: "normal" | "wait" | "fault" | "terminal" | "initial";
+  x: number;
+  y: number;
+  summary: string;
+  analogy?: string;
+  detail?: string;
+  example?: string;
+  pitfall?: string;
+}
+
+export interface StateTransition {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  tone?: "normal" | "fault" | "recovery";
+  curve?: number;
+  explanation: string;
+  example?: string;
+}
+
+export interface StateDiagram {
+  kind: "state";
+  states: StateNode[];
+  transitions: StateTransition[];
+}
+
+export interface AnatomyItem {
+  id: string;
+  label: string;
+  badge?: string;
+  sublabel?: string;
+  tone?: "sky" | "teal" | "amber" | "violet" | "rose" | "slate";
+  span?: number;
+  summary: string;
+  analogy?: string;
+  detail?: string;
+  example?: string;
+  pitfall?: string;
+}
+
+export interface AnatomyGroup {
+  id: string;
+  title: string;
+  subtitle?: string;
+  tone?: "sky" | "teal" | "amber" | "violet" | "rose" | "slate";
+  items: AnatomyItem[];
+}
+
+export interface AnatomyDiagram {
+  kind: "anatomy";
+  layout: "packet" | "memory" | "layers";
+  groups: AnatomyGroup[];
+}
+
+export interface RelatedView {
+  mapId: string;
+  label: string;
+  kind: "graph" | "sequence" | "state" | "anatomy";
+}
+
 export interface Quiz {
   question: string;
   choices: string[];
@@ -104,10 +169,11 @@ export interface Map {
   order: number;
   question?: string;
   summary: string;
+  analogy?: string;
   detail?: string;
-  diagram: GraphDiagram | SequenceDiagram;
+  diagram: GraphDiagram | SequenceDiagram | StateDiagram | AnatomyDiagram;
+  relatedViews?: RelatedView[];
   evidence?: EvidenceCase[];
-  /** MVP에서는 쓰지 않는다. 형식만 정해 둔다. */
   quiz?: Quiz;
 }
 
@@ -116,7 +182,10 @@ export interface NodeInfo {
   kind: string;
   roleLine?: string;
   summary: string;
+  analogy?: string;
   detail?: string;
+  example?: string;
+  pitfall?: string;
   related: string[];
 }
 
@@ -189,4 +258,7 @@ export const stepId = (from: string, to: string): string => `${from}-->${to}`;
 export type Selection =
   | { type: "node"; id: string }
   | { type: "edge"; id: string }
-  | { type: "step"; index: number };
+  | { type: "step"; index: number }
+  | { type: "state"; id: string }
+  | { type: "transition"; id: string }
+  | { type: "anatomy"; id: string };

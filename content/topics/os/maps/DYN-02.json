@@ -1,10 +1,12 @@
 {
   "id": "DYN-02",
   "level": "detail",
-  "title": "경합 Futex 수면·기상과 교착 상태 해소",
+  "title": "경합 Futex 수면 · 기상과 교착 상태 해소",
   "order": 14,
   "question": "Mutex 경합이 발생하면 스레드는 언제 커널로 내려가 잠들고 어떻게 다시 깨어나나요?",
-  "summary": "빠른 경로 CAS가 실패하면 FUTEX_WAIT로 대기 큐에 들어가 수면한다. 소유 스레드가 FUTEX_WAKE를 호출해야만 깨어나며, 서로 다른 순서로 락을 잡으면 영구 수면에 빠진다.",
+  "summary": "빠른 경로 CAS가 실패하면 FUTEX_WAIT로 커널 대기 큐에 들어가 수면한다. 소유 스레드가 임계 구역을 끝내고 FUTEX_WAKE를 호출해야만 깨어나며, 서로 다른 순서로 락을 잡으면 기상이 영영 오지 않는 교착에 빠진다.",
+  "analogy": "화장실 문이 잠겨 있으면 대기실에 앉아 쉬고 있다가(FUTEX_WAIT), 앞사람이 나오며 '다음 분 들어가세요'(FUTEX_WAKE)라고 불러야 일어나는 왕복이다. 두 사람이 서로 상대가 먼저 나오기만 기다리면 밤새 못 일어난다.",
+  "detail": "정상 경합에서는 수십~수백 마이크로초 만에 FUTEX_WAKE가 도착해 스레드가 다시 런큐로 복귀하지만, 교착 상태에서는 FUTEX_WAIT가 반환되지 않아 스레드가 영구히 S(futex_wait_queue)에 고착된다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],
@@ -17,10 +19,14 @@
       { "from": "futex_uaddr", "to": "worker_threads" }
     ]
   },
+  "relatedViews": [
+    { "mapId": "C4-01", "label": "Futex 빠른 경로 vs 느린 경로", "kind": "graph" },
+    { "mapId": "C3-02", "label": "CAS · Spinlock · Futex 대기 큐", "kind": "graph" }
+  ],
   "evidence": [
     {
       "id": "os-dyn-02-normal",
-      "label": "정상 수면·기상",
+      "label": "정상 수면 · 기상",
       "summary": "선행 스레드가 락을 해제하며 FUTEX_WAKE를 보내 대기 스레드가 바로 재개된다.",
       "statusStrip": "상태: 정상 · 대기 0.4ms 후 락 재획득",
       "highlightNodes": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],

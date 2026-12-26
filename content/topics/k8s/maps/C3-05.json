@@ -21,7 +21,8 @@
       {
         "id": "wk_status",
         "x": 2,
-        "y": 0
+        "y": 0,
+        "drill": "ST-01"
       },
       {
         "id": "wk_eviction",
@@ -48,7 +49,8 @@
       {
         "id": "wk_volmgr",
         "x": 1,
-        "y": 2
+        "y": 2,
+        "drill": "ANAT-01"
       },
       {
         "id": "wk_probe",
@@ -112,5 +114,39 @@
         "to": "apiserver"
       }
     ]
+  },
+  "analogy": "현장 반장(kubelet) 밑에 Pod별 전담 담당자(Pod 워커), 자재 담당(볼륨 관리자), 순찰 요원(PLEG), 무대 감독(프로브), 서기(상태 관리자), 비상 안전 담당(축출 관리자)이 협업하는 구조와 같다.",
+  "detail": "kubelet은 단일 루프가 아니라 Pod 워커, PLEG, 볼륨 관리자, 프로브, 상태 관리자, Lease 갱신기, 축출 관리자가 독립 고루틴으로 협력한다. 노드가 NotReady이거나 Pod이 ContainerCreating·CrashLoopBackOff에 걸렸을 때 어느 내부 모듈이 막혔는지 구분하면 원인이 바로 보인다.",
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-01",
+      "label": "Pod이 실행되기까지 순서도",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "DYN-04",
+      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "kind": "sequence"
+    }
+  ],
+  "quiz": {
+    "question": "애플리케이션이 외부 DB 일시 지연 때문에 30초간 DB 쿼리가 느려졌다. 이때 Liveness 프로브와 Readiness 프로브에 대한 가장 올바른 설계 원칙은?",
+    "choices": [
+      "Liveness 프로브에 외부 DB 연결 체크를 넣어 DB가 느려지면 앱 Pod을 즉시 재시작시킨다.",
+      "Readiness 프로브는 트래픽 유입 여부(Endpoints 제외)를 제어하고, Liveness 프로브는 앱 프로세스 자체의 데드락·먹통 여부만 검사해 외부 의존성 장애로 인한 연쇄 재시작을 막는다.",
+      "Startup 프로브가 있으면 Readiness 프로브는 자동으로 생략된다.",
+      "Readiness 프로브가 실패하면 kubelet이 컨테이너를 강제 종료하고 새 Pod으로 교체한다."
+    ],
+    "answer": 1
   }
 }

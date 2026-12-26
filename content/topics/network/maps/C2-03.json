@@ -5,6 +5,7 @@
   "order": 4,
   "question": "라우터는 목적지 IP를 보고 어떤 경로로 내보내며, 주소 변환과 패킷 크기 제한은 어떻게 처리하나요?",
   "summary": "L3 라우터는 LPM으로 다음 홉을 찾고 TTL을 1 감소시키며, 경계에서는 NAT/conntrack으로 주소를 변환하고 MTU 초과 DF 패킷에 대해 PMTUD를 수행한다.",
+  "analogy": "내비게이션(LPM)으로 가장 구체적인 출구를 고르고, 회사 대표 번호(NAT)로 발신지를 바꿔 찍으며, 굴다리 높이 제한(MTU)을 넘는 화물은 경고 표지판(ICMP)으로 크기를 줄이게 하는 관문이다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -14,7 +15,7 @@
       { "id": "ip_packet", "group": "l3_core", "x": 0, "y": 1 },
       { "id": "routing_eng", "group": "l3_core", "drill": "C3-02", "x": 1, "y": 1 },
       { "id": "nat_engine", "group": "l3_core", "drill": "DYN-02", "x": 2, "y": 0 },
-      { "id": "pmtud_ctrl", "group": "l3_core", "x": 2, "y": 2 },
+      { "id": "pmtud_ctrl", "group": "l3_core", "drill": "DYN-05", "x": 2, "y": 2 },
       { "id": "next_hop", "x": 3, "y": 1 }
     ],
     "edges": [
@@ -50,7 +51,17 @@
         { "field": "1500B DF ping", "before": "응답 정상", "after": "100% 손실 (블랙홀)", "changed": true },
         { "field": "1400B DF ping", "before": "응답 정상", "after": "응답 정상 (12.4ms)", "changed": false }
       ],
-      "nextCheck": "라우팅 엔진 노드를 열어 LPM 트라이와 conntrack 테이블을 비교한다."
+      "nextCheck": "MTU / PMTUD 노드를 더블클릭해 블랙홀 진단 시퀀스(DYN-05)를 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "라우팅 테이블에 0.0.0.0/0, 10.10.0.0/16, 10.10.20.0/24 세 경로가 모두 있을 때 목적지 10.10.20.11 패킷이 선택하는 경로와 홉 통과 시 바뀌는 필드는 무엇인가요?",
+    "choices": [
+      "0.0.0.0/0을 선택하고 출발지·목적지 IP는 매 홉 바뀐다",
+      "10.10.20.0/24(가장 긴 접두사, LPM)를 선택하고 TTL은 1 줄며 L2 MAC 주소가 새 링크 값으로 바뀐다",
+      "10.10.0.0/16을 선택하고 MAC 주소는 출발지부터 최종 목적지까지 절대 바뀌지 않는다",
+      "세 경로 중 무작위로 하나를 고르고 TTL은 1 증가한다"
+    ],
+    "answer": 1
+  }
 }

@@ -5,13 +5,14 @@
   "order": 7,
   "question": "클라우드 VPC 안에서 외부 인바운드와 사설 아웃바운드는 어떤 보안 경계와 게이트웨이를 지나나요?",
   "summary": "외부 트래픽은 IGW, stateless NACL, stateful Security Group을 거쳐 워크로드에 닿고, 사설 워크로드의 외부 호출은 NAT Gateway를 통해 SNAT되어 나간다.",
+  "analogy": "단지 정문(IGW), 구역별 양방향 검문소(NACL), 호실별 스마트 보안문(SG), 내부 직원 전용 발신 출구(NAT GW)가 겹겹이 보호하는 보안 구역과 같다.",
   "diagram": {
     "kind": "graph",
     "groups": [
       { "id": "vpc_net", "label": "클라우드 VPC 보안 경계", "tone": "rose" }
     ],
     "nodes": [
-      { "id": "igw_edge", "x": 0, "y": 1 },
+      { "id": "igw_edge", "drill": "C4-01", "x": 0, "y": 1 },
       { "id": "nacl_gate", "group": "vpc_net", "drill": "C3-05", "x": 1, "y": 1 },
       { "id": "sg_filter", "group": "vpc_net", "drill": "DYN-06", "x": 2, "y": 1 },
       { "id": "nat_gw", "group": "vpc_net", "drill": "DYN-05", "x": 2, "y": 0 },
@@ -54,5 +55,15 @@
       "terminal": "$ ip link show tun0\n4: tun0: <POINTOPOINT,UP> mtu 1400 qdisc fq_codel state UP\n$ iptables -t mangle -L FORWARD -n -v | grep TCPMSS\n(no TCPMSS clamping rule configured)",
       "nextCheck": "NAT Gateway 노드를 더블클릭해 MTU 블랙홀 진단 시퀀스를 본다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "VPC 서브넷 NACL에서 인바운드 TCP 443을 허용했고 서버에서도 SYN-ACK를 보냈지만 클라이언트에 응답이 닿지 않아 타임아웃이 납니다. 가장 유력한 원인은 무엇인가요?",
+    "choices": [
+      "Security Group이 기본적으로 인바운드 응답을 차단하기 때문이다",
+      "Stateless인 NACL의 아웃바운드 규칙에 클라이언트의 임시 응답 포트(1024-65535) 허용이 빠져서다",
+      "NAT Gateway가 인바운드 443을 자동으로 HTTPS에서 HTTP로 바꿨기 때문이다",
+      "IGW가 TCP 443 포트를 지원하지 않기 때문이다"
+    ],
+    "answer": 1
+  }
 }

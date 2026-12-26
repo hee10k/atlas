@@ -4,18 +4,20 @@
   "title": "4단계 페이지 테이블 · TLB · Buddy/Slab",
   "order": 10,
   "question": "가상 주소가 물리 RAM으로 바뀌는 하드웨어·커널 경로와 할당자는 어떻게 맞물리나요?",
-  "summary": "CR3에서 시작해 PGD·PUD·PMD·PTE를 거쳐 찾은 매핑은 TLB에 캐시된다. 빈 PTE에 채울 물리 프레임은 Buddy 할당자가, task·inode 같은 소형 객체는 Slab/SLUB 캐시가 공급한다.",
+  "summary": "CR3 레지스터에서 시작해 PGD·PUD·PMD·PTE 4단계 테이블을 거쳐 찾은 변환 결과는 TLB 캐시에 저장된다. 빈 PTE에 채울 물리 프레임은 Buddy 할당자가 2^n 단위로, task·inode 같은 소형 커널 객체는 Slab/SLUB 캐시가 풀링해 공급한다.",
+  "analogy": "내비게이션 단축키(TLB)와 4단계 지도책(PGD~PTE)으로 집을 찾고, 새 땅이 필요하면 구획 정리(Buddy)에서 큰 필지를 받아 작은 방(Slab)으로 쪼개 쓰는 메모리 공급망이다.",
+  "detail": "주소 변환 성능을 좌우하는 것은 TLB 적중률이고, 물리 메모리 공급 효율을 좌우하는 것은 Buddy 단편화 방지와 Slab 객체 재사용이다. dentry·inode 슬랩은 압박 시 회수 가능한 SReclaimable에 속한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
       { "id": "addr_walk", "label": "하드웨어 주소 변환 경로", "tone": "teal" }
     ],
     "nodes": [
-      { "id": "cr3_reg", "group": "addr_walk", "x": 0, "y": 0 },
+      { "id": "cr3_reg", "group": "addr_walk", "drill": "ANAT-01", "x": 0, "y": 0 },
       { "id": "pgd_pud", "group": "addr_walk", "x": 1, "y": 0 },
       { "id": "pmd_pte", "group": "addr_walk", "x": 2, "y": 0 },
-      { "id": "tlb_cache", "group": "addr_walk", "x": 3, "y": 0 },
-      { "id": "buddy_alloc", "x": 2, "y": 1 },
+      { "id": "tlb_cache", "group": "addr_walk", "drill": "DYN-03", "x": 3, "y": 0 },
+      { "id": "buddy_alloc", "drill": "DYN-04", "x": 2, "y": 1 },
       { "id": "slab_cache", "x": 3, "y": 1 }
     ],
     "edges": [
@@ -25,5 +27,48 @@
       { "from": "pmd_pte", "to": "buddy_alloc" },
       { "from": "buddy_alloc", "to": "slab_cache" }
     ]
+  },
+  "relatedViews": [
+    { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블 해부도", "kind": "anatomy" },
+    { "mapId": "DYN-03", "label": "페이지 폴트 (Minor/Major/CoW)", "kind": "sequence" },
+    { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-03-buddy-slab",
+      "label": "Buddy · SLUB 정상 할당 상태",
+      "summary": "/proc/buddyinfo에 고차 Order 블록이 충분하고, slabtop에서 dentry·inode 캐시가 안정적으로 재사용된다.",
+      "statusStrip": "상태: 정상 · Buddy 고차 블록 여유 · SReclaimable 640Mi",
+      "highlightNodes": ["cr3_reg", "pgd_pud", "pmd_pte", "tlb_cache", "buddy_alloc", "slab_cache"],
+      "highlightEdges": ["cr3_reg--pgd_pud", "pgd_pud--pmd_pte", "pmd_pte--tlb_cache", "pmd_pte--buddy_alloc", "buddy_alloc--slab_cache"],
+      "terminal": "$ cat /proc/buddyinfo\nNode 0, zone   Normal  1240  980  642  310  180   92   45   22   10    4    2\n$ grep -E 'Slab|SReclaimable|SUnreclaim' /proc/meminfo\nSlab:             812400 kB\nSReclaimable:     655360 kB\nSUnreclaim:       157040 kB",
+      "nextCheck": "CR3 노드를 더블클릭해 가상 주소 공간과 4단계 페이지 테이블 해부도(ANAT-01)를 확인한다."
+    },
+    {
+      "id": "os-c3-03-frag-slab",
+      "label": "Buddy 단편화 & 슬랩 폭증",
+      "summary": "고차 Order(2MiB) 연속 블록이 0으로 바닥나 THP 할당 지연이 생기고, 수많은 임시 파일 생성으로 dentry 슬랩이 수 GiB까지 커진다.",
+      "statusStrip": "상태: 경고 · 고차 Order 고갈 · dentry 슬랩 4.2Gi",
+      "highlightNodes": ["pmd_pte", "buddy_alloc", "slab_cache"],
+      "highlightEdges": ["pmd_pte--buddy_alloc", "buddy_alloc--slab_cache"],
+      "faultNodes": ["buddy_alloc", "slab_cache"],
+      "faultBadges": { "buddy_alloc": "단편화", "slab_cache": "dentry 4.2Gi" },
+      "terminal": "$ cat /proc/buddyinfo\nNode 0, zone   Normal 48200 1240   80    2    0    0    0    0    0    0    0\n$ slabtop -o -s c | head -n 5\n  OBJS ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME\n22801k 22750k  99%    0.19K  1085k       21   4343040K dentry",
+      "diff": [
+        { "field": "Order 9 (2MiB) 블록", "before": "4개", "after": "0개 (컴팩션 지연)", "changed": true },
+        { "field": "dentry 슬랩 크기", "before": "320Mi", "after": "4.2Gi", "changed": true }
+      ],
+      "nextCheck": "Buddy 할당자 노드를 더블클릭해 kswapd·Direct Reclaim·OOM 흐름(DYN-04)을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "Linux 커널에서 2의 거듭제곱 단위 연속 물리 페이지를 관리하는 할당자와, task_struct·dentry·inode 같은 작은 고정 크기 커널 객체를 재사용하는 캐시는 각각 무엇인가요?",
+    "choices": [
+      "TLB 할당자와 CR3 캐시",
+      "Buddy 할당자와 Slab / SLUB 캐시",
+      "OOM Killer와 XArray",
+      "VFS와 OverlayFS"
+    ],
+    "answer": 1
   }
 }

@@ -1,0 +1,210 @@
+{
+  "id": "ANAT-02",
+  "level": "detail",
+  "title": "Linux 컨테이너 격리 해부도",
+  "order": 22,
+  "question": "공유 호스트 커널 위에서 Namespace, cgroup v2, OverlayFS, seccomp가 어떻게 겹쳐 하나의 컨테이너를 만드나요?",
+  "summary": "컨테이너는 하이퍼바이저 위의 별도 OS가 아니다. 호스트 Linux 커널을 공유하면서 위에서부터 Namespace(시야 분리), OverlayFS(파일시스템), cgroup v2(자원 상한), seccomp·Capabilities(권한 축소) 계층을 쌓아 격리한다.",
+  "analogy": "단독 주택(VM)이 아니라 하나의 대형 건물(공유 커널) 안에 불투명 유리 칸막이(Namespace), 계량기 차단기(cgroup v2), 보안 검색대(seccomp)를 겹쳐 독립된 오피스 스위트처럼 꾸민 구조다.",
+  "detail": "호스트에서 보면 컨테이너는 단지 특수한 namespace 링크와 cgroup 경로, 축소된 Capability를 가진 일반 프로세스(task_struct)다. 덕분에 VM 대비 밀리초 기동과 극소 메모리 오버헤드를 얻는 대신, 커널 버전과 커널 패닉 위험은 호스트와 공유한다.",
+  "diagram": {
+    "kind": "anatomy",
+    "layout": "layers",
+    "groups": [
+      {
+        "id": "container_proc",
+        "title": "1층 · 컨테이너 앱 프로세스 (내부 PID 1 착시)",
+        "subtitle": "컨테이너 안에서는 자기 혼자 OS 전체를 쓰는 것처럼 보이지만, 호스트에서는 일반 task_struct 하나다",
+        "tone": "sky",
+        "items": [
+          {
+            "id": "ct_app",
+            "label": "컨테이너 앱 (내부 PID 1 · 호스트 PID 18420)",
+            "badge": "Ring 3",
+            "sublabel": "일반 프로세스 · 격리된 시야로 실행",
+            "tone": "sky",
+            "span": 2,
+            "summary": "컨테이너 내부에서 PID 1로 실행되는 애플리케이션 프로세스로, 호스트 관점에서는 일반 프로세스 트리의 한 자식이다.",
+            "analogy": "VR 고글을 쓰고 독방에 혼자 있는 줄 아는 직원이지만, 관리자는 관제실에서 같은 층의 모든 직원을 한눈에 보고 있다.",
+            "detail": "프로세스가 시스템 콜을 호출할 때마다 호스트 커널이 현재 task_struct의 nsproxy(namespace), cgroups, cred(capability), seccomp 필터를 참조해 결과를 필터링한다.",
+            "example": "컨테이너 안에서 ps aux 를 치면 PID 1만 보이지만, 호스트에서 ps -ef | grep app-server 를 치면 호스트 PID 18420으로 그대로 보인다.",
+            "pitfall": "컨테이너 안에서 PID 1로 셸이나 일반 앱을 바로 띄우면 SIGTERM이 무시되어 docker stop 때 매번 10초 타임아웃 후 SIGKILL로 강제 종료된다."
+          }
+        ]
+      },
+      {
+        "id": "ns_layer_anat",
+        "title": "2층 · Linux Namespace 계층 (무엇이 보이는가)",
+        "subtitle": "전역 커널 자원의 시야를 쪼개 각 컨테이너가 독립된 머신처럼 느끼게 한다",
+        "tone": "teal",
+        "items": [
+          {
+            "id": "ct_pid_ns",
+            "label": "PID Namespace",
+            "badge": "프로세스 트리",
+            "sublabel": "내부 PID 1부터 독립 부여",
+            "tone": "teal",
+            "summary": "컨테이너 내부의 프로세스 번호를 1번부터 새로 시작하고, 다른 컨테이너나 호스트의 프로세스를 볼 수 없게 가린다.",
+            "analogy": "부서별 사내 내선 번호다. 옆 부서에도 101번이 있지만 내 부서 안에서 101번을 누르면 우리 팀장에게 연결된다.",
+            "detail": "PID namespace는 계층 구조다. 자식 namespace 안의 프로세스는 부모(호스트) namespace에도 별도의 PID를 하나 더 가지므로 호스트에서 진단·시그널 전송이 가능하다.",
+            "example": "grep NSpid /proc/18420/status 출력이 '18420 1'이라면 호스트 PID는 18420, 컨테이너 내부 PID는 1임을 뜻한다.",
+            "pitfall": "디버깅용 사이드카 컨테이너가 메인 컨테이너를 프로파일링하려면 쿠버네티스의 shareProcessNamespace로 같은 PID namespace를 공유해야 한다."
+          },
+          {
+            "id": "ct_net_ns",
+            "label": "Network Namespace",
+            "badge": "eth0 · veth",
+            "sublabel": "독립 IP · 라우팅표 · 포트 80",
+            "tone": "teal",
+            "summary": "각 컨테이너에 독립된 루프백(lo), 가상 NIC(eth0), IP 주소, 라우팅 테이블, iptables/nftables 규칙과 포트 공간을 부여한다.",
+            "analogy": "세대마다 별도 인터넷 회선과 공유기를 깔아 두 집이 똑같이 80번 포트를 열어도 전혀 충돌하지 않게 하는 구조다.",
+            "detail": "컨테이너 안 eth0은 veth(가상 이더넷 페어) 케이블의 한쪽 끝이며, 반대쪽 끝은 호스트의 브리지(docker0/cni0)나 라우터에 꽂혀 외부와 통신한다.",
+            "example": "nsenter -t 18420 -n ip addr 와 nsenter -t 18420 -n ss -tulnp 로 컨테이너에 도구가 없어도 호스트에서 네트워크를 점검한다.",
+            "pitfall": "컨테이너에 --network=host를 주면 Network Namespace 격리가 풀려 호스트의 모든 포트와 로컬 서비스에 직접 노출된다."
+          },
+          {
+            "id": "ct_mnt_ns",
+            "label": "Mount Namespace + OverlayFS",
+            "badge": "루트 FS",
+            "sublabel": "lowerdir 공유 · upperdir 쓰기",
+            "tone": "sky",
+            "summary": "컨테이너 전용 마운트 테이블을 분리하고 OverlayFS로 읽기 전용 이미지 레이어 위에 쓰기 가능한 루트(/)를 얹는다.",
+            "analogy": "공용 교재 원본(lowerdir) 위에 투명 필름(upperdir)을 덮어 각자 필기하듯 컨테이너마다 독립된 파일시스템을 쓴다.",
+            "detail": "pivot_root()로 기존 호스트 루트를 완전히 떼어 내므로 컨테이너 내부에서 /etc, /var를 바꿔도 호스트 파일시스템에 영향이 없다.",
+            "example": "cat /proc/18420/mountinfo | head -n 5 로 컨테이너 프로세스에만 보이는 마운트 구성을 확인한다.",
+            "pitfall": "컨테이너 쓰기 레이어(upperdir)에 로그를 무한정 쌓으면 호스트의 /var/lib/containerd 파티션이 100% 차서 같은 노드의 모든 컨테이너가 함께 장애를 겪는다."
+          },
+          {
+            "id": "ct_uts_ipc_ns",
+            "label": "UTS · IPC · User Namespace",
+            "badge": "호스트명 · UID",
+            "sublabel": "독립 hostname · /dev/shm · rootless 매핑",
+            "tone": "slate",
+            "summary": "호스트명(UTS), 공유 메모리·세마포어(IPC), 그리고 컨테이너 내부 UID 0을 호스트 일반 UID로 매핑(User NS)해 격리를 완성한다.",
+            "analogy": "각 사무실 문패(UTS), 전용 사내 게시판(IPC), 건물 밖에서는 일반 방문객으로 취급되는 출입 권한 매핑(User NS)이다.",
+            "detail": "User Namespace를 활성화하면 컨테이너 안에서는 root(UID 0)처럼 패키지를 설치해도 호스트 커널에서는 비특권 UID(예: 100000)로 실행되어 탈출 피해를 크게 줄인다.",
+            "example": "cat /proc/18420/uid_map 과 cat /proc/18420/uts_ns 로 UID 매핑과 호스트명 격리 상태를 확인한다.",
+            "pitfall": "User Namespace 없이 컨테이너를 기본 root(UID 0)로 돌리면 호스트 볼륨을 마운트했을 때 호스트 파일의 실제 root 권한을 그대로 행사할 수 있어 위험하다."
+          }
+        ]
+      },
+      {
+        "id": "cgroup_sec_anat",
+        "title": "3층 · cgroup v2 자원 상한 & 보안 필터 (얼마나·무엇을 할 수 있는가)",
+        "subtitle": "이웃 컨테이너의 자원을 빼앗지 못하게 막고 위험한 커널 호출을 원천 차단한다",
+        "tone": "amber",
+        "items": [
+          {
+            "id": "ct_cg_cpu",
+            "label": "cgroup v2 cpu.max",
+            "badge": "CPU 스로틀",
+            "sublabel": "CFS 대역폭 할당 · nr_throttled",
+            "tone": "amber",
+            "summary": "일정 주기(기본 100ms) 동안 컨테이너가 소비할 수 있는 최대 CPU 시간을 제한해 이웃 컨테이너의 연산을 보호한다.",
+            "analogy": "10초마다 2초씩만 고속도로를 쓸 수 있는 통행권이다. 2초를 다 쓰면 남은 8초 동안 강제로 갓길에 멈춰 대기(스로틀)해야 한다.",
+            "detail": "예: cpu.max가 '200000 100000'이면 100ms 주기당 200ms(2코어 상당)를 쓸 수 있다. 8스레드가 동시에 25ms씩 돌면 단 25ms 만에 쿼터를 다 쓰고 남은 75ms 동안 스로틀된다.",
+            "example": "cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat 로 설정된 CPU 한도와 nr_throttled 횟수를 확인한다.",
+            "pitfall": "멀티스레드 웹 서버에 낮은 CPU limits를 걸면 평균 CPU 사용률은 30%인데도 짧은 버스트마다 스로틀에 걸려 p99 지연이 100ms 단위로 튄다."
+          },
+          {
+            "id": "ct_cg_mem",
+            "label": "cgroup v2 memory.high / max",
+            "badge": "RAM 상한",
+            "sublabel": "초과 시 컨테이너 단독 OOM",
+            "tone": "rose",
+            "summary": "memory.high에서 먼저 회수·감속을 유도하고, memory.max에 닿으면 호스트가 아닌 해당 컨테이너만 OOM Kill한다.",
+            "analogy": "1차 과속 경고등(memory.high)이 켜진 뒤에도 속도를 안 줄이면 해당 차량 시동만 끄는 안전 차단기(memory.max)다.",
+            "detail": "메모리 사용량에는 익명 힙, 스레드 스택, tmpfs, 컨테이너가 생성한 페이지 캐시와 커널 슬랩 일부가 포함된다. 한도 초과 시 먼저 클린 페이지 캐시를 회수한 뒤 불가능할 때만 OOM을 발동한다.",
+            "example": "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.stat 로 anon·file 캐시 비중을 점검한다.",
+            "pitfall": "쿠버네티스 Pod가 ExitCode 137(OOMKilled)로 재시작했는데 호스트 dmesg를 안 보고 앱 버그만 뒤지면 memory.max 부족 원인을 놓치기 쉽다."
+          },
+          {
+            "id": "ct_cg_io",
+            "label": "cgroup v2 io.max",
+            "badge": "IOPS · 대역폭",
+            "sublabel": "rbps · wbps · riops · wiops",
+            "tone": "amber",
+            "summary": "특정 블록 장치에 대해 컨테이너가 낼 수 있는 초당 읽기·쓰기 바이트와 IOPS 상한을 강제한다.",
+            "analogy": "한 입주사가 물류 엘리베이터를 독점하지 못하도록 시간당 화물 적재량을 제한하는 규정이다.",
+            "detail": "cgroup v2에서는 페이지 캐시 writeback까지 io.max와 메모리 cgroup이 통합 연동되어 비동기 백그라운드 쓰기 폭주로 인한 시끄러운 이웃(Noisy Neighbor) 문제를 막는다.",
+            "example": "cat /sys/fs/cgroup/io.stat /sys/fs/cgroup/io.pressure 로 컨테이너별 블록 I/O 처리량과 지연 압박(PSI)을 확인한다.",
+            "pitfall": "cgroup v1에서는 버퍼드 write()가 페이지 캐시에 쌓였다가 커널 스레드가 내려보낼 때 I/O 제한이 제대로 안 걸리는 구멍이 있어 v2 전환이 필수적이다."
+          },
+          {
+            "id": "ct_seccomp",
+            "label": "seccomp-BPF · Capabilities",
+            "badge": "최소 권한",
+            "sublabel": "위험 syscall 차단 · root 분해",
+            "tone": "violet",
+            "summary": "BPF 필터로 호스트 커널을 위협하는 시스템 콜을 차단하고, root 특권을 세부 Capability로 쪼개 최소 권한만 부여한다.",
+            "analogy": "사무실 열쇠는 주지만 건물 변전실·옥상 출입 키는 회수하고(Capabilities), 위험 장비 반입을 입구에서 막는 것(seccomp)이다.",
+            "detail": "컨테이너는 호스트 커널을 공유하므로 커널 공격 면적(Attack Surface)을 줄이는 것이 보안의 핵심이다. AppArmor·SELinux MAC 정책까지 더해 다층 방어를 이룬다.",
+            "example": "grep -E 'Seccomp|CapEff|CapBnd' /proc/18420/status 로 보안 필터 적용 상태를 확인한다.",
+            "pitfall": "네트워크 패킷 덤프나 시간 동기화 때문에 --privileged를 통째로 열기보다 CAP_NET_RAW 같은 단일 Capability만 최소 추가해야 안전하다."
+          }
+        ]
+      },
+      {
+        "id": "shared_host_kernel",
+        "title": "4층 · 공유 호스트 Linux 커널 (VM과의 결정적 차이)",
+        "subtitle": "게스트 OS와 하이퍼바이저 계층이 없어 밀리초 만에 기동하지만 커널은 하나를 공유한다",
+        "tone": "rose",
+        "items": [
+          {
+            "id": "ct_host_kern",
+            "label": "단일 호스트 Linux 커널 (Ring 0 공유)",
+            "badge": "공유 커널",
+            "sublabel": "네이티브 성능 · ms 기동 · 커널 취약점 공유",
+            "tone": "rose",
+            "span": 2,
+            "summary": "호스트 위의 모든 컨테이너가 하나의 Linux 커널을 직접 호출해 실행하므로 가상화 오버헤드가 거의 없다.",
+            "analogy": "수십 개 매장이 입점한 대형 백화점의 공용 중앙 전력·냉난방 시스템이다. 입점 속도와 효율은 압도적이지만 중앙 설비에 장애가 나면 전 매장이 영향을 받는다.",
+            "detail": "KVM 가상 머신은 게스트마다 독립된 커널과 가상 하드웨어를 두어 강한 격리를 제공하는 반면, 컨테이너는 Namespace + cgroup v2로 호스트 커널을 안전하게 분할 사용한다. 멀티테넌트 고위험 코드는 Firecracker/gVisor/Kata 같은 마이크로VM 격리를 추가로 검토한다.",
+            "example": "호스트와 모든 컨테이너에서 uname -r 을 실행하면 100% 같은 커널 릴리스 버전이 나온다.",
+            "pitfall": "컨테이너 이미지에 최신 Ubuntu 24.04를 넣어도 실제 시스템 콜을 처리하는 것은 호스트의 Linux 커널이므로, 호스트 커널이 너무 오래되면 io_uring·cgroup v2 같은 신기능이 동작하지 않는다."
+          }
+        ]
+      }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "DYN-06", "label": "Linux 장애 진단 시퀀스", "kind": "sequence" },
+    { "mapId": "C3-06", "label": "Namespace · cgroup v2 · OverlayFS", "kind": "graph" }
+  ],
+  "evidence": [
+    {
+      "id": "os-anat-02-inspect",
+      "label": "호스트에서 컨테이너 격리 계층 해부",
+      "summary": "단일 호스트 PID 18420을 /proc에서 들여다보면 NSpid(PID NS), cgroup 경로, Seccomp/CapEff 보안 필터가 그대로 드러난다.",
+      "statusStrip": "상태: 정상 · NSpid 18420->1 · Seccomp=2 · cgroup v2 활성",
+      "highlightNodes": ["ct_app", "ct_pid_ns", "ct_cg_cpu", "ct_seccomp", "ct_host_kern"],
+      "terminal": "$ grep -E 'NSpid|Seccomp|CapEff' /proc/18420/status\nNSpid:\t18420\t1\nSeccomp:\t2\nCapEff:\t00000000a80425fb\n$ cat /proc/18420/cgroup\n0::/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope",
+      "nextCheck": "컨테이너 내부에서 cpu.max 스로틀이나 memory.max OOM이 발생하면 cgroup 통계를 우선 확인한다."
+    },
+    {
+      "id": "os-anat-02-memmax",
+      "label": "memory.max 초과 컨테이너 OOM",
+      "summary": "컨테이너의 memory.max 제한에 도달해 호스트는 정상인데 해당 컨테이너만 OOM Kill(ExitCode 137)을 맞는다.",
+      "statusStrip": "상태: 컨테이너 OOM · memory.max 도달 · 호스트 커널 정상",
+      "highlightNodes": ["ct_app", "ct_cg_mem", "ct_host_kern"],
+      "faultNodes": ["ct_cg_mem"],
+      "faultBadges": { "ct_cg_mem": "OOM 137" },
+      "terminal": "$ cat /sys/fs/cgroup/.../memory.events\nhigh 84\nmax 12\noom 1\noom_kill 1\n$ free -h   # 호스트 전체는 여전히 여유로움\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
+      "diff": [
+        { "field": "컨테이너 종료 코드", "before": "Running", "after": "137 (SIGKILL by cgroup OOM)", "changed": true },
+        { "field": "호스트 상태", "before": "정상", "after": "정상 (available 11.4Gi)", "changed": false }
+      ],
+      "nextCheck": "종합 장애 진단 시퀀스(DYN-06)로 넘어가 호스트·컨테이너 지표를 함께 추적한다."
+    }
+  ],
+  "quiz": {
+    "question": "Linux 컨테이너와 KVM 가상 머신(VM)의 아키텍처상 가장 결정적인 차이는 무엇인가요?",
+    "choices": [
+      "컨테이너는 별도 게스트 커널을 부팅하고, KVM VM은 호스트 커널을 공유한다",
+      "컨테이너는 호스트 Linux 커널을 공유하면서 Namespace·cgroup v2로 격리하고, KVM VM은 하드웨어 가상화 위에서 독립 게스트 커널을 실행한다",
+      "컨테이너는 CPU와 메모리 제한을 걸 수 없고, KVM VM만 제한할 수 있다",
+      "컨테이너 프로세스는 호스트의 task_struct로 존재하지 않는다"
+    ],
+    "answer": 1
+  }
+}

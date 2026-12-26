@@ -5,6 +5,7 @@
   "order": 5,
   "question": "TCP는 어떻게 신뢰성을 보장하고, 지연이나 패킷 손실이 생길 때 전송 속도를 조절하나요?",
   "summary": "애플리케이션 소켓은 짧은 비연결 질의(UDP)와 신뢰성 스트림(TCP) 중 하나를 고르며, TCP는 rwnd와 cwnd로 전송량을 조절하고 중복 ACK 3회로 빠른 재전송을 수행한다.",
+  "analogy": "수신 확인이 꼭 필요한 등기 택배(TCP)와 빠르지만 확인 없는 엽서(UDP) 중 용도에 맞게 고르고, 등기 택배는 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 출하 속도를 실시간 조절한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -15,7 +16,7 @@
       { "id": "tcp_core", "group": "l4_stack", "drill": "C3-03", "x": 1, "y": 1 },
       { "id": "udp_core", "group": "l4_stack", "x": 1, "y": 2 },
       { "id": "cc_engine", "group": "l4_stack", "drill": "DYN-03", "x": 2, "y": 1 },
-      { "id": "nic_queue", "x": 3, "y": 1 }
+      { "id": "nic_queue", "drill": "C3-06", "x": 3, "y": 1 }
     ],
     "edges": [
       { "from": "app_socket", "to": "tcp_core" },
@@ -50,7 +51,17 @@
         { "field": "cwnd", "before": "18", "after": "4 (ssthresh 4)", "changed": true },
         { "field": "RTT / 재전송", "before": "11.4ms / 0회", "after": "148.2ms / 14회", "changed": true }
       ],
-      "nextCheck": "TCP 엔진 노드를 열어 상태 머신과 rwnd/cwnd 구조를 확인한다."
+      "nextCheck": "TCP 엔진 노드를 열어 상태 머신(ST-01)과 rwnd/cwnd 구조(C3-03)를 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "`ss -ti` 출력에서 `retrans`가 계속 늘고 `cwnd`가 18에서 4로 급감했다면, TCP 전송 계층에서 어떤 일이 벌어지고 있는 건가요?",
+    "choices": [
+      "DNS 캐시가 만료되어 도메인을 다시 조회하는 중이다",
+      "중간 네트워크 패킷 손실을 감지해 재전송을 수행하고 혼잡 붕괴를 막기 위해 송신 한도(cwnd)를 줄인 상태다",
+      "TLS 인증서가 만료되어 암호화 속도를 낮춘 상태다",
+      "UDP로 자동 전환되어 핸드셰이크를 생략한 상태다"
+    ],
+    "answer": 1
+  }
 }

@@ -113,5 +113,17 @@
       ],
       "nextCheck": "kubectl describe rs로 FailedCreate 원인이 Quota인지 Admission 정책인지 확인한다."
     }
+  ],
+  "relatedViews": [
+    {
+      "mapId": "DYN-03",
+      "label": "Pod을 노드에 배치하는 순서",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "DYN-07",
+      "label": "롤링 업데이트가 진행되는 순서",
+      "kind": "sequence"
+    }
   ]
 }

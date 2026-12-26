@@ -1,0 +1,69 @@
+{
+  "id": "C4-01",
+  "level": "detail",
+  "title": "L4 로드밸런서 내부 구조 (NAT 모드 vs DSR 모드 · conntrack · 해시 분산)",
+  "order": 23,
+  "question": "L4 로드밸런서는 어떻게 초당 수백만 패킷을 여러 백엔드로 분산하며, NAT 모드와 DSR 모드의 응답 경로는 어떻게 다른가요?",
+  "summary": "VIP 진입점으로 들어온 패킷은 일관 해시(Maglev)와 L4 세션 테이블(conntrack)을 거쳐 백엔드가 정해진다. NAT 모드는 IP를 변환해 요청·응답 모두 LB를 지나고, DSR 모드는 MAC만 교체해 백엔드가 클라이언트에 직접 응답한다.",
+  "analogy": "NAT 모드는 주문서와 완성 요리 모두 안내 데스크를 왕복하는 방식이고, DSR 모드는 작은 주문서만 데스크를 거쳐 주방에 넘기고 무거운 요리는 주방 뒷문에서 고객에게 바로 직배송하는 고속 방식이다.",
+  "detail": "L4 로드밸런서는 TLS를 복호화하지 않고 L3/L4 헤더(5-튜플)만 보므로 L7 프록시보다 지연과 CPU 비용이 훨씬 낮다. 대용량 응답 트래픽에는 DSR(Direct Server Return)이 압도적으로 유리하다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "l4_lb_core", "label": "L4 로드밸런서 데이터 평면 (IPVS · XDP)", "tone": "purple" },
+      { "id": "lb_modes", "label": "전달 모드 분기 · 백엔드 풀", "tone": "blue" }
+    ],
+    "nodes": [
+      { "id": "vip_ingress", "group": "l4_lb_core", "x": 0, "y": 1 },
+      { "id": "hash_sched", "group": "l4_lb_core", "x": 1, "y": 1 },
+      { "id": "lb_conntrack", "group": "l4_lb_core", "x": 2, "y": 0 },
+      { "id": "nat_mode_dnat", "group": "lb_modes", "x": 3, "y": 0 },
+      { "id": "dsr_mode_mac", "group": "lb_modes", "x": 3, "y": 2 },
+      { "id": "backend_pool", "group": "lb_modes", "x": 4, "y": 1 }
+    ],
+    "edges": [
+      { "from": "vip_ingress", "to": "hash_sched" },
+      { "from": "hash_sched", "to": "lb_conntrack" },
+      { "from": "lb_conntrack", "to": "nat_mode_dnat" },
+      { "from": "hash_sched", "to": "dsr_mode_mac" },
+      { "from": "nat_mode_dnat", "to": "backend_pool" },
+      { "from": "dsr_mode_mac", "to": "backend_pool" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" },
+    { "mapId": "DYN-03", "label": "TCP 핸드셰이크 · Fast Retransmit", "kind": "sequence" },
+    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
+    { "mapId": "DYN-02", "label": "SNAT/DNAT conntrack 시퀀스", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "net-c4-01-nat",
+      "label": "NAT 모드 (양방향 LB 경유)",
+      "summary": "DNAT으로 목적지 VIP를 백엔드 사설 IP로 바꿔 보내며, 백엔드 응답도 LB를 다시 지나 VIP로 역변환된다.",
+      "statusStrip": "모드: L4 NAT · 구성 단순 · 응답 대역폭도 LB 경유",
+      "highlightNodes": ["vip_ingress", "hash_sched", "lb_conntrack", "nat_mode_dnat", "backend_pool"],
+      "highlightEdges": ["vip_ingress--hash_sched", "hash_sched--lb_conntrack", "lb_conntrack--nat_mode_dnat", "nat_mode_dnat--backend_pool"],
+      "terminal": "$ ipvsadm -Ln\nTCP  203.0.113.20:443 mh\n  -> 10.10.20.11:443  Masq   1  142  0\n  -> 10.10.20.12:443  Masq   1  139  0",
+      "diff": [
+        { "field": "요청 Dst IP", "before": "203.0.113.20 (VIP)", "after": "10.10.20.11 (DNAT)", "changed": true },
+        { "field": "응답 경로", "before": "백엔드 -> 클라이언트 직행", "after": "백엔드 -> LB 역변환 -> 클라이언트", "changed": true }
+      ],
+      "nextCheck": "DSR 모드 사례를 눌러 대용량 응답이 LB를 우회하는 차이를 비교한다."
+    },
+    {
+      "id": "net-c4-01-dsr",
+      "label": "DSR 모드 (응답 LB 우회)",
+      "summary": "LB는 IP를 건드리지 않고 목적지 MAC만 백엔드로 바꿔 넘기며, 백엔드는 루프백 VIP를 출발지로 클라이언트에 직접 응답한다.",
+      "statusStrip": "모드: L4 DSR (Route) · 응답 LB 우회 · 원본 클라이언트 IP 보존",
+      "highlightNodes": ["vip_ingress", "hash_sched", "dsr_mode_mac", "backend_pool"],
+      "highlightEdges": ["vip_ingress--hash_sched", "hash_sched--dsr_mode_mac", "dsr_mode_mac--backend_pool"],
+      "terminal": "$ ipvsadm -Ln\nTCP  203.0.113.20:443 mh\n  -> 10.10.20.11:443  Route  1  8420  0\n$ ip addr show dev lo | grep 203.0.113.20\n    inet 203.0.113.20/32 scope global lo\n$ sysctl net.ipv4.conf.all.arp_ignore net.ipv4.conf.all.arp_announce\nnet.ipv4.conf.all.arp_ignore = 1\nnet.ipv4.conf.all.arp_announce = 2",
+      "diff": [
+        { "field": "요청 헤더 변경", "before": "IP DNAT 변환", "after": "Dst IP(VIP) 유지 · Dst MAC만 교체", "changed": true },
+        { "field": "응답 경로", "before": "LB 재경유 (병목)", "after": "백엔드 -> 클라이언트 직접 응답 (DSR)", "changed": true }
+      ],
+      "nextCheck": "패킷 해부도(ANAT-01)로 전환해 MAC과 IP 헤더가 각각 어떻게 다른지 확인한다."
+    }
+  ]
+}

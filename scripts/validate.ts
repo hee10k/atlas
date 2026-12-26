@@ -8,9 +8,14 @@ import {
 // `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
 const BuiltInMap = globalThis.Map;
 
-const MAP_ID = /^(C1|C2|C3|DYN)-\d{2}$/;
+const MAP_ID = /^(C1|C2|C3|C4|DYN|ST|ANAT)-\d{2}$/;
 const NODE_ID = /^[a-z0-9_-]+$/;
-const PREFIX: Record<Level, string> = { context: "C1", container: "C2", component: "C3", detail: "DYN" };
+const LEVEL_PREFIXES: Record<Level, readonly string[]> = {
+  context: ["C1"],
+  container: ["C2"],
+  component: ["C3"],
+  detail: ["DYN", "ST", "ANAT", "C4"],
+};
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export interface TopicInput {
@@ -31,6 +36,9 @@ function reachable(topic: Topic, maps: Map[]): Set<string> {
     const map = byId.get(id);
     if (map?.diagram.kind === "graph") {
       for (const node of map.diagram.nodes) if (node.drill) stack.push(node.drill);
+    }
+    for (const rv of map?.relatedViews ?? []) {
+      stack.push(rv.mapId);
     }
   }
   return seen;
@@ -173,10 +181,13 @@ export function validate(input: TopicInput): string[] {
     const { id, diagram } = map;
     if (byId.has(id) && maps.filter((m) => m.id === id).length > 1) errors.push(`${id}: 지도 ID가 중복된다`);
     if (!MAP_ID.test(id)) errors.push(`${id}: 지도 ID 형식이 잘못되었다`);
-    if (!id.startsWith(PREFIX[map.level])) errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
+    if (!LEVEL_PREFIXES[map.level].some((p) => id.startsWith(`${p}-`))) errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
     if (orders.has(map.order)) errors.push(`${id}: 학습 순번 ${map.order}이 중복된다`);
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
+    for (const rv of map.relatedViews ?? []) {
+      if (!byId.has(rv.mapId)) errors.push(`${id}: relatedViews가 없는 지도를 가리킨다: ${rv.mapId}`);
+    }
 
     let present: Set<string>;
     let presentEdges: Set<string> | undefined;
@@ -197,6 +208,34 @@ export function validate(input: TopicInput): string[] {
         if (!Object.hasOwn(elements.edges, sid)) errors.push(`${id}: 단계의 설명이 없다: ${sid}`);
       }
       present = actors;
+    } else if (diagram.kind === "state") {
+      if (map.level !== "detail") errors.push(`${id}: 상태 머신 다이어그램은 detail 계층에만 쓸 수 있다`);
+      present = new Set<string>();
+      for (const st of diagram.states) {
+        if (!st.id || !st.label || !st.summary) errors.push(`${id}: 상태 항목의 필수 필드(id, label, summary)가 비어 있다`);
+        if (present.has(st.id)) errors.push(`${id}: 상태 ID가 중복된다: ${st.id}`);
+        present.add(st.id);
+      }
+      const trIds = new Set<string>();
+      for (const tr of diagram.transitions) {
+        if (!tr.id || !tr.label || !tr.explanation) errors.push(`${id}: 전이 항목의 필수 필드가 비어 있다: ${tr.id}`);
+        if (trIds.has(tr.id)) errors.push(`${id}: 전이 ID가 중복된다: ${tr.id}`);
+        trIds.add(tr.id);
+        if (!present.has(tr.from) || !present.has(tr.to)) {
+          errors.push(`${id}: 전이가 없는 상태를 참조한다: ${tr.id} (${tr.from} -> ${tr.to})`);
+        }
+      }
+    } else if (diagram.kind === "anatomy") {
+      if (map.level !== "detail") errors.push(`${id}: 해부도 다이어그램은 detail 계층에만 쓸 수 있다`);
+      present = new Set<string>();
+      for (const grp of diagram.groups) {
+        if (!grp.id || !grp.title) errors.push(`${id}: 해부도 그룹의 id 또는 title이 없다`);
+        for (const item of grp.items) {
+          if (!item.id || !item.label || !item.summary) errors.push(`${id}: 해부도 항목의 필수 필드가 비어 있다: ${item.id}`);
+          if (present.has(item.id)) errors.push(`${id}: 해부도 항목 ID가 중복된다: ${item.id}`);
+          present.add(item.id);
+        }
+      }
     } else {
       const groupIds = new Set<string>();
       for (const g of diagram.groups ?? []) {

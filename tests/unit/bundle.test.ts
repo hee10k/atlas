@@ -24,7 +24,7 @@ test("통합 단일 번들은 1.5MB 예산 이내이며 외부 CDN 없이 3개 �
   assert.doesNotMatch(dataMatch[1], /—/);
   const parsed = JSON.parse(dataMatch[1]) as { topics: Array<{ topic: { id: string }; maps: unknown[] }> };
   const mapCounts = Object.fromEntries(parsed.topics.map((t) => [t.topic.id, t.maps.length]));
-  assert.deepEqual(mapCounts, { k8s: 31, network: 18, os: 18 });
+  assert.deepEqual(mapCounts, { k8s: 35, network: 24, os: 24 });
 });
 
 test("verifyBundle은 외부 참조, @font-face CDN, 엠대시, 크기 초과 번들을 거부한다", () => {

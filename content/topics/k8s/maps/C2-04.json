@@ -38,12 +38,14 @@
       {
         "id": "pod",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "drill": "ST-01"
       },
       {
         "id": "wk_pause",
         "x": 2,
-        "y": 1
+        "y": 1,
+        "drill": "ANAT-01"
       },
       {
         "id": "wk_netns",
@@ -184,5 +186,34 @@
       ],
       "nextCheck": "kubectl logs api-1 -c init-config로 선행 작업 실패 원인을 확인한다."
     }
-  ]
+  ],
+  "analogy": "대표 주소와 화이트보드를 지키는 관리인(Pause) 아래, 오픈 준비반(Init), 주연(앱), 전담 스태프(사이드카)가 한 사무실에서 협업하는 구조와 같다.",
+  "detail": "Pod 안의 컨테이너들은 Pause 컨테이너가 붙잡고 있는 Network·IPC 네임스페이스를 공유해 같은 IP와 localhost를 쓴다. Init 컨테이너가 순서대로 완료(exit 0)된 뒤에 앱과 사이드카가 시작되며, 볼륨을 통해 파일을 주고받는다.",
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-04",
+      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "kind": "sequence"
+    }
+  ],
+  "quiz": {
+    "question": "하나의 Pod 안에 앱 컨테이너(포트 8080)와 사이드카 컨테이너가 함께 실행 중이다. 사이드카가 앱 컨테이너의 헬스 엔드포인트를 호출할 때 가장 적절한 주소와 주의점은?",
+    "choices": [
+      "Service의 ClusterIP를 거쳐야만 통신할 수 있으며 같은 포트를 둘 다 열어도 무방하다.",
+      "두 컨테이너가 Pause의 Network 네임스페이스를 공유하므로 127.0.0.1:8080(localhost)으로 직접 호출할 수 있으며, 두 컨테이너가 같은 포트 번호를 중복 바인딩하면 충돌한다.",
+      "Init 컨테이너가 네트워크 브리지를 만들어 주어야 localhost 통신이 가능하다.",
+      "hostNetwork: true를 켜지 않으면 같은 Pod 안 컨테이너끼리 통신할 수 없다."
+    ],
+    "answer": 1
+  }
 }

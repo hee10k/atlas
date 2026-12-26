@@ -176,5 +176,17 @@
       ],
       "nextCheck": "kubectl get rs -l app=api로 새 ReplicaSet과 이전 ReplicaSet 크기를 비교한다."
     }
-  ]
+  ],
+  "analogy": "상시 교대 매장 직원(Deployment), 지정석과 개인 금고를 쓰는 전담팀(StatefulSet), 모든 지점에 1명씩 상주하는 경비원(DaemonSet), 완료하면 퇴근하는 일회성 과업(Job·CronJob)을 목적에 맞게 선택하는 조직 편성과 같다.",
+  "detail": "운영자는 Pod을 직접 만들지 않고 워크로드 수명 주기에 맞는 상위 선언 객체를 선택한다. 각 컨트롤러는 API 서버의 Watch 스트림으로 선언과 현실의 차이를 감지해 Pod을 생성·교체·복구한다.",
+  "quiz": {
+    "question": "클러스터의 모든 워커 노드에서 호스트 커널 로그와 메트릭을 수집하는 에이전트를 노드당 정확히 1개씩 띄우고, 새 노드가 추가될 때마다 자동 배치되게 하려면 어떤 워크로드 객체가 가장 적합한가?",
+    "choices": [
+      "replicas를 현재 워커 노드 수와 같게 맞춘 Deployment",
+      "StatefulSet과 Headless Service 조합",
+      "DaemonSet",
+      "매분 실행되는 CronJob"
+    ],
+    "answer": 2
+  }
 }

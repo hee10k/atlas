@@ -1,48 +1,72 @@
 {
   "id": "C2-01",
   "level": "container",
-  "title": "엔드투엔드 홉 경로 토폴로지",
+  "title": "보편적 네트워크 홉 경로 토폴로지 (LAN · BGP · L4 · L7)",
   "order": 2,
-  "question": "패킷이 Client에서 App 서버까지 이동하는 동안 각 홉은 어떤 헤더를 바꾸고 어디서 막히나요?",
-  "summary": "사설 단말(192.168.1.10)의 요청은 L2 스위치, NAT 라우터(재귀 DNS 연동), 방화벽/SG, L7 프록시를 거쳐 사설 앱 서버(10.10.20.11:8080)에 도달한다.",
+  "question": "패킷이 로컬 LAN 직접 통신으로 끝날 때와 인터넷·온프레미스·VPC를 건너 L4·L7까지 도달할 때, 각 홉은 무엇을 바꾸나요?",
+  "summary": "같은 서브넷(192.168.1.0/24)의 로컬 피어는 스위치만으로 직접 통신한다. 외부 목적지라면 NAT 라우터, 재귀 DNS, ISP/BGP 백본을 거쳐 목적지 서비스망의 방화벽, L4 전송/LB, L7 프록시, 앱 서버에 도달한다.",
+  "analogy": "사무실 안 동료(로컬 피어)와는 내선 교환(L2 스위치)만으로 끝내고, 외부 건물(온프레미스·VPC)로 갈 때만 대표 번호 변환(NAT), 고속도로(BGP), 보안 검색(방화벽), 호수 배정(L4), 접수처(L7)를 차례로 지난다.",
+  "detail": "각 노드를 더블클릭하면 L2(C2-02), L3/NAT(C2-03), L4 TCP/UDP(C2-04), L7 DNS/TLS/HTTP(C2-05), 방화벽/VPC(C2-06), 인터넷 BGP/Anycast(C2-07), 커널 스택(C3-06)으로 바로 진입할 수 있다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "lan_zone", "label": "사내 LAN (192.168.1.0/24)", "tone": "teal" },
-      { "id": "vpc_zone", "label": "클라우드 VPC (10.10.20.0/24)", "tone": "blue" }
+      { "id": "lan_zone", "label": "로컬 LAN (192.168.1.0/24)", "tone": "teal" },
+      { "id": "vpc_zone", "label": "목적지 서비스망 (온프레미스 · VPC · 사설망)", "tone": "blue" }
     ],
     "nodes": [
       { "id": "client", "group": "lan_zone", "x": 0, "y": 1 },
       { "id": "switch", "group": "lan_zone", "drill": "C2-02", "x": 1, "y": 1 },
+      { "id": "local_peer", "group": "lan_zone", "x": 1, "y": 2 },
       { "id": "dns_resolver", "x": 2, "y": 0 },
       { "id": "nat_router", "drill": "C2-03", "x": 2, "y": 1 },
+      { "id": "isp_bgp", "drill": "C2-07", "x": 2, "y": 2 },
       { "id": "firewall", "group": "vpc_zone", "drill": "C2-06", "x": 3, "y": 1 },
-      { "id": "l7_proxy", "group": "vpc_zone", "drill": "C2-05", "x": 3, "y": 2 },
-      { "id": "app_server", "group": "vpc_zone", "drill": "C2-04", "x": 4, "y": 2 }
+      { "id": "l4_transport", "group": "vpc_zone", "drill": "C2-04", "x": 4, "y": 0 },
+      { "id": "l7_proxy", "group": "vpc_zone", "drill": "C2-05", "x": 4, "y": 1 },
+      { "id": "app_server", "group": "vpc_zone", "drill": "C3-06", "x": 5, "y": 1 }
     ],
     "edges": [
       { "from": "client", "to": "switch" },
+      { "from": "switch", "to": "local_peer" },
       { "from": "switch", "to": "nat_router" },
       { "from": "nat_router", "to": "dns_resolver" },
+      { "from": "nat_router", "to": "isp_bgp" },
+      { "from": "isp_bgp", "to": "firewall" },
       { "from": "nat_router", "to": "firewall" },
+      { "from": "firewall", "to": "l4_transport" },
+      { "from": "l4_transport", "to": "l7_proxy" },
       { "from": "firewall", "to": "l7_proxy" },
       { "from": "l7_proxy", "to": "app_server" }
     ]
   },
   "evidence": [
     {
+      "id": "net-c2-01-lan",
+      "label": "01 로컬 LAN 직접 통신",
+      "summary": "같은 서브넷(192.168.1.25) 사내 서버와의 통신은 NAT·인터넷·클라우드 없이 L2 스위치 한 홉만으로 0.3ms 만에 완료된다.",
+      "statusStrip": "상태: 로컬 LAN 직접 통신 · L2 스위칭만 사용 · TTL 감소/NAT 없음",
+      "highlightNodes": ["client", "switch", "local_peer"],
+      "highlightEdges": ["client--switch", "switch--local_peer"],
+      "terminal": "$ ip route get 192.168.1.25\n192.168.1.25 dev eth0 src 192.168.1.10 uid 1000\n$ arping -I eth0 -c 1 192.168.1.25\nUnicast reply from 192.168.1.25 [02:42:ac:11:00:19]  0.312ms\n$ ping -c 1 192.168.1.25\n64 bytes from 192.168.1.25: icmp_seq=1 ttl=64 time=0.28 ms",
+      "diff": [
+        { "field": "경유 장비", "before": "NAT -> BGP -> 방화벽 -> 프록시", "after": "L2 스위치 단독 (로컬 직통)", "changed": true },
+        { "field": "IP / TTL 변화", "before": "SNAT 변환 · TTL 감소", "after": "사설 IP 유지 · TTL=64 그대로", "changed": true }
+      ],
+      "nextCheck": "L2 스위치 노드를 더블클릭해 MAC 학습, ARP 브로드캐스트, 802.1Q VLAN 구조를 확인한다."
+    },
+    {
       "id": "net-c2-01-ok",
-      "label": "정상 홉 통과",
-      "summary": "DNS 질의, SNAT, 방화벽 443 허용, TLS 종료, DNAT 중계가 모두 통과해 200 OK를 받는다.",
-      "statusStrip": "상태: 정상 · 5홉 통과 · HTTP/1.1 200 OK",
-      "highlightNodes": ["client", "switch", "nat_router", "dns_resolver", "firewall", "l7_proxy", "app_server"],
-      "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--dns_resolver", "nat_router--firewall", "firewall--l7_proxy", "l7_proxy--app_server"],
+      "label": "02 인터넷·온프레미스 경유 (200 OK)",
+      "summary": "DNS 해석, SNAT, ISP/BGP 백본, 방화벽 443 허용, L4 TCP 세션 수립, L7 TLS 종료와 DNAT 중계가 모두 통과해 200 OK를 받는다.",
+      "statusStrip": "상태: 정상 · LAN -> BGP -> 방화벽 -> L4 -> L7 -> App · 200 OK",
+      "highlightNodes": ["client", "switch", "nat_router", "dns_resolver", "isp_bgp", "firewall", "l4_transport", "l7_proxy", "app_server"],
+      "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--dns_resolver", "nat_router--isp_bgp", "isp_bgp--firewall", "firewall--l4_transport", "l4_transport--l7_proxy", "l7_proxy--app_server"],
       "terminal": "$ dig +short api.example.com\n203.0.113.20\n$ curl -sS -o /dev/null -w \"%{http_code} %{remote_ip}\\n\" https://api.example.com/health\n200 203.0.113.20",
       "nextCheck": "상단 시뮬레이터 모드로 전환해 장애 주입과 .pcap 다운로드를 직접 실험한다."
     },
     {
       "id": "net-c2-01-fw443",
-      "label": "방화벽 443 차단",
+      "label": "03 방화벽 443 차단",
       "summary": "방화벽이 203.0.113.10 -> 203.0.113.20:443 SYN을 DROP해 클라이언트가 재전송 후 멈춘다.",
       "statusStrip": "상태: 차단 · firewall TCP 443 DROP · SYN 재전송",
       "highlightNodes": ["client", "switch", "nat_router"],
@@ -58,8 +82,8 @@
     },
     {
       "id": "net-c2-01-nat",
-      "label": "SNAT/DNAT 변환",
-      "summary": "출발지 사설 IP가 공인 IP로 바뀌고(SNAT), 프록시 뒤에서 목적지가 사설 앱 IP로 바뀐다(DNAT).",
+      "label": "04 SNAT/DNAT 변환",
+      "summary": "출발지 사설 IP가 공인 IP로 바뀌고(SNAT), 목적지 경계 뒤에서 목적지가 사설 앱 IP로 바뀐다(DNAT).",
       "statusStrip": "추적: 192.168.1.10 -> 203.0.113.10 -> 10.10.20.11",
       "highlightNodes": ["client", "nat_router", "l7_proxy", "app_server"],
       "highlightEdges": ["client--switch", "switch--nat_router", "nat_router--firewall", "firewall--l7_proxy", "l7_proxy--app_server"],
@@ -70,5 +94,15 @@
       ],
       "nextCheck": "NAT 라우터 노드를 열어 LPM 라우팅과 conntrack 구조를 살펴본다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "클라이언트(192.168.1.10/24)가 같은 사무실 서버(192.168.1.25)로 ping을 보냈을 때와 외부 서버(203.0.113.20)로 HTTPS 요청을 보냈을 때의 가장 핵심적인 차이는 무엇인가요?",
+    "choices": [
+      "로컬 통신은 목적지 MAC에 192.168.1.25의 MAC을 적어 스위치만 통과하고, 외부 통신은 기본 게이트웨이의 MAC을 적어 NAT 라우터로 보낸다",
+      "로컬 통신도 반드시 재귀 DNS와 NAT 라우터를 거쳐 SNAT 후 되돌아온다",
+      "외부 통신에서는 L2 MAC 헤더를 아예 붙이지 않고 IP 헤더만 전송한다",
+      "로컬 통신은 TCP를 사용할 수 없고 UDP만 허용된다"
+    ],
+    "answer": 0
+  }
 }

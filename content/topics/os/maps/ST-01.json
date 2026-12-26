@@ -1,0 +1,241 @@
+{
+  "id": "ST-01",
+  "level": "detail",
+  "title": "Linux 프로세스 · 스레드 상태 머신",
+  "order": 20,
+  "question": "프로세스는 어떤 상태를 오가며, 왜 D(Uninterruptible Sleep) 상태가 Load Average를 폭증시키나요?",
+  "summary": "Linux 커널은 모든 프로세스와 스레드의 생명 주기를 NEW, R(실행/대기), S(인터럽트 가능 수면), D(인터럽트 불가 I/O 대기), T(정지), Z(좀비), X(완전 종료) 상태로 관리한다.",
+  "analogy": "병원 진료실의 환자 상태판과 같다. 진료 중이거나 바로 들어갈 대기자(R), 밖에서 편히 쉬다 호출받는 대기자(S), MRI 기계 안에 들어가 끝날 때까지 나올 수 없는 환자(D), 퇴원 서류만 남은 환자(Z)가 명확히 구분된다.",
+  "detail": "실무 장애에서 가장 중요한 구분은 S와 D의 차이다. 소켓이나 Futex를 기다리는 S 상태는 Load Average에 포함되지 않고 kill -9에 즉시 응답하지만, 블록 I/O나 NFS 응답을 기다리는 D 상태는 시그널을 받지 못하고 Linux Load Average 계산(R + D)에 그대로 합산된다.",
+  "diagram": {
+    "kind": "state",
+    "states": [
+      {
+        "id": "new",
+        "label": "NEW",
+        "sublabel": "fork / clone 생성 중",
+        "tone": "initial",
+        "x": 0,
+        "y": 1,
+        "summary": "fork()나 clone()이 호출되어 커널이 task_struct와 커널 스택을 할당하고 초기 메타데이터를 복사하는 탄생 단계다.",
+        "analogy": "신입 사원이 입사 서류를 작성하고 사번(PID)과 출입증을 발급받는 순간이다.",
+        "detail": "부모 프로세스의 페이지 테이블을 Copy-on-Write(읽기 전용)로 복제하고 PID·namespace·cgroup에 연결한 뒤 wake_up_new_task()를 호출해 런큐에 올린다.",
+        "example": "strace -f -e trace=clone,clone3 ./server 로 새 워커 프로세스·스레드가 생성되는 순간을 관찰한다.",
+        "pitfall": "수십 GiB 메모리를 쓰는 프로세스가 fork()하면 물리 메모리는 복사하지 않더라도 페이지 테이블 복제 자체에 수십 ms가 걸려 일시 지연이 생긴다."
+      },
+      {
+        "id": "running",
+        "label": "R (Running / Runnable)",
+        "sublabel": "CPU 실행 중 또는 런큐 대기",
+        "tone": "normal",
+        "x": 1,
+        "y": 1,
+        "summary": "실제로 CPU 코어 위에서 명령을 실행 중이거나, 코어 배정을 기다리며 런큐에 올라와 있는 활성 상태다.",
+        "analogy": "계산대에서 결제 중이거나 바로 내 차례를 기다리며 줄에 서 있는 손님이다.",
+        "detail": "Linux는 실행 중(Running)과 실행 대기(Runnable)를 별도 상태 문자로 나누지 않고 모두 R(TASK_RUNNING)로 표시한다. R 태스크 수가 물리 코어 수를 크게 넘으면 CPU 포화로 런큐 대기 시간이 증가한다.",
+        "example": "ps -eo pid,stat,pcpu,comm | grep ' R' 또는 vmstat 1 의 r 컬럼으로 실행 가능 상태 태스크 수를 확인한다.",
+        "pitfall": "ps 출력에서 R 상태가 12개인데 CPU가 4코어뿐이라면 실제로 동시에 도는 것은 4개이고 나머지 8개는 코어를 기다리며 지연을 겪고 있다."
+      },
+      {
+        "id": "sleep_s",
+        "label": "S (Interruptible Sleep)",
+        "sublabel": "소켓 · epoll · Futex 대기",
+        "tone": "wait",
+        "x": 2,
+        "y": 0,
+        "summary": "네트워크 패킷, 타이머, 사용자 입력, Futex 락 해제 같은 이벤트를 기다리며 CPU를 양보한 정상 수면 상태다.",
+        "analogy": "진동벨을 받아 들고 카페 자리에 앉아 쉬는 손님이다. 벨이 울리거나(이벤트) 전화가 오면(시그널) 언제든 즉시 일어날 수 있다.",
+        "detail": "TASK_INTERRUPTIBLE 상태는 Load Average에 포함되지 않으며, SIGTERM·SIGKILL 같은 시그널이 오면 즉시 깨어나 종료하거나 핸들러를 실행한다. 정상적인 웹 서버 프로세스 대부분은 평상시 S 상태다.",
+        "example": "ps -eo pid,tid,stat,wchan:22,comm | grep ' Sl' 로 ep_poll이나 futex_wait_queue에서 대기 중인 스레드를 확인한다.",
+        "pitfall": "서비스 응답이 멈췄는데 CPU가 0%이고 스레드가 전부 S(futex_wait_queue)에 있다면 I/O 장애가 아니라 뮤텍스 교착 상태(Deadlock)나 외부 RPC 타임아웃 누락을 의심해야 한다."
+      },
+      {
+        "id": "sleep_d",
+        "label": "D (Uninterruptible I/O)",
+        "sublabel": "디스크 · 저널 · NFS 대기 (Load 포함!)",
+        "tone": "fault",
+        "x": 2,
+        "y": 2,
+        "summary": "블록 디스크, ext4 저널 커밋, NFS 응답 등 중단할 수 없는 커널 I/O 완료를 기다리는 수면 상태다.",
+        "analogy": "수술실 마취 상태나 MRI 촬영 중인 환자다. 검사(하드웨어 I/O)가 끝날 때까지는 밖에서 아무리 불러도(kill -9) 나올 수 없다.",
+        "detail": "커널이 I/O 중간 상태에서 강제 종료되면 파일시스템이나 DMA 버퍼가 망가질 수 있어 TASK_UNINTERRUPTIBLE(D)에서는 시그널을 보류한다. Linux는 I/O 대기 부하도 시스템 압박으로 보기 때문에 Load Average에 R과 함께 D 상태 태스크를 그대로 합산한다.",
+        "example": "ps -eo pid,stat,wchan:24,comm | grep ' D' 로 io_schedule, jbd2_log_wait_commit, nfs_wait_bit_uninterruptible 대기를 확인한다.",
+        "pitfall": "D 상태 프로세스에는 kill -9를 보내도 I/O가 반환되기 전까지 절대 죽지 않는다. Load Average가 20인데 %us가 5% 미만이라면 CPU 증설이 아니라 스토리지·NFS 병목을 해결해야 한다."
+      },
+      {
+        "id": "stopped",
+        "label": "T (Stopped / Traced)",
+        "sublabel": "SIGSTOP · Ctrl+Z · gdb 중단",
+        "tone": "wait",
+        "x": 1,
+        "y": 0,
+        "summary": "SIGSTOP 시그널(Ctrl+Z)이나 디버거(gdb/strace ptrace)에 의해 실행이 일시 정지된 상태다.",
+        "analogy": "동영상 재생 중 일시정지 버튼을 눌러 화면을 얼려 둔 상태다. 재생(SIGCONT)을 누르기 전까지 한 줄도 진행되지 않는다.",
+        "detail": "일반 정지는 T(TASK_STOPPED), 디버거 추적 중단은 t(TASK_TRACED)로 표시된다. 스케줄러 런큐에서 제외되어 CPU를 전혀 쓰지 않지만 메모리와 열린 파일 디스크립터는 그대로 유지한다.",
+        "example": "ps -eo pid,stat,comm | grep ' T' 로 정지된 작업을 찾고, kill -CONT <PID> 또는 fg 명령으로 실행을 재개한다.",
+        "pitfall": "운영 서버에서 DB나 중요한 데몬에 실수로 Ctrl+Z(SIGTSTP)를 누르거나 gdb를 붙인 채 방치하면 프로세스가 T 상태로 얼어붙어 모든 연결이 타임아웃된다."
+      },
+      {
+        "id": "zombie",
+        "label": "Z (Zombie)",
+        "sublabel": "종료 완료 · 부모 wait() 대기",
+        "tone": "fault",
+        "x": 3,
+        "y": 1,
+        "summary": "실행이 끝나 메모리와 FD는 모두 반납했지만, 종료 코드(exit status)를 부모가 아직 수거하지 않아 PID 항목만 남은 상태다.",
+        "analogy": "이미 퇴사해서 책상과 장비는 모두 반납했지만 인사팀(부모 프로세스)이 퇴직 확인서에 도장을 안 찍어 명부에 이름만 남아 있는 상태다.",
+        "detail": "자식 프로세스가 exit()하면 커널은 부모에게 SIGCHLD를 보내고 task_struct에 종료 코드만 남겨 Z(EXIT_ZOMBIE) 상태로 둔다. 부모가 wait()/waitpid()를 호출해야 완전히 사라진다.",
+        "example": "ps -eo pid,ppid,stat,comm | grep ' Z' 로 좀비 프로세스와 수거를 놓치고 있는 부모 PID(PPID)를 확인한다.",
+        "pitfall": "이미 죽은 프로세스이므로 좀비 자체에 kill -9를 아무리 날려도 없어지지 않는다. 부모 프로세스가 wait()를 호출하게 고치거나 부모를 재시작해 init(PID 1)이 수거하도록 해야 한다."
+      },
+      {
+        "id": "dead",
+        "label": "X (Dead)",
+        "sublabel": "task_struct 완전 회수",
+        "tone": "terminal",
+        "x": 4,
+        "y": 1,
+        "summary": "부모가 종료 코드를 수거한 직후 커널이 task_struct와 PID 번호까지 슬랩 캐시로 완전히 반환하는 최종 소멸 단계다.",
+        "analogy": "퇴직 절차가 완전히 끝나 사번이 회수되고 인사기록카드까지 파기된 상태다.",
+        "detail": "EXIT_DEAD는 커널 내부에서 극히 짧은 순간만 거치고 즉시 해제되므로 ps나 top 목록에서는 사실상 보이지 않는다. 반납된 PID는 추후 새 프로세스에 재사용된다.",
+        "example": "cat /proc/sys/kernel/pid_max 로 시스템에서 동시에 할당 가능한 최대 PID 상한을 확인한다.",
+        "pitfall": "컨테이너 PID 1이 고아 프로세스를 wait()로 수거하지 못하면 Z 상태가 X로 넘어가지 못하고 쌓여 결국 pids.max 한도에 걸려 새 프로세스 생성이 실패한다."
+      }
+    ],
+    "transitions": [
+      {
+        "id": "tr-new-r",
+        "from": "new",
+        "to": "running",
+        "label": "wake_up_new_task()",
+        "tone": "normal",
+        "explanation": "fork/clone 초기화가 끝나면 커널이 새 태스크를 코어 런큐에 등록해 R 상태로 진입시킨다.",
+        "example": "clone() -> R 상태로 런큐 삽입"
+      },
+      {
+        "id": "tr-r-s",
+        "from": "running",
+        "to": "sleep_s",
+        "label": "epoll · futex · 소켓 대기",
+        "tone": "normal",
+        "curve": -0.22,
+        "explanation": "네트워크 입력이나 락 해제처럼 외부 이벤트를 기다려야 하면 런큐에서 내려와 S 상태로 CPU를 양보한다.",
+        "example": "epoll_wait() / FUTEX_WAIT -> TASK_INTERRUPTIBLE"
+      },
+      {
+        "id": "tr-s-r",
+        "from": "sleep_s",
+        "to": "running",
+        "label": "이벤트 · 시그널 기상",
+        "tone": "recovery",
+        "curve": -0.22,
+        "explanation": "소켓 패킷 도착, FUTEX_WAKE, 타이머 만료 또는 시그널이 오면 커널이 태스크를 다시 런큐(R)로 깨운다.",
+        "example": "ep_poll_callback / FUTEX_WAKE -> R 복귀"
+      },
+      {
+        "id": "tr-r-d",
+        "from": "running",
+        "to": "sleep_d",
+        "label": "블록 I/O · fsync · NFS",
+        "tone": "fault",
+        "curve": 0.22,
+        "explanation": "디스크 읽기, 저널 커밋, NFS 요청처럼 커널 I/O 완료를 기다릴 때 시그널 불가 D 상태로 전환되며 Load Average에 합산된다.",
+        "example": "fsync() -> io_schedule() -> TASK_UNINTERRUPTIBLE (Load +1)"
+      },
+      {
+        "id": "tr-d-r",
+        "from": "sleep_d",
+        "to": "running",
+        "label": "디스크 IRQ / DMA 완료",
+        "tone": "recovery",
+        "curve": 0.22,
+        "explanation": "NVMe/디스크가 DMA를 마치고 인터럽트로 bio_endio()를 호출해야만 비로소 D 상태에서 깨어나 R로 돌아온다.",
+        "example": "NVMe MSI-X IRQ -> bio_endio() -> R 복귀"
+      },
+      {
+        "id": "tr-r-t",
+        "from": "running",
+        "to": "stopped",
+        "label": "SIGSTOP / gdb",
+        "tone": "normal",
+        "curve": -0.22,
+        "explanation": "SIGSTOP/SIGTSTP 시그널이나 디버거 브레이크포인트를 만나면 실행이 정지(T)된다.",
+        "example": "Ctrl+Z (SIGTSTP) 또는 gdb attach"
+      },
+      {
+        "id": "tr-t-r",
+        "from": "stopped",
+        "to": "running",
+        "label": "SIGCONT 재개",
+        "tone": "recovery",
+        "curve": -0.22,
+        "explanation": "SIGCONT 시그널을 받으면 다시 런큐에 등록되어 멈췄던 지점부터 실행을 이어 간다.",
+        "example": "kill -CONT <PID> 또는 셸 fg"
+      },
+      {
+        "id": "tr-r-z",
+        "from": "running",
+        "to": "zombie",
+        "label": "exit() -> SIGCHLD",
+        "tone": "normal",
+        "explanation": "프로세스가 종료되면 메모리와 FD를 해제하고 종료 코드만 남긴 채 부모의 wait()를 기다리는 Z 상태가 된다.",
+        "example": "exit_group(0) -> 부모에 SIGCHLD 전달"
+      },
+      {
+        "id": "tr-z-x",
+        "from": "zombie",
+        "to": "dead",
+        "label": "부모 waitpid() 수거",
+        "tone": "recovery",
+        "explanation": "부모 프로세스가 wait()/waitpid()로 종료 상태를 읽으면 task_struct와 PID가 완전히 회수(X)된다.",
+        "example": "waitpid(pid, &status, 0) -> release_task()"
+      }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "DYN-01", "label": "시스템 콜 트랩 왕복", "kind": "sequence" },
+    { "mapId": "C3-01", "label": "EEVDF/CFS 런큐와 task_struct", "kind": "graph" }
+  ],
+  "evidence": [
+    {
+      "id": "os-st-01-dstate",
+      "label": "D-상태 Load 폭증 & kill -9 무반응",
+      "summary": "스토리지 지연으로 16개 스레드가 D 상태에 머물러 %us는 4%인데 Load Average가 17.2까지 치솟고 kill -9에도 즉시 종료되지 않는다.",
+      "statusStrip": "상태: D-상태 정체 · Load 17.2 · %us 4% · %wa 76%",
+      "highlightNodes": ["sleep_d", "running"],
+      "faultNodes": ["sleep_d"],
+      "faultBadges": { "sleep_d": "Load +16" },
+      "terminal": "$ top -bn1 | head -n 4\nload average: 17.20, 14.80, 9.10\n%Cpu(s):  4.0 us,  2.0 sy,  0.0 ni, 18.0 id, 76.0 wa\n$ ps -eo pid,stat,wchan:22,comm | grep ' D '\n 2104 D    io_schedule            db-writer\n 2109 D    jbd2_log_wait_commit   jbd2/nvme0n1\n$ kill -9 2104   # I/O 완료 전까지 D 상태에서 보류됨",
+      "diff": [
+        { "field": "Load Average (1m)", "before": "1.0", "after": "17.2 (R=1 + D=16)", "changed": true },
+        { "field": "kill -9 즉시 종료", "before": "가능 (S 상태)", "after": "보류 (D 상태 I/O 완료 대기)", "changed": true }
+      ],
+      "nextCheck": "iostat -xz 1 또는 NFS 마운트 응답을 확인해 I/O 완료를 막는 하위 스토리지 장애를 해소한다."
+    },
+    {
+      "id": "os-st-01-zombie",
+      "label": "Zombie(Z) 누적 진단",
+      "summary": "자식 프로세스가 종료되었는데 부모(PPID 1200)가 waitpid()를 호출하지 않아 <defunct> Z 상태가 누적된다.",
+      "statusStrip": "상태: 경고 · Z(Zombie) 프로세스 누적 · 부모 wait() 누락",
+      "highlightNodes": ["zombie"],
+      "faultNodes": ["zombie"],
+      "faultBadges": { "zombie": "wait 누락" },
+      "terminal": "$ ps -eo pid,ppid,stat,comm | grep ' Z'\n 4911  1200 Z    worker <defunct>\n 4912  1200 Z    worker <defunct>\n$ ps -p 1200 -o pid,comm\n  PID COMMAND\n 1200 custom-launcher",
+      "diff": [
+        { "field": "메모리 점유", "before": "64MiB", "after": "0B (PID 슬롯만 점유)", "changed": true },
+        { "field": "해결 대상", "before": "좀비 4911 kill (무효)", "after": "부모 1200 wait()/재시작", "changed": true }
+      ],
+      "nextCheck": "부모 프로세스에 SIGCHLD 핸들러(waitpid)를 추가하거나 컨테이너에 tini init을 적용한다."
+    }
+  ],
+  "quiz": {
+    "question": "4코어 Linux 서버에서 Load Average가 16.5인데 top의 %us는 5%, %wa는 74%이다. 어떤 상태의 프로세스가 급증했을 가능성이 가장 높나요?",
+    "choices": [
+      "S (Interruptible Sleep) 상태의 유휴 워커 스레드",
+      "D (Uninterruptible I/O Wait) 상태의 디스크·저널 대기 프로세스",
+      "Z (Zombie) 상태의 종료 대기 프로세스",
+      "T (Stopped) 상태의 디버거 정지 프로세스"
+    ],
+    "answer": 1
+  }
+}

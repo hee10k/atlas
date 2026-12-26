@@ -118,5 +118,7 @@
         "to": "dp_revhist"
       }
     ]
-  }
+  },
+  "analogy": "교대 감독관(Deployment 컨트롤러)이 교체 속도 규정(전략)에 따라 신입 팀(새 ReplicaSet)을 한 명씩 투입하고, 준비 확인 뒤 기존 팀(이전 ReplicaSet)을 철수시키되 비상 복귀용 기록(리비전 이력)을 남기는 구조와 같다.",
+  "detail": "Deployment 롤링 업데이트의 핵심은 Deployment 컨트롤러가 ReplicaSet의 목표 숫자만 조정하고 실제 Pod 생성·삭제는 ReplicaSet 컨트롤러에 맡긴다는 점이다. 덕분에 롤아웃 중 중단·재개·롤백이 모두 선언형 숫자 조정으로 안전하게 이뤄진다."
 }

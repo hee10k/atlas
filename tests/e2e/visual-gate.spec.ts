@@ -10,6 +10,7 @@ const VIEWPORTS = [
 const GRAPH_MAPS = [
   "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06", "C2-07", "C2-08", "C2-09",
   "C3-01", "C3-02", "C3-03", "C3-04", "C3-05", "C3-06", "C3-07", "C3-08", "C3-09", "C3-10", "C3-11", "C3-12",
+  "C4-01", "C4-02",
 ];
 
 async function collectCollisions(page: Page): Promise<string[]> {
@@ -135,10 +136,11 @@ test("전체 22개 K8s 그래프 지도에서 라벨·노드 겹침이 0건이�
 
 const OS_GRAPH_MAPS = [
   "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06",
-  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05",
+  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05", "C3-06",
+  "C4-01", "C4-02",
 ];
 
-test("전체 12개 OS 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
+test("전체 15개 OS 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
   test.setTimeout(30_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
@@ -155,11 +157,12 @@ test("전체 12개 OS 그래프 지도에서 라벨·노드 겹침과 텍스트 
 });
 
 const NETWORK_GRAPH_MAPS = [
-  "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06",
-  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05",
+  "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06", "C2-07",
+  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05", "C3-06",
+  "C4-01", "C4-02",
 ];
 
-test("전체 12개 Network 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
+test("전체 16개 Network 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
   test.setTimeout(30_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];

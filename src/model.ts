@@ -63,16 +63,27 @@ export class Model {
     while (queue.length) {
       const current = queue.shift()!;
       const map = this.map(current);
-      if (map.diagram.kind !== "graph") continue;
-      for (const node of map.diagram.nodes) {
-        if (!node.drill || prev.has(node.drill)) continue;
-        prev.set(node.drill, current);
-        if (node.drill === mapId) {
+      if (map.diagram.kind === "graph") {
+        for (const node of map.diagram.nodes) {
+          if (!node.drill || prev.has(node.drill)) continue;
+          prev.set(node.drill, current);
+          if (node.drill === mapId) {
+            const path: Map[] = [];
+            for (let id: string | null = mapId; id !== null; id = prev.get(id) ?? null) path.unshift(this.map(id));
+            return path;
+          }
+          queue.push(node.drill);
+        }
+      }
+      for (const rv of map.relatedViews ?? []) {
+        if (prev.has(rv.mapId)) continue;
+        prev.set(rv.mapId, current);
+        if (rv.mapId === mapId) {
           const path: Map[] = [];
           for (let id: string | null = mapId; id !== null; id = prev.get(id) ?? null) path.unshift(this.map(id));
           return path;
         }
-        queue.push(node.drill);
+        queue.push(rv.mapId);
       }
     }
     return [this.map(mapId)];
@@ -108,13 +119,24 @@ export class Model {
   }
 
   /** 이 노드가 하위 지도를 가진 상위 지도와 그 지도 안의 노드 참조를 찾는다. */
-  parentOf(mapId: string): { map: Map; node: NodeRef } | null {
+  parentOf(mapId: string): { map: Map; node?: NodeRef } | null {
     const crumbs = this.crumbs(mapId);
     if (crumbs.length < 2) return null;
     const parent = crumbs[crumbs.length - 2]!;
-    if (parent.diagram.kind !== "graph") return null;
-    const node = parent.diagram.nodes.find((n) => n.drill === mapId);
-    return node ? { map: parent, node } : null;
+    if (parent.diagram.kind === "graph") {
+      const node = parent.diagram.nodes.find((n) => n.drill === mapId);
+      if (node) return { map: parent, node };
+    }
+    // 같은 L4의 relatedViews로 연결된 경우 그 공통 L3 부모를 돌려준다.
+    if (parent.level === "detail" && crumbs.length >= 3) {
+      const grand = crumbs[crumbs.length - 3]!;
+      if (grand.diagram.kind === "graph") {
+        const node = grand.diagram.nodes.find((n) => n.drill === parent.id);
+        return { map: grand, node };
+      }
+      return { map: grand };
+    }
+    return { map: parent };
   }
 
   /** 지도 위 노드에 닿는 선. 방향은 노드가 받는 쪽이면 in, 보내는 쪽이면 out이다. */
