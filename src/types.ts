@@ -1,9 +1,19 @@
 export type Level = "context" | "container" | "component" | "detail";
 
+export type ViewMode = "map" | "book" | "sim";
+
+export interface GraphGroup {
+  id: string;
+  label: string;
+  tone?: "blue" | "teal" | "amber" | "rose" | "purple" | "slate";
+}
+
 /** 지도 위 노드. drill은 하위 지도 ID다. x, y는 격자 좌표이며 있으면 자동 배치보다 우선한다. */
 export interface NodeRef {
   id: string;
   drill?: string;
+  portal?: string;
+  group?: string;
   x?: number;
   y?: number;
 }
@@ -24,6 +34,7 @@ export interface Step {
 
 export interface GraphDiagram {
   kind: "graph";
+  groups?: GraphGroup[];
   nodes: NodeRef[];
   edges: EdgeRef[];
 }
@@ -40,14 +51,62 @@ export interface Quiz {
   answer: number;
 }
 
+export interface EvidenceDiffRow {
+  field: string;
+  before: string;
+  after: string;
+  changed?: boolean;
+}
+
+export interface EvidenceCase {
+  id: string;
+  label: string;
+  summary: string;
+  statusStrip?: string;
+  highlightNodes?: string[];
+  highlightEdges?: string[];
+  faultNodes?: string[];
+  faultBadges?: Record<string, string>;
+  terminal: string;
+  diff?: EvidenceDiffRow[];
+  nextCheck: string;
+}
+
+export interface BookSection {
+  id: string;
+  title: string;
+  body: string;
+  mapId: string;
+  focusNode?: string;
+  caseId?: string;
+  callout?: string;
+}
+
+export interface BookChapter {
+  id: string;
+  part: string;
+  title: string;
+  question: string;
+  sections: BookSection[];
+}
+
+export interface SimulatorMeta {
+  id: string;
+  title: string;
+  summary: string;
+  defaultMapId: string;
+}
+
 export interface Map {
   id: string;
   level: Level;
   title: string;
   order: number;
+  question?: string;
   summary: string;
   detail?: string;
   diagram: GraphDiagram | SequenceDiagram;
+  evidence?: EvidenceCase[];
   /** MVP에서는 쓰지 않는다. 형식만 정해 둔다. */
   quiz?: Quiz;
 }
@@ -55,6 +114,7 @@ export interface Map {
 export interface NodeInfo {
   name: string;
   kind: string;
+  roleLine?: string;
   summary: string;
   detail?: string;
   related: string[];
@@ -92,12 +152,14 @@ export interface Topic {
   levels: Partial<Record<Level, LevelName>>;
   edgeKinds: Record<string, EdgeKind>;
   glossary: Record<string, string>;
+  simulators?: SimulatorMeta[];
 }
 
 export interface TopicBundle {
   topic: Topic;
   elements: Elements;
   maps: Map[];
+  chapters?: BookChapter[];
 }
 
 export interface AtlasData {

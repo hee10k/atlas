@@ -1,8 +1,8 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_EDGE_KINDS, edgeId, stepId,
-  type Elements, type Level, type Map, type NodeInfo, type Topic, type TopicBundle,
+  type BookChapter, type Elements, type EvidenceCase, type Level, type Map, type NodeInfo, type Topic, type TopicBundle,
 } from "../src/types.ts";
 
 // `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
@@ -17,6 +17,7 @@ export interface TopicInput {
   topic: Topic;
   elements: Elements;
   maps: Map[];
+  chapters?: BookChapter[];
 }
 
 function reachable(topic: Topic, maps: Map[]): Set<string> {
@@ -38,12 +39,105 @@ function reachable(topic: Topic, maps: Map[]): Set<string> {
 const bothExist = (edge: { from: string; to: string }, nodes: Record<string, NodeInfo>): boolean =>
   Object.hasOwn(nodes, edge.from) && Object.hasOwn(nodes, edge.to);
 
+function scanEmDash(value: unknown, path: string, errors: string[]): void {
+  if (typeof value === "string") {
+    if (value.includes("—")) errors.push(`${path}: 엠대시(—)는 사용할 수 없다`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) scanEmDash(value[i], `${path}[${i}]`, errors);
+    return;
+  }
+  if (value !== null && typeof value === "object") {
+    for (const [key, val] of Object.entries(value)) {
+      if (key.includes("—")) errors.push(`${path}.${key}: 엠대시(—)는 사용할 수 없다`);
+      scanEmDash(val, `${path}.${key}`, errors);
+    }
+  }
+}
+
+function validateEvidence(
+  mapId: string,
+  evidence: EvidenceCase[],
+  presentNodes: Set<string>,
+  presentEdges: Set<string> | undefined,
+  errors: string[],
+): void {
+  const seenIds = new Set<string>();
+  for (const ev of evidence) {
+    if (!ev.id) {
+      errors.push(`${mapId}: evidence 항목에 id가 없다`);
+    } else if (seenIds.has(ev.id)) {
+      errors.push(`${mapId}: evidence ID가 중복된다: ${ev.id}`);
+    } else {
+      seenIds.add(ev.id);
+    }
+    const label = ev.id || "(no-id)";
+    for (const field of ["label", "summary", "terminal", "nextCheck"] as const) {
+      if (!ev[field]?.trim()) errors.push(`${mapId}: evidence ${label}에 ${field}이(가) 비어 있다`);
+    }
+    for (const nodeId of ev.highlightNodes ?? []) {
+      if (!presentNodes.has(nodeId)) {
+        errors.push(`${mapId}: evidence ${label}가 지도에 없는 노드를 가리킨다: ${nodeId}`);
+      }
+    }
+    for (const nodeId of ev.faultNodes ?? []) {
+      if (!presentNodes.has(nodeId)) {
+        errors.push(`${mapId}: evidence ${label}의 faultNodes가 지도에 없는 노드를 가리킨다: ${nodeId}`);
+      }
+    }
+    for (const nodeId of Object.keys(ev.faultBadges ?? {})) {
+      if (!presentNodes.has(nodeId)) {
+        errors.push(`${mapId}: evidence ${label}의 faultBadges가 지도에 없는 노드를 가리킨다: ${nodeId}`);
+      }
+    }
+    if (presentEdges) {
+      for (const eid of ev.highlightEdges ?? []) {
+        if (!presentEdges.has(eid)) {
+          errors.push(`${mapId}: evidence ${label}가 지도에 없는 선을 가리킨다: ${eid}`);
+        }
+      }
+    }
+  }
+}
+
+function validateChapters(
+  chapters: BookChapter[],
+  mapNodes: globalThis.Map<string, Set<string>>,
+  mapEvidenceIds: globalThis.Map<string, Set<string>>,
+  errors: string[],
+): void {
+  const chapterIds = new Set<string>();
+  for (const chapter of chapters) {
+    if (chapterIds.has(chapter.id)) errors.push(`book: 장 ID가 중복된다: ${chapter.id}`);
+    chapterIds.add(chapter.id);
+    const sectionIds = new Set<string>();
+    for (const section of chapter.sections) {
+      if (sectionIds.has(section.id)) errors.push(`book(${chapter.id}): 절 ID가 중복된다: ${section.id}`);
+      sectionIds.add(section.id);
+      const nodesOnMap = mapNodes.get(section.mapId);
+      if (!nodesOnMap) {
+        errors.push(`book(${chapter.id}/${section.id}): 없는 지도를 참조한다: ${section.mapId}`);
+        continue;
+      }
+      if (section.focusNode && !nodesOnMap.has(section.focusNode)) {
+        errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 focusNode다: ${section.focusNode}`);
+      }
+      if (section.caseId && !mapEvidenceIds.get(section.mapId)?.has(section.caseId)) {
+        errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 caseId다: ${section.caseId}`);
+      }
+    }
+  }
+}
+
 export function validate(input: TopicInput): string[] {
-  const { topic, elements, maps } = input;
+  const { topic, elements, maps, chapters } = input;
   const errors: string[] = [];
   const kinds: Record<string, unknown> = { ...DEFAULT_EDGE_KINDS, ...topic.edgeKinds };
   const byId = new Set(maps.map((m) => m.id));
   const orders = new Set<number>();
+  const mapNodes = new BuiltInMap<string, Set<string>>();
+  const mapEvidenceIds = new BuiltInMap<string, Set<string>>();
 
   for (const [id, node] of Object.entries(elements.nodes)) {
     if (!NODE_ID.test(id)) errors.push(`elements: 노드 ID 형식이 잘못되었다: ${id}`);
@@ -65,6 +159,11 @@ export function validate(input: TopicInput): string[] {
   for (const [key, kind] of Object.entries(topic.edgeKinds)) {
     if (!COLOR.test(kind.color)) errors.push(`topic.edgeKinds: 색은 #rrggbb 형식이어야 한다: ${key}`);
   }
+  for (const sim of topic.simulators ?? []) {
+    if (!byId.has(sim.defaultMapId)) {
+      errors.push(`topic.simulators(${sim.id}): 없는 지도를 가리킨다: ${sim.defaultMapId}`);
+    }
+  }
 
   for (const map of maps) {
     const { id, diagram } = map;
@@ -74,6 +173,9 @@ export function validate(input: TopicInput): string[] {
     if (orders.has(map.order)) errors.push(`${id}: 학습 순번 ${map.order}이 중복된다`);
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
+
+    let present: Set<string>;
+    let presentEdges: Set<string> | undefined;
 
     if (diagram.kind === "sequence") {
       if (map.level !== "detail") errors.push(`${id}: 순서 다이어그램은 detail 계층에만 쓸 수 있다`);
@@ -90,29 +192,53 @@ export function validate(input: TopicInput): string[] {
         const sid = stepId(step.from, step.to);
         if (!Object.hasOwn(elements.edges, sid)) errors.push(`${id}: 단계의 설명이 없다: ${sid}`);
       }
-      continue;
-    }
-
-    const present = new Set<string>();
-    for (const node of diagram.nodes) {
-      if (!Object.hasOwn(elements.nodes, node.id)) errors.push(`${id}: 없는 노드를 참조한다: ${node.id}`);
-      if (present.has(node.id)) errors.push(`${id}: 노드가 중복된다: ${node.id}`);
-      present.add(node.id);
-      if (node.drill && !byId.has(node.drill)) {
-        errors.push(`${id}: 노드 ${node.id}의 drill 대상 지도가 없다: ${node.drill}`);
+      present = actors;
+    } else {
+      const groupIds = new Set<string>();
+      for (const g of diagram.groups ?? []) {
+        if (groupIds.has(g.id)) errors.push(`${id}: 그룹 ID가 중복된다: ${g.id}`);
+        groupIds.add(g.id);
       }
 
-    }
-    for (const edge of diagram.edges) {
-      if (![edge.from, edge.to].every((end) => present.has(end))) {
-        errors.push(`${id}: 선의 끝 노드가 지도에 없다: ${edgeId(edge.from, edge.to)}`);
-        continue;
+      present = new Set<string>();
+      for (const node of diagram.nodes) {
+        if (!Object.hasOwn(elements.nodes, node.id)) errors.push(`${id}: 없는 노드를 참조한다: ${node.id}`);
+        if (present.has(node.id)) errors.push(`${id}: 노드가 중복된다: ${node.id}`);
+        present.add(node.id);
+        if (node.drill && !byId.has(node.drill)) {
+          errors.push(`${id}: 노드 ${node.id}의 drill 대상 지도가 없다: ${node.drill}`);
+        }
+        if (node.portal && !byId.has(node.portal)) {
+          errors.push(`${id}: 노드 ${node.id}의 portal 대상 지도가 없다: ${node.portal}`);
+        }
+        if (node.group && !groupIds.has(node.group)) {
+          errors.push(`${id}: 노드 ${node.id}의 group이 정의되지 않았다: ${node.group}`);
+        }
       }
-      // 끝 노드가 요소로 존재하지 않으면 "없는 노드" 오류가 이미 나왔으므로 설명은 검사하지 않는다.
-      if (bothExist(edge, elements.nodes) && !Object.hasOwn(elements.edges, edgeId(edge.from, edge.to))) {
-        errors.push(`${id}: 선의 설명이 없다: ${edgeId(edge.from, edge.to)}`);
+      presentEdges = new Set<string>();
+      for (const edge of diagram.edges) {
+        const eid = edgeId(edge.from, edge.to);
+        if (![edge.from, edge.to].every((end) => present.has(end))) {
+          errors.push(`${id}: 선의 끝 노드가 지도에 없다: ${eid}`);
+          continue;
+        }
+        presentEdges.add(eid);
+        // 끝 노드가 요소로 존재하지 않으면 "없는 노드" 오류가 이미 나왔으므로 설명은 검사하지 않는다.
+        if (bothExist(edge, elements.nodes) && !Object.hasOwn(elements.edges, eid)) {
+          errors.push(`${id}: 선의 설명이 없다: ${eid}`);
+        }
       }
     }
+
+    mapNodes.set(id, present);
+    mapEvidenceIds.set(id, new Set((map.evidence ?? []).map((e) => e.id)));
+    if (map.evidence) {
+      validateEvidence(id, map.evidence, present, presentEdges, errors);
+    }
+  }
+
+  if (chapters) {
+    validateChapters(chapters, mapNodes, mapEvidenceIds, errors);
   }
 
   if (!byId.has(topic.root)) {
@@ -123,6 +249,11 @@ export function validate(input: TopicInput): string[] {
       if (!seen.has(map.id)) errors.push(`${map.id}: 시작 지도에서 drill로 도달할 수 없다`);
     }
   }
+
+  scanEmDash(topic, "topic", errors);
+  scanEmDash(elements, "elements", errors);
+  scanEmDash(maps, "maps", errors);
+  if (chapters) scanEmDash(chapters, "chapters", errors);
 
   // 같은 결함이 두 번 보고되지 않도록 중복을 없앤다. 순서는 첫 등장 순서다.
   return [...new Set(errors)];
@@ -136,7 +267,8 @@ export function readTopic(dir: string): TopicBundle {
     .filter((f) => f.endsWith(".json"))
     .sort()
     .map((f) => read<Map>(join("maps", f)));
-  const errors = validate({ topic, elements, maps });
+  const chapters = existsSync(join(dir, "book.json")) ? read<BookChapter[]>("book.json") : undefined;
+  const errors = validate(chapters !== undefined ? { topic, elements, maps, chapters } : { topic, elements, maps });
   if (errors.length) throw new Error(`콘텐츠 오류 ${errors.length}건:\n  - ${errors.join("\n  - ")}`);
-  return { topic, elements, maps };
+  return chapters !== undefined ? { topic, elements, maps, chapters } : { topic, elements, maps };
 }

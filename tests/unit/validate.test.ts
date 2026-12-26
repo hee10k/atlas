@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validate, type TopicInput } from "../../scripts/validate.ts";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readTopic, validate, type TopicInput } from "../../scripts/validate.ts";
 import type { GraphDiagram, SequenceDiagram } from "../../src/types.ts";
 
 function input(): TopicInput {
@@ -181,4 +184,157 @@ test("상위 drill이 끊기면 그 아래 지도도 도달할 수 없다", () =
     "C2-01: 시작 지도에서 drill로 도달할 수 없다",
     "DYN-01: 시작 지도에서 drill로 도달할 수 없다",
   ]);
+});
+
+const validInput = input;
+
+test("evidence case가 지도에 없는 노드나 선을 가리키면 오류를 보고한다", () => {
+  const input = validInput();
+  input.maps[0]!.evidence = [{
+    id: "bad-case",
+    label: "라벨 불일치",
+    summary: "선택된 대상이 0개다.",
+    highlightNodes: ["missing_node"],
+    highlightEdges: ["user--missing_node"],
+    faultNodes: ["missing_node"],
+    terminal: "Endpoints: 0",
+    nextCheck: "라벨 확인",
+  }];
+  const errors = validate(input);
+  assert.ok(errors.some((e) => e.includes("missing_node")));
+});
+
+test("node.portal이 존재하지 않는 지도를 가리키면 오류를 보고한다", () => {
+  const input = validInput();
+  if (input.maps[0]!.diagram.kind === "graph") {
+    input.maps[0]!.diagram.nodes[0]!.portal = "C2-99";
+  }
+  const errors = validate(input);
+  assert.ok(errors.some((e) => e.includes("portal")));
+});
+
+test("콘텐츠 문자열에 엠대시(—)가 포함되면 검증 오류를 보고한다", () => {
+  const input = validInput();
+  input.maps[0]!.summary = "테스트 — 금지 문구";
+  const errors = validate(input);
+  assert.ok(errors.some((e) => e.includes("엠대시")));
+});
+
+test("diagram.groups ID 중복과 존재하지 않는 node.group을 보고한다", () => {
+  const i = validInput();
+  graph(i.maps[0]!).groups = [
+    { id: "g1", label: "그룹 1", tone: "blue" },
+    { id: "g1", label: "그룹 1 중복" },
+  ];
+  graph(i.maps[0]!).nodes[0]!.group = "missing-group";
+  const errors = validate(i);
+  assert.ok(errors.some((e) => e.includes("g1")));
+  assert.ok(errors.some((e) => e.includes("missing-group")));
+});
+
+test("evidence case의 중복 id와 빈 필수 필드를 보고한다", () => {
+  const i = validInput();
+  i.maps[0]!.evidence = [
+    {
+      id: "dup",
+      label: "",
+      summary: "",
+      terminal: "",
+      nextCheck: "",
+    },
+    {
+      id: "dup",
+      label: "정상",
+      summary: "요약",
+      terminal: "ok",
+      nextCheck: "확인",
+    },
+  ];
+  const errors = validate(i);
+  assert.ok(errors.some((e) => e.includes("dup")));
+  assert.ok(errors.some((e) => e.includes("label")));
+});
+
+test("book chapters의 잘못된 mapId, focusNode, caseId를 보고한다", () => {
+  const i = validInput();
+  i.maps[0]!.evidence = [{
+    id: "case-1",
+    label: "정상",
+    summary: "요약",
+    terminal: "ok",
+    nextCheck: "확인",
+  }];
+  i.chapters = [{
+    id: "ch-1",
+    part: "Part 1",
+    title: "1장",
+    question: "질문",
+    sections: [
+      { id: "s1", title: "절 1", body: "본문", mapId: "C9-99" },
+      { id: "s2", title: "절 2", body: "본문", mapId: "C1-01", focusNode: "nope", caseId: "nope-case" },
+    ],
+  }];
+  const errors = validate(i);
+  assert.ok(errors.some((e) => e.includes("C9-99")));
+  assert.ok(errors.some((e) => e.includes("nope")));
+  assert.ok(errors.some((e) => e.includes("nope-case")));
+});
+
+test("올바른 groups, portals, evidence, chapters는 오류가 없다", () => {
+  const i = validInput();
+  graph(i.maps[0]!).groups = [{ id: "g1", label: "그룹 1", tone: "teal" }];
+  graph(i.maps[0]!).nodes[0]!.group = "g1";
+  graph(i.maps[0]!).nodes[1]!.portal = "C2-01";
+  i.maps[0]!.question = "핵심 질문";
+  i.maps[0]!.evidence = [{
+    id: "case-1",
+    label: "정상",
+    summary: "요약",
+    statusStrip: "정상",
+    highlightNodes: ["a", "b"],
+    highlightEdges: ["a--b"],
+    faultNodes: ["b"],
+    faultBadges: { b: "WARN" },
+    terminal: "ok",
+    diff: [{ field: "replicas", before: "1", after: "2", changed: true }],
+    nextCheck: "확인",
+  }];
+  i.chapters = [{
+    id: "ch-1",
+    part: "Part 1",
+    title: "1장",
+    question: "질문",
+    sections: [
+      { id: "s1", title: "절 1", body: "본문", mapId: "C1-01", focusNode: "a", caseId: "case-1", callout: "참고" },
+    ],
+  }];
+  assert.deepEqual(validate(i), []);
+});
+
+test("readTopic은 book.json이 있으면 chapters를 읽어 검증하고 반환한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-topic-"));
+  try {
+    const i = validInput();
+    mkdirSync(join(dir, "maps"));
+    writeFileSync(join(dir, "topic.json"), JSON.stringify(i.topic));
+    writeFileSync(join(dir, "elements.json"), JSON.stringify(i.elements));
+    for (const m of i.maps) {
+      writeFileSync(join(dir, "maps", `${m.id}.json`), JSON.stringify(m));
+    }
+    const withoutBook = readTopic(dir);
+    assert.equal(withoutBook.chapters, undefined);
+
+    const chapters = [{
+      id: "ch-1",
+      part: "Part 1",
+      title: "1장",
+      question: "질문",
+      sections: [{ id: "s1", title: "절 1", body: "본문", mapId: "C1-01", focusNode: "a" }],
+    }];
+    writeFileSync(join(dir, "book.json"), JSON.stringify(chapters));
+    const withBook = readTopic(dir);
+    assert.deepEqual(withBook.chapters, chapters);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
