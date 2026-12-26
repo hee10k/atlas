@@ -6,13 +6,17 @@ import type { Map } from "./types.ts";
 export class Toc {
   readonly el: HTMLElement;
 
-  private readonly model: Model;
+  private model: Model;
   private readonly onMark: (mapId: string) => void;
 
   constructor(model: Model, onMark: (mapId: string) => void) {
     this.model = model;
     this.onMark = onMark;
     this.el = document.getElementById("toc")!;
+  }
+
+  setModel(model: Model): void {
+    this.model = model;
   }
 
   render(currentMapId: string): void {

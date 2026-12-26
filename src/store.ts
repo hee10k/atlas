@@ -11,6 +11,7 @@ interface Stored {
   read: string[];
   marks: string[];
   settings: Settings;
+  lastTopic?: string;
 }
 
 function load(): Stored {
@@ -31,6 +32,7 @@ function load(): Stored {
         zoomDrill: flag(rawSettings.zoomDrill, DEFAULT_SETTINGS.zoomDrill),
         ...(typeof rawSettings.motion === "boolean" ? { motion: rawSettings.motion } : {}),
       },
+      ...(typeof data?.lastTopic === "string" && data.lastTopic ? { lastTopic: data.lastTopic } : {}),
     };
   } catch {
     return fallback;
@@ -72,6 +74,14 @@ export const store = {
   },
   setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
     state.settings[key] = value;
+    save();
+  },
+  lastTopic(): string | undefined {
+    return state.lastTopic;
+  },
+  setLastTopic(topicId: string): void {
+    if (!topicId || state.lastTopic === topicId) return;
+    state.lastTopic = topicId;
     save();
   },
 };

@@ -17,13 +17,14 @@ export interface SimRoute {
   simId: string;
 }
 
+const TOPIC_ID = /^[a-z0-9_-]+$/;
 const MAP_ID = /^(C1|C2|C3|DYN)-\d{2}$/;
 
 /** 해시 주소를 상태로 바꾼다. 형식은 #/<주제>/<지도>[/<종류>/<키>]이다. */
 export function parseHash(hash: string): Route | null {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const [topic, mapId, type, key] = parts;
-  if (!topic || !mapId || !MAP_ID.test(mapId)) return null;
+  if (!topic || !TOPIC_ID.test(topic) || !mapId || !MAP_ID.test(mapId)) return null;
   let selection: Selection | null = null;
   if (type === "node" && key) selection = { type, id: key };
   if (type === "edge" && key) selection = { type, id: key };
@@ -35,7 +36,7 @@ export function parseHash(hash: string): Route | null {
 export function parseBookHash(hash: string): BookRoute | null {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const [topic, kind, chapterId, sectionId] = parts;
-  if (!topic || kind !== "book" || !chapterId) return null;
+  if (!topic || !TOPIC_ID.test(topic) || kind !== "book" || !chapterId) return null;
   return sectionId ? { topic, chapterId, sectionId } : { topic, chapterId };
 }
 
@@ -43,7 +44,7 @@ export function parseBookHash(hash: string): BookRoute | null {
 export function parseSimHash(hash: string): SimRoute | null {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const [topic, kind, simId] = parts;
-  if (!topic || kind !== "sim" || !simId) return null;
+  if (!topic || !TOPIC_ID.test(topic) || kind !== "sim" || !simId) return null;
   return { topic, simId };
 }
 

@@ -14,13 +14,18 @@ export class Chrome {
   private readonly prev = document.getElementById("prev") as HTMLButtonElement;
   private readonly next = document.getElementById("next") as HTMLButtonElement;
 
-  private readonly model: Model;
+  private model: Model;
   private readonly go: (mapId: string) => void;
   private renderedCaseKey: string | null = null;
 
   constructor(model: Model, go: (mapId: string) => void) {
     this.model = model;
     this.go = go;
+  }
+
+  setModel(model: Model): void {
+    this.model = model;
+    this.renderedCaseKey = null;
   }
 
   renderTopics(topics: TopicBundle[], activeTopicId: string, onSelect: (topicId: string) => void): void {
@@ -33,8 +38,15 @@ export class Chrome {
     this.topicSelect.replaceChildren(
       ...topics.map((t) => html("option", { value: t.topic.id, selected: t.topic.id === activeTopicId }, t.topic.title)),
     );
+    this.topicSelect.value = activeTopicId;
     this.topicSelect.hidden = false;
     this.topicSelect.onchange = () => onSelect(this.topicSelect.value);
+  }
+
+  syncTopic(activeTopicId: string): void {
+    if (!this.topicSelect.hidden && this.topicSelect.value !== activeTopicId) {
+      this.topicSelect.value = activeTopicId;
+    }
   }
 
   syncMode(mode: ViewMode): void {
@@ -102,7 +114,7 @@ export class Chrome {
       return;
     }
     const active = cases.find((c) => c.id === activeCaseId) ?? cases[0]!;
-    const caseKey = `${map.id}:${cases.map((c) => c.id).join(",")}`;
+    const caseKey = `${this.model.bundle.topic.id}:${map.id}:${cases.map((c) => c.id).join(",")}`;
     // 같은 지도의 사례 목록이면 기존 버튼을 유지해 키보드 포커스와 스크롤 위치를 보존한다.
     if (this.renderedCaseKey === caseKey) {
       this.casebar.querySelectorAll<HTMLButtonElement>(".case-btn").forEach((btn) => {

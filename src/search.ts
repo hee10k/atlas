@@ -3,7 +3,7 @@ import type { Model } from "./model.ts";
 
 export class Search {
   readonly root: HTMLElement;
-  private readonly model: Model;
+  private model: Model;
   private readonly onPick: (mapId: string, nodeId: string) => void;
   private readonly input: HTMLInputElement;
   private readonly results: HTMLElement;
@@ -27,6 +27,13 @@ export class Search {
         if (first) first.click();
       }
     });
+  }
+
+  setModel(model: Model): void {
+    this.model = model;
+    this.input.value = "";
+    this.results.replaceChildren();
+    this.close();
   }
 
   open(): void {

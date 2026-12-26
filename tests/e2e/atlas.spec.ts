@@ -342,11 +342,14 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   await expect(page.locator("#sidebar .quiz-choice", { hasText: "Service selector와 Pod 라벨" })).toBeFocused();
   await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
 
-  // Mode switch placeholder notices
+  // Mode switch: map -> book -> map and map -> sim -> map preserve active quiz tab
   await page.locator('#mode-switch button[data-mode="book"]').click();
   await expect(page.locator('#mode-switch button[data-mode="book"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#sidebar")).toContainText("책 읽기 모드");
+  await page.locator('#mode-switch button[data-mode="map"]').click();
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("확인·실습");
+  await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
   await page.locator('#mode-switch button[data-mode="sim"]').click();
   await expect(page.locator("#sidebar")).toContainText("시뮬레이터 모드");
   await page.locator('#mode-switch button[data-mode="map"]').click();
@@ -391,4 +394,244 @@ test("prefers-reduced-motion 설정을 초기 모션 상태에 반영하고 모�
   const topbarBottom = await page.locator("#topbar").evaluate((el) => el.getBoundingClientRect().bottom);
   const settingsTop = await page.locator("#settings").evaluate((el) => el.getBoundingClientRect().top);
   expect(settingsTop).toBeGreaterThanOrEqual(topbarBottom);
+});
+
+test("멀티-토픽 전환 시 지도, 목차, 검색, 상태 격리, 히스토리, lastTopic 복원이 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.resourceType() !== "document" || url.pathname !== "/") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.text();
+    const patched = body.replace(
+      /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
+      (_m, raw: string) => {
+        const data = JSON.parse(raw);
+        const k8sC1 = data.topics[0].maps.find((m: { id: string }) => m.id === "C1-01");
+        k8sC1.evidence = [
+          {
+            id: "normal",
+            label: "정상",
+            summary: "K8s 정상 상태다.",
+            statusStrip: "K8s 상태: 정상",
+            terminal: "$ kubectl get nodes",
+            nextCheck: "다음 확인",
+          },
+        ];
+        k8sC1.quiz = {
+          question: "K8s 제어 평면 저장소는?",
+          choices: ["etcd", "procfs"],
+          answer: 0,
+        };
+        data.topics.push({
+          topic: {
+            id: "os",
+            title: "운영체제 구조",
+            root: "C1-01",
+            levels: {
+              context: { name: "운영체제 맥락", c4: "Context" },
+              container: { name: "커널 실행 구조", c4: "Container" },
+            },
+            edgeKinds: {
+              request: { name: "호출", color: "#2563eb", pattern: "solid" },
+            },
+            glossary: { 커널: "하드웨어와 프로세스를 중재하는 핵심 계층이다." },
+          },
+          elements: {
+            nodes: {
+              user_app: {
+                name: "사용자 프로세스",
+                kind: "app",
+                summary: "시스템 콜을 호출하는 사용자 공간 프로그램이다.",
+                related: [],
+              },
+              kernel: {
+                name: "커널",
+                kind: "core",
+                summary: "프로세스와 메모리를 관리하는 운영체제 핵심이다.",
+                related: ["scheduler"],
+              },
+              scheduler: {
+                name: "스케줄러",
+                kind: "subsystem",
+                summary: "실행 가능한 스레드에 CPU 시간을 배분한다.",
+                related: ["kernel"],
+              },
+            },
+            edges: {
+              "user_app--kernel": {
+                from: "user_app",
+                to: "kernel",
+                label: "시스템 콜",
+                kind: "request",
+                explanation: "트랩으로 커널 모드로 전환해 서비스를 요청한다.",
+              },
+              "kernel--scheduler": {
+                from: "kernel",
+                to: "scheduler",
+                label: "실행 선택",
+                kind: "request",
+                explanation: "다음에 CPU에서 실행할 태스크를 고른다.",
+              },
+            },
+          },
+          maps: [
+            {
+              id: "C1-01",
+              level: "context",
+              title: "OS 전체 구조",
+              order: 1,
+              summary: "사용자 프로세스와 커널의 경계를 보여 준다.",
+              diagram: {
+                kind: "graph",
+                nodes: [
+                  { id: "user_app", x: 0, y: 0 },
+                  { id: "kernel", drill: "C2-01", x: 1, y: 0 },
+                ],
+                edges: [{ from: "user_app", to: "kernel" }],
+              },
+              evidence: [
+                {
+                  id: "normal",
+                  label: "정상",
+                  summary: "OS 정상 상태다.",
+                  statusStrip: "OS 상태: 정상",
+                  terminal: "$ uname -a",
+                  nextCheck: "스케줄러 지도를 확인한다.",
+                },
+              ],
+              quiz: {
+                question: "CPU 실행 순서를 정하는 커널 구성 요소는?",
+                choices: ["페이지 테이블", "스케줄러"],
+                answer: 1,
+              },
+            },
+            {
+              id: "C2-01",
+              level: "container",
+              title: "커널 내부 구조",
+              order: 1,
+              summary: "커널과 스케줄러의 상호작용을 보여 준다.",
+              diagram: {
+                kind: "graph",
+                nodes: [
+                  { id: "kernel", x: 0, y: 0 },
+                  { id: "scheduler", x: 1, y: 0 },
+                ],
+                edges: [{ from: "kernel", to: "scheduler" }],
+              },
+            },
+          ],
+        });
+        return `<script type="application/json" id="atlas-data">${JSON.stringify(data)}</script>`;
+      },
+    );
+    await route.fulfill({ response, body: patched });
+  });
+
+  await page.goto("/");
+  const topicSelect = page.locator("#topic-select");
+  await expect(topicSelect).toBeVisible();
+  await expect(topicSelect.locator("option")).toHaveCount(2);
+  await expect(topicSelect).toHaveValue("k8s");
+  await expect(page.locator("#casebar .status-strip")).toHaveText("K8s 상태: 정상");
+
+  // k8s/C1-01에서 북마크와 퀴즈를 설정한 뒤 os로 전환했을 때 상태가 섞이지 않는지 확인한다.
+  await page.locator("#sidebar button", { hasText: "☆ 북마크" }).click();
+  await expect(page.locator("#sidebar button", { hasText: "★ 북마크됨" })).toBeVisible();
+  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await page.locator("#sidebar .quiz-choice", { hasText: "etcd" }).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
+
+  await topicSelect.selectOption("os");
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await expect(topicSelect).toHaveValue("os");
+  await expect(page.locator("#crumb")).toContainText("OS 전체 구조");
+  await expect(page.locator("#world .node")).toHaveCount(2);
+  await expect(page.locator("#casebar .status-strip")).toHaveText("OS 상태: 정상");
+  await expect(page.locator("#sidebar button", { hasText: "☆ 북마크" })).toBeVisible();
+  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toHaveCount(0);
+
+  // 목차는 활성 토픽의 지도만 표시한다.
+  await page.locator("#menu").click();
+  await expect(page.locator("#toc li")).toHaveCount(2);
+  await expect(page.locator("#toc")).toContainText("OS 전체 구조");
+  await expect(page.locator("#toc")).toContainText("커널 내부 구조");
+  await page.locator("#menu").click();
+
+  // 검색은 활성 토픽(os)의 노드만 찾는다.
+  await page.locator("#search-open").click();
+  await page.locator("#search-input").fill("etcd");
+  await expect(page.locator("#search-results")).toContainText("결과가 없다");
+  await page.locator("#search-input").fill("스케줄러");
+  await page.locator("#search-results button", { hasText: "스케줄러" }).first().click();
+  await expect(page).toHaveURL(/#\/os\/C2-01\/node\/scheduler$/);
+  await expect(page.locator("#sidebar h1")).toHaveText("스케줄러");
+
+  // 뒤로·앞으로 가기로 토픽을 넘나들어도 선택 상자, 경로, 지도, 목차가 동기화된다.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(topicSelect).toHaveValue("k8s");
+  await expect(page.locator("#crumb")).toContainText("클러스터 전체 구성");
+  await expect(page.locator("#world .node")).toHaveCount(4);
+  await expect(page.locator("#casebar .status-strip")).toHaveText("K8s 상태: 정상");
+  await expect(page.locator("#sidebar button", { hasText: "★ 북마크됨" })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await expect(topicSelect).toHaveValue("os");
+  await expect(page.locator("#crumb")).toContainText("OS 전체 구조");
+
+  // 해시 없이 '/'를 다시 열면 마지막 방문 토픽(os)이 복원된다.
+  await page.goto("/");
+  await expect(page).toHaveURL(/#\/os\/C1-01$/);
+  await expect(topicSelect).toHaveValue("os");
+  await expect(page.locator("#crumb")).toContainText("OS 전체 구조");
+
+  // 존재하지 않는 토픽 해시는 기본 토픽(k8s)의 시작 지도로 안전하게 돌아간다.
+  await page.goto("/#/unknown/C1-01");
+  await expect(topicSelect).toHaveValue("k8s");
+  await expect(page.locator("#crumb")).toContainText("클러스터 전체 구성");
+  await expect(page.locator("#world .node")).toHaveCount(4);
+
+  // 직접 다른 토픽의 딥링크 해시로 진입하면 자동 전환된다.
+  await page.goto("/#/os/C2-01/node/scheduler");
+  await expect(topicSelect).toHaveValue("os");
+  await expect(page.locator("#sidebar h1")).toHaveText("스케줄러");
+});
+
+test("책 읽기 모드에서 시뮬레이터를 거쳐 지도로 돌아오면 지도 모드를 유지한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C1-01");
+  await page.locator('#mode-switch button[data-mode="book"]').click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+
+  await page.locator('#mode-switch button[data-mode="map"]').click();
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#book-pane")).toHaveCount(0);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-06");
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+
+  // C2-06 절에서 book -> sim -> map으로 이동해도 book 해시가 정리되어 지도 모드를 유지한다.
+  await page.goto("/#/k8s/book/ch4-service-debug/sec-c2-06-01");
+  await expect(page.locator("#book-pane")).toBeVisible();
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await page.locator('#mode-switch button[data-mode="map"]').click();
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#book-pane")).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+  await page.reload();
+  await expect(page.locator("#book-pane")).toHaveCount(0);
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
 });

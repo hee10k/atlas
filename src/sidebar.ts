@@ -10,7 +10,7 @@ const BuiltInMap = globalThis.Map;
 
 export class Sidebar {
   readonly el: HTMLElement;
-  private readonly model: Model;
+  private model: Model;
   private readonly navigate: (route: { mapId: string; selection: Selection | null }) => void;
   private readonly toggleMark: (key: string) => void;
   private lastMapId: string | null = null;
@@ -23,6 +23,13 @@ export class Sidebar {
     this.navigate = navigate;
     this.toggleMark = toggleMark;
     this.el = document.getElementById("sidebar")!;
+  }
+
+  setModel(model: Model): void {
+    this.model = model;
+    this.lastMapId = null;
+    this.lastSelectionKey = "";
+    this.activeTab = "guide";
   }
 
   showTab(tab: SidebarTab): void {
@@ -347,7 +354,8 @@ export class Sidebar {
   }
 
   private renderQuiz(targetEl: HTMLElement, mapId: string, quiz: Quiz, rerender: () => void): void {
-    const picked = this.quizAnswers.get(mapId);
+    const answerKey = mapKey(this.model.bundle.topic.id, mapId);
+    const picked = this.quizAnswers.get(answerKey);
     const choices = html(
       "div",
       { class: "quiz-choices", role: "group", "aria-label": "선택지" },
@@ -363,7 +371,7 @@ export class Sidebar {
             "data-choice-idx": String(idx),
             "aria-pressed": String(isPicked),
             onclick: () => {
-              this.quizAnswers.set(mapId, idx);
+              this.quizAnswers.set(answerKey, idx);
               rerender();
             },
           },

@@ -20,7 +20,7 @@ export class BookReader {
   private readonly sidebarEl: HTMLElement;
   private readonly rowEl: HTMLElement;
   private readonly returnBtn: HTMLButtonElement;
-  private readonly topicTitle: string;
+  private topicTitle: string;
   private readonly onSectionChange: BookReaderOptions["onSectionChange"];
   private readonly onBackToMap: () => void;
 
@@ -40,6 +40,12 @@ export class BookReader {
     this.onSectionChange = options.onSectionChange;
     this.onBackToMap = options.onBackToMap;
     this.returnBtn.addEventListener("click", () => this.returnToBook());
+  }
+
+  setTopic(topicTitle: string): void {
+    this.deactivate();
+    this.topicTitle = topicTitle;
+    this.saved = null;
   }
 
   isActive(): boolean {

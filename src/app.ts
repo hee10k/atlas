@@ -17,7 +17,16 @@ import { Toc } from "./toc.ts";
 import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
-const DEFAULT_ROUTE = { topic: data.topics[0]!.topic.id, mapId: data.topics[0]!.topic.root, selection: null };
+const defaultBundle = data.topics[0]!;
+
+function findTopicBundle(topicId: string | undefined): TopicBundle | undefined {
+  if (!topicId) return undefined;
+  return data.topics.find((t) => t.topic.id === topicId);
+}
+
+function rootRoute(bundle: TopicBundle): { topic: string; mapId: string; selection: Selection | null } {
+  return { topic: bundle.topic.id, mapId: bundle.topic.root, selection: null };
+}
 
 const canvas = document.getElementById("canvas")!;
 const world = document.getElementById("world")!;
@@ -29,7 +38,7 @@ const speedSelect = document.getElementById("speed") as HTMLSelectElement;
 const topbarEl = document.getElementById("topbar")!;
 const motionToggle = document.getElementById("motion-toggle") as HTMLButtonElement;
 
-const model = new Model(data.topics[0]!);
+let model = new Model(findTopicBundle(store.lastTopic()) ?? defaultBundle);
 const motion = new AtlasMotion();
 let currentMap: Map | undefined;
 let graph: Graph | null = null;
@@ -69,11 +78,60 @@ function stop(): void {
   playButton.textContent = "재생";
 }
 
+function bindTopic(bundle: TopicBundle): void {
+  stop();
+  camera?.destroy();
+  camera = null;
+  motion.destroy();
+  graph?.destroy();
+  graph = null;
+  sequence = null;
+  currentMap = undefined;
+  selection = null;
+  activeCaseId = null;
+  preSimRoute = null;
+  bookSectionOverlay = null;
+  wheelCount = 0;
+  viewMode = "map";
+  model = new Model(bundle);
+  chrome.setModel(model);
+  chrome.syncTopic(bundle.topic.id);
+  sidebar.setModel(model);
+  toc.setModel(model);
+  search.setModel(model);
+  bookReader.setTopic(bundle.topic.title);
+  store.setLastTopic(bundle.topic.id);
+}
+
+/** 활성 주제를 전환하고 해당 주제의 시작 지도로 이동한다. */
+function switchTopic(topicId: string): void {
+  const bundle = findTopicBundle(topicId);
+  if (!bundle) return;
+  if (model.bundle.topic.id === bundle.topic.id && viewMode === "map") {
+    chrome.syncTopic(bundle.topic.id);
+    return;
+  }
+  const targetHash = formatHash(rootRoute(bundle));
+  bindTopic(bundle);
+  if (location.hash === targetHash) {
+    render();
+  } else {
+    location.hash = targetHash;
+  }
+}
+
 /** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
 function render(): void {
   if (!isBookSync) {
     const bookRoute = parseBookHash(location.hash);
     if (bookRoute) {
+      const bookBundle = findTopicBundle(bookRoute.topic);
+      if (!bookBundle) {
+        if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
+        renderRoute(rootRoute(defaultBundle));
+        return;
+      }
+      if (bookBundle.topic.id !== model.bundle.topic.id) bindTopic(bookBundle);
       viewMode = "book";
       if (sidebarEl.classList.contains("closed")) {
         sidebarEl.classList.remove("closed");
@@ -87,9 +145,18 @@ function render(): void {
         applyBookSection(entry.chapter.id, entry.section);
         return;
       }
+      renderRoute(rootRoute(model.bundle));
+      return;
     }
     const simRoute = parseSimHash(location.hash);
     if (simRoute) {
+      const simBundle = findTopicBundle(simRoute.topic);
+      if (!simBundle) {
+        if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
+        renderRoute(rootRoute(defaultBundle));
+        return;
+      }
+      if (simBundle.topic.id !== model.bundle.topic.id) bindTopic(simBundle);
       viewMode = "sim";
       bookReader.deactivate();
       bookSectionOverlay = null;
@@ -100,20 +167,32 @@ function render(): void {
         isSimInit = false;
       }
       const activePlugin = simulatorPanel.activePlugin();
-      const targetMapId = activePlugin?.mapId ?? DEFAULT_ROUTE.mapId;
+      const targetMapId = activePlugin?.mapId ?? model.bundle.topic.root;
       renderRoute({ topic: model.bundle.topic.id, mapId: targetMapId, selection: null });
       return;
     }
   }
-  const route = parseHash(location.hash) ?? DEFAULT_ROUTE;
-  renderRoute(route);
+  const parsed = parseHash(location.hash);
+  if (!parsed) {
+    if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
+    renderRoute(rootRoute(defaultBundle));
+    return;
+  }
+  const targetBundle = findTopicBundle(parsed.topic);
+  if (!targetBundle) {
+    if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
+    renderRoute(rootRoute(defaultBundle));
+    return;
+  }
+  if (targetBundle.topic.id !== model.bundle.topic.id) bindTopic(targetBundle);
+  renderRoute(parsed);
 }
 
 function renderRoute(initialRoute: { topic: string; mapId: string; selection: Selection | null }): void {
   let route = initialRoute;
   const bundle: TopicBundle = model.bundle;
   // 주소가 가리키는 지도가 이 주제에 없으면 시작 지도로 돌아간다. 정적 사이트에는 404 화면이 없다.
-  if (!bundle.maps.some((m) => m.id === route.mapId)) route = DEFAULT_ROUTE;
+  if (!bundle.maps.some((m) => m.id === route.mapId)) route = rootRoute(bundle);
   const map = model.map(route.mapId);
   const sameMap = currentMap?.id === map.id;
 
@@ -181,6 +260,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
     setupZoomDrill();
   }
   store.markRead(mapKey(bundle.topic.id, map.id));
+  store.setLastTopic(bundle.topic.id);
   syncPlayer();
   syncChrome();
   syncSide();
@@ -376,8 +456,10 @@ function setMode(next: ViewMode): void {
     const prevMapId = currentMap?.id;
     simulatorPanel.activate(model.bundle.topic.id);
     const activePlugin = simulatorPanel.activePlugin();
-    if (prevMode !== "sim" && activePlugin && prevMapId !== activePlugin.mapId) {
+    if (prevMode === "map" && activePlugin && prevMapId !== activePlugin.mapId) {
       preSimRoute = { hash: prevHash, targetMapId: activePlugin.mapId };
+    } else if (prevMode !== "sim") {
+      preSimRoute = null;
     }
     syncCasebar();
     syncGraphOverlay();
@@ -398,7 +480,7 @@ function setMode(next: ViewMode): void {
   } else {
     preSimRoute = null;
   }
-  if (viewMode === "map" && prevMode === "book" && parseBookHash(location.hash) && currentMap) {
+  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim") && parseBookHash(location.hash) && currentMap) {
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
   }
   syncCasebar();
@@ -549,7 +631,7 @@ document.getElementById("menu")!.addEventListener("click", () => {
   syncTopbarHeight();
   toc.toggle();
 });
-chrome.renderTopics(data.topics, model.bundle.topic.id, () => {});
+chrome.renderTopics(data.topics, model.bundle.topic.id, (topicId) => switchTopic(topicId));
 document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const mode = btn.dataset.mode as ViewMode | undefined;
@@ -682,6 +764,6 @@ speedSelect.addEventListener("change", () => {
 
 // 빈 주소로 열리면 시작 지도를 보여 주되 주소 표시줄이 빈 채로 남는다. 그러면 방문 기록에 "빈 주소"가 남아
 // 뒤로 가기를 눌렀을 때 지도가 없는 화면으로 돌아간다. 현재 기록 항목의 주소를 시작 지도로 바꿔 둔다.
-if (!location.hash) history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: DEFAULT_ROUTE.mapId, selection: null }));
+if (!location.hash) history.replaceState(null, "", formatHash(rootRoute(model.bundle)));
 render();
 syncTopbarHeight();

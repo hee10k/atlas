@@ -35,3 +35,30 @@ test("책 읽기와 시뮬레이터 주소를 읽고 만든다", () => {
   assert.equal(formatBookHash("k8s", "ch1", "sec-c2-01"), "#/k8s/book/ch1/sec-c2-01");
   assert.equal(formatSimHash("k8s", "k8s-reconcile"), "#/k8s/sim/k8s-reconcile");
 });
+
+test("다른 주제(os, network)의 지도, 단계, 책, 시뮬레이터 해시를 읽고 만든다", () => {
+  assert.deepEqual(parseHash("#/os/C2-01/node/scheduler"), {
+    topic: "os",
+    mapId: "C2-01",
+    selection: { type: "node", id: "scheduler" },
+  });
+  assert.deepEqual(parseHash("#/network/DYN-01/step/3"), {
+    topic: "network",
+    mapId: "DYN-01",
+    selection: { type: "step", index: 2 },
+  });
+  assert.equal(formatHash({ topic: "network", mapId: "DYN-01", selection: { type: "step", index: 2 } }), "#/network/DYN-01/step/3");
+  assert.deepEqual(parseHash("#/my_topic-2/C1-01"), { topic: "my_topic-2", mapId: "C1-01", selection: null });
+  assert.deepEqual(parseBookHash("#/os/book/ch1/sec-sched"), { topic: "os", chapterId: "ch1", sectionId: "sec-sched" });
+  assert.equal(formatBookHash("os", "ch1", "sec-sched"), "#/os/book/ch1/sec-sched");
+  assert.deepEqual(parseSimHash("#/network/sim/tcp-handshake"), { topic: "network", simId: "tcp-handshake" });
+  assert.equal(formatSimHash("network", "tcp-handshake"), "#/network/sim/tcp-handshake");
+});
+
+test("허용되지 않는 주제 슬러그는 null을 돌려준다", () => {
+  assert.equal(parseHash("#/OS/C2-01"), null);
+  assert.equal(parseHash("#/../C2-01"), null);
+  assert.equal(parseHash("#/bad slug/C2-01"), null);
+  assert.equal(parseBookHash("#/OS/book/ch1"), null);
+  assert.equal(parseSimHash("#/bad slug/sim/x"), null);
+});
