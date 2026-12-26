@@ -45,8 +45,8 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }
 
 function cloneState(state: OsKernelState): OsKernelState {
@@ -80,12 +80,12 @@ function recomputeMetrics(state: OsKernelState): OsKernelState {
 
   // 물리 메모리(16GiB) 회계: free = total - anon - pageCache - kernelFixed
   const rawFree = next.memTotalGi - next.memAnonGi - next.pageCacheGi - next.kernelFixedGi;
-  next.memFreeGi = round2(Math.max(0.08, rawFree));
+  next.memFreeGi = round3(Math.max(0.08, rawFree));
 
   const reclaimableCache = Math.max(0, next.pageCacheGi * 0.94);
   const reclaimableSlab = Math.max(0, next.slabReclaimGi * 0.85);
   const maxAvailable = Math.max(0.08, next.memTotalGi - next.memAnonGi - next.kernelFixedGi * 0.5);
-  next.memAvailableGi = round2(Math.min(maxAvailable, next.memFreeGi + reclaimableCache + reclaimableSlab));
+  next.memAvailableGi = round3(Math.min(maxAvailable, next.memFreeGi + reclaimableCache + reclaimableSlab));
 
   return next;
 }
@@ -130,8 +130,8 @@ function formatGiOrMi(gi: number): string {
 }
 
 export function stepKernelState(state: OsKernelState, actionId: string): { next: OsKernelState; traceSteps: string[] } {
-  const draft = cloneState(state);
   const traceSteps: string[] = [];
+  let draft: OsKernelState;
 
   switch (actionId) {
     case "reset": {
@@ -149,12 +149,12 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "cpu-bound": {
+      draft = createBaselineState();
       draft.runQueue = 12;
       draft.dStateProcs = 0;
       draft.cpuUs = 96;
       draft.cpuSy = 3;
       draft.cpuWa = 0;
-      draft.deadlockedThreads = 0;
       draft.dirtyPagesMi = 32;
       draft.ioLatencyMs = 2.4;
       draft.status = "cpu-bound";
@@ -167,12 +167,12 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "io-wait-d": {
+      draft = createBaselineState();
       draft.runQueue = 1;
       draft.dStateProcs = 16;
       draft.cpuUs = 4;
       draft.cpuSy = 2;
       draft.cpuWa = 76;
-      draft.deadlockedThreads = 0;
       draft.dirtyPagesMi = 1840;
       draft.ioLatencyMs = 420;
       draft.status = "io-wait-d";
@@ -185,6 +185,7 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "page-cache-healthy": {
+      draft = createBaselineState();
       draft.runQueue = 1;
       draft.dStateProcs = 0;
       draft.cpuUs = 18;
@@ -193,11 +194,7 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
       draft.memAnonGi = 3.2;
       draft.pageCacheGi = 12.1;
       draft.slabReclaimGi = 0.26;
-      draft.kernelFixedGi = 0.46;
-      draft.swapInRate = 0;
-      draft.directReclaimCount = 0;
-      draft.oomKills = 0;
-      draft.deadlockedThreads = 0;
+      draft.kernelFixedGi = 0.466;
       draft.dirtyPagesMi = 96;
       draft.ioLatencyMs = 1.6;
       draft.status = "page-cache-healthy";
@@ -210,19 +207,19 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "mem-leak-oom": {
+      draft = createBaselineState();
       draft.runQueue = 6;
       draft.dStateProcs = 2;
       draft.cpuUs = 42;
       draft.cpuSy = 26;
       draft.cpuWa = 24;
-      draft.memAnonGi = round2(Math.min(15.25, Math.max(14.9, draft.memAnonGi + 11.8)));
+      draft.memAnonGi = 14.9;
       draft.pageCacheGi = 0.45;
       draft.slabReclaimGi = 0.12;
       draft.kernelFixedGi = 0.45;
       draft.swapInRate = 640;
-      draft.directReclaimCount += 48;
-      draft.oomKills += 1;
-      draft.deadlockedThreads = 0;
+      draft.directReclaimCount = 48;
+      draft.oomKills = 1;
       draft.status = "mem-leak-oom";
       draft.lastAction = actionId;
       draft.dmesgEvents = pushDmesg(draft.dmesgEvents, "[ 1412.221] kswapd0: watermark breached, entering direct reclaim");
@@ -237,6 +234,7 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "deadlock-ab": {
+      draft = createBaselineState();
       draft.runQueue = 0;
       draft.dStateProcs = 0;
       draft.cpuUs = 3;
@@ -255,23 +253,35 @@ export function stepKernelState(state: OsKernelState, actionId: string): { next:
     }
 
     case "repair-lock-order": {
-      draft.runQueue = 1;
-      draft.dStateProcs = 0;
-      draft.cpuUs = 12;
-      draft.cpuSy = 4;
-      draft.cpuWa = 1;
-      draft.deadlockedThreads = 0;
-      draft.lockOrderFixed = true;
-      draft.status = "lock-repaired";
-      draft.lastAction = actionId;
-      draft.dmesgEvents = pushDmesg(draft.dmesgEvents, "[ 1548.012] lockdep: global order mutex_1 -> mutex_2 applied, deadlock cleared");
-      traceSteps.push("Action: 전역 락 획득 순서(mutex_1 -> mutex_2) 적용");
-      traceSteps.push("Futex: 순환 대기 조건 제거 -> futex_wait_queue 대기자 정상 기상");
-      traceSteps.push("복구: 교착 스레드 0개, Thread A/B 작업 정상 완료");
+      if (state.deadlockedThreads > 0) {
+        draft = cloneState(state);
+        draft.runQueue = 1;
+        draft.dStateProcs = 0;
+        draft.cpuUs = 12;
+        draft.cpuSy = 4;
+        draft.cpuWa = 1;
+        draft.deadlockedThreads = 0;
+        draft.lockOrderFixed = true;
+        draft.status = "lock-repaired";
+        draft.lastAction = actionId;
+        draft.dmesgEvents = pushDmesg(draft.dmesgEvents, "[ 1548.012] lockdep: global order mutex_1 -> mutex_2 applied, deadlock cleared");
+        traceSteps.push("Action: 전역 락 획득 순서(mutex_1 -> mutex_2) 적용");
+        traceSteps.push("Futex: 순환 대기 조건 제거 -> futex_wait_queue 대기자 정상 기상");
+        traceSteps.push("복구: 교착 스레드 0개, Thread A/B 작업 정상 완료");
+      } else {
+        draft = createBaselineState();
+        draft.lockOrderFixed = true;
+        draft.status = "lock-repaired";
+        draft.lastAction = actionId;
+        draft.dmesgEvents = pushDmesg(draft.dmesgEvents, "[ 1548.012] lockdep: no active deadlock; global order mutex_1 -> mutex_2 kept");
+        traceSteps.push("Action: 활성 교착 상태 없음 (전역 락 순서 mutex_1 -> mutex_2 예방 유지)");
+        traceSteps.push("상태: 정상 기준 지표와 교착 스레드 0개 유지");
+      }
       break;
     }
 
     default:
+      draft = cloneState(state);
       traceSteps.push(`Action: 알 수 없는 명령(${actionId}), 현재 지표 재계산`);
   }
 

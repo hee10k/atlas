@@ -101,7 +101,9 @@ test("page-cache-healthy 시 free가 작아도 buff/cache와 available이 충분
   assert.equal(cached.overlay.faultNodes?.length ?? 0, 0);
   assertCpuTotals100(cached.state);
   assert.match(cached.terminal, /free -h/);
+  assert.match(cached.terminal, /240Mi/);
   assert.match(cached.terminal, /available/);
+  assert.match(cached.headline, /240Mi/);
   assertValidOverlay(cached.overlay);
 });
 
@@ -155,4 +157,34 @@ test("reset은 상태를 초기화하고 stepKernelState는 입력 상태를 변
   assert.equal(reset.overlay.faultNodes?.length ?? 0, 0);
   assertCpuTotals100(reset.state);
   assertValidOverlay(reset.overlay);
+});
+
+test("시나리오 전환(io-wait-d -> mem-leak-oom -> deadlock-ab -> repair-lock-order) 시 비활성 상태가 누출되지 않는다", () => {
+  const init = osKernelSimulator.initial();
+  const io = osKernelSimulator.dispatch(init.state, "io-wait-d");
+  assert.equal(io.state.dirtyPagesMi, 1840);
+
+  const oom = osKernelSimulator.dispatch(io.state, "mem-leak-oom");
+  assert.equal(oom.state.dStateProcs, 2);
+  assert.equal(oom.state.dirtyPagesMi, 24);
+  assert.equal(oom.state.oomKills, 1);
+  assert.equal(oom.state.swapInRate, 640);
+
+  const dead = osKernelSimulator.dispatch(oom.state, "deadlock-ab");
+  assert.equal(dead.state.oomKills, 0);
+  assert.equal(dead.state.swapInRate, 0);
+  assert.equal(dead.state.directReclaimCount, 0);
+  assert.equal(dead.state.dirtyPagesMi, 24);
+  assert.equal(dead.state.memAnonGi, 3.1);
+  assert.equal(dead.state.deadlockedThreads, 2);
+  assertValidOverlay(dead.overlay);
+
+  const repaired = osKernelSimulator.dispatch(dead.state, "repair-lock-order");
+  assert.equal(repaired.state.oomKills, 0);
+  assert.equal(repaired.state.swapInRate, 0);
+  assert.equal(repaired.state.dirtyPagesMi, 24);
+  assert.equal(repaired.state.memAnonGi, 3.1);
+  assert.equal(repaired.state.deadlockedThreads, 0);
+  assert.equal(repaired.state.lockOrderFixed, true);
+  assertValidOverlay(repaired.overlay);
 });

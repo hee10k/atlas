@@ -95,6 +95,15 @@ for (const vp of VIEWPORTS) {
       const collisions = await collectCollisions(page);
       expect(collisions, `${mapId} 충돌 (${vp.name})`).toEqual([]);
     }
+    for (const mapId of ["C1-01", "C2-01", "DYN-06"]) {
+      await page.goto(`/#/os/${mapId}`);
+      const isSeq = mapId.startsWith("DYN-");
+      await expect(page.locator(isSeq ? "#world svg .actor rect" : "#world svg g.node rect.node-box").first()).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow, `os/${mapId} 가로 넘침 (${vp.name})`).toBe(false);
+      const collisions = await collectCollisions(page);
+      expect(collisions, `os/${mapId} 충돌 (${vp.name})`).toEqual([]);
+    }
     expect(errors).toEqual([]);
   });
 }
