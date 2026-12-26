@@ -710,3 +710,42 @@ test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이터 �
 
   expect(errors).toEqual([]);
 });
+
+test("시뮬레이터 딥링크 이탈 시 sim 해시가 정리되고 기본 주제의 잘못된 해시 폴백은 지도 모드로 복원한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // 1. #/k8s/sim/k8s-reconcile 딥링크에서 지도 모드로 나가면 URL이 #/k8s/C2-06으로 정리된다.
+  await page.goto("/#/k8s/sim/k8s-reconcile");
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await page.locator('#mode-switch button[data-mode="map"]').click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+
+  // 2. #/k8s/sim/k8s-reconcile 딥링크에서 책 읽기 모드로 나가도 sim 해시가 남지 않는다.
+  await page.goto("/#/k8s/sim/k8s-reconcile");
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await page.locator('#mode-switch button[data-mode="book"]').click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+  await expect(page).not.toHaveURL(/\/sim\//);
+  await expect(page).toHaveURL(/#\/k8s\/book\//);
+
+  // 3. 기본 주제(k8s)에서 책 읽기/시뮬레이터 모드 중 잘못된 해시나 없는 주제로 이동하면 지도 모드로 깔끔히 복원된다.
+  await page.evaluate(() => {
+    location.hash = "#/unknown/C1-01";
+  });
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#book-pane")).toHaveCount(0);
+  await expect(page.locator("#sidebar .sim-dock")).toHaveCount(0);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+
+  await page.goto("/#/k8s/sim/k8s-reconcile");
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/invalid-route";
+  });
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#sidebar .sim-dock")).toHaveCount(0);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+});

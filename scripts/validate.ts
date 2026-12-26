@@ -107,6 +107,10 @@ function validateChapters(
   mapEvidenceIds: globalThis.Map<string, Set<string>>,
   errors: string[],
 ): void {
+  if (!Array.isArray(chapters)) {
+    errors.push("book.json: 배열 형식이어야 한다");
+    return;
+  }
   const chapterIds = new Set<string>();
   for (const chapter of chapters) {
     if (chapterIds.has(chapter.id)) errors.push(`book: 장 ID가 중복된다: ${chapter.id}`);
@@ -237,7 +241,7 @@ export function validate(input: TopicInput): string[] {
     }
   }
 
-  if (chapters) {
+  if (chapters !== undefined) {
     validateChapters(chapters, mapNodes, mapEvidenceIds, errors);
   }
 

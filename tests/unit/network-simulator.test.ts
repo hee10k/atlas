@@ -98,7 +98,14 @@ test("networkPacketSimulator 메타데이터와 필수 액션 및 초기 정상 
   assert.equal(init.state.status, "OK");
   assert.equal(init.state.httpResponse, "HTTP/1.1 200 OK");
   assert.ok(init.state.hops.length >= 5);
-  assert.ok(init.state.frames.length >= 4);
+  assert.ok(init.state.frames.length >= 6);
+  const frame6 = init.state.frames[5]!;
+  assert.equal(frame6.srcIp, "10.10.20.11");
+  assert.equal(frame6.dstIp, "203.0.113.10");
+  assert.equal(frame6.srcPort, 8080);
+  assert.equal(frame6.dstPort, 52340);
+  assert.equal(frame6.seq, 5002);
+  assert.equal(frame6.ack, 1002 + new TextEncoder().encode(init.state.frames[4]!.payload!).length);
   assert.equal(init.download?.filename, "atlas-capture.pcap");
   assert.equal(init.download?.mime, "application/vnd.tcpdump.pcap");
   assertValidPcap(init.state.frames, init.download!.bytes);

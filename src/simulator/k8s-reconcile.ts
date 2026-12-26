@@ -456,6 +456,21 @@ function buildOverlay(state: K8sClusterState): EvidenceCase {
     };
   }
 
+  if (labelMismatch && state.endpoints.length > 0) {
+    return {
+      id: "k8s-sim-label-mismatch-partial",
+      label: "부분 라벨 불일치",
+      summary: "일부 Pod만 Service selector와 일치해 EndpointSlice가 축소 등록되었다.",
+      statusStrip: `시뮬레이션: 부분 축소 · Ready ${readyCount}/${state.deployment.desired} · Endpoints ${state.endpoints.length}`,
+      highlightNodes: ["user", "ingress", "nw_clusterip", "kproxy", "nw_ep", "cm"],
+      highlightEdges: ["user--ingress", "ingress--nw_clusterip", "nw_clusterip--kproxy", "cm--nw_ep", "kproxy--nw_ep", "kproxy--pod"],
+      faultNodes: ["pod", "nw_ep"],
+      faultBadges: { pod: "일부 불일치", nw_ep: `${state.endpoints.length}/${state.deployment.desired}개` },
+      terminal: "",
+      nextCheck: "selector 정렬 복구 버튼을 눌러 모든 Pod 라벨을 Service selector와 맞춘다.",
+    };
+  }
+
   if (pendingPods.length > 0) {
     return {
       id: "k8s-sim-pending",

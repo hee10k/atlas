@@ -122,6 +122,19 @@ function switchTopic(topicId: string): void {
   }
 }
 
+function fallbackToDefaultMap(): void {
+  if (model.bundle.topic.id !== defaultBundle.topic.id) {
+    bindTopic(defaultBundle);
+  } else if (viewMode !== "map") {
+    viewMode = "map";
+    bookReader.deactivate();
+    bookSectionOverlay = null;
+    preSimRoute = null;
+    chrome.syncMode(viewMode);
+  }
+  renderRoute(rootRoute(defaultBundle));
+}
+
 /** 지도를 화면에 그린다. 같은 지도에서 선택만 바뀌면 다시 그리지 않고 강조만 바꾼다. */
 function render(): void {
   if (!isBookSync) {
@@ -129,8 +142,7 @@ function render(): void {
     if (bookRoute) {
       const bookBundle = findTopicBundle(bookRoute.topic);
       if (!bookBundle) {
-        if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
-        renderRoute(rootRoute(defaultBundle));
+        fallbackToDefaultMap();
         return;
       }
       if (bookBundle.topic.id !== model.bundle.topic.id) bindTopic(bookBundle);
@@ -154,8 +166,7 @@ function render(): void {
     if (simRoute) {
       const simBundle = findTopicBundle(simRoute.topic);
       if (!simBundle) {
-        if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
-        renderRoute(rootRoute(defaultBundle));
+        fallbackToDefaultMap();
         return;
       }
       if (simBundle.topic.id !== model.bundle.topic.id) bindTopic(simBundle);
@@ -176,14 +187,12 @@ function render(): void {
   }
   const parsed = parseHash(location.hash);
   if (!parsed) {
-    if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
-    renderRoute(rootRoute(defaultBundle));
+    fallbackToDefaultMap();
     return;
   }
   const targetBundle = findTopicBundle(parsed.topic);
   if (!targetBundle) {
-    if (model.bundle.topic.id !== defaultBundle.topic.id) bindTopic(defaultBundle);
-    renderRoute(rootRoute(defaultBundle));
+    fallbackToDefaultMap();
     return;
   }
   if (targetBundle.topic.id !== model.bundle.topic.id) bindTopic(targetBundle);
@@ -448,6 +457,14 @@ function setMode(next: ViewMode): void {
       bookSectionOverlay = { mapId: entry.section.mapId, focusNode: entry.section.focusNode, caseId: entry.section.caseId };
       if (entry.section.caseId) activeCaseId = entry.section.caseId;
     }
+    if (parseSimHash(location.hash)) {
+      if (entry) {
+        history.replaceState(null, "", formatBookHash(model.bundle.topic.id, entry.chapter.id, entry.section.id));
+      } else {
+        const targetMapId = currentMap?.id ?? model.bundle.topic.root;
+        history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: targetMapId, selection }));
+      }
+    }
     syncCasebar();
     syncGraphOverlay();
     camera?.fit();
@@ -482,7 +499,7 @@ function setMode(next: ViewMode): void {
   } else {
     preSimRoute = null;
   }
-  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim") && parseBookHash(location.hash) && currentMap) {
+  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim") && (parseBookHash(location.hash) || parseSimHash(location.hash)) && currentMap) {
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
   }
   syncCasebar();

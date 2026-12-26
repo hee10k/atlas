@@ -328,6 +328,8 @@ function baselineHops(): PacketHop[] {
 }
 
 function baselineFrames(): PacketFrame[] {
+  const requestPayload = "GET /health HTTP/1.1\r\nHost: api.example.com\r\n\r\n";
+  const requestByteLen = encoder.encode(requestPayload).length;
   return [
     {
       tsSec: BASE_TS,
@@ -402,20 +404,20 @@ function baselineFrames(): PacketFrame[] {
       flags: "ACK,PSH",
       df: true,
       ttl: 63,
-      payload: "GET /health HTTP/1.1\r\nHost: api.example.com\r\n\r\n",
+      payload: requestPayload,
     },
     {
       tsSec: BASE_TS,
       tsUsec: 54000,
-      srcMac: PROXY_MAC,
-      dstMac: APP_MAC,
-      srcIp: PUBLIC_NAT_IP,
-      dstIp: APP_IP,
+      srcMac: APP_MAC,
+      dstMac: PROXY_MAC,
+      srcIp: APP_IP,
+      dstIp: PUBLIC_NAT_IP,
       protocol: "tcp",
-      srcPort: SRC_PORT,
-      dstPort: 8080,
-      seq: 1002,
-      ack: 5002,
+      srcPort: 8080,
+      dstPort: SRC_PORT,
+      seq: 5002,
+      ack: 1002 + requestByteLen,
       flags: "ACK,PSH",
       df: true,
       ttl: 62,
@@ -727,13 +729,13 @@ function buildHeaderDiff(state: NetworkSimState): EvidenceDiffRow[] {
   if (state.fault === "nat-snat-trace" || state.fault === "none") {
     const base = computeDiff(
       {
-        "Hop 1->2 L2 MAC": `${CLIENT_MAC} -> ${ROUTER_LAN_MAC}`,
+        "Hop 2->3 L2 MAC": `${CLIENT_MAC} -> ${ROUTER_LAN_MAC}`,
         "Hop 2->3 출발지 IP (SNAT)": `${CLIENT_IP}:${SRC_PORT}`,
         "Hop 4->5 목적지 IP (DNAT)": `${VIP_IP}:443`,
         "HTTP 응답": "대기",
       },
       {
-        "Hop 1->2 L2 MAC": `${ROUTER_WAN_MAC} -> ${FW_MAC}`,
+        "Hop 2->3 L2 MAC": `${ROUTER_WAN_MAC} -> ${FW_MAC}`,
         "Hop 2->3 출발지 IP (SNAT)": `${PUBLIC_NAT_IP}:${SRC_PORT}`,
         "Hop 4->5 목적지 IP (DNAT)": `${APP_IP}:8080`,
         "HTTP 응답": state.httpResponse,

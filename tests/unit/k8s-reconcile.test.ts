@@ -52,6 +52,21 @@ test("Pod 라벨 변경 시 Ready 3/3는 유지되지만 EndpointSlice 주소가
   assertValidOverlay(fixed.overlay);
 });
 
+test("change-label 후 kill-pod 시 일부 Pod만 매칭되어 부분 축소 오버레이를 반환한다", () => {
+  const init = k8sReconcileSimulator.initial();
+  const broken = k8sReconcileSimulator.dispatch(init.state, "change-label");
+  const partial = k8sReconcileSimulator.dispatch(broken.state, "kill-pod");
+
+  assert.equal(partial.state.endpoints.length, 1);
+  assert.equal(partial.state.pods.filter((p) => p.ready).length, 3);
+  assert.notEqual(partial.overlay.id, "k8s-sim-healthy");
+  assert.equal(partial.overlay.id, "k8s-sim-label-mismatch-partial");
+  assert.ok(partial.overlay.faultNodes?.includes("pod"));
+  assert.ok(partial.overlay.faultNodes?.includes("nw_ep"));
+  assert.match(partial.overlay.statusStrip ?? "", /부분 축소/);
+  assertValidOverlay(partial.overlay);
+});
+
 test("CPU 요청량 과다 설정 시 Scheduler가 Pending(Insufficient cpu)을 기록한다", () => {
   const init = k8sReconcileSimulator.initial();
   const pending = k8sReconcileSimulator.dispatch(init.state, "spike-cpu");

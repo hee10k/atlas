@@ -334,6 +334,9 @@ test("readTopic은 book.json이 있으면 chapters를 읽어 검증하고 반환
     writeFileSync(join(dir, "book.json"), JSON.stringify(chapters));
     const withBook = readTopic(dir);
     assert.deepEqual(withBook.chapters, chapters);
+
+    writeFileSync(join(dir, "book.json"), JSON.stringify({ notAnArray: true }));
+    assert.throws(() => readTopic(dir), /book\.json: 배열 형식이어야 한다/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
