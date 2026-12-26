@@ -1,0 +1,45 @@
+{
+  "id": "DYN-01",
+  "level": "detail",
+  "title": "시스템 콜 트랩 왕복 (Ring 3 ↔ Ring 0)",
+  "order": 13,
+  "question": "앱의 read() 한 번이 커널을 거쳐 다시 사용자 모드로 돌아오는 정확한 순서는?",
+  "summary": "표준 라이브러리가 레지스터를 세팅해 syscall 명령을 실행하면 CPU가 Ring 0으로 전환하고, 커널 게이트가 sys_read를 호출한 뒤 sysret으로 결과를 반환한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["user_app", "libc_abi", "cpu_core", "syscall_gate", "vfs_layer"],
+    "steps": [
+      { "from": "user_app", "to": "libc_abi" },
+      { "from": "libc_abi", "to": "cpu_core" },
+      { "from": "cpu_core", "to": "syscall_gate" },
+      { "from": "syscall_gate", "to": "vfs_layer" },
+      { "from": "vfs_layer", "to": "syscall_gate" },
+      { "from": "syscall_gate", "to": "user_app" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-dyn-01-ok",
+      "label": "정상 read 왕복",
+      "summary": "유효한 FD에서 데이터를 읽어 14바이트를 반환하고 sysret으로 Ring 3에 복귀한다.",
+      "statusStrip": "상태: 정상 · read(3) = 14 (0.012ms)",
+      "highlightNodes": ["user_app", "libc_abi", "cpu_core", "syscall_gate", "vfs_layer"],
+      "terminal": "$ strace -T -e trace=read cat /etc/hostname\nread(3, \"atlas-node-01\\n\", 131072) = 14 <0.000012>",
+      "nextCheck": "권한 오류나 EAGAIN 반복 시 strace -c로 지연 시스템 콜 비율을 집계한다."
+    },
+    {
+      "id": "os-dyn-01-eacces",
+      "label": "권한 거부 (EACCES)",
+      "summary": "VFS 권한 검사 실패 시 커널이 음수 오류(-EACCES)를 돌려주고 glibc가 errno를 설정한다.",
+      "statusStrip": "상태: 거부 · -EACCES 반환 · errno=13",
+      "highlightNodes": ["user_app", "libc_abi", "cpu_core", "syscall_gate"],
+      "faultNodes": ["vfs_layer"],
+      "faultBadges": { "vfs_layer": "EACCES" },
+      "terminal": "$ strace -e trace=openat cat /etc/shadow\nopenat(AT_FDCWD, \"/etc/shadow\", O_RDONLY) = -1 EACCES (Permission denied)",
+      "diff": [
+        { "field": "반환값", "before": "14 bytes", "after": "-1 (EACCES)", "changed": true }
+      ],
+      "nextCheck": "cred UID/GID와 파일 inode 권한·Capability 설정을 점검한다."
+    }
+  ]
+}

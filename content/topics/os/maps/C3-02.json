@@ -1,0 +1,30 @@
+{
+  "id": "C3-02",
+  "level": "component",
+  "title": "CAS · Spinlock · Futex 대기 큐",
+  "order": 9,
+  "question": "Linux 뮤텍스가 비경합일 때 빠른 이유와 교착 시 순환 대기 구조는 무엇인가요?",
+  "summary": "Futex는 경합이 없으면 사용자 공간 원자적 CAS 한 번으로 끝나고, 경합이 발생할 때만 커널 해시 버킷과 대기 큐로 수면시킨다. 아래쪽 순환 화살표는 역순 잠금이 만드는 교착 고리다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "futex_path", "label": "빠른 경로 vs 수면 대기", "tone": "purple" },
+      { "id": "deadlock_ring", "label": "순환 대기 고리", "tone": "rose" }
+    ],
+    "nodes": [
+      { "id": "atomic_cas", "group": "futex_path", "x": 0, "y": 0 },
+      { "id": "spin_lock", "group": "futex_path", "x": 1, "y": 0 },
+      { "id": "futex_uaddr", "group": "futex_path", "x": 1, "y": 1 },
+      { "id": "wait_queue", "group": "futex_path", "x": 2, "y": 1 },
+      { "id": "lock_a", "group": "deadlock_ring", "x": 0, "y": 2 },
+      { "id": "lock_b", "group": "deadlock_ring", "x": 1, "y": 2 }
+    ],
+    "edges": [
+      { "from": "atomic_cas", "to": "spin_lock" },
+      { "from": "atomic_cas", "to": "futex_uaddr" },
+      { "from": "futex_uaddr", "to": "wait_queue" },
+      { "from": "lock_a", "to": "lock_b" },
+      { "from": "lock_b", "to": "lock_a" }
+    ]
+  }
+}

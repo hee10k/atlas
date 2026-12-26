@@ -1,0 +1,29 @@
+{
+  "id": "C3-01",
+  "level": "component",
+  "title": "EEVDF/CFS 런큐와 task_struct",
+  "order": 8,
+  "question": "스레드와 프로세스는 커널 자료구조에서 무엇을 공유하고 무엇을 따로 갖나요?",
+  "summary": "task_struct는 프로세스·스레드의 단일 제어 블록이다. 같은 프로세스의 스레드는 mm_struct와 files_struct를 공유하며, 각자의 sched_entity가 EEVDF/CFS RB 트리에 정렬된다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "pcb_group", "label": "task_struct 내부 포인터", "tone": "blue" }
+    ],
+    "nodes": [
+      { "id": "task_pcb", "group": "pcb_group", "x": 0, "y": 1 },
+      { "id": "mm_ptr", "group": "pcb_group", "x": 1, "y": 0 },
+      { "id": "files_ptr", "group": "pcb_group", "x": 1, "y": 1 },
+      { "id": "cred_ptr", "group": "pcb_group", "x": 1, "y": 2 },
+      { "id": "sched_entity", "group": "pcb_group", "x": 1, "y": 3 },
+      { "id": "rb_runqueue", "x": 2, "y": 3 }
+    ],
+    "edges": [
+      { "from": "task_pcb", "to": "mm_ptr" },
+      { "from": "task_pcb", "to": "files_ptr" },
+      { "from": "task_pcb", "to": "cred_ptr" },
+      { "from": "task_pcb", "to": "sched_entity" },
+      { "from": "sched_entity", "to": "rb_runqueue" }
+    ]
+  }
+}

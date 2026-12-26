@@ -1,0 +1,54 @@
+{
+  "id": "C2-06",
+  "level": "container",
+  "title": "I/O·인터럽트·격리·장애 진단 허브",
+  "order": 7,
+  "question": "대규모 동시 연결을 버티고 컨테이너 자원 제한과 커널 병목을 진단하는 축은 무엇인가요?",
+  "summary": "네트워크 I/O는 DMA와 epoll 이벤트 루프로 오버헤드를 줄인다. 컨테이너는 namespace와 cgroup v2로, VM은 KVM으로 격리하며, perf와 eBPF가 실시간 병목 관측을 맡는다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "net_client", "x": 0, "y": 1 },
+      { "id": "epoll_loop", "drill": "C3-05", "x": 1, "y": 1 },
+      { "id": "irq_dma", "x": 2, "y": 0 },
+      { "id": "ns_cgroup", "x": 2, "y": 2 },
+      { "id": "ebpf_diag", "drill": "DYN-06", "x": 3, "y": 1 },
+      { "id": "kvm_guest", "x": 3, "y": 2 }
+    ],
+    "edges": [
+      { "from": "net_client", "to": "epoll_loop" },
+      { "from": "epoll_loop", "to": "irq_dma" },
+      { "from": "epoll_loop", "to": "ns_cgroup" },
+      { "from": "ns_cgroup", "to": "ebpf_diag" },
+      { "from": "ns_cgroup", "to": "kvm_guest" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-06-epoll",
+      "label": "epoll 저지연 정상",
+      "summary": "DMA와 epoll이 준비된 소켓만 처리해 수만 연결에서도 CPU와 지연이 안정적이다.",
+      "statusStrip": "상태: 정상 · epoll Ready O(1) · PSI 0.2%",
+      "highlightNodes": ["net_client", "epoll_loop", "irq_dma"],
+      "highlightEdges": ["net_client--epoll_loop", "epoll_loop--irq_dma"],
+      "terminal": "$ cat /proc/pressure/cpu\nsome avg10=0.20 avg60=0.18 avg300=0.15 total=182041\n$ ss -s\nTCP:   18420 (estab 18100, closed 280)",
+      "nextCheck": "cgroup 스로틀 사례에서 컨테이너 CPU 제한 지연을 확인한다."
+    },
+    {
+      "id": "os-c2-06-throttle",
+      "label": "cgroup v2 스로틀",
+      "summary": "호스트 코어는 여유롭지만 컨테이너 cpu.max 한도 초과로 스로틀 지연이 누적된다.",
+      "statusStrip": "상태: 스로틀 · nr_throttled 급증 · PSI cpu 28%",
+      "highlightNodes": ["epoll_loop", "ns_cgroup", "ebpf_diag"],
+      "highlightEdges": ["epoll_loop--ns_cgroup", "ns_cgroup--ebpf_diag"],
+      "faultNodes": ["ns_cgroup"],
+      "faultBadges": { "ns_cgroup": "CPU 제한" },
+      "terminal": "$ cat /sys/fs/cgroup/app/cpu.stat\nusage_usec 84210000\nnr_periods 1000\nnr_throttled 412\nthrottled_usec 29140000",
+      "diff": [
+        { "field": "nr_throttled", "before": "0", "after": "412 / 1000", "changed": true },
+        { "field": "PSI cpu some", "before": "0.2%", "after": "28.4%", "changed": true }
+      ],
+      "nextCheck": "perf·eBPF 진단 노드를 더블클릭해 종합 장애 추적 시퀀스를 확인한다."
+    }
+  ]
+}

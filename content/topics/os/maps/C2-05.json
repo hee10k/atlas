@@ -1,0 +1,52 @@
+{
+  "id": "C2-05",
+  "level": "container",
+  "title": "VFS·페이지 캐시·스토리지 스택",
+  "order": 6,
+  "question": "write()는 빠른데 fsync()만 느려지고, 파일을 지워도 디스크가 비지 않는 이유는 무엇인가요?",
+  "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재된다. Dirty 페이지는 백그라운드 또는 fsync 시 ext4 저널을 거쳐 NVMe 블록 큐로 내려간다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "app_io", "x": 0, "y": 0 },
+      { "id": "vfs_layer", "drill": "C3-04", "x": 1, "y": 0 },
+      { "id": "page_cache", "x": 2, "y": 0 },
+      { "id": "journal_fs", "drill": "DYN-05", "x": 3, "y": 0 },
+      { "id": "blk_nvme", "x": 4, "y": 0 }
+    ],
+    "edges": [
+      { "from": "app_io", "to": "vfs_layer" },
+      { "from": "vfs_layer", "to": "page_cache" },
+      { "from": "page_cache", "to": "journal_fs" },
+      { "from": "journal_fs", "to": "blk_nvme" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-05-buffered",
+      "label": "버퍼링 정상 쓰기",
+      "summary": "write()는 페이지 캐시에 Dirty로 복사된 뒤 반환되고 저널·블록 계층이 비동기 병합한다.",
+      "statusStrip": "상태: 정상 · Dirty 96Mi · NVMe 지연 1.6ms",
+      "highlightNodes": ["app_io", "vfs_layer", "page_cache", "journal_fs", "blk_nvme"],
+      "highlightEdges": ["app_io--vfs_layer", "vfs_layer--page_cache", "page_cache--journal_fs", "journal_fs--blk_nvme"],
+      "terminal": "$ grep -E 'Dirty|Writeback' /proc/meminfo\nDirty:             98304 kB\nWriteback:          4096 kB",
+      "nextCheck": "삭제 후 열린 파일 사례에서 df/du 불일치 원인을 확인한다."
+    },
+    {
+      "id": "os-c2-05-unlinked",
+      "label": "삭제된 열린 파일",
+      "summary": "rm으로 디렉터리 항목은 사라졌지만 프로세스 FD가 살아 있어 inode 블록이 해제되지 않는다.",
+      "statusStrip": "상태: 경고 · df 98% · lsof +L1 미해제 FD 발견",
+      "highlightNodes": ["app_io", "vfs_layer"],
+      "highlightEdges": ["app_io--vfs_layer"],
+      "faultNodes": ["vfs_layer"],
+      "faultBadges": { "vfs_layer": "FD 점유" },
+      "terminal": "$ df -h /var/log\n/dev/nvme0n1p2   50G   49G   1.0G  98% /var/log\n$ lsof +L1 | head -n 3\nCOMMAND   PID USER   FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME\nnginx    1920 root    4w   REG  259,2 42949672960     0 8124 /var/log/access.log (deleted)",
+      "diff": [
+        { "field": "링크 수 (NLINK)", "before": "1", "after": "0 (deleted)", "changed": true },
+        { "field": "열린 FD 참조", "before": "있음", "after": "있음 (해제 지연)", "changed": false }
+      ],
+      "nextCheck": "VFS 노드를 더블클릭해 FD·dentry·inode 구조를 본다."
+    }
+  ]
+}

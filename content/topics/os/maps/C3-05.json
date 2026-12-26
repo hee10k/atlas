@@ -1,0 +1,29 @@
+{
+  "id": "C3-05",
+  "level": "component",
+  "title": "epoll · DMA · cgroup v2 · eBPF",
+  "order": 12,
+  "question": "고성능 I/O 경로와 컨테이너 격리·관측 모듈은 내부에서 어떻게 연결되나요?",
+  "summary": "DMA 링이 수신 패킷을 알리면 콜백이 Ready 리스트에 FD를 올린다. cgroup v2와 namespace가 컨테이너 경계를 이루며, eBPF 프로브가 지연과 스로틀 지표를 저비용으로 수집한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "iso_box", "label": "컨테이너 격리 축", "tone": "amber" }
+    ],
+    "nodes": [
+      { "id": "epoll_fd", "x": 0, "y": 0 },
+      { "id": "ready_list", "x": 1, "y": 0 },
+      { "id": "dma_ring", "x": 2, "y": 0 },
+      { "id": "cgroup_v2", "group": "iso_box", "x": 1, "y": 1 },
+      { "id": "ns_iso", "group": "iso_box", "x": 0, "y": 1 },
+      { "id": "ebpf_probe", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "epoll_fd", "to": "ready_list" },
+      { "from": "dma_ring", "to": "ready_list" },
+      { "from": "cgroup_v2", "to": "ns_iso" },
+      { "from": "cgroup_v2", "to": "ebpf_probe" },
+      { "from": "dma_ring", "to": "ebpf_probe" }
+    ]
+  }
+}

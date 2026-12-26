@@ -1,0 +1,54 @@
+{
+  "id": "C2-02",
+  "level": "container",
+  "title": "프로세스·스레드·CPU 스케줄링",
+  "order": 3,
+  "question": "실행 대기(r) 태스크가 코어 수를 넘으면 스케줄러와 CPU 지표는 어떻게 변하나요?",
+  "summary": "프로세스 실행 문맥은 task_struct로 기술되어 런큐에 등록된다. 코어 수보다 많은 태스크가 Runnable 상태면 문맥 전환이 잦아지고 %us와 Load가 함께 상승한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "proc_ctx", "x": 0, "y": 1 },
+      { "id": "task_struct", "drill": "C3-01", "x": 1, "y": 0 },
+      { "id": "run_queue", "x": 2, "y": 0 },
+      { "id": "syscall_trap", "drill": "DYN-01", "x": 1, "y": 2 },
+      { "id": "cpu_core", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "proc_ctx", "to": "task_struct" },
+      { "from": "task_struct", "to": "run_queue" },
+      { "from": "run_queue", "to": "cpu_core" },
+      { "from": "proc_ctx", "to": "syscall_trap" },
+      { "from": "syscall_trap", "to": "cpu_core" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-02-normal",
+      "label": "정상 여유",
+      "summary": "4코어 중 실행 대기(r)가 1~2개라 대기 지연 없이 즉시 실행된다.",
+      "statusStrip": "상태: 정상 · r=1 · D=0 · %us 14%",
+      "highlightNodes": ["proc_ctx", "task_struct", "run_queue", "cpu_core"],
+      "highlightEdges": ["proc_ctx--task_struct", "task_struct--run_queue", "run_queue--cpu_core"],
+      "terminal": "$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 1  0      0 9850112  24576 2936012   0    0    14  4 81  1",
+      "nextCheck": "CPU 바운드 사례와 %us·r 수치를 비교한다."
+    },
+    {
+      "id": "os-c2-02-cpubound",
+      "label": "CPU 바운드 포화",
+      "summary": "12개 연산 스레드가 4코어를 두고 경합해 %us 96%, r=12, D=0, Load 11.4를 기록한다.",
+      "statusStrip": "상태: 포화 · %us 96% · r=12 · D=0 · Load 11.4",
+      "highlightNodes": ["task_struct", "run_queue", "cpu_core"],
+      "highlightEdges": ["task_struct--run_queue", "run_queue--cpu_core"],
+      "faultNodes": ["cpu_core"],
+      "faultBadges": { "cpu_core": "%us 96%" },
+      "terminal": "$ top -bn1 | head -n 4\nload average: 11.40, 8.95, 4.10\n%Cpu(s): 96.0 %us, 3.0 %sy, 0.0 ni, 1.0 %id, 0.0 %wa\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n12  0      0 9810000  32768 2936012   0    0    96  3  1  0",
+      "diff": [
+        { "field": "실행 대기 (r)", "before": "1", "after": "12", "changed": true },
+        { "field": "D-상태 (b)", "before": "0", "after": "0", "changed": false },
+        { "field": "%us", "before": "14%", "after": "96%", "changed": true }
+      ],
+      "nextCheck": "task_struct를 더블클릭해 EEVDF/CFS RB 트리를 확인한다."
+    }
+  ]
+}

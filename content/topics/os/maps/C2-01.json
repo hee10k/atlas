@@ -1,0 +1,81 @@
+{
+  "id": "C2-01",
+  "level": "container",
+  "title": "Linux 커널 5대 서브시스템",
+  "order": 2,
+  "question": "시스템 콜 게이트 안쪽의 Linux 커널은 어떤 서브시스템으로 나뉘고 병목은 어디에 드러나나요?",
+  "summary": "syscall 게이트를 통과한 요청은 프로세스·스케줄러, 병행성·동기화, 가상 메모리, VFS·스토리지, I/O·격리·진단 다섯 서브시스템이 협력해 처리하고 물리 하드웨어로 연결한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "kernel_space", "label": "커널 공간 (Ring 0)", "tone": "blue" }
+    ],
+    "nodes": [
+      { "id": "user_proc", "x": 0, "y": 1 },
+      { "id": "syscall_gate", "group": "kernel_space", "x": 1, "y": 1 },
+      { "id": "proc_sched", "group": "kernel_space", "drill": "C2-02", "x": 2, "y": 0 },
+      { "id": "sync_lock", "group": "kernel_space", "drill": "C2-03", "x": 3, "y": 0 },
+      { "id": "virt_mem", "group": "kernel_space", "drill": "C2-04", "x": 2, "y": 1 },
+      { "id": "vfs_storage", "group": "kernel_space", "drill": "C2-05", "x": 2, "y": 2 },
+      { "id": "io_net_iso", "group": "kernel_space", "drill": "C2-06", "x": 3, "y": 2 },
+      { "id": "hw_devices", "x": 4, "y": 1 }
+    ],
+    "edges": [
+      { "from": "user_proc", "to": "syscall_gate" },
+      { "from": "syscall_gate", "to": "proc_sched" },
+      { "from": "syscall_gate", "to": "virt_mem" },
+      { "from": "syscall_gate", "to": "vfs_storage" },
+      { "from": "proc_sched", "to": "sync_lock" },
+      { "from": "proc_sched", "to": "virt_mem" },
+      { "from": "vfs_storage", "to": "virt_mem" },
+      { "from": "vfs_storage", "to": "io_net_iso" },
+      { "from": "sync_lock", "to": "hw_devices" },
+      { "from": "virt_mem", "to": "hw_devices" },
+      { "from": "io_net_iso", "to": "hw_devices" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-01-healthy",
+      "label": "정상 기준",
+      "summary": "4코어·16GiB 호스트에서 r=1, D=0으로 Load가 낮고 available 메모리가 충분하다.",
+      "statusStrip": "상태: 정상 · Load 1.0 · available 12.6Gi",
+      "highlightNodes": ["user_proc", "syscall_gate", "proc_sched", "virt_mem", "vfs_storage"],
+      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--proc_sched", "syscall_gate--virt_mem", "syscall_gate--vfs_storage"],
+      "terminal": "$ top -bn1 | head -n 4\nload average: 1.00, 0.85, 0.72\n%Cpu(s): 14.0 %us, 4.0 %sy, 0.0 ni, 81.0 %id, 1.0 %wa\n$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.5Gi       9.7Gi       120Mi       2.8Gi       12.6Gi",
+      "nextCheck": "D-상태 폭증 사례에서 높은 Load가 CPU 부족이 아닌 이유를 비교한다."
+    },
+    {
+      "id": "os-c2-01-dstate",
+      "label": "D-상태 Load 폭증",
+      "summary": "NVMe 쓰기 지연으로 16개 스레드가 D-상태로 대기해 %us는 4%지만 Load는 17.2다.",
+      "statusStrip": "상태: I/O 정체 · %us 4% · %wa 76% · D=16 · Load 17.2",
+      "highlightNodes": ["user_proc", "syscall_gate", "vfs_storage", "io_net_iso", "hw_devices"],
+      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--vfs_storage", "vfs_storage--io_net_iso", "io_net_iso--hw_devices"],
+      "faultNodes": ["vfs_storage"],
+      "faultBadges": { "vfs_storage": "D=16" },
+      "terminal": "$ top -bn1 | head -n 4\nload average: 17.20, 14.80, 9.10\n%Cpu(s): 4.0 %us, 2.0 %sy, 0.0 ni, 18.0 %id, 76.0 %wa\n$ ps -eo pid,stat,wchan:20,comm | grep ' D '\n 2104 D    io_schedule          db-writer\n 2109 D    jbd2_log_wait_commit jbd2/nvme0n1",
+      "diff": [
+        { "field": "Load (1m)", "before": "1.0", "after": "17.2", "changed": true },
+        { "field": "%us / %wa", "before": "14% / 1%", "after": "4% / 76%", "changed": true },
+        { "field": "D-상태 태스크", "before": "0", "after": "16", "changed": true }
+      ],
+      "nextCheck": "VFS·스토리지 노드를 더블클릭하거나 상단 시뮬레이터에서 D-상태를 직접 재현한다."
+    },
+    {
+      "id": "os-c2-01-cache-vs-leak",
+      "label": "페이지 캐시 vs 누수",
+      "summary": "free가 240Mi여도 buff/cache 12.1Gi(available 11.8Gi)면 정상이며, 익명 RSS가 차면 OOM이다.",
+      "statusStrip": "상태: 메모리 정상 · free 240Mi · available 11.8Gi",
+      "highlightNodes": ["user_proc", "syscall_gate", "vfs_storage", "virt_mem", "hw_devices"],
+      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--vfs_storage", "vfs_storage--virt_mem", "virt_mem--hw_devices"],
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.7Gi       240Mi       120Mi      12.1Gi       11.8Gi\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 1  0      0 245760  98304 12687769   0    0    18  5 75  2",
+      "diff": [
+        { "field": "free", "before": "9.7Gi", "after": "240Mi", "changed": true },
+        { "field": "buff/cache", "before": "2.8Gi", "after": "12.1Gi", "changed": true },
+        { "field": "available", "before": "12.6Gi", "after": "11.8Gi (정상)", "changed": false }
+      ],
+      "nextCheck": "가상 메모리 노드를 열어 페이지 테이블과 OOM Killer 흐름을 살펴본다."
+    }
+  ]
+}

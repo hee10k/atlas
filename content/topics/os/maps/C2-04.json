@@ -1,0 +1,54 @@
+{
+  "id": "C2-04",
+  "level": "container",
+  "title": "가상 메모리·페이징·커널 할당",
+  "order": 5,
+  "question": "free -h의 free가 거의 0인데도 정상인 경우와 실제 OOM 직전 상태는 어떻게 구별하나요?",
+  "summary": "가상 주소 공간은 4단계 페이지 테이블로 물리 프레임에 매핑된다. 미매핑 접근은 페이지 폴트로 해결하며, 남는 RAM은 페이지 캐시로 채워두었다가 부족해지면 kswapd·Direct Reclaim·OOM Killer가 단계적으로 회수한다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "va_space", "x": 0, "y": 1 },
+      { "id": "page_table", "drill": "C3-03", "x": 1, "y": 1 },
+      { "id": "page_fault", "drill": "DYN-03", "x": 2, "y": 0 },
+      { "id": "ram_frame", "x": 2, "y": 2 },
+      { "id": "reclaim_oom", "drill": "DYN-04", "x": 3, "y": 2 }
+    ],
+    "edges": [
+      { "from": "va_space", "to": "page_table" },
+      { "from": "page_table", "to": "page_fault" },
+      { "from": "page_fault", "to": "ram_frame" },
+      { "from": "page_table", "to": "ram_frame" },
+      { "from": "ram_frame", "to": "reclaim_oom" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-04-cache-ok",
+      "label": "건강한 페이지 캐시",
+      "summary": "free가 240Mi여도 buff/cache 12.1Gi가 클린 상태라 available 11.8Gi를 즉시 쓸 수 있다.",
+      "statusStrip": "상태: 정상 · free 240Mi · buff/cache 12.1Gi · available 11.8Gi",
+      "highlightNodes": ["va_space", "page_table", "ram_frame"],
+      "highlightEdges": ["va_space--page_table", "page_table--ram_frame"],
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.7Gi       240Mi       120Mi      12.1Gi       11.8Gi",
+      "nextCheck": "익명 RSS 누수 사례와 available 수치를 비교한다."
+    },
+    {
+      "id": "os-c2-04-oom",
+      "label": "익명 누수 OOM",
+      "summary": "회수 불가 익명 RSS가 15.1Gi로 치솟아 available이 0.5Gi로 붕괴하고 OOM Killer가 동작한다.",
+      "statusStrip": "상태: 위험 · available 510Mi · OOM Kill 발생",
+      "highlightNodes": ["va_space", "page_table", "ram_frame"],
+      "highlightEdges": ["page_table--ram_frame", "ram_frame--reclaim_oom"],
+      "faultNodes": ["reclaim_oom"],
+      "faultBadges": { "reclaim_oom": "SIGKILL" },
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.5Gi        82Mi        20Mi       460Mi       510Mi\n$ dmesg -T | tail -n 2\n[14:22:05] kswapd0: entering direct reclaim\n[14:22:06] Out of memory: Killed process 4812 (worker) anon-rss:15120800kB",
+      "diff": [
+        { "field": "buff/cache", "before": "12.1Gi", "after": "460Mi", "changed": true },
+        { "field": "available", "before": "11.8Gi", "after": "510Mi", "changed": true },
+        { "field": "OOM Killer", "before": "0회", "after": "1회 (SIGKILL)", "changed": true }
+      ],
+      "nextCheck": "회수·OOM Killer 노드를 더블클릭해 단계별 회수 시퀀스를 확인한다."
+    }
+  ]
+}

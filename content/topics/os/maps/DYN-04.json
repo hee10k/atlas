@@ -1,0 +1,46 @@
+{
+  "id": "DYN-04",
+  "level": "detail",
+  "title": "메모리 회수 (kswapd → Direct → OOM)",
+  "order": 16,
+  "question": "남는 RAM이 줄어들 때 커널은 어떤 순서로 버티다 결국 OOM Killer를 실행하나요?",
+  "summary": "여유 페이지가 워터마크 아래로 내려가면 먼저 kswapd가 클린 페이지 캐시를 비운다. 익명 RSS 누수로 비울 캐시가 없으면 Direct Reclaim으로 급감속한 뒤 OOM Killer가 SIGKILL을 보낸다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["virt_mem", "buddy_alloc", "page_cache", "reclaim_oom", "proc_sched"],
+    "steps": [
+      { "from": "virt_mem", "to": "buddy_alloc" },
+      { "from": "buddy_alloc", "to": "reclaim_oom" },
+      { "from": "reclaim_oom", "to": "page_cache" },
+      { "from": "page_cache", "to": "reclaim_oom" },
+      { "from": "reclaim_oom", "to": "proc_sched" },
+      { "from": "proc_sched", "to": "buddy_alloc" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-dyn-04-kswapd",
+      "label": "kswapd 정상 회수",
+      "summary": "클린 페이지 캐시가 넉넉해 kswapd가 백그라운드에서 워터마크를 회복한다.",
+      "statusStrip": "상태: 회수 정상 · kswapd 작동 · OOM 0회",
+      "highlightNodes": ["virt_mem", "buddy_alloc", "page_cache", "reclaim_oom"],
+      "terminal": "$ grep -E 'pgsteal_kswapd|pgsteal_direct' /proc/vmstat\npgsteal_kswapd 184220\npgsteal_direct 0",
+      "nextCheck": "Direct Reclaim과 OOM Kill이 터지는 누수 사례와 비교한다."
+    },
+    {
+      "id": "os-dyn-04-oom",
+      "label": "Direct Reclaim & OOM",
+      "summary": "익명 RSS가 RAM을 채워 회수할 캐시가 없자 OOM Killer가 worker를 SIGKILL로 종료한다.",
+      "statusStrip": "상태: OOM Kill · pgsteal_direct 급증 · SIGKILL",
+      "highlightNodes": ["virt_mem", "buddy_alloc", "page_cache", "proc_sched"],
+      "faultNodes": ["reclaim_oom"],
+      "faultBadges": { "reclaim_oom": "SIGKILL" },
+      "terminal": "$ dmesg -T | tail -n 3\n[14:12:04] kswapd0: watermark breached, entering direct reclaim\n[14:12:05] Out of memory: Killed process 4812 (worker) total-vm:16012400kB, anon-rss:15120800kB\n[14:12:05] oom_reaper: reaped process 4812 (worker)",
+      "diff": [
+        { "field": "pgsteal_direct", "before": "0", "after": "48210", "changed": true },
+        { "field": "OOM Kill", "before": "0회", "after": "1회 (worker)", "changed": true }
+      ],
+      "nextCheck": "힙 프로파일과 cgroup memory.max 설정을 확인해 누수 경로를 차단한다."
+    }
+  ]
+}

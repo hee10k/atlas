@@ -1,0 +1,26 @@
+{
+  "id": "C3-04",
+  "level": "component",
+  "title": "FD 테이블 · dentry · inode · 페이지 캐시",
+  "order": 11,
+  "question": "프로세스가 정수 FD 3번을 읽을 때 커널 안에서는 어떤 객체 사슬을 타나요?",
+  "summary": "정수 FD는 struct file의 현재 오프셋을 가리키고, dentry와 inode를 거쳐 XArray 기반 페이지 캐시와 bio/blk-mq 블록 요청으로 이어진다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "fd_table", "x": 0, "y": 0 },
+      { "id": "open_file", "x": 1, "y": 0 },
+      { "id": "dentry_cache", "x": 2, "y": 0 },
+      { "id": "inode_obj", "x": 2, "y": 1 },
+      { "id": "pc_radix", "x": 1, "y": 1 },
+      { "id": "bio_req", "x": 0, "y": 1 }
+    ],
+    "edges": [
+      { "from": "fd_table", "to": "open_file" },
+      { "from": "open_file", "to": "dentry_cache" },
+      { "from": "dentry_cache", "to": "inode_obj" },
+      { "from": "inode_obj", "to": "pc_radix" },
+      { "from": "pc_radix", "to": "bio_req" }
+    ]
+  }
+}

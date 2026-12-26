@@ -1,0 +1,53 @@
+{
+  "id": "C1-01",
+  "level": "context",
+  "title": "사용자 앱과 커널 권한 경계",
+  "order": 1,
+  "question": "사용자 프로그램은 어떤 보호 경계를 넘어 하드웨어 자원을 요청하나요?",
+  "summary": "사용자 앱은 제한된 Ring 3에서 실행되며 하드웨어에 직접 접근할 수 없다. 표준 라이브러리가 syscall 명령으로 Ring 0의 Linux 커널에 진입해야만 파일, 메모리, 네트워크, 장치 작업을 수행할 수 있다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "user_space", "label": "사용자 공간 (Ring 3)", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "user_app", "group": "user_space", "x": 0, "y": 0 },
+      { "id": "libc_abi", "group": "user_space", "x": 1, "y": 0 },
+      { "id": "linux_kernel", "drill": "C2-01", "x": 2, "y": 0 },
+      { "id": "hw_baremetal", "x": 3, "y": 0 }
+    ],
+    "edges": [
+      { "from": "user_app", "to": "libc_abi" },
+      { "from": "libc_abi", "to": "linux_kernel" },
+      { "from": "linux_kernel", "to": "hw_baremetal" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c1-01-normal",
+      "label": "정상 권한 전환",
+      "summary": "앱이 read()를 호출하면 glibc가 syscall 트랩을 일으켜 커널에 파일 읽기를 위임하고 결과를 반환받는다.",
+      "statusStrip": "상태: 정상 · Ring 3 -> syscall -> Ring 0 -> sysret",
+      "highlightNodes": ["user_app", "libc_abi", "linux_kernel", "hw_baremetal"],
+      "highlightEdges": ["user_app--libc_abi", "libc_abi--linux_kernel", "linux_kernel--hw_baremetal"],
+      "terminal": "$ strace -e trace=openat,read,close cat /etc/hostname\nopenat(AT_FDCWD, \"/etc/hostname\", O_RDONLY) = 3\nread(3, \"atlas-node-01\\n\", 131072)        = 14\nclose(3)                                = 0",
+      "nextCheck": "Linux 커널 노드를 더블클릭해 5대 서브시스템 구조를 확인한다."
+    },
+    {
+      "id": "os-c1-01-fault",
+      "label": "권한 위반 (SIGSEGV)",
+      "summary": "사용자 앱이 커널 메모리나 매핑되지 않은 주소에 직접 쓰면 CPU MMU가 보호 예외를 일으켜 SIGSEGV로 종료한다.",
+      "statusStrip": "상태: 차단 · Ring 3 보호 위반 · SIGSEGV",
+      "highlightNodes": ["user_app"],
+      "highlightEdges": [],
+      "faultNodes": ["linux_kernel"],
+      "faultBadges": { "linux_kernel": "접근 거부" },
+      "terminal": "$ ./bad_ptr_demo\nSegmentation fault (core dumped)\n$ dmesg -T | tail -n 2\n[14:11:02] bad_ptr_demo[4021]: segfault at ffffffff81000010 ip 000055a1 error 7",
+      "diff": [
+        { "field": "실행 특권", "before": "Ring 3 (정상 syscall)", "after": "Ring 3 (직접 접근)", "changed": true },
+        { "field": "프로세스 결과", "before": "exit(0)", "after": "SIGSEGV (139)", "changed": true }
+      ],
+      "nextCheck": "core 덤프 또는 strace/gdb로 잘못된 포인터 접근 위치를 확인한다."
+    }
+  ]
+}

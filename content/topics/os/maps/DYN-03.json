@@ -1,0 +1,46 @@
+{
+  "id": "DYN-03",
+  "level": "detail",
+  "title": "페이지 폴트 (Minor vs Major)와 CoW",
+  "order": 15,
+  "question": "메모리 접근 중 페이지 폴트가 나면 RAM에서 끝나는 경우와 디스크까지 가는 차이는?",
+  "summary": "요구 페이징이나 CoW 쓰기 보호로 #PF가 발생하면 커널이 페이지 캐시를 먼저 찾는다. RAM에 이미 있으면 Minor 폴트, NVMe에서 새로 읽어야 하면 Major 폴트다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["user_proc", "tlb_cache", "page_fault", "page_cache", "blk_nvme"],
+    "steps": [
+      { "from": "user_proc", "to": "tlb_cache" },
+      { "from": "tlb_cache", "to": "page_fault" },
+      { "from": "page_fault", "to": "page_cache" },
+      { "from": "page_cache", "to": "blk_nvme" },
+      { "from": "blk_nvme", "to": "page_cache" },
+      { "from": "page_fault", "to": "user_proc" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-dyn-03-minor",
+      "label": "Minor / CoW 폴트",
+      "summary": "fork 직후 공유 페이지에 쓸 때 새 물리 프레임으로 복제만 수행해 디스크 I/O가 없다.",
+      "statusStrip": "상태: Minor · 디스크 I/O 0회 · 수 us 내 완료",
+      "highlightNodes": ["user_proc", "tlb_cache", "page_fault", "page_cache"],
+      "terminal": "$ /usr/bin/time -v ./cow_test 2>&1 | grep -E 'Minor|Major'\n\tMajor (requiring I/O) page faults: 0\n\tMinor (reclaiming a frame) page faults: 4218",
+      "nextCheck": "Major 폴트 사례와 지연·NVMe I/O 차이를 확인한다."
+    },
+    {
+      "id": "os-dyn-03-major",
+      "label": "Major 디스크 폴트",
+      "summary": "mmap 파일이 페이지 캐시에 없어 NVMe 읽기가 끝날 때까지 스레드가 대기한다.",
+      "statusStrip": "상태: Major · 캐시 미스 · 디스크 읽기 대기",
+      "highlightNodes": ["user_proc", "tlb_cache", "page_fault", "page_cache"],
+      "faultNodes": ["blk_nvme"],
+      "faultBadges": { "blk_nvme": "I/O 대기" },
+      "terminal": "$ ps -o pid,min_flt,maj_flt,comm -p 4812\n  PID MINFLT MAJFLT COMMAND\n 4812   8214   1420 mmap-worker\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 1  4 184320  92160  16384 524288  640  512    18 10 24 48",
+      "diff": [
+        { "field": "Major 폴트", "before": "0", "after": "1420 (I/O 발생)", "changed": true },
+        { "field": "swap si/so", "before": "0 / 0", "after": "640 / 512 KB/s", "changed": true }
+      ],
+      "nextCheck": "working set 대비 RAM 크기와 페이지 캐시 적중률을 점검한다."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "C3-03",
+  "level": "component",
+  "title": "4단계 페이지 테이블 · TLB · Buddy/Slab",
+  "order": 10,
+  "question": "가상 주소가 물리 RAM으로 바뀌는 하드웨어·커널 경로와 할당자는 어떻게 맞물리나요?",
+  "summary": "CR3에서 시작해 PGD·PUD·PMD·PTE를 거쳐 찾은 매핑은 TLB에 캐시된다. 빈 PTE에 채울 물리 프레임은 Buddy 할당자가, task·inode 같은 소형 객체는 Slab/SLUB 캐시가 공급한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "addr_walk", "label": "하드웨어 주소 변환 경로", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "cr3_reg", "group": "addr_walk", "x": 0, "y": 0 },
+      { "id": "pgd_pud", "group": "addr_walk", "x": 1, "y": 0 },
+      { "id": "pmd_pte", "group": "addr_walk", "x": 2, "y": 0 },
+      { "id": "tlb_cache", "group": "addr_walk", "x": 3, "y": 0 },
+      { "id": "buddy_alloc", "x": 2, "y": 1 },
+      { "id": "slab_cache", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "cr3_reg", "to": "pgd_pud" },
+      { "from": "pgd_pud", "to": "pmd_pte" },
+      { "from": "pmd_pte", "to": "tlb_cache" },
+      { "from": "pmd_pte", "to": "buddy_alloc" },
+      { "from": "buddy_alloc", "to": "slab_cache" }
+    ]
+  }
+}

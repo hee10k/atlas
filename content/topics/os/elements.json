@@ -1,0 +1,666 @@
+{
+  "nodes": {
+    "user_app": {
+      "name": "사용자 앱",
+      "kind": "앱",
+      "roleLine": "Ring 3 실행 프로세스",
+      "summary": "웹 서버, DB, CLI처럼 제한된 권한(Ring 3)에서 비즈니스 로직을 실행하는 프로그램이다.",
+      "detail": "사용자 앱은 하드웨어나 다른 프로세스의 메모리에 직접 접근할 수 없다. 파일 읽기, 소켓 전송, 메모리 확장이 필요할 때 표준 라이브러리를 거쳐 커널에 시스템 콜을 요청한다.",
+      "related": ["libc_abi", "linux_kernel"]
+    },
+    "libc_abi": {
+      "name": "표준 라이브러리",
+      "kind": "ABI",
+      "roleLine": "glibc·syscall 래퍼",
+      "summary": "read, write, mmap 같은 C 함수를 커널 ABI 규약과 syscall 명령으로 연결한다.",
+      "detail": "레지스터에 시스템 콜 번호와 인자를 배치한 뒤 syscall 명령을 실행하고, 커널이 반환한 음수 오류 코드를 errno로 변환한다.",
+      "related": ["user_app", "syscall_gate"]
+    },
+    "linux_kernel": {
+      "name": "Linux 커널",
+      "kind": "커널",
+      "roleLine": "자원·권한 중재 핵심",
+      "summary": "Ring 0에서 CPU 스케줄링, 메모리 보호, 파일시스템, 장치 I/O를 총괄한다.",
+      "detail": "다수의 프로세스가 하드웨어를 안전하게 공유하도록 가상 주소 공간, 파일 디스크립터, 네트워크 소켓 같은 일관된 추상화를 제공한다.",
+      "related": ["user_app", "hw_baremetal", "proc_sched", "virt_mem", "vfs_storage"]
+    },
+    "hw_baremetal": {
+      "name": "하드웨어",
+      "kind": "HW",
+      "roleLine": "CPU·RAM·NVMe·NIC",
+      "summary": "실제 연산, 저장, 통신을 수행하는 물리 장치 계층이다.",
+      "detail": "커널은 MMU, APIC 인터럽트 컨트롤러, DMA 엔진을 통해 하드웨어 상태를 제어하고 예외·인터럽트를 수신한다.",
+      "related": ["linux_kernel", "hw_devices"]
+    },
+    "user_proc": {
+      "name": "사용자 프로세스",
+      "kind": "프로세스",
+      "roleLine": "독립 주소공간 실행",
+      "summary": "자기만의 가상 주소 공간과 열린 FD 테이블을 가진 실행 단위다.",
+      "detail": "커널 내부의 task_struct와 mm_struct로 추적되며, 특권 작업마다 시스템 콜 게이트를 거쳐 커널 서비스를 호출한다.",
+      "related": ["syscall_gate", "virt_mem", "proc_sched"]
+    },
+    "syscall_gate": {
+      "name": "시스템 콜 게이트",
+      "kind": "트랩",
+      "roleLine": "Ring 3→0 진입 문턱",
+      "summary": "syscall 명령의 진입 테이블을 검증하고 해당 커널 핸들러로 분기한다.",
+      "detail": "사용자 스택을 커널 스택으로 전환하고 레지스터 문맥을 보존한 뒤 sys_call_table을 조회한다. 반환 시 sysret으로 권한을 다시 낮춘다.",
+      "related": ["user_proc", "proc_sched", "virt_mem", "vfs_storage"]
+    },
+    "proc_sched": {
+      "name": "프로세스·스케줄러",
+      "kind": "서브시스템",
+      "roleLine": "태스크·CPU 시간 배분",
+      "summary": "프로세스 생성·종료와 CPU 코어 실행 순서를 결정한다.",
+      "detail": "EEVDF/CFS 런큐에서 실행 가능(R) 태스크를 선택해 문맥 전환을 수행한다. Load Average는 R 상태와 D 상태 태스크를 모두 집계한다.",
+      "related": ["task_struct", "run_queue", "sync_lock", "virt_mem"]
+    },
+    "sync_lock": {
+      "name": "병행성·동기화",
+      "kind": "서브시스템",
+      "roleLine": "락·Futex·원자 연산",
+      "summary": "멀티코어·멀티스레드 환경에서 공유 데이터 일관성을 지킨다.",
+      "detail": "Spinlock, RCU, Mutex/Futex를 제공한다. 락 획득 순서가 어긋나면 순환 대기로 스레드가 futex_wait_queue에 영구 정지할 수 있다.",
+      "related": ["proc_sched", "mutex_lock", "deadlock_cycle"]
+    },
+    "virt_mem": {
+      "name": "가상 메모리",
+      "kind": "서브시스템",
+      "roleLine": "페이징·회수·커널할당",
+      "summary": "프로세스별 주소 격리, 요구 페이징, 메모리 회수, 커널 할당을 맡는다.",
+      "detail": "4단계 페이지 테이블과 Buddy/Slab 할당자를 운용한다. 여유 메모리가 고갈되면 kswapd, Direct Reclaim, OOM Killer 순서로 대응한다.",
+      "related": ["page_table", "page_fault", "reclaim_oom", "vfs_storage"]
+    },
+    "vfs_storage": {
+      "name": "VFS·스토리지",
+      "kind": "서브시스템",
+      "roleLine": "캐시·파일·블록 I/O",
+      "summary": "파일 경로 해석, 페이지 캐시, 저널 파일시스템, 블록 큐를 연결한다.",
+      "detail": "쓰기 요청은 먼저 페이지 캐시에 Dirty로 쌓이며 fsync나 백그라운드 flush 시 블록 장치로 내려간다.",
+      "related": ["vfs_layer", "page_cache", "virt_mem", "io_net_iso"]
+    },
+    "io_net_iso": {
+      "name": "I/O·격리·진단",
+      "kind": "서브시스템",
+      "roleLine": "epoll·cgroup·eBPF",
+      "summary": "고성능 이벤트 I/O, 인터럽트/DMA, 컨테이너 격리, 관측 계층이다.",
+      "detail": "namespace와 cgroup v2가 컨테이너 경계를 형성하며, perf와 eBPF는 무재기동으로 커널 지연과 D-상태 원인을 수집한다.",
+      "related": ["epoll_loop", "ns_cgroup", "ebpf_diag", "hw_devices"]
+    },
+    "hw_devices": {
+      "name": "물리 하드웨어",
+      "kind": "HW",
+      "roleLine": "코어·메모리·장치 버스",
+      "summary": "CPU 코어, RAM, NVMe SSD, NIC 등 커널이 제어하는 실물 자원이다.",
+      "detail": "원자 명령, MMU/TLB 변환, IRQ와 DMA 전송을 통해 커널 서브시스템의 요청을 처리한다.",
+      "related": ["sync_lock", "virt_mem", "io_net_iso"]
+    },
+    "proc_ctx": {
+      "name": "프로세스 문맥",
+      "kind": "컨텍스트",
+      "roleLine": "코드·스택·레지스터",
+      "summary": "실행 중인 프로그램의 레지스터, 스택, 힙, 열린 파일 상태다.",
+      "detail": "문맥 전환 시 이전 태스크의 레지스터와 mm_struct(CR3)를 저장·복원한다.",
+      "related": ["task_struct", "cpu_core"]
+    },
+    "task_struct": {
+      "name": "task_struct",
+      "kind": "PCB",
+      "roleLine": "커널 태스크 기술자",
+      "summary": "프로세스와 스레드를 1:1로 나타내는 Linux 커널 핵심 구조체다.",
+      "detail": "PID, 실행 상태(R/S/D/Z), 메모리 포인터(mm), 파일 테이블(files), 자격 증명(cred), 스케줄링 엔티티를 품는다.",
+      "related": ["task_pcb", "mm_ptr", "files_ptr", "cred_ptr", "sched_entity"]
+    },
+    "run_queue": {
+      "name": "런큐",
+      "kind": "스케줄러",
+      "roleLine": "실행 가능 태스크 집합",
+      "summary": "CPU 코어마다 유지되는 실행 대기(R) 태스크의 우선순위 큐다.",
+      "detail": "vmstat의 r 컬럼은 런큐에서 실행 중이거나 코어를 기다리는 태스크 수를 나타낸다.",
+      "related": ["rb_runqueue", "cpu_core", "task_struct"]
+    },
+    "syscall_trap": {
+      "name": "syscall 트랩",
+      "kind": "진입점",
+      "roleLine": "사용자→커널 문맥 전환",
+      "summary": "Ring 3에서 Ring 0으로 권한을 전환하는 제어 흐름 분기점이다.",
+      "detail": "시스템 콜은 인터럽트와 달리 앱이 의도적으로 일으키며, 인자 검증 후 커널 스택에서 실행된다.",
+      "related": ["syscall_gate", "cpu_core", "vfs_layer"]
+    },
+    "cpu_core": {
+      "name": "CPU 코어",
+      "kind": "연산",
+      "roleLine": "명령어 실행·모드 비트",
+      "summary": "실제 명령어를 인출·실행하고 특권 모드(CPL)를 판정하는 연산기다.",
+      "detail": "4코어 시스템에서는 동시에 4개 스레드만 실행할 수 있다. r이 4를 크게 넘으면 CPU 대기 지연이 누적된다.",
+      "related": ["run_queue", "syscall_trap", "tlb_cache"]
+    },
+    "task_pcb": {
+      "name": "task_struct 핵심",
+      "kind": "구조체",
+      "roleLine": "PID·상태·우선순위",
+      "summary": "PID, TGID, state(R/S/D/Z), 부모·자식 연결 등 식별 메타데이터다.",
+      "detail": "스레드는 별도 task_struct를 가지지만 같은 TGID를 공유하고 mm/files 포인터를 함께 가리킨다.",
+      "related": ["mm_ptr", "files_ptr", "cred_ptr", "sched_entity"]
+    },
+    "mm_ptr": {
+      "name": "mm_struct",
+      "kind": "메모리",
+      "roleLine": "가상 주소·페이지 테이블",
+      "summary": "프로세스의 VMA 목록과 최상위 페이지 테이블(PGD) 주소를 관리한다.",
+      "detail": "같은 프로세스 내 스레드는 mm_struct를 공유하므로 스레드 전환 시 TLB 플러시를 피할 수 있다.",
+      "related": ["task_pcb", "cr3_reg"]
+    },
+    "files_ptr": {
+      "name": "files_struct",
+      "kind": "I/O",
+      "roleLine": "열린 FD 테이블 포인터",
+      "summary": "0(stdin), 1(stdout), 소켓, 일반 파일의 디스크립터 배열을 관리한다.",
+      "detail": "ulimit -n 제한이 바로 이 테이블의 최대 열림 개수를 제어한다.",
+      "related": ["task_pcb", "fd_table"]
+    },
+    "cred_ptr": {
+      "name": "cred",
+      "kind": "보안",
+      "roleLine": "UID·GID·Capability",
+      "summary": "파일 접근과 특권 시스템 콜 허용 여부를 판단하는 자격 증명이다.",
+      "detail": "불변 객체처럼 RCU로 교체해 읽기 경로에서 락 없이 권한을 검사한다.",
+      "related": ["task_pcb", "ns_iso"]
+    },
+    "sched_entity": {
+      "name": "sched_entity",
+      "kind": "스케줄",
+      "roleLine": "vruntime·데드라인",
+      "summary": "태스크의 누적 실행 시간, 가중치(nice), EEVDF 가상 데드라인을 담는다.",
+      "detail": "가중치가 높은 태스크는 같은 실제 시간을 써도 vruntime이 천천히 증가해 더 자주 실행된다.",
+      "related": ["task_pcb", "rb_runqueue"]
+    },
+    "rb_runqueue": {
+      "name": "EEVDF/CFS 런큐",
+      "kind": "RB 트리",
+      "roleLine": "최소 지연 태스크 선택",
+      "summary": "적격 태스크 중 가상 데드라인이 가장 이른 노드를 O(log N)에 꺼낸다.",
+      "detail": "단일 코어 기준 적격(lag>=0) 태스크 가운데 deadline이 최소인 항목을 다음 실행 대상으로 고른다.",
+      "related": ["sched_entity", "cpu_core"]
+    },
+    "worker_threads": {
+      "name": "워커 스레드",
+      "kind": "스레드",
+      "roleLine": "주소공간 공유 실행",
+      "summary": "같은 프로세스의 힙·전역 변수를 공유하며 병렬로 동작하는 실행 흐름이다.",
+      "detail": "컨텍스트 스위칭이 가볍지만 동기화 누락 시 경쟁 상태와 가시성 버그에 취약하다.",
+      "related": ["race_cond", "mutex_lock"]
+    },
+    "race_cond": {
+      "name": "경쟁 상태",
+      "kind": "위험",
+      "roleLine": "공유 메모리 동시 갱신",
+      "summary": "실행 순서 타이밍에 따라 연산 결과가 달라지거나 데이터가 손상되는 결함이다.",
+      "detail": "read-modify-write가 원자적이지 않을 때 덮어쓰기 누락이 발생한다.",
+      "related": ["worker_threads", "mutex_lock", "atomic_cas"]
+    },
+    "mutex_lock": {
+      "name": "Mutex · Futex",
+      "kind": "동기화",
+      "roleLine": "빠른CAS·경합시 수면",
+      "summary": "임계 구역을 한 스레드만 통과하도록 직렬화하는 블로킹 락이다.",
+      "detail": "Linux의 pthread_mutex는 내부적으로 Futex를 써서 비경합 시 시스템 콜 없이 빠르게 획득한다.",
+      "related": ["atomic_cas", "futex_uaddr", "wait_queue"]
+    },
+    "deadlock_cycle": {
+      "name": "교착 상태",
+      "kind": "장애",
+      "roleLine": "상호배제 순환 대기",
+      "summary": "Thread A와 B가 서로의 락 해제를 기다리며 CPU 없이 멈추는 상태다.",
+      "detail": "상호 배제, 점유 대기, 비선점, 순환 대기 4조건이 모두 성립할 때 발생한다.",
+      "related": ["lock_a", "lock_b", "lock_order"]
+    },
+    "lock_order": {
+      "name": "전역 락 순서",
+      "kind": "해법",
+      "roleLine": "항상 A→B 순서 획득",
+      "summary": "모든 스레드가 동일한 순서로 락을 잡게 강제해 순환 대기를 끊는다.",
+      "detail": "try_lock 백오프, 락 계층 번호 검사(lockdep), 임계 구역 축소도 함께 활용한다.",
+      "related": ["deadlock_cycle", "mutex_lock"]
+    },
+    "atomic_cas": {
+      "name": "원자적 CAS",
+      "kind": "HW명령",
+      "roleLine": "cmpxchg 빠른 경로",
+      "summary": "캐시 일관성 버스 잠금으로 비교-교환을 단일 불가분 연산으로 실행한다.",
+      "detail": "비경합 상태의 Futex 획득은 사용자 공간에서 CAS 한 번으로 끝나 커널 전환이 없다.",
+      "related": ["futex_uaddr", "spin_lock"]
+    },
+    "spin_lock": {
+      "name": "Spinlock",
+      "kind": "락",
+      "roleLine": "바쁜 대기·선점 금지",
+      "summary": "수면할 수 없는 인터럽트 문맥이나 초단기 임계 구역용 커널 락이다.",
+      "detail": "홀드 시간이 길면 다른 코어들이 CPU를 태우며 대기해 시스템 전체 처리량이 급락한다.",
+      "related": ["atomic_cas", "wait_queue"]
+    },
+    "futex_uaddr": {
+      "name": "Futex 해시",
+      "kind": "커널",
+      "roleLine": "사용자 주소 대기 매핑",
+      "summary": "사용자 공간 32비트 정수 주소를 키로 커널 대기 버킷을 찾는다.",
+      "detail": "FUTEX_WAIT는 값이 기대치와 같을 때만 스레드를 재워 분실된 깨움(lost wakeup)을 막는다.",
+      "related": ["atomic_cas", "wait_queue"]
+    },
+    "wait_queue": {
+      "name": "대기 큐",
+      "kind": "큐",
+      "roleLine": "futex_wait_queue 수면",
+      "summary": "경합 중인 스레드를 런큐에서 빼내 잠들게 하고 unlock 시 깨운다.",
+      "detail": "ps -eo pid,stat,wchan에서 futex_wait_queue가 지속되면 락 경합이나 교착 상태를 의심한다.",
+      "related": ["futex_uaddr", "proc_sched"]
+    },
+    "lock_a": {
+      "name": "Mutex A",
+      "kind": "자원1",
+      "roleLine": "Thread A 점유 중",
+      "summary": "교착 시나리오에서 Thread A가 먼저 잡고 놓지 않는 첫 번째 락이다.",
+      "detail": "Thread B가 Mutex B를 쥔 채 Mutex A를 요청하면서 대기 고리가 형성된다.",
+      "related": ["lock_b", "deadlock_cycle"]
+    },
+    "lock_b": {
+      "name": "Mutex B",
+      "kind": "자원2",
+      "roleLine": "Thread B 점유 중",
+      "summary": "교착 시나리오에서 Thread B가 먼저 잡고 놓지 않는 두 번째 락이다.",
+      "detail": "전역 순서(항상 A→B)를 적용하면 어느 한쪽이 A를 먼저 대기해 순환이 성립하지 않는다.",
+      "related": ["lock_a", "deadlock_cycle"]
+    },
+    "va_space": {
+      "name": "가상 주소 공간",
+      "kind": "추상화",
+      "roleLine": "텍스트·힙·스택·mmap",
+      "summary": "각 프로세스가 연속된 전용 메모리를 가진 것처럼 보이게 하는 지도다.",
+      "detail": "실제 물리 RAM은 처음 쓰거나 읽는 순간(요구 페이징)에만 할당된다.",
+      "related": ["page_table", "page_fault"]
+    },
+    "page_table": {
+      "name": "4단계 페이지 테이블",
+      "kind": "매핑",
+      "roleLine": "가상→물리 프레임 변환",
+      "summary": "PGD→PUD→PMD→PTE 계층으로 48비트 가상 주소를 물리 주소로 해석한다.",
+      "detail": "Present, Read/Write, Dirty, NX 비트를 통해 접근 제어와 회수 판단을 지원한다.",
+      "related": ["cr3_reg", "pgd_pud", "pmd_pte", "tlb_cache"]
+    },
+    "page_fault": {
+      "name": "페이지 폴트",
+      "kind": "예외",
+      "roleLine": "Minor·Major·CoW",
+      "summary": "매핑 누락이나 쓰기 보호 위반 시 커널 핸들러가 페이지를 준비한다.",
+      "detail": "RAM에 이미 있으면 Minor 폴트, 디스크에서 읽어야 하면 Major 폴트로 분류한다.",
+      "related": ["page_cache", "blk_nvme", "ram_frame"]
+    },
+    "reclaim_oom": {
+      "name": "회수·OOM Killer",
+      "kind": "메모리",
+      "roleLine": "kswapd→Direct→SIGKILL",
+      "summary": "여유 RAM 고갈 시 캐시를 비우고 최후에 프로세스를 강제 종료한다.",
+      "detail": "free가 작아도 buff/cache가 크면 정상이다. available이 바닥나고 익명 RSS가 커질 때만 OOM이 발생한다.",
+      "related": ["buddy_alloc", "page_cache", "proc_sched"]
+    },
+    "ram_frame": {
+      "name": "물리 프레임",
+      "kind": "RAM",
+      "roleLine": "4KiB·2MiB 페이지",
+      "summary": "실제 DRAM을 일정 크기로 나눈 물리 할당 단위다.",
+      "detail": "Buddy 할당자가 프레임 묶음을 공급하며, 페이지 캐시와 익명 페이지가 이 공간을 공유한다.",
+      "related": ["buddy_alloc", "page_table", "reclaim_oom"]
+    },
+    "cr3_reg": {
+      "name": "CR3 레지스터",
+      "kind": "HW",
+      "roleLine": "현재 PGD 기준 주소",
+      "summary": "실행 중인 프로세스의 최상위 페이지 테이블 물리 주소를 담는다.",
+      "detail": "프로세스 간 문맥 전환 시 CR3가 바뀌고, PCID 지원 없이는 TLB 항목이 무효화된다.",
+      "related": ["pgd_pud", "mm_ptr"]
+    },
+    "pgd_pud": {
+      "name": "PGD · PUD",
+      "kind": "상위표",
+      "roleLine": "상위 인덱스 디렉터리",
+      "summary": "가상 주소 상위 18비트로 하위 테이블 위치를 찾는 희소 배열이다.",
+      "detail": "사용하지 않는 거대 주소 구간에는 하위 테이블을 할당하지 않아 메모리를 절약한다.",
+      "related": ["cr3_reg", "pmd_pte"]
+    },
+    "pmd_pte": {
+      "name": "PMD · PTE",
+      "kind": "하위표",
+      "roleLine": "권한 비트·PFN 기록",
+      "summary": "실제 물리 프레임 번호(PFN)와 R/W/U/NX/Dirty 비트를 보관한다.",
+      "detail": "2MiB HugePage는 PMD에서 곧바로 물리 프레임을 가리켜 TLB 적중률을 높인다.",
+      "related": ["pgd_pud", "tlb_cache", "buddy_alloc"]
+    },
+    "tlb_cache": {
+      "name": "TLB 캐시",
+      "kind": "HW캐시",
+      "roleLine": "최근 변환 고속 조회",
+      "summary": "4단계 메모리 탐색을 생략하게 해주는 CPU 내부 주소 변환 캐시다.",
+      "detail": "TLB 미스율이 높아지면 메모리 접근마다 최대 4번의 추가 페이지 워크 지연이 붙는다.",
+      "related": ["pmd_pte", "page_fault"]
+    },
+    "buddy_alloc": {
+      "name": "Buddy 할당자",
+      "kind": "물리",
+      "roleLine": "2^n 연속 페이지 관리",
+      "summary": "free_area 리스트로 연속 물리 프레임을 분할·병합한다.",
+      "detail": "DMA 버퍼나 HugePage처럼 연속 물리 주소가 필요할 때 고차(high-order) 블록을 공급한다.",
+      "related": ["slab_cache", "ram_frame", "reclaim_oom"]
+    },
+    "slab_cache": {
+      "name": "Slab / SLUB",
+      "kind": "객체",
+      "roleLine": "inode·task 전용 캐시",
+      "summary": "Buddy에서 받은 페이지 위에 작은 커널 객체를 풀링해 재사용한다.",
+      "detail": "dentry와 inode 캐시는 SReclaimable로 집계되어 메모리 압박 시 회수할 수 있다.",
+      "related": ["buddy_alloc", "dentry_cache", "inode_obj"]
+    },
+    "app_io": {
+      "name": "앱 파일 I/O",
+      "kind": "호출",
+      "roleLine": "open·read·write·fsync",
+      "summary": "사용자 프로세스가 파일 디스크립터를 통해 수행하는 읽기·쓰기다.",
+      "detail": "write()는 기본적으로 페이지 캐시 복사 후 즉시 반환하며, 디스크 영구 기록은 fsync()가 보장한다.",
+      "related": ["vfs_layer", "page_cache"]
+    },
+    "vfs_layer": {
+      "name": "VFS 추상 계층",
+      "kind": "인터페이스",
+      "roleLine": "공통 파일 모델 제공",
+      "summary": "서로 다른 파일시스템을 단일 시스템 콜 인터페이스로 통합한다.",
+      "detail": "ext4, xfs, overlayfs, tmpfs, procfs 모두 VFS의 dentry·inode·file 연산표를 구현한다.",
+      "related": ["fd_table", "dentry_cache", "inode_obj", "page_cache"]
+    },
+    "page_cache": {
+      "name": "페이지 캐시",
+      "kind": "캐시",
+      "roleLine": "디스크 블록 RAM 적재",
+      "summary": "파일 내용을 RAM에 캐시해 읽기 지연을 줄이고 쓰기를 묶어 처리한다.",
+      "detail": "free -h의 buff/cache 대부분을 차지하며, Dirty가 아닌 클린 페이지는 회수 비용이 매우 낮다.",
+      "related": ["pc_radix", "journal_fs", "reclaim_oom"]
+    },
+    "journal_fs": {
+      "name": "ext4 저널·FS",
+      "kind": "FS",
+      "roleLine": "메타데이터 원자 커밋",
+      "summary": "갑작스런 전원 차단에도 파일시스템 구조를 보호하는 저널링 계층이다.",
+      "detail": "fsync 시 변경된 데이터 블록과 jbd2 저널 트랜잭션이 디스크에 순서대로 플러시된다.",
+      "related": ["page_cache", "blk_nvme"]
+    },
+    "blk_nvme": {
+      "name": "블록 계층 · NVMe",
+      "kind": "장치",
+      "roleLine": "요청 병합·SSD 큐",
+      "summary": "blk-mq 다중 큐로 I/O 요청을 정렬·병합해 NVMe 장치에 전달한다.",
+      "detail": "큐 깊이가 포화되거나 스토리지가 지연되면 대기 스레드가 모두 D-상태로 쌓인다.",
+      "related": ["bio_req", "journal_fs", "irq_dma"]
+    },
+    "fd_table": {
+      "name": "FD 테이블",
+      "kind": "프로세스",
+      "roleLine": "정수 FD→file 매핑",
+      "summary": "프로세스별 정수 파일 디스크립터와 struct file 포인터의 대응표다.",
+      "detail": "파일이 unlink되어도 열린 FD가 남아 있으면 디스크 공간이 해제되지 않는다(lsof +L1로 탐지).",
+      "related": ["open_file", "files_ptr"]
+    },
+    "open_file": {
+      "name": "struct file",
+      "kind": "커널",
+      "roleLine": "현재 오프셋·플래그",
+      "summary": "열린 파일 인스턴스의 읽기/쓰기 오프셋과 O_DIRECT·O_APPEND 플래그다.",
+      "detail": "같은 파일을 두 번 open하면 struct file은 2개지만 dentry와 inode는 공유한다.",
+      "related": ["fd_table", "dentry_cache"]
+    },
+    "dentry_cache": {
+      "name": "dentry 캐시",
+      "kind": "캐시",
+      "roleLine": "경로명→inode 가속",
+      "summary": "디렉터리 경로 문자열 탐색 결과를 메모리에 보관하는 트리 캐시다.",
+      "detail": "존재하지 않는 경로 조회도 negative dentry로 캐시해 반복 stat()을 가속한다.",
+      "related": ["open_file", "inode_obj"]
+    },
+    "inode_obj": {
+      "name": "inode 객체",
+      "kind": "메타",
+      "roleLine": "권한·크기·블록 위치",
+      "summary": "파일 소유자, 타임스탬프, 링크 카운트, 데이터 익스텐트 맵을 담는다.",
+      "detail": "파일명과 링크 카운트(i_nlink)가 0이 되고 열린 참조도 0이 되어야 공간이 실제 반환된다.",
+      "related": ["dentry_cache", "pc_radix"]
+    },
+    "pc_radix": {
+      "name": "XArray 페이지 캐시",
+      "kind": "인덱스",
+      "roleLine": "Dirty·Writeback 표시",
+      "summary": "inode 오프셋별 캐시 페이지와 Dirty/Writeback 태그를 빠르게 검색한다.",
+      "detail": "dirty_ratio 한도를 넘으면 앱의 쓰기 자체가 throttle되어 I/O 대기(%wa)가 치솟는다.",
+      "related": ["inode_obj", "bio_req"]
+    },
+    "bio_req": {
+      "name": "bio · blk-mq",
+      "kind": "큐",
+      "roleLine": "다중 코어 블록 요청",
+      "summary": "메모리 페이지와 디스크 섹터 구간을 묶어 소프트웨어·하드웨어 큐에 넣는다.",
+      "detail": "코어별 소프트웨어 큐가 락 경합을 줄여 NVMe 수십만 IOPS를 끌어낸다.",
+      "related": ["pc_radix", "blk_nvme"]
+    },
+    "net_client": {
+      "name": "네트워크 클라이언트",
+      "kind": "외부",
+      "roleLine": "다수 동시 연결 유입",
+      "summary": "수만 개의 TCP 연결을 동시에 유지하며 요청을 보내는 외부 주체다.",
+      "detail": "연결마다 스레드를 두면 스택·스케줄 비용이 커져 이벤트 다중화(epoll)가 필요하다.",
+      "related": ["epoll_loop", "irq_dma"]
+    },
+    "epoll_loop": {
+      "name": "epoll 이벤트 루프",
+      "kind": "다중화",
+      "roleLine": "O(1) 준비 FD 통지",
+      "summary": "준비된 소켓만 커널에서 꺼내 적은 스레드로 대량 연결을 처리한다.",
+      "detail": "select/poll과 달리 매번 전체 FD 배열을 커널로 복사하지 않고 콜백으로 ready 리스트에 모은다.",
+      "related": ["epoll_fd", "ready_list", "irq_dma"]
+    },
+    "irq_dma": {
+      "name": "인터럽트 · DMA",
+      "kind": "HW경로",
+      "roleLine": "CPU 복사 최소화",
+      "summary": "NIC/NVMe가 RAM에 직접 데이터를 쓰고 인터럽트(또는 NAPI 폴링)로 알린다.",
+      "detail": "고부하 시 인터럽트 병합과 softirq 분산(RSS/RPS)으로 한 코어 포화를 막는다.",
+      "related": ["dma_ring", "epoll_loop", "blk_nvme"]
+    },
+    "ns_cgroup": {
+      "name": "namespace · cgroup",
+      "kind": "격리",
+      "roleLine": "시야 분리·자원 상한",
+      "summary": "컨테이너의 프로세스 격리와 CPU·메모리·I/O 한도를 강제한다.",
+      "detail": "cgroup memory.max 초과 시 호스트 여유가 남아 있어도 해당 컨테이너 내부에서 OOM이 난다.",
+      "related": ["cgroup_v2", "ns_iso", "kvm_guest"]
+    },
+    "ebpf_diag": {
+      "name": "perf · eBPF 진단",
+      "kind": "관측",
+      "roleLine": "커널 지연·D상태 추적",
+      "summary": "프로덕션 무재기동으로 CPU 프로파일, I/O 지연, 락 대기를 계측한다.",
+      "detail": "Load Average가 높을 때 top(%us/%wa), ps(stat/wchan), free -h, vmstat 1, lsof +L1 순서로 좁힌다.",
+      "related": ["ebpf_probe", "proc_sched", "virt_mem", "vfs_storage", "sync_lock"]
+    },
+    "kvm_guest": {
+      "name": "KVM · QEMU",
+      "kind": "가상화",
+      "roleLine": "하드웨어 가상 머신",
+      "summary": "커널을 하이퍼바이저로 써서 독립 게스트 OS 커널을 실행한다.",
+      "detail": "컨테이너는 호스트 커널을 공유하고, KVM VM은 VT-x/AMD-V로 게스트 커널까지 완전히 분리한다.",
+      "related": ["ns_cgroup", "hw_devices"]
+    },
+    "epoll_fd": {
+      "name": "epoll 인스턴스",
+      "kind": "객체",
+      "roleLine": "RB 트리로 FD 감시",
+      "summary": "epoll_ctl로 추가·수정·삭제된 감시 대상 소켓을 O(log N)에 관리한다.",
+      "detail": "각 소켓의 wait queue에 커널 콜백(ep_poll_callback)을 등록해 이벤트 발생을 즉시 통지받는다.",
+      "related": ["ready_list"]
+    },
+    "ready_list": {
+      "name": "Ready 리스트",
+      "kind": "큐",
+      "roleLine": "발생 이벤트 FD 반환",
+      "summary": "읽기/쓰기 가능해진 FD만 담겨 epoll_wait가 O(1)로 복사해 간다.",
+      "detail": "ET(Edge-Triggered) 모드에서는 EAGAIN이 나올 때까지 논블로킹으로 끝까지 읽어야 한다.",
+      "related": ["epoll_fd", "dma_ring"]
+    },
+    "dma_ring": {
+      "name": "DMA 링 버퍼",
+      "kind": "버퍼",
+      "roleLine": "NIC↔RAM 직접 전송",
+      "summary": "드라이버와 장치 컨트롤러가 공유하는 순환 디스크립터 큐다.",
+      "detail": "패킷이 도착하면 NIC가 사전 할당된 sk_buff 메모리에 직접 DMA 기록한다.",
+      "related": ["ready_list", "ebpf_probe"]
+    },
+    "cgroup_v2": {
+      "name": "cgroup v2",
+      "kind": "정책",
+      "roleLine": "CPU·RAM·I/O 한도",
+      "summary": "단일 계층 트리에서 cpu.max, memory.high, memory.max, io.max를 제어한다.",
+      "detail": "PSI(Pressure Stall Information) 지표로 CPU·메모리·I/O 지연 비율을 정량 측정할 수 있다.",
+      "related": ["ns_iso", "ebpf_probe"]
+    },
+    "ns_iso": {
+      "name": "namespace 집합",
+      "kind": "격리",
+      "roleLine": "PID·NET·MNT 분리",
+      "summary": "PID, 네트워크, 마운트, IPC, UTS, User 시야를 프로세스별로 나눈다.",
+      "detail": "호스트에서 보면 컨테이너 프로세스도 일반 task_struct이며 PID만 다르게 보일 뿐이다.",
+      "related": ["cgroup_v2", "cred_ptr"]
+    },
+    "ebpf_probe": {
+      "name": "eBPF 프로브",
+      "kind": "프로브",
+      "roleLine": "무재기동 커널 계측",
+      "summary": "검증기(Verifier)를 통과한 안전 프로그램으로 tracepoint와 kprobe에 부착한다.",
+      "detail": "커널 버퍼(perf/ringbuf)로 히스토그램을 집계해 오버헤드를 수 퍼센트 이하로 유지한다.",
+      "related": ["ebpf_diag", "dma_ring", "cgroup_v2"]
+    }
+  },
+  "edges": {
+    "user_app--libc_abi": { "from": "user_app", "to": "libc_abi", "label": "라이브러리 호출", "kind": "syscall", "explanation": "앱이 표준 C/런타임 API로 파일·메모리·네트워크 작업을 요청한다." },
+    "libc_abi--linux_kernel": { "from": "libc_abi", "to": "linux_kernel", "label": "syscall 트랩", "kind": "syscall", "explanation": "syscall 명령으로 Ring 3에서 Ring 0으로 진입해 커널 서비스를 실행한다." },
+    "linux_kernel--hw_baremetal": { "from": "linux_kernel", "to": "hw_baremetal", "label": "제어·인터럽트", "kind": "hw", "explanation": "커널이 MMU, 타이머, DMA, I/O 레지스터를 제어하고 인터럽트를 처리한다." },
+
+    "user_proc--syscall_gate": { "from": "user_proc", "to": "syscall_gate", "label": "syscall", "kind": "syscall", "explanation": "사용자 프로세스가 시스템 콜 번호와 인자를 레지스터에 담아 트랩을 일으킨다." },
+    "syscall_gate--proc_sched": { "from": "syscall_gate", "to": "proc_sched", "label": "fork/exec", "kind": "syscall", "explanation": "프로세스·스레드 생성, 종료, 대기, 우선순위 변경 요청을 전달한다." },
+    "syscall_gate--virt_mem": { "from": "syscall_gate", "to": "virt_mem", "label": "mmap/brk", "kind": "syscall", "explanation": "힙 확장, 익명 매핑, 파일 매핑 요청을 가상 메모리 서브시스템에 넘긴다." },
+    "syscall_gate--vfs_storage": { "from": "syscall_gate", "to": "vfs_storage", "label": "read/write", "kind": "syscall", "explanation": "열린 FD에 대한 읽기, 쓰기, stat, fsync 요청을 VFS로 전달한다." },
+    "proc_sched--sync_lock": { "from": "proc_sched", "to": "sync_lock", "label": "futex 대기", "kind": "sync", "explanation": "락 경합 스레드를 런큐에서 대기 큐로 옮기고 해제 시 다시 깨운다." },
+    "proc_sched--virt_mem": { "from": "proc_sched", "to": "virt_mem", "label": "주소 공간", "kind": "memory", "explanation": "문맥 전환 시 다음 태스크의 mm_struct와 CR3 페이지 테이블로 교체한다." },
+    "vfs_storage--virt_mem": { "from": "vfs_storage", "to": "virt_mem", "label": "페이지 캐시", "kind": "memory", "explanation": "파일 블록을 RAM 페이지 캐시에 올리고 압박 시 회수 후보로 넘긴다." },
+    "vfs_storage--io_net_iso": { "from": "vfs_storage", "to": "io_net_iso", "label": "블록/DMA", "kind": "io", "explanation": "블록 I/O 요청을 드라이버, DMA, 인터럽트 완료 경로로 내려보낸다." },
+    "sync_lock--hw_devices": { "from": "sync_lock", "to": "hw_devices", "label": "원자 명령", "kind": "hw", "explanation": "CAS·LOCK 접두 명령으로 멀티코어 캐시 일관성과 메모리 배리어를 보장한다." },
+    "virt_mem--hw_devices": { "from": "virt_mem", "to": "hw_devices", "label": "MMU/TLB", "kind": "hw", "explanation": "CPU MMU와 TLB가 페이지 테이블을 참조해 물리 RAM 주소를 변환한다." },
+    "io_net_iso--hw_devices": { "from": "io_net_iso", "to": "hw_devices", "label": "IRQ/DMA", "kind": "hw", "explanation": "NVMe와 NIC가 DMA 링으로 데이터를 주고받고 IRQ로 완료를 알린다." },
+
+    "proc_ctx--task_struct": { "from": "proc_ctx", "to": "task_struct", "label": "상태 기술", "kind": "memory", "explanation": "사용자 프로세스 실행 문맥을 커널이 task_struct로 추적한다." },
+    "task_struct--run_queue": { "from": "task_struct", "to": "run_queue", "label": "실행 큐 등록", "kind": "syscall", "explanation": "Runnable 상태가 된 태스크가 코어 런큐에 삽입된다." },
+    "run_queue--cpu_core": { "from": "run_queue", "to": "cpu_core", "label": "문맥 전환", "kind": "hw", "explanation": "스케줄러가 다음 태스크를 고르면 레지스터와 스택을 교체해 실행한다." },
+    "proc_ctx--syscall_trap": { "from": "proc_ctx", "to": "syscall_trap", "label": "특권 요청", "kind": "syscall", "explanation": "파일·네트워크·시간 작업마다 syscall 트랩으로 커널에 들어간다." },
+    "syscall_trap--cpu_core": { "from": "syscall_trap", "to": "cpu_core", "label": "Ring 전환", "kind": "hw", "explanation": "CPU 모드 비트를 Ring 3에서 Ring 0으로 전환한다." },
+
+    "task_pcb--mm_ptr": { "from": "task_pcb", "to": "mm_ptr", "label": "주소 참조", "kind": "memory", "explanation": "task_struct의 mm 필드가 프로세스 가상 주소 공간을 가리킨다." },
+    "task_pcb--files_ptr": { "from": "task_pcb", "to": "files_ptr", "label": "FD 참조", "kind": "io", "explanation": "files 필드가 열린 파일 디스크립터 배열을 가리킨다." },
+    "task_pcb--cred_ptr": { "from": "task_pcb", "to": "cred_ptr", "label": "권한 검사", "kind": "sync", "explanation": "cred 구조체가 UID/GID와 Linux Capability를 보관한다." },
+    "task_pcb--sched_entity": { "from": "task_pcb", "to": "sched_entity", "label": "시간 기록", "kind": "syscall", "explanation": "sched_entity가 누적 실행 시간과 EEVDF 데드라인을 추적한다." },
+    "sched_entity--rb_runqueue": { "from": "sched_entity", "to": "rb_runqueue", "label": "RB 트리 정렬", "kind": "syscall", "explanation": "가상 실행 시간/마감 순서로 RB 트리에 삽입되어 O(log N) 선택된다." },
+
+    "worker_threads--race_cond": { "from": "worker_threads", "to": "race_cond", "label": "동시 갱신", "kind": "diag", "explanation": "보호 없는 공유 변수 수정이 겹치면 값 유실이 일어난다." },
+    "race_cond--mutex_lock": { "from": "race_cond", "to": "mutex_lock", "label": "임계 보호", "kind": "sync", "explanation": "상호 배제 락으로 한 번에 한 스레드만 공유 상태를 변경하게 막는다." },
+    "mutex_lock--deadlock_cycle": { "from": "mutex_lock", "to": "deadlock_cycle", "label": "역순 잠금", "kind": "diag", "explanation": "스레드마다 락 획득 순서가 다르면 서로 대기하며 정지한다." },
+    "deadlock_cycle--lock_order": { "from": "deadlock_cycle", "to": "lock_order", "label": "순서 강제", "kind": "sync", "explanation": "전역 순서를 정해 순환 대기 조건을 구조적으로 제거한다." },
+    "lock_order--mutex_lock": { "from": "lock_order", "to": "mutex_lock", "label": "안전 획득", "kind": "sync", "explanation": "항상 정해진 순서로 락을 잡아 교착 없이 재시도·진행한다." },
+
+    "atomic_cas--spin_lock": { "from": "atomic_cas", "to": "spin_lock", "label": "바쁜 대기", "kind": "sync", "explanation": "초단기 커널 구간에서는 수면하지 않고 CAS 루프로 대기한다." },
+    "atomic_cas--futex_uaddr": { "from": "atomic_cas", "to": "futex_uaddr", "label": "경합 진입", "kind": "syscall", "explanation": "사용자 공간 CAS가 실패할 때만 커널 futex로 내려간다." },
+    "futex_uaddr--wait_queue": { "from": "futex_uaddr", "to": "wait_queue", "label": "수면·기상", "kind": "sync", "explanation": "주소 해시 버킷의 대기 큐에 스레드를 재우거나 wake 한다." },
+    "lock_a--lock_b": { "from": "lock_a", "to": "lock_b", "label": "B 대기", "kind": "diag", "explanation": "Mutex A를 쥔 Thread A가 Mutex B 해제를 기다린다." },
+    "lock_b--lock_a": { "from": "lock_b", "to": "lock_a", "label": "A 대기", "kind": "diag", "explanation": "Mutex B를 쥔 Thread B가 Mutex A 해제를 기다리며 순환이 완성된다." },
+
+    "va_space--page_table": { "from": "va_space", "to": "page_table", "label": "주소 매핑", "kind": "memory", "explanation": "가상 주소를 4단계 페이지 테이블로 해석해 물리 프레임을 찾는다." },
+    "page_table--ram_frame": { "from": "page_table", "to": "ram_frame", "label": "PFN 접근", "kind": "hw", "explanation": "유효한 PTE가 가리키는 실제 DRAM 프레임에 읽고 쓴다." },
+    "page_table--page_fault": { "from": "page_table", "to": "page_fault", "label": "매핑 부재", "kind": "diag", "explanation": "Present=0 또는 CoW 읽기 전용 페이지 쓰기 시 예외가 발생한다." },
+    "page_fault--ram_frame": { "from": "page_fault", "to": "ram_frame", "label": "프레임 할당", "kind": "memory", "explanation": "폴트 핸들러가 새 물리 프레임을 할당하거나 파일에서 채운 뒤 매핑한다." },
+    "ram_frame--reclaim_oom": { "from": "ram_frame", "to": "reclaim_oom", "label": "여유 고갈", "kind": "diag", "explanation": "가용 프레임이 워터마크 아래로 내려가면 회수와 OOM 절차가 가동된다." },
+
+    "cr3_reg--pgd_pud": { "from": "cr3_reg", "to": "pgd_pud", "label": "루트 참조", "kind": "hw", "explanation": "CR3의 물리 주소로 PGD와 PUD 상위 디렉터리를 탐색한다." },
+    "pgd_pud--pmd_pte": { "from": "pgd_pud", "to": "pmd_pte", "label": "하위 탐색", "kind": "memory", "explanation": "중간 인덱스 비트로 PMD와 최종 PTE 엔트리에 도달한다." },
+    "pmd_pte--tlb_cache": { "from": "pmd_pte", "to": "tlb_cache", "label": "변환 캐시", "kind": "hw", "explanation": "조회한 가상→물리 매핑을 TLB에 저장해 다음 접근을 즉시 끝낸다." },
+    "pmd_pte--buddy_alloc": { "from": "pmd_pte", "to": "buddy_alloc", "label": "프레임 공급", "kind": "memory", "explanation": "빈 PTE를 채울 물리 프레임을 Buddy 할당자에서 받아 온다." },
+    "buddy_alloc--slab_cache": { "from": "buddy_alloc", "to": "slab_cache", "label": "슬랩 확장", "kind": "memory", "explanation": "소형 커널 객체 캐시가 부족하면 Buddy에서 페이지를 받아 쪼갠다." },
+
+    "app_io--vfs_layer": { "from": "app_io", "to": "vfs_layer", "label": "파일 호출", "kind": "syscall", "explanation": "open·read·write·fsync 시스템 콜이 VFS 공통 계층으로 들어온다." },
+    "vfs_layer--page_cache": { "from": "vfs_layer", "to": "page_cache", "label": "캐시 조회", "kind": "memory", "explanation": "디스크로 가기 전에 먼저 RAM 페이지 캐시에 해당 오프셋이 있는지 본다." },
+    "page_cache--journal_fs": { "from": "page_cache", "to": "journal_fs", "label": "Dirty 플러시", "kind": "io", "explanation": "Dirty 페이지와 메타데이터 변경을 저널 트랜잭션으로 내려보낸다." },
+    "journal_fs--blk_nvme": { "from": "journal_fs", "to": "blk_nvme", "label": "블록 제출", "kind": "io", "explanation": "파일시스템이 변환한 섹터 주소를 blk-mq 큐를 거쳐 NVMe로 보낸다." },
+
+    "fd_table--open_file": { "from": "fd_table", "to": "open_file", "label": "FD 해석", "kind": "io", "explanation": "정수 FD 번호로 struct file 인스턴스와 오프셋을 찾는다." },
+    "open_file--dentry_cache": { "from": "open_file", "to": "dentry_cache", "label": "경로 연결", "kind": "memory", "explanation": "열린 파일이 경로 캐시(dentry)를 참조한다." },
+    "dentry_cache--inode_obj": { "from": "dentry_cache", "to": "inode_obj", "label": "메타 연결", "kind": "memory", "explanation": "dentry 이름이 실제 파일 메타데이터(inode)를 가리킨다." },
+    "inode_obj--pc_radix": { "from": "inode_obj", "to": "pc_radix", "label": "페이지 색인", "kind": "memory", "explanation": "inode의 address_space XArray로 오프셋별 캐시 페이지를 관리한다." },
+    "pc_radix--bio_req": { "from": "pc_radix", "to": "bio_req", "label": "I/O 묶음", "kind": "io", "explanation": "누락된 읽기나 Dirty 쓰기를 bio 구조체로 묶어 블록 계층에 제출한다." },
+
+    "net_client--epoll_loop": { "from": "net_client", "to": "epoll_loop", "label": "동시 요청", "kind": "io", "explanation": "수만 개의 비동기 소켓 연결 이벤트가 epoll 루프로 모인다." },
+    "epoll_loop--irq_dma": { "from": "epoll_loop", "to": "irq_dma", "label": "소켓 수신", "kind": "hw", "explanation": "DMA와 softirq가 적재한 패킷이 소켓 수신 큐와 epoll을 깨운다." },
+    "epoll_loop--ns_cgroup": { "from": "epoll_loop", "to": "ns_cgroup", "label": "자원 제한", "kind": "sync", "explanation": "이벤트 처리 워커는 소속 cgroup의 CPU·메모리·I/O 한도 안에서 돈다." },
+    "ns_cgroup--kvm_guest": { "from": "ns_cgroup", "to": "kvm_guest", "label": "격리 비교", "kind": "hw", "explanation": "커널 공유 컨테이너와 독립 커널 VM의 격리 경계를 대비한다." },
+    "ns_cgroup--ebpf_diag": { "from": "ns_cgroup", "to": "ebpf_diag", "label": "PSI 계측", "kind": "diag", "explanation": "cgroup PSI와 eBPF 프로브로 병목 원인을 정량 추적한다." },
+
+    "epoll_fd--ready_list": { "from": "epoll_fd", "to": "ready_list", "label": "콜백 적재", "kind": "io", "explanation": "소켓이 준비되면 커널 콜백이 감시 FD를 Ready 리스트에 추가한다." },
+    "dma_ring--ready_list": { "from": "dma_ring", "to": "ready_list", "label": "패킷 통지", "kind": "hw", "explanation": "DMA 수신 완료 후 네트워크 스택을 거쳐 epoll 대기자를 깨운다." },
+    "cgroup_v2--ns_iso": { "from": "cgroup_v2", "to": "ns_iso", "label": "컨테이너 경계", "kind": "sync", "explanation": "자원 상한(cgroup)과 시야 분리(namespace)가 결합해 컨테이너를 이룬다." },
+    "cgroup_v2--ebpf_probe": { "from": "cgroup_v2", "to": "ebpf_probe", "label": "지표 수집", "kind": "diag", "explanation": "cgroup별 스로틀·OOM·I/O 이벤트를 eBPF로 실시간 집계한다." },
+    "dma_ring--ebpf_probe": { "from": "dma_ring", "to": "ebpf_probe", "label": "지연 계측", "kind": "diag", "explanation": "드라이버·네트워크 스택 지연 시간을 XDP/tracepoint로 관측한다." },
+
+    "user_app-->libc_abi": { "from": "user_app", "to": "libc_abi", "label": "read 호출", "kind": "syscall", "explanation": "앱이 파일이나 소켓 데이터를 읽기 위해 표준 라이브러리 함수를 호출한다." },
+    "libc_abi-->cpu_core": { "from": "libc_abi", "to": "cpu_core", "label": "syscall 명령", "kind": "hw", "explanation": "레지스터에 번호·인자를 채운 뒤 syscall 명령으로 권한 상승을 요청한다." },
+    "cpu_core-->syscall_gate": { "from": "cpu_core", "to": "syscall_gate", "label": "Ring 0 진입", "kind": "syscall", "explanation": "CPU가 특권 레벨을 Ring 0으로 올리고 커널 진입점으로 점프한다." },
+    "syscall_gate-->vfs_layer": { "from": "syscall_gate", "to": "vfs_layer", "label": "sys_read", "kind": "io", "explanation": "sys_call_table에서 sys_read 핸들러를 찾아 VFS 읽기를 실행한다." },
+    "vfs_layer-->syscall_gate": { "from": "vfs_layer", "to": "syscall_gate", "label": "바이트 반환", "kind": "memory", "explanation": "읽은 바이트 수나 음수 오류 코드를 반환하고 사용자 버퍼로 복사한다." },
+    "syscall_gate-->user_app": { "from": "syscall_gate", "to": "user_app", "label": "sysret 복귀", "kind": "syscall", "explanation": "문맥을 복원하고 Ring 3으로 복귀해 앱 실행을 이어 간다." },
+
+    "worker_threads-->atomic_cas": { "from": "worker_threads", "to": "atomic_cas", "label": "lock 시도", "kind": "sync", "explanation": "스레드가 먼저 사용자 공간에서 원자적 CAS로 락 획득을 시도한다." },
+    "atomic_cas-->futex_uaddr": { "from": "atomic_cas", "to": "futex_uaddr", "label": "경합 시 트랩", "kind": "syscall", "explanation": "이미 다른 스레드가 락을 쥐고 있으면 FUTEX_WAIT 시스템 콜을 호출한다." },
+    "futex_uaddr-->wait_queue": { "from": "futex_uaddr", "to": "wait_queue", "label": "대기 큐 삽입", "kind": "sync", "explanation": "주소 값이 그대로임을 확인한 뒤 현재 스레드를 대기 큐에 넣는다." },
+    "wait_queue-->proc_sched": { "from": "wait_queue", "to": "proc_sched", "label": "수면 전환", "kind": "hw", "explanation": "스레드 상태를 S(sleep)로 바꾸고 다른 실행 가능 태스크에 CPU를 양보한다." },
+    "proc_sched-->futex_uaddr": { "from": "proc_sched", "to": "futex_uaddr", "label": "unlock 기상", "kind": "sync", "explanation": "소유 스레드가 FUTEX_WAKE를 보내 대기 큐의 스레드를 깨운다." },
+    "futex_uaddr-->worker_threads": { "from": "futex_uaddr", "to": "worker_threads", "label": "락 재획득", "kind": "sync", "explanation": "깨어난 스레드가 순서 규칙 아래 안전하게 락을 획득해 작업을 재개한다." },
+
+    "user_proc-->tlb_cache": { "from": "user_proc", "to": "tlb_cache", "label": "가상주소 접근", "kind": "hw", "explanation": "프로세스가 읽기/쓰기 명령으로 가상 주소를 참조한다." },
+    "tlb_cache-->page_fault": { "from": "tlb_cache", "to": "page_fault", "label": "폴트 예외", "kind": "diag", "explanation": "매핑이 없거나 CoW 쓰기 보호 페이지면 #PF 예외로 커널에 넘긴다." },
+    "page_fault-->page_cache": { "from": "page_fault", "to": "page_cache", "label": "캐시 확인", "kind": "memory", "explanation": "해당 파일 오프셋이 이미 RAM 페이지 캐시에 있는지 먼저 조회한다." },
+    "page_cache-->blk_nvme": { "from": "page_cache", "to": "blk_nvme", "label": "Major 읽기", "kind": "io", "explanation": "캐시 미스면 디스크 I/O로 페이지를 읽어 온다(Major 폴트)." },
+    "blk_nvme-->page_cache": { "from": "blk_nvme", "to": "page_cache", "label": "프레임 적재", "kind": "io", "explanation": "NVMe가 DMA로 읽은 블록을 페이지 캐시 프레임에 채운다." },
+    "page_fault-->user_proc": { "from": "page_fault", "to": "user_proc", "label": "명령 재시도", "kind": "memory", "explanation": "PTE를 갱신한 뒤 폴트가 났던 사용자 명령을 처음부터 다시 실행한다." },
+
+    "virt_mem-->buddy_alloc": { "from": "virt_mem", "to": "buddy_alloc", "label": "페이지 할당", "kind": "memory", "explanation": "익명 메모리 급증으로 새 물리 페이지 할당을 요청한다." },
+    "buddy_alloc-->reclaim_oom": { "from": "buddy_alloc", "to": "reclaim_oom", "label": "워터마크 붕괴", "kind": "diag", "explanation": "여유 페이지가 low/min 기준 아래로 내려가면 회수를 촉발한다." },
+    "reclaim_oom-->page_cache": { "from": "reclaim_oom", "to": "page_cache", "label": "클린 회수", "kind": "memory", "explanation": "kswapd와 Direct Reclaim이 클린 페이지 캐시부터 우선 반환한다." },
+    "page_cache-->reclaim_oom": { "from": "page_cache", "to": "reclaim_oom", "label": "회수 실패", "kind": "diag", "explanation": "익명 RSS가 대부분이라 비울 캐시가 남지 않았음을 보고한다." },
+    "reclaim_oom-->proc_sched": { "from": "reclaim_oom", "to": "proc_sched", "label": "OOM SIGKILL", "kind": "diag", "explanation": "oom_score가 가장 높은 프로세스에 SIGKILL을 보내 메모리를 확보한다." },
+    "proc_sched-->buddy_alloc": { "from": "proc_sched", "to": "buddy_alloc", "label": "페이지 반환", "kind": "memory", "explanation": "종료된 프로세스의 물리 페이지가 Buddy 자유 리스트로 돌아온다." },
+
+    "app_io-->vfs_layer": { "from": "app_io", "to": "vfs_layer", "label": "write 요청", "kind": "syscall", "explanation": "앱이 버퍼 데이터를 write() 시스템 콜로 넘긴다." },
+    "vfs_layer-->page_cache": { "from": "vfs_layer", "to": "page_cache", "label": "Dirty 복사", "kind": "memory", "explanation": "커널이 데이터를 페이지 캐시에 복사하고 Dirty 표시를 붙인다." },
+    "page_cache-->app_io": { "from": "page_cache", "to": "app_io", "label": "즉시 반환", "kind": "syscall", "explanation": "디스크 기록 전이라도 버퍼 복사만 끝나면 write()는 성공 반환된다." },
+    "app_io-->journal_fs": { "from": "app_io", "to": "journal_fs", "label": "fsync 호출", "kind": "io", "explanation": "내구성 보장을 위해 Dirty 블록과 메타데이터 동기화를 요구한다." },
+    "journal_fs-->blk_nvme": { "from": "journal_fs", "to": "blk_nvme", "label": "저널 커밋", "kind": "io", "explanation": "데이터 블록과 jbd2 저널 트랜잭션을 순차 플러시한다." },
+    "blk_nvme-->app_io": { "from": "blk_nvme", "to": "app_io", "label": "영구 기록 완료", "kind": "io", "explanation": "디스크 캐시 플러시까지 끝나면 fsync()가 반환된다." },
+
+    "ebpf_diag-->proc_sched": { "from": "ebpf_diag", "to": "proc_sched", "label": "r·%us 점검", "kind": "diag", "explanation": "top/vmstat으로 Load가 CPU 포화(r) 때문인지 먼저 가른다." },
+    "proc_sched-->ebpf_diag": { "from": "proc_sched", "to": "ebpf_diag", "label": "낮은 %us 보고", "kind": "diag", "explanation": "%us가 낮고 D-상태가 많다면 CPU가 아닌 대기 병목임을 시사한다." },
+    "ebpf_diag-->vfs_storage": { "from": "ebpf_diag", "to": "vfs_storage", "label": "D·wchan 추적", "kind": "diag", "explanation": "ps stat/wchan과 iostat으로 스토리지 대기(%wa)를 확인한다." },
+    "ebpf_diag-->virt_mem": { "from": "ebpf_diag", "to": "virt_mem", "label": "available 확인", "kind": "diag", "explanation": "free -h의 free 대신 available과 dmesg OOM·익명 RSS를 대조한다." },
+    "ebpf_diag-->sync_lock": { "from": "ebpf_diag", "to": "sync_lock", "label": "futex Hang", "kind": "diag", "explanation": "CPU가 유휴인데 응답이 멈췄다면 futex_wait_queue 대기를 찾는다." },
+    "sync_lock-->ebpf_diag": { "from": "sync_lock", "to": "ebpf_diag", "label": "근본 원인 확정", "kind": "diag", "explanation": "CPU·I/O·메모리·락 네 갈래 증거를 종합해 조치 대상을 결정한다." }
+  }
+}

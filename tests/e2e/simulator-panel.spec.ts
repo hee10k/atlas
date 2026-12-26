@@ -239,3 +239,31 @@ test("SimulatorPanel은 플러그인 선택, 포커스 유지, diff·trace·터�
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });
+
+test("라이브 OS 커널 상태 시뮬레이터가 C2-01에 연결되어 D-상태·OOM·교착 상태·복구를 갱신한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/os/C2-01");
+
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page).toHaveURL(/#\/os\/C2-01$/);
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="os-kernel"]')).toBeVisible();
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  await page.locator('#sidebar button[data-sim-action="io-wait-d"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("%wa");
+  await expect(page.locator('#world g.node[data-id="vfs_storage"] g.fault-badge')).toBeVisible();
+
+  await page.locator('#sidebar button[data-sim-action="mem-leak-oom"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("SIGKILL");
+  await expect(page.locator('#world g.node[data-id="virt_mem"] g.fault-badge')).toBeVisible();
+
+  await page.locator('#sidebar button[data-sim-action="deadlock-ab"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("futex_wait_queue");
+  await expect(page.locator('#world g.node[data-id="sync_lock"] g.fault-badge')).toBeVisible();
+
+  await page.locator('#sidebar button[data-sim-action="repair-lock-order"]').click();
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});

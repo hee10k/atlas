@@ -115,6 +115,27 @@ test("전체 22개 K8s 그래프 지도에서 라벨·노드 겹침이 0건이�
   expect(errors).toEqual([]);
 });
 
+const OS_GRAPH_MAPS = [
+  "C1-01", "C2-01", "C2-02", "C2-03", "C2-04", "C2-05", "C2-06",
+  "C3-01", "C3-02", "C3-03", "C3-04", "C3-05",
+];
+
+test("전체 12개 OS 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  for (const mapId of OS_GRAPH_MAPS) {
+    await page.goto(`/#/os/${mapId}`);
+    await expect(page.locator("#world svg g.node rect.node-box").first()).toBeVisible();
+    const collisions = await collectCollisions(page);
+    expect(collisions, `os/${mapId} 충돌`).toEqual([]);
+    const overflows = await collectTextOverflows(page);
+    expect(overflows, `os/${mapId} 텍스트 폭 초과`).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·포털·오류 배지가 정상 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });

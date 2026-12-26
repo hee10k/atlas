@@ -1,0 +1,46 @@
+{
+  "id": "DYN-05",
+  "level": "detail",
+  "title": "버퍼 쓰기 (write → Dirty → fsync)",
+  "order": 17,
+  "question": "write()가 즉시 끝났는데 전원이 나가면 데이터가 유실되는 이유와 fsync()의 역할은?",
+  "summary": "일반 write()는 RAM 페이지 캐시에 Dirty로 복사한 뒤 바로 반환한다. 내구성을 보장하려면 fsync()가 Dirty 블록과 ext4 저널 트랜잭션을 NVMe까지 커밋해야 한다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["app_io", "vfs_layer", "page_cache", "journal_fs", "blk_nvme"],
+    "steps": [
+      { "from": "app_io", "to": "vfs_layer" },
+      { "from": "vfs_layer", "to": "page_cache" },
+      { "from": "page_cache", "to": "app_io" },
+      { "from": "app_io", "to": "journal_fs" },
+      { "from": "journal_fs", "to": "blk_nvme" },
+      { "from": "blk_nvme", "to": "app_io" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-dyn-05-async",
+      "label": "비동기 버퍼 쓰기",
+      "summary": "페이지 캐시 복사만으로 write()가 12us 만에 반환되고 flush는 지연 수행된다.",
+      "statusStrip": "상태: 버퍼 적재 · write 12us · 영구 기록 전",
+      "highlightNodes": ["app_io", "vfs_layer", "page_cache"],
+      "terminal": "$ strace -T -e trace=write ./append_log\nwrite(4, \"tx=991\\n\", 7) = 7 <0.000012>",
+      "nextCheck": "fsync 정체 시 jbd2/NVMe 대기 지연 사례를 확인한다."
+    },
+    {
+      "id": "os-dyn-05-fsync-stall",
+      "label": "fsync 저널 지연",
+      "summary": "Dirty 페이지 1.8Gi가 몰려 jbd2 저널 커밋과 NVMe 플러시에 420ms가 걸린다.",
+      "statusStrip": "상태: 지연 · fsync 420ms · Dirty 1.8Gi",
+      "highlightNodes": ["app_io", "journal_fs"],
+      "faultNodes": ["blk_nvme"],
+      "faultBadges": { "blk_nvme": "420ms" },
+      "terminal": "$ strace -T -e trace=fsync ./db_commit\nfsync(4) = 0 <0.420188>\n$ ps -eo pid,stat,wchan:20,comm | grep jbd2\n 2109 D    jbd2_log_wait_commit jbd2/nvme0n1",
+      "diff": [
+        { "field": "fsync 지연", "before": "0.8ms", "after": "420ms", "changed": true },
+        { "field": "Dirty 크기", "before": "24Mi", "after": "1.8Gi", "changed": true }
+      ],
+      "nextCheck": "dirty_background_ratio, I/O 스케줄러, NVMe 장치 큐 포화를 점검한다."
+    }
+  ]
+}

@@ -279,7 +279,8 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   expect(layerbarHeight).toBeLessThanOrEqual(44);
   expect(topbarHeight + layerbarHeight).toBeLessThanOrEqual(116);
 
-  await expect(page.locator("#topic-select")).toBeHidden();
+  await expect(page.locator("#topic-select")).toBeVisible();
+  await expect(page.locator("#topic-select option")).toHaveCount(2);
   await expect(page.locator("#mode-switch button")).toHaveCount(3);
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#level-pills button")).toHaveCount(4);
@@ -427,6 +428,8 @@ test("멀티-토픽 전환 시 지도, 목차, 검색, 상태 격리, 히스토�
           choices: ["etcd", "procfs"],
           answer: 0,
         };
+        // 기본 번들에 실제 os 토픽이 포함되어 있으므로 멀티-토픽 격리 테스트용 픽스처로 교체한다.
+        data.topics = [data.topics[0]];
         data.topics.push({
           topic: {
             id: "os",

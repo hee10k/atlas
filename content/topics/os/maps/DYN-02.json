@@ -1,0 +1,45 @@
+{
+  "id": "DYN-02",
+  "level": "detail",
+  "title": "경합 Futex 수면·기상과 교착 상태 해소",
+  "order": 14,
+  "question": "Mutex 경합이 발생하면 스레드는 언제 커널로 내려가 잠들고 어떻게 다시 깨어나나요?",
+  "summary": "빠른 경로 CAS가 실패하면 FUTEX_WAIT로 대기 큐에 들어가 수면한다. 소유 스레드가 FUTEX_WAKE를 호출해야만 깨어나며, 서로 다른 순서로 락을 잡으면 영구 수면에 빠진다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],
+    "steps": [
+      { "from": "worker_threads", "to": "atomic_cas" },
+      { "from": "atomic_cas", "to": "futex_uaddr" },
+      { "from": "futex_uaddr", "to": "wait_queue" },
+      { "from": "wait_queue", "to": "proc_sched" },
+      { "from": "proc_sched", "to": "futex_uaddr" },
+      { "from": "futex_uaddr", "to": "worker_threads" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-dyn-02-normal",
+      "label": "정상 수면·기상",
+      "summary": "선행 스레드가 락을 해제하며 FUTEX_WAKE를 보내 대기 스레드가 바로 재개된다.",
+      "statusStrip": "상태: 정상 · 대기 0.4ms 후 락 재획득",
+      "highlightNodes": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],
+      "terminal": "$ strace -f -e trace=futex -T ./worker_ok\nfutex(0x55b012, FUTEX_WAIT_PRIVATE, 2, NULL) = 0 <0.000420>\nfutex(0x55b012, FUTEX_WAKE_PRIVATE, 1)       = 1 <0.000015>",
+      "nextCheck": "교착 사례와 futex 반환 여부를 대조한다."
+    },
+    {
+      "id": "os-dyn-02-hang",
+      "label": "순환 대기 Hang",
+      "summary": "서로 상대의 락을 기다려 FUTEX_WAKE가 오지 않으므로 두 스레드 모두 대기 큐에 고착된다.",
+      "statusStrip": "상태: Hang · FUTEX_WAKE 미도달 · 교착 2개",
+      "highlightNodes": ["worker_threads", "atomic_cas", "futex_uaddr"],
+      "faultNodes": ["wait_queue"],
+      "faultBadges": { "wait_queue": "영구 대기" },
+      "terminal": "$ ps -eo pid,tid,stat,wchan:20,comm | grep futex\n 3301 3302 Sl   futex_wait_queue     worker-A\n 3301 3303 Sl   futex_wait_queue     worker-B",
+      "diff": [
+        { "field": "FUTEX_WAKE", "before": "도달 (0.4ms)", "after": "미도달 (영구 대기)", "changed": true }
+      ],
+      "nextCheck": "전역 락 순서(A->B) 또는 lockdep 검사를 적용해 순환 대기를 끊는다."
+    }
+  ]
+}

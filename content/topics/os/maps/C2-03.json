@@ -1,0 +1,57 @@
+{
+  "id": "C2-03",
+  "level": "container",
+  "title": "병행성·동기화·교착 상태",
+  "order": 4,
+  "question": "CPU 사용률이 낮은데 서비스가 멈추는(Hang) 교착 상태는 어떻게 생기고 풀리나요?",
+  "summary": "여러 스레드가 공유 상태를 고치려면 Mutex·Futex 같은 동기화가 필요하지만, 스레드마다 락 획득 순서가 어긋나면 순환 대기(Deadlock)로 멈춰 선다. 전역 락 순서 규칙이 순환 고리를 끊는다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      { "id": "worker_threads", "x": 0, "y": 1 },
+      { "id": "race_cond", "x": 1, "y": 1 },
+      { "id": "mutex_lock", "drill": "C3-02", "x": 2, "y": 1 },
+      { "id": "deadlock_cycle", "drill": "DYN-02", "x": 3, "y": 0 },
+      { "id": "lock_order", "x": 3, "y": 2 }
+    ],
+    "edges": [
+      { "from": "worker_threads", "to": "race_cond" },
+      { "from": "race_cond", "to": "mutex_lock" },
+      { "from": "mutex_lock", "to": "deadlock_cycle" },
+      { "from": "deadlock_cycle", "to": "lock_order" },
+      { "from": "lock_order", "to": "mutex_lock" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "os-c2-03-deadlock",
+      "label": "AB 교착 Hang",
+      "summary": "worker-A(mutex_1->2)와 worker-B(mutex_2->1)가 교차 대기하며 futex_wait_queue에 정지한다.",
+      "statusStrip": "상태: Hang · 교착 스레드 2개 · CPU idle 96%",
+      "highlightNodes": ["worker_threads", "mutex_lock"],
+      "highlightEdges": ["mutex_lock--deadlock_cycle"],
+      "faultNodes": ["deadlock_cycle"],
+      "faultBadges": { "deadlock_cycle": "Deadlock" },
+      "terminal": "$ ps -eo pid,tid,stat,wchan:20,comm | grep futex\n 3301 3302 Sl   futex_wait_queue     worker-A\n 3301 3303 Sl   futex_wait_queue     worker-B\n$ top -bn1 | head -n 3\n%Cpu(s): 3.0 %us, 1.0 %sy, 0.0 ni, 96.0 %id, 0.0 %wa",
+      "diff": [
+        { "field": "교착 스레드", "before": "0", "after": "2 (futex_wait_queue)", "changed": true },
+        { "field": "CPU idle", "before": "81%", "after": "96%", "changed": true }
+      ],
+      "nextCheck": "전역 락 순서 적용 사례를 누르거나 교착 상태 노드를 열어 Futex 시퀀스를 확인한다."
+    },
+    {
+      "id": "os-c2-03-ordered",
+      "label": "락 순서 복구",
+      "summary": "모든 스레드가 항상 mutex_1 다음 mutex_2 순서로 획득하도록 통일하면 순환 대기가 제거된다.",
+      "statusStrip": "상태: 정상 · 전역 순서 A->B 강제 · 교착 0개",
+      "highlightNodes": ["worker_threads", "mutex_lock", "lock_order"],
+      "highlightEdges": ["lock_order--mutex_lock"],
+      "terminal": "$ ps -eo pid,tid,stat,wchan:20,comm | grep worker\n 3301 3302 Rl   -                    worker-A\n 3301 3303 Sl   -                    worker-B",
+      "diff": [
+        { "field": "락 순서", "before": "A:1->2, B:2->1", "after": "공통: 1->2", "changed": true },
+        { "field": "교착 스레드", "before": "2", "after": "0", "changed": true }
+      ],
+      "nextCheck": "Mutex·Futex 노드를 더블클릭해 CAS 빠른 경로와 커널 대기 큐를 살펴본다."
+    }
+  ]
+}
