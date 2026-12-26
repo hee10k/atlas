@@ -126,13 +126,73 @@ async function bundleSimulatorHarness(): Promise<string> {
 
 test("시뮬레이터 빈 상태 안내와 돌아가기 버튼이 동작한다", async ({ page }) => {
   await page.goto("/");
-  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  const res = await build({
+    stdin: {
+      contents: `
+        import { SimulatorRegistry } from "./src/simulator/engine.ts";
+        import { SimulatorPanel } from "./src/simulator/panel.ts";
+        window.__simBackedOut = false;
+        const panel = new SimulatorPanel({
+          sidebarEl: document.getElementById("sidebar"),
+          casebarEl: document.getElementById("casebar"),
+          registry: new SimulatorRegistry(),
+          onResult: () => {},
+          onBackToMap: () => {
+            window.__simBackedOut = true;
+          },
+        });
+        panel.activate("empty-topic");
+      `,
+      resolveDir: process.cwd(),
+      loader: "ts",
+    },
+    bundle: true,
+    format: "iife",
+    write: false,
+  });
+  await page.addScriptTag({ content: res.outputFiles[0]!.text });
   await expect(page.locator("#sidebar .sim-empty")).toBeVisible();
   await expect(page.locator("#sidebar")).toContainText("시뮬레이터 모드");
   await expect(page.locator("#sidebar")).toContainText("등록된 상태 변화 시뮬레이터가 아직 없습니다");
   await expect(page.locator("#casebar")).toBeHidden();
   await page.locator("#sidebar button", { hasText: "지도로 돌아가기" }).click();
-  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
+  const backedOut = await page.evaluate(() => (window as unknown as { __simBackedOut: boolean }).__simBackedOut);
+  expect(backedOut).toBe(true);
+});
+
+test("라이브 K8s 조정 루프 시뮬레이터가 C2-06에 연결되어 라벨 장애·복구와 오버레이를 갱신한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  await page.locator('#mode-switch button[data-mode="sim"]').click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("Endpoints       3");
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("HTTP/1.1 200 OK");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  // Pod 라벨 변경 시 Endpoints가 0으로 재계산되고 C2-06 SVG에 fault-badge가 표시된다.
+  await page.locator('#sidebar button[data-sim-action="change-label"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("Endpoints       0");
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("Connection refused");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
+  await expect(page.locator('#world g.node[data-id="nw_ep"] g.fault-badge')).toBeVisible();
+  await expect(page.locator('#world g.node[data-id="pod"] g.fault-badge')).toBeVisible();
+
+  // 다른 지도로 이동해도 C2-06 전용 fault-badge 오버레이가 잘못 그려지지 않는다.
+  await page.goto("/#/k8s/C1-01");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  // 다시 C2-06으로 돌아와 라벨·selector 정렬 복구 시 HTTP/1.1 200 및 배지 해제를 확인한다.
+  await page.goto("/#/k8s/C2-06");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
+  await page.locator('#sidebar button[data-sim-action="repair-selector"]').click();
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("Endpoints       3");
+  await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("HTTP/1.1 200");
+  await expect(page.locator("#world g.fault-badge")).toHaveCount(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
 });
 
 test("SimulatorPanel은 플러그인 선택, 포커스 유지, diff·trace·터미널·Blob 다운로드를 제공한다", async ({ page }) => {

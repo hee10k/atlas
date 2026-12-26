@@ -9,6 +9,7 @@ import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
 import { simulatorRegistry } from "./simulator/engine.ts";
+import { k8sReconcileSimulator } from "./simulator/k8s-reconcile.ts";
 import { SimulatorPanel } from "./simulator/panel.ts";
 import { mapKey, store } from "./store.ts";
 import { Toc } from "./toc.ts";
@@ -37,6 +38,7 @@ let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
+let preSimRoute: { hash: string; targetMapId: string } | null = null;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function go(mapId: string, next: Selection | null = null): void {
@@ -174,7 +176,8 @@ function currentEvidenceCase(map: Map): EvidenceCase | null {
 function syncGraphOverlay(): void {
   if (!graph || !currentMap) return;
   if (viewMode === "sim") {
-    const simOverlay = simulatorPanel.activeOverlay();
+    const activePlugin = simulatorPanel.activePlugin();
+    const simOverlay = activePlugin && currentMap.id === activePlugin.mapId ? simulatorPanel.activeOverlay() : null;
     if (selection !== null) {
       graph.applyEvidence(null);
       graph.select(selection);
@@ -225,13 +228,33 @@ function selectCase(caseId: string): void {
 }
 
 function setMode(next: ViewMode): void {
+  const prevMode = viewMode;
   viewMode = next;
   chrome.syncMode(viewMode);
   if (viewMode === "sim") {
+    const prevHash = location.hash;
+    const prevMapId = currentMap?.id;
     simulatorPanel.activate(model.bundle.topic.id);
+    const activePlugin = simulatorPanel.activePlugin();
+    if (prevMode !== "sim" && activePlugin && prevMapId !== activePlugin.mapId) {
+      preSimRoute = { hash: prevHash, targetMapId: activePlugin.mapId };
+    }
     syncCasebar();
     syncGraphOverlay();
     return;
+  }
+  if (viewMode === "map" && prevMode === "sim" && preSimRoute) {
+    const hashMapId = parseHash(location.hash)?.mapId;
+    const shouldRestore = currentMap?.id === preSimRoute.targetMapId || hashMapId === preSimRoute.targetMapId;
+    const restoreHash = preSimRoute.hash;
+    preSimRoute = null;
+    if (shouldRestore) {
+      history.replaceState(null, "", restoreHash);
+      render();
+      return;
+    }
+  } else {
+    preSimRoute = null;
   }
   syncCasebar();
   syncSide();
@@ -334,6 +357,7 @@ const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
   // 목차의 별도 같은 키를 쓰므로 함께 다시 그린다.
   if (currentMap) toc.render(currentMap.id);
 });
+simulatorRegistry.register(k8sReconcileSimulator);
 const simulatorPanel = new SimulatorPanel({
   sidebarEl,
   casebarEl,

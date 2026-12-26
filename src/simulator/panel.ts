@@ -44,6 +44,10 @@ export class SimulatorPanel {
     this.onBackToMap = options.onBackToMap;
   }
 
+  activePlugin(): SimulatorPlugin | null {
+    return this.activePluginId ? (this.registry.get(this.activePluginId) ?? null) : null;
+  }
+
   activeOverlay(): EvidenceCase | null {
     return this.currentResult?.overlay ?? null;
   }
