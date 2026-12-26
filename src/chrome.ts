@@ -16,6 +16,7 @@ export class Chrome {
 
   private readonly model: Model;
   private readonly go: (mapId: string) => void;
+  private renderedCaseKey: string | null = null;
 
   constructor(model: Model, go: (mapId: string) => void) {
     this.model = model;
@@ -97,9 +98,31 @@ export class Chrome {
     if (!cases?.length) {
       this.casebar.hidden = true;
       this.casebar.replaceChildren();
+      this.renderedCaseKey = null;
       return;
     }
     const active = cases.find((c) => c.id === activeCaseId) ?? cases[0]!;
+    const caseKey = `${map.id}:${cases.map((c) => c.id).join(",")}`;
+    // 같은 지도의 사례 목록이면 기존 버튼을 유지해 키보드 포커스와 스크롤 위치를 보존한다.
+    if (this.renderedCaseKey === caseKey) {
+      this.casebar.querySelectorAll<HTMLButtonElement>(".case-btn").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.caseId === active.id));
+      });
+      const existingStatus = this.casebar.querySelector<HTMLElement>(".status-strip");
+      if (active.statusStrip) {
+        if (existingStatus) {
+          existingStatus.textContent = active.statusStrip;
+        } else {
+          this.casebar.append(html("span", { class: "status-strip", role: "status", "aria-live": "polite" }, active.statusStrip));
+        }
+      } else {
+        existingStatus?.remove();
+      }
+      this.casebar.hidden = false;
+      return;
+    }
+
+    this.renderedCaseKey = caseKey;
     const buttons = cases.map((c, i) =>
       html(
         "button",

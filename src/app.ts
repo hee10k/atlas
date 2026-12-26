@@ -33,7 +33,7 @@ let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
-let motionEnabled = true;
+let motionEnabled = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function go(mapId: string, next: Selection | null = null): void {
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
@@ -183,6 +183,13 @@ function syncTopbarHeight(): void {
   document.documentElement.style.setProperty("--topbar-h", `${topbarEl.getBoundingClientRect().height}px`);
 }
 
+function syncMotionButton(): void {
+  motionToggle.setAttribute("aria-pressed", String(motionEnabled));
+  motionToggle.textContent = motionEnabled ? "⏸ 모션" : "▶ 모션";
+  motionToggle.title = motionEnabled ? "모션 일시정지" : "모션 재생";
+  document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
+}
+
 const DRILL_MS = 420;
 
 /** 노드를 누르면 그 노드가 화면을 채우도록 확대하고, 확대가 끝나면 하위 지도로 주소를 바꾼다. */
@@ -271,13 +278,10 @@ document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").f
     if (mode === "map" || mode === "book" || mode === "sim") setMode(mode);
   });
 });
-document.documentElement.dataset.motion = "on";
+syncMotionButton();
 motionToggle.addEventListener("click", () => {
   motionEnabled = !motionEnabled;
-  motionToggle.setAttribute("aria-pressed", String(motionEnabled));
-  motionToggle.textContent = motionEnabled ? "⏸ 모션" : "▶ 모션";
-  motionToggle.title = motionEnabled ? "모션 일시정지" : "모션 재생";
-  document.documentElement.dataset.motion = motionEnabled ? "on" : "off";
+  syncMotionButton();
 });
 document.getElementById("search-open")!.addEventListener("click", () => search.open());
 document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));
@@ -311,6 +315,7 @@ const zoomDrillToggle = document.getElementById("opt-zoom-drill") as HTMLInputEl
 darkToggle.checked = store.settings().dark;
 zoomDrillToggle.checked = store.settings().zoomDrill;
 document.getElementById("settings-open")!.addEventListener("click", () => {
+  syncTopbarHeight();
   const panel = document.getElementById("settings")!;
   panel.hidden = !panel.hidden;
 });
@@ -391,3 +396,4 @@ speedSelect.addEventListener("change", () => {
 // 뒤로 가기를 눌렀을 때 지도가 없는 화면으로 돌아간다. 현재 기록 항목의 주소를 시작 지도로 바꿔 둔다.
 if (!location.hash) history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: DEFAULT_ROUTE.mapId, selection: null }));
 render();
+syncTopbarHeight();

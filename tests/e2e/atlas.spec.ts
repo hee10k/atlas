@@ -293,7 +293,10 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   await expect(page.locator("#casebar button")).toHaveCount(2);
   await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 2/2");
 
-  await page.locator("#casebar button", { hasText: "라벨 변경" }).click();
+  const caseBtn = page.locator("#casebar button", { hasText: "라벨 변경" });
+  await caseBtn.focus();
+  await caseBtn.press("Enter");
+  await expect(caseBtn).toBeFocused();
   await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0/2");
   await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("관찰 증거");
   await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("kubectl get endpoints app");
@@ -301,11 +304,42 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   await expect(page.locator("#sidebar table.diff-table tr.changed")).toHaveCount(2);
   await expect(page.locator("#sidebar .callout-next")).toContainText("다음 확인");
 
-  // Quiz tab gives instant interactive feedback
+  // Sidebar evidence-cases button preserves focus on activation
+  const sideCaseBtn = page.locator("#sidebar .evidence-cases button", { hasText: "정상" });
+  await sideCaseBtn.focus();
+  await sideCaseBtn.press("Enter");
+  await expect(page.locator("#sidebar .evidence-cases button", { hasText: "정상" })).toBeFocused();
+  await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 2/2");
+
+  // All 4 viewports have zero horizontal overflow with #casebar + #sidebar (evidence term & diff table) open (no overflow-x masking)
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(vp);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow, `evidence horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Selecting a node while on evidence tab switches back to guide tab
+  await node(page, "cluster").click();
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("해설");
+  await expect(page.locator("#sidebar h1")).toHaveText("클러스터");
+
+  // Quiz tab gives instant interactive feedback and preserves focus on the activated choice
   await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
-  await page.locator("#sidebar .quiz-choice", { hasText: "Node 디스크 사용량" }).click();
+  const wrongChoice = page.locator("#sidebar .quiz-choice", { hasText: "Node 디스크 사용량" });
+  await wrongChoice.focus();
+  await wrongChoice.press("Enter");
+  await expect(page.locator("#sidebar .quiz-choice", { hasText: "Node 디스크 사용량" })).toBeFocused();
   await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답이 아닙니다");
-  await page.locator("#sidebar .quiz-choice", { hasText: "Service selector와 Pod 라벨" }).click();
+  const rightChoice = page.locator("#sidebar .quiz-choice", { hasText: "Service selector와 Pod 라벨" });
+  await rightChoice.focus();
+  await rightChoice.press("Enter");
+  await expect(page.locator("#sidebar .quiz-choice", { hasText: "Service selector와 Pod 라벨" })).toBeFocused();
   await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
 
   // Mode switch placeholder notices
@@ -320,7 +354,7 @@ test("진단 사례가 있는 지도에서 2단 크롬과 모의 터미널 증�
   await expect(page.locator("#sidebar .quiz-feedback")).toContainText("정답입니다");
   await page.locator('#sidebar [role="tab"][aria-selected="true"]').press("ArrowRight");
   await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("해설");
-  await expect(page.locator("#sidebar")).toContainText("클러스터 전체 구성");
+  await expect(page.locator("#sidebar h1")).toHaveText("클러스터");
 });
 
 test("계층 축척 알약으로 상위·하위 지도를 오가고 모바일 가로 넘침이 없다", async ({ page }) => {
@@ -334,6 +368,8 @@ test("계층 축척 알약으로 상위·하위 지도를 오가고 모바일 �
   await expect(page.locator("#casebar")).toBeHidden();
 
   for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
     { width: 390, height: 844 },
     { width: 320, height: 640 },
   ]) {
@@ -341,4 +377,16 @@ test("계층 축척 알약으로 상위·하위 지도를 오가고 모바일 �
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow, `horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
   }
+});
+
+test("prefers-reduced-motion 설정을 초기 모션 상태에 반영하고 모바일 설정 패널이 머리글을 덮지 않는다", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/#/k8s/C3-01");
+  await expect(page.locator("#motion-toggle")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
+  await page.locator("#settings-open").click();
+  const topbarBottom = await page.locator("#topbar").evaluate((el) => el.getBoundingClientRect().bottom);
+  const settingsTop = await page.locator("#settings").evaluate((el) => el.getBoundingClientRect().top);
+  expect(settingsTop).toBeGreaterThanOrEqual(topbarBottom);
 });

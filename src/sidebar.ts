@@ -14,6 +14,7 @@ export class Sidebar {
   private readonly navigate: (route: { mapId: string; selection: Selection | null }) => void;
   private readonly toggleMark: (key: string) => void;
   private lastMapId: string | null = null;
+  private lastSelectionKey = "";
   private activeTab: SidebarTab = "guide";
   private readonly quizAnswers = new BuiltInMap<string, number>();
 
@@ -51,9 +52,22 @@ export class Sidebar {
     const { el, model } = this;
     const bundle: TopicBundle = model.bundle;
     const map = model.map(mapId);
+    const selKey = selectionKey(selection);
     if (this.lastMapId !== mapId) {
       this.lastMapId = mapId;
+      this.lastSelectionKey = selKey;
       this.activeTab = "guide";
+    } else if (selKey !== this.lastSelectionKey) {
+      this.lastSelectionKey = selKey;
+      if (selection !== null) this.activeTab = "guide";
+    }
+
+    // 다시 그리기 전에 사이드바 내부 버튼의 포커스 대상을 기억해 둔다.
+    const focused = document.activeElement;
+    let focusSelector: string | null = null;
+    if (focused instanceof HTMLElement && el.contains(focused)) {
+      if (focused.dataset.caseId) focusSelector = `.evidence-cases .case-btn[data-case-id="${CSS.escape(focused.dataset.caseId)}"]`;
+      else if (focused.dataset.choiceIdx !== undefined) focusSelector = `.quiz-choice[data-choice-idx="${CSS.escape(focused.dataset.choiceIdx)}"]`;
     }
     el.replaceChildren();
 
@@ -118,6 +132,7 @@ export class Sidebar {
         this.renderGuide(panel, bundle, map, mapId, selection, marked);
       }
       el.append(panel);
+      if (focusSelector) el.querySelector<HTMLElement>(focusSelector)?.focus();
       return;
     }
 
@@ -269,6 +284,7 @@ export class Sidebar {
             {
               type: "button",
               class: "case-btn",
+              "data-case-id": c.id,
               "aria-pressed": String(c.id === active.id),
               onclick: () => onSelectCase(c.id),
             },
@@ -344,6 +360,7 @@ export class Sidebar {
           {
             type: "button",
             class: cls,
+            "data-choice-idx": String(idx),
             "aria-pressed": String(isPicked),
             onclick: () => {
               this.quizAnswers.set(mapId, idx);
@@ -375,6 +392,12 @@ export class Sidebar {
   private link(mapId: string, selection: Selection | null, text: string): HTMLAnchorElement {
     return html("a", { href: formatHash({ topic: this.model.bundle.topic.id, mapId, selection }) }, text);
   }
+}
+
+function selectionKey(selection: Selection | null): string {
+  if (!selection) return "";
+  if (selection.type === "step") return `step:${selection.index}`;
+  return `${selection.type}:${selection.id}`;
 }
 
 function graphDrillTarget(map: Map, nodeId: string): string | undefined {
