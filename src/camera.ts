@@ -106,6 +106,7 @@ export class Camera {
   }
 
   zoomAt(clientX: number, clientY: number, factor: number): void {
+    this.cancelAnimation();
     const rect = this.canvas.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;

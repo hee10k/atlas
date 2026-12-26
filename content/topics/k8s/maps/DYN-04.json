@@ -70,5 +70,60 @@
         "explanation": "kubelet은 Pod이 준비되었음을 API 서버에 보고한다. 그래야 Service가 이 Pod을 끝점으로 선택해 트래픽을 보낸다."
       }
     ]
-  }
+  },
+  "question": "컨테이너 프로세스가 시작된 뒤에도 Pod이 바로 Ready가 되지 않는 이유는 무엇인가요?",
+  "evidence": [
+    {
+      "id": "dyn04-normal",
+      "label": "프로브 통과",
+      "summary": "볼륨 마운트와 샌드박스·컨테이너 기동이 끝난 뒤 헬스 검사(Readiness)가 200을 반환해야 kubelet이 Ready를 API 서버에 보고한다.",
+      "statusStrip": "상태: 정상 · 볼륨·기동·Readiness 모두 통과",
+      "highlightNodes": [
+        "kubelet",
+        "wk_volmgr",
+        "cri",
+        "wk_probe",
+        "pod",
+        "apiserver"
+      ],
+      "terminal": "$ kubectl get pod api-2 -o jsonpath='{.status.conditions[?(@.type==\"Ready\")]}'\n{\"status\":\"True\",\"type\":\"Ready\"}",
+      "nextCheck": "Readiness는 트래픽 유입 여부를, Liveness는 컨테이너 재시작 여부를 결정한다."
+    },
+    {
+      "id": "dyn04-probe-fail",
+      "label": "Readiness 실패",
+      "summary": "컨테이너는 Running이지만 헬스 검사가 503을 반환하면 Ready가 False로 보고되고 Service Endpoints에서 자동 제외된다.",
+      "statusStrip": "상태: 제외 · Running 0/1 · Readiness 503",
+      "highlightNodes": [
+        "kubelet",
+        "wk_volmgr",
+        "cri",
+        "apiserver"
+      ],
+      "faultNodes": [
+        "wk_probe",
+        "pod"
+      ],
+      "faultBadges": {
+        "wk_probe": "503 실패",
+        "pod": "NotReady"
+      },
+      "terminal": "$ kubectl describe pod api-2\nEvents:\n  Warning  Unhealthy  kubelet  Readiness probe failed: HTTP probe failed with statuscode: 503",
+      "diff": [
+        {
+          "field": "Container 상태",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
+        },
+        {
+          "field": "Ready 조건",
+          "before": "True (1/1)",
+          "after": "False (0/1)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "프로브 경로·포트·초기 대기 시간(initialDelaySeconds)과 의존 서비스 연결을 확인한다."
+    }
+  ]
 }

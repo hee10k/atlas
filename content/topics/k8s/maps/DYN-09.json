@@ -61,5 +61,64 @@
         "explanation": "API 서버는 저장된 객체를 운영자에게 돌려준다. 거절된 경우에는 어느 단계에서 왜 거절되었는지가 응답에 담긴다."
       }
     ]
-  }
+  },
+  "question": "API 쓰기 요청이 etcd에 기록되기까지 인증, 인가, 어드미션 중 어디에서 거절되나요?",
+  "evidence": [
+    {
+      "id": "dyn09-allowed",
+      "label": "저장 승인",
+      "summary": "인증으로 주체를 확인하고 인가로 권한을 허가하며 어드미션으로 기본값·정책 검사를 통과한 객체만 etcd에 저장된다.",
+      "statusStrip": "상태: 통과 · AuthN·AuthZ·Admission -> etcd 저장",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "sc_authn",
+        "sc_authz",
+        "sc_admission",
+        "etcd"
+      ],
+      "terminal": "$ kubectl apply -f app.yaml\ndeployment.apps/api created",
+      "nextCheck": "각 단계는 순차 관문이라 앞 단계가 실패하면 뒤 단계는 실행되지 않는다."
+    },
+    {
+      "id": "dyn09-admission-deny",
+      "label": "어드미션 거부",
+      "summary": "인증과 RBAC 인가를 통과해도 검증 어드미션이 정책 위반(예: 필수 라벨 누락, privileged 허용 금지)을 발견하면 etcd 저장 전에 거절한다.",
+      "statusStrip": "상태: 거부 · Admission 정책 위반 · etcd 미저장",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "sc_authn",
+        "sc_authz"
+      ],
+      "faultNodes": [
+        "sc_admission"
+      ],
+      "faultBadges": {
+        "sc_admission": "정책 거부"
+      },
+      "terminal": "$ kubectl apply -f privileged-pod.yaml\nError from server (Forbidden): admission webhook \"policy.k8s.local\" denied the request: privileged containers are not allowed",
+      "diff": [
+        {
+          "field": "AuthN / AuthZ",
+          "before": "통과",
+          "after": "통과",
+          "changed": false
+        },
+        {
+          "field": "Admission",
+          "before": "허용",
+          "after": "거부 (Denied)",
+          "changed": true
+        },
+        {
+          "field": "etcd 저장",
+          "before": "기록됨",
+          "after": "미저장",
+          "changed": true
+        }
+      ],
+      "nextCheck": "오류 메시지에 표시된 Webhook 또는 ResourceQuota 조건에 맞춰 매니페스트를 수정한다."
+    }
+  ]
 }

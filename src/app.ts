@@ -5,7 +5,7 @@ import { clear } from "./dom.ts";
 import { Graph } from "./graph.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
-import { parseBookHash, parseHash, parseSimHash, formatHash } from "./route.ts";
+import { formatBookHash, formatHash, parseBookHash, parseHash, parseSimHash } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
@@ -45,11 +45,15 @@ let isSimInit = false;
 let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function go(mapId: string, next: Selection | null = null): void {
+function exitBookLock(): void {
   if (viewMode === "book" && !isBookSync) {
     bookReader.markExploring();
     bookSectionOverlay = null;
   }
+}
+
+function go(mapId: string, next: Selection | null = null): void {
+  exitBookLock();
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
 }
 
@@ -80,7 +84,7 @@ function render(): void {
         sectionId: bookRoute.sectionId,
       });
       if (entry) {
-        applyBookSection(entry.section);
+        applyBookSection(entry.chapter.id, entry.section);
         return;
       }
     }
@@ -138,6 +142,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   motion.destroy();
   graph?.destroy();
   currentMap = map;
+  canvas.dataset.mapId = map.id;
   if (viewMode === "book" && isBookSync && bookSectionOverlay?.mapId === map.id && bookSectionOverlay.caseId) {
     activeCaseId = bookSectionOverlay.caseId;
   } else {
@@ -166,8 +171,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
     camera = new Camera(canvas, world, graph.size);
     camera.onInteract = () => {
       if (viewMode === "book" && !isBookSync) {
-        bookReader.markExploring();
-        bookSectionOverlay = null;
+        exitBookLock();
         syncGraphOverlay();
         syncCasebar();
       }
@@ -183,7 +187,10 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   toc.render(map.id);
 }
 
-function applyBookSection(section: { mapId: string; focusNode?: string; caseId?: string }): void {
+function applyBookSection(
+  chapterId: string,
+  section: { id: string; mapId: string; focusNode?: string; caseId?: string },
+): void {
   if (viewMode !== "book") return;
   isBookSync = true;
   try {
@@ -192,7 +199,7 @@ function applyBookSection(section: { mapId: string; focusNode?: string; caseId?:
       ? { type: "node", id: section.focusNode }
       : null;
     if (section.caseId) activeCaseId = section.caseId;
-    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel }));
+    history.replaceState(null, "", formatBookHash(model.bundle.topic.id, chapterId, section.id));
     renderRoute({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel });
     if (graph && camera) {
       const box = section.focusNode && !section.caseId ? graph.nodeBox(section.focusNode) : null;
@@ -391,6 +398,9 @@ function setMode(next: ViewMode): void {
   } else {
     preSimRoute = null;
   }
+  if (viewMode === "map" && prevMode === "book" && parseBookHash(location.hash) && currentMap) {
+    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
+  }
   syncCasebar();
   syncSide();
   syncGraphOverlay();
@@ -428,10 +438,7 @@ const DRILL_MS = 420;
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
   if (!camera || !graph || !target) return;
-  if (viewMode === "book" && !isBookSync) {
-    bookReader.markExploring();
-    bookSectionOverlay = null;
-  }
+  exitBookLock();
   const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) {
     location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
@@ -497,7 +504,8 @@ const bookReader = new BookReader({
   sidebarEl,
   rowEl,
   returnBtn: returnToBookBtn,
-  onSectionChange: (section) => applyBookSection(section),
+  topicTitle: model.bundle.topic.title,
+  onSectionChange: (section, chapter) => applyBookSection(chapter.id, section),
   onBackToMap: () => setMode("map"),
 });
 const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
@@ -556,9 +564,18 @@ motionToggle.addEventListener("click", () => {
   motion.setEnabled(motionEnabled);
 });
 document.getElementById("search-open")!.addEventListener("click", () => search.open());
-document.getElementById("zoom-in")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1.3));
-document.getElementById("zoom-out")!.addEventListener("click", () => camera?.zoomAt(center().x, center().y, 1 / 1.3));
-document.getElementById("zoom-fit")!.addEventListener("click", () => camera?.fit());
+document.getElementById("zoom-in")!.addEventListener("click", () => {
+  exitBookLock();
+  camera?.zoomAt(center().x, center().y, 1.3);
+});
+document.getElementById("zoom-out")!.addEventListener("click", () => {
+  exitBookLock();
+  camera?.zoomAt(center().x, center().y, 1 / 1.3);
+});
+document.getElementById("zoom-fit")!.addEventListener("click", () => {
+  exitBookLock();
+  camera?.fit();
+});
 // 사이드바는 모든 화면에서 접을 수 있다. 좁은 화면에서는 지도를 가리는 시트가 되므로 처음에는 접어 둔다.
 const detailToggle = document.getElementById("detail-open")!;
 if (window.matchMedia("(max-width: 860px)").matches) sidebarEl.classList.add("closed");

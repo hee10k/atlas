@@ -58,5 +58,59 @@
         "explanation": "노드 플러그인은 볼륨을 staging 디렉터리에 마운트한 뒤 Pod의 볼륨 디렉터리에 연결한다. 컨테이너 런타임이 이 경로를 컨테이너의 마운트 경로에 붙이면 Pod은 영구 저장 공간을 쓸 수 있다."
       }
     ]
-  }
+  },
+  "question": "새 PVC가 실제 볼륨으로 생성되어 Pod 컨테이너 경로에 마운트되기까지 누가 협력하나요?",
+  "evidence": [
+    {
+      "id": "dyn06-normal",
+      "label": "마운트 완료",
+      "summary": "프로비저너가 PV를 만들고 어태처가 노드에 연결하면, kubelet이 연결 완료를 확인한 뒤 CSI 노드 플러그인에 마운트를 요청한다.",
+      "statusStrip": "상태: 정상 · Provision -> Attach -> Mount 완료",
+      "highlightNodes": [
+        "apiserver",
+        "st_provisioner",
+        "st_csi_controller",
+        "st_attacher",
+        "kubelet",
+        "st_csi_node"
+      ],
+      "terminal": "$ kubectl get volumeattachment\nNAME      ATTACHER         PV           NODE       ATTACHED\ncsi-9f2a  ebs.csi.aws.com  pvc-4a2b91   worker-1   true",
+      "nextCheck": "VolumeAttachment의 ATTACHED가 true인지 확인하면 Attach와 Mount 단계를 분리할 수 있다."
+    },
+    {
+      "id": "dyn06-attach-fail",
+      "label": "Attach 지연",
+      "summary": "다중 연결이 안 되는 볼륨이 이전 노드에서 아직 분리되지 않으면 어태처가 실패해 Pod이 ContainerCreating에 머문다.",
+      "statusStrip": "상태: 대기 · FailedAttachVolume · Multi-Attach",
+      "highlightNodes": [
+        "apiserver",
+        "st_provisioner",
+        "st_csi_controller"
+      ],
+      "faultNodes": [
+        "st_attacher",
+        "st_csi_node"
+      ],
+      "faultBadges": {
+        "st_attacher": "연결 실패",
+        "st_csi_node": "대기"
+      },
+      "terminal": "$ kubectl describe pod db-0\nEvents:\n  Warning  FailedAttachVolume  attachdetach-controller  Multi-Attach error for volume \"pvc-4a2b91\"",
+      "diff": [
+        {
+          "field": "VolumeAttachment",
+          "before": "ATTACHED=true",
+          "after": "ATTACHED=false",
+          "changed": true
+        },
+        {
+          "field": "Pod 상태",
+          "before": "Running",
+          "after": "ContainerCreating",
+          "changed": true
+        }
+      ],
+      "nextCheck": "이전 노드의 VolumeAttachment 해제 여부와 ReadWriteOnce 접근 모드를 점검한다."
+    }
+  ]
 }

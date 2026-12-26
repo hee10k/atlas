@@ -5,6 +5,7 @@ export interface BookReaderOptions {
   sidebarEl: HTMLElement;
   rowEl: HTMLElement;
   returnBtn: HTMLButtonElement;
+  topicTitle: string;
   onSectionChange: (section: BookSection, chapter: BookChapter, reason: "scroll" | "click" | "return") => void;
   onBackToMap: () => void;
 }
@@ -19,6 +20,7 @@ export class BookReader {
   private readonly sidebarEl: HTMLElement;
   private readonly rowEl: HTMLElement;
   private readonly returnBtn: HTMLButtonElement;
+  private readonly topicTitle: string;
   private readonly onSectionChange: BookReaderOptions["onSectionChange"];
   private readonly onBackToMap: () => void;
 
@@ -34,6 +36,7 @@ export class BookReader {
     this.sidebarEl = options.sidebarEl;
     this.rowEl = options.rowEl;
     this.returnBtn = options.returnBtn;
+    this.topicTitle = options.topicTitle;
     this.onSectionChange = options.onSectionChange;
     this.onBackToMap = options.onBackToMap;
     this.returnBtn.addEventListener("click", () => this.returnToBook());
@@ -110,7 +113,7 @@ export class BookReader {
         html("span", { class: "meta" }, "책 읽기 모드"),
         html("button", { type: "button", class: "book-back", onclick: () => this.onBackToMap() }, "지도 보기"),
       ),
-      html("h1", {}, "Kubernetes 아틀라스 해설서"),
+      html("h1", {}, `${this.topicTitle} 아틀라스 해설서`),
       html("p", { class: "book-intro" }, "절을 스크롤하거나 누르면 왼쪽 지도와 관찰 사례가 따라 움직입니다."),
       nav,
     );
@@ -165,7 +168,11 @@ export class BookReader {
     this.sidebarEl.replaceChildren(this.pane);
     this.syncHighlight();
 
-    if (initial?.sectionId && chosen) {
+    const shouldScroll = Boolean(
+      chosen && (initial?.sectionId || initial?.chapterId || (initial?.mapId && entries.indexOf(chosen) > 0)),
+    );
+    if (shouldScroll && chosen) {
+      this.suppressObserverUntil = performance.now() + 450;
       this.scrollSectionIntoPane(chosen.chapter.id, chosen.section.id, "instant");
     }
 
@@ -235,7 +242,7 @@ export class BookReader {
     const reduced =
       document.documentElement.dataset.motion === "off" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.suppressObserverUntil = Math.max(this.suppressObserverUntil, performance.now() + 300);
+    this.suppressObserverUntil = Math.max(this.suppressObserverUntil, performance.now() + 450);
     target.scrollIntoView({ behavior: reduced ? "instant" : behavior, block: "start" });
   }
 

@@ -58,5 +58,57 @@
         "explanation": "선택된 노드의 kubelet이 감시 중이던 API 서버에서 새 Pod을 발견하고 실행을 시작한다. API 서버가 kubelet에 지시하는 것이 아니라 kubelet이 먼저 발견한다."
       }
     ]
-  }
+  },
+  "question": "스케줄러는 Pending Pod을 어떤 필터링과 점수 계산 단계로 노드에 배정하나요?",
+  "evidence": [
+    {
+      "id": "dyn03-normal",
+      "label": "배치 성공",
+      "summary": "대기 큐에서 꺼낸 Pod이 필터링으로 가용 노드를 추린 뒤 최고 점수 노드에 바인딩되고, kubelet이 즉시 감지해 실행한다.",
+      "statusStrip": "상태: 정상 · 후보 2개 -> worker-2 선택",
+      "highlightNodes": [
+        "apiserver",
+        "scheduler",
+        "cp_sched_queue",
+        "cp_filter",
+        "cp_score",
+        "kubelet"
+      ],
+      "terminal": "$ kubectl get events --field-selector reason=Scheduled\nLAST SEEN   TYPE     REASON      OBJECT      MESSAGE\n4s          Normal   Scheduled   pod/api-4   Successfully assigned default/api-4 to worker-2",
+      "nextCheck": "스케줄러가 바인딩만 끝낸 직후에도 이미지 Pull 전까지는 Pending 상태로 보인다."
+    },
+    {
+      "id": "dyn03-unschedulable",
+      "label": "필터링 탈락",
+      "summary": "모든 노드가 CPU 부족이나 taint 조건에 걸려 필터링을 통과하지 못하면 Pod은 대기 큐로 되돌아가 Pending 상태를 유지한다.",
+      "statusStrip": "상태: 대기 · FailedScheduling · 0/2 nodes available",
+      "highlightNodes": [
+        "apiserver",
+        "scheduler",
+        "cp_sched_queue"
+      ],
+      "faultNodes": [
+        "cp_filter"
+      ],
+      "faultBadges": {
+        "cp_filter": "후보 0개"
+      },
+      "terminal": "$ kubectl describe pod api-4\nEvents:\n  Warning  FailedScheduling  default-scheduler  0/2 nodes are available: 2 Insufficient cpu.",
+      "diff": [
+        {
+          "field": "필터링 통과 노드",
+          "before": "2/2",
+          "after": "0/2",
+          "changed": true
+        },
+        {
+          "field": "Pod Phase",
+          "before": "Running",
+          "after": "Pending (Unschedulable)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드별 allocatable 대비 requests 합계와 taint/toleration을 대조한다."
+    }
+  ]
 }

@@ -70,5 +70,57 @@
         "explanation": "kubelet은 새 Pod이 준비되었다고 API 서버에 보고한다. 준비된 Pod은 Service의 엔드포인트에 들어가 다시 트래픽을 받는다."
       }
     ]
-  }
+  },
+  "question": "워커 노드 응답이 끊어지면 기존 Pod은 어떻게 다른 건강한 노드로 복구되나요?",
+  "evidence": [
+    {
+      "id": "dyn08-recovered",
+      "label": "자동 복구",
+      "summary": "노드 상태 컨트롤러가 Unknown·테인트 기록 후 Pod을 삭제하면 ReplicaSet 컨트롤러가 새 Pod을 만들고 스케줄러가 정상 노드에 배치한다.",
+      "statusStrip": "상태: 복구 · worker-2로 대체 Pod 재기동",
+      "highlightNodes": [
+        "dp_node",
+        "dp_nodelifecycle",
+        "apiserver",
+        "dp_rsctl",
+        "scheduler",
+        "kubelet"
+      ],
+      "terminal": "$ kubectl get pod api-new-1 -o wide\nNAME        READY   STATUS    NODE\napi-new-1   1/1     Running   worker-2",
+      "nextCheck": "복구된 Pod은 이름과 IP가 새로 발급되므로 호출자는 Service 이름으로 접근해야 한다."
+    },
+    {
+      "id": "dyn08-evicting",
+      "label": "유예 시간 대기",
+      "summary": "노드가 Ready Unknown으로 바뀐 직후에는 일시적 순단을 고려해 유예 시간(tolerationSeconds) 동안 축출을 기다린다.",
+      "statusStrip": "상태: 감지 · Ready Unknown · 테인트 부여",
+      "highlightNodes": [
+        "dp_nodelifecycle",
+        "apiserver",
+        "dp_rsctl"
+      ],
+      "faultNodes": [
+        "dp_node"
+      ],
+      "faultBadges": {
+        "dp_node": "Unknown"
+      },
+      "terminal": "$ kubectl describe node worker-1\nConditions:\n  Ready   Unknown   NodeStatusUnknown   Kubelet stopped posting node status.\nTaints: node.kubernetes.io/unreachable:NoExecute",
+      "diff": [
+        {
+          "field": "Node Ready",
+          "before": "True",
+          "after": "Unknown",
+          "changed": true
+        },
+        {
+          "field": "Taints",
+          "before": "<none>",
+          "after": "unreachable:NoExecute",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드 네트워크 단절인지 kubelet 자체 장애인지 구분해 복구 시간을 줄인다."
+    }
+  ]
 }

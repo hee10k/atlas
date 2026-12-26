@@ -50,5 +50,58 @@
         "explanation": "Ingress 컨트롤러는 Pod의 응답을 받아 사용자에게 돌려준다. 사용자는 Pod이 어느 노드에 있는지 모른 채 응답을 받는다."
       }
     ]
-  }
+  },
+  "question": "Ingress를 거치는 외부 HTTPS 요청은 왜 kube-proxy를 생략하고 Pod IP로 바로 가나요?",
+  "evidence": [
+    {
+      "id": "dyn05-normal",
+      "label": "직접 전달",
+      "summary": "Ingress 컨트롤러가 Endpoints에서 Ready Pod IP를 미리 받아 두어 TLS 종단 뒤 Pod IP로 직접 HTTP 요청을 보낸다.",
+      "statusStrip": "상태: 정상 · HTTPS 종단 -> Pod IP 직접 전달",
+      "highlightNodes": [
+        "user",
+        "ingress",
+        "nw_svc",
+        "nw_ep",
+        "pod"
+      ],
+      "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 200\nserver: nginx\n\n$ kubectl get endpoints api\nNAME   ENDPOINTS\napi    10.244.1.11:8080,10.244.2.12:8080",
+      "nextCheck": "Ingress 컨트롤러 설정과 Service EndpointSlice가 최신으로 동기화됐는지 비교한다."
+    },
+    {
+      "id": "dyn05-ep-empty",
+      "label": "Endpoints 비어 있음",
+      "summary": "Service는 존재하지만 Endpoints 목록이 비어 있으면 Ingress가 전달할 Pod IP를 찾지 못해 503을 응답한다.",
+      "statusStrip": "상태: 장애 · 503 · Endpoints 0개",
+      "highlightNodes": [
+        "user",
+        "ingress",
+        "nw_svc"
+      ],
+      "faultNodes": [
+        "nw_ep",
+        "pod"
+      ],
+      "faultBadges": {
+        "nw_ep": "0개",
+        "pod": "미연결"
+      },
+      "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 503\nserver: nginx",
+      "diff": [
+        {
+          "field": "Endpoints",
+          "before": "2개",
+          "after": "<none>",
+          "changed": true
+        },
+        {
+          "field": "Ingress 응답",
+          "before": "HTTP/2 200",
+          "after": "HTTP/2 503",
+          "changed": true
+        }
+      ],
+      "nextCheck": "C2-06 사례로 이동해 Service selector와 Pod 라벨 불일치를 확인한다."
+    }
+  ]
 }

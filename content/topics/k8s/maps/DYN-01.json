@@ -37,5 +37,57 @@
         "explanation": "kubelet은 Pod의 실행 상태를 API 서버에 보고하고, API 서버는 그 상태를 저장한다."
       }
     ]
-  }
+  },
+  "question": "kubectl apply 이후 API 서버, 스케줄러, kubelet, 런타임은 어떤 순서로 Pod을 띄우나요?",
+  "evidence": [
+    {
+      "id": "dyn01-normal",
+      "label": "정상 기동",
+      "summary": "API 서버가 Pod을 etcd에 저장하면 스케줄러가 노드를 기록하고, 해당 노드의 kubelet이 런타임에 실행을 요청해 Running 상태를 보고한다.",
+      "statusStrip": "상태: 정상 · Pod 생성 -> 스케줄 -> Running",
+      "highlightNodes": [
+        "apiserver",
+        "etcd",
+        "scheduler",
+        "kubelet",
+        "cri"
+      ],
+      "terminal": "$ kubectl get events --field-selector involvedObject.name=api-1\nLAST SEEN   TYPE     REASON      OBJECT      MESSAGE\n12s         Normal   Scheduled   pod/api-1   Successfully assigned default/api-1 to worker-1\n10s         Normal   Pulled      pod/api-1   Container image \"api:1.4\" already present\n9s          Normal   Started     pod/api-1   Started container api",
+      "nextCheck": "컨테이너가 시작된 뒤 Readiness 통과 과정은 DYN-04에서 이어서 확인한다."
+    },
+    {
+      "id": "dyn01-cri-fail",
+      "label": "런타임 실행 실패",
+      "summary": "스케줄러가 노드를 배정해도 컨테이너 런타임이 이미지를 못 받거나 시작에 실패하면 kubelet이 Waiting 상태를 API 서버에 보고한다.",
+      "statusStrip": "상태: 장애 · ErrImagePull · 컨테이너 기동 중단",
+      "highlightNodes": [
+        "apiserver",
+        "etcd",
+        "scheduler",
+        "kubelet"
+      ],
+      "faultNodes": [
+        "cri"
+      ],
+      "faultBadges": {
+        "cri": "기동 실패"
+      },
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS         RESTARTS   AGE\napi-1   0/1     ErrImagePull   0          25s\n\nEvents:\n  Warning  Failed  kubelet  Failed to pull image \"api:missing\": not found",
+      "diff": [
+        {
+          "field": "노드 배정",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "Pod 상태",
+          "before": "Running (1/1)",
+          "after": "ErrImagePull (0/1)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl describe pod api-1의 Events에서 이미지 이름·레지스트리 인증 오류를 확인한다."
+    }
+  ]
 }

@@ -63,5 +63,55 @@
         "explanation": "선택된 노드의 kubelet이 새 Pod을 발견하여 실행하고 상태를 보고한다. 새 Pod이 준비되면 Deployment 컨트롤러가 다음 단계로 진행한다."
       }
     ]
-  }
+  },
+  "question": "Deployment를 수정하면 새 Pod이 생성될 때까지 어떤 컨트롤러들이 연쇄 반응하나요?",
+  "evidence": [
+    {
+      "id": "dyn02-normal",
+      "label": "정상 전파",
+      "summary": "Deployment 컨트롤러가 새 ReplicaSet을 만들고, ReplicaSet 컨트롤러가 Pod을 생성하면 스케줄러와 kubelet이 각자 감시 이벤트에 반응해 실행한다.",
+      "statusStrip": "상태: 정상 · Deploy -> RS -> Pod -> Running",
+      "highlightNodes": [
+        "apiserver",
+        "cp_deploy_ctrl",
+        "cp_rs_ctrl",
+        "scheduler",
+        "kubelet"
+      ],
+      "terminal": "$ kubectl rollout status deploy/api\ndeployment \"api\" successfully rolled out\n$ kubectl get rs -l app=api\nNAME             DESIRED   CURRENT   READY\napi-6c7b9d4f58   3         3         3\napi-54d8f7b9c2   0         0         0",
+      "nextCheck": "각 컨트롤러는 API 서버의 상태 변화만 보고 동작하므로 단계별 Events를 함께 본다."
+    },
+    {
+      "id": "dyn02-rs-stalled",
+      "label": "Pod 생성 중단",
+      "summary": "ResourceQuota 초과나 보안 정책 거부로 ReplicaSet 컨트롤러의 Pod 생성 요청이 API 서버에서 막히면 복제 수가 채워지지 않는다.",
+      "statusStrip": "상태: 정체 · FailedCreate · 새 Pod 0/3",
+      "highlightNodes": [
+        "apiserver",
+        "cp_deploy_ctrl"
+      ],
+      "faultNodes": [
+        "cp_rs_ctrl"
+      ],
+      "faultBadges": {
+        "cp_rs_ctrl": "생성 거부"
+      },
+      "terminal": "$ kubectl describe rs api-6c7b9d4f58\nEvents:\n  Warning  FailedCreate  replicaset-controller  Error creating: pods \"api-6c7b9d4f58-x\" is forbidden: exceeded quota",
+      "diff": [
+        {
+          "field": "DESIRED / CURRENT",
+          "before": "3 / 3",
+          "after": "3 / 0",
+          "changed": true
+        },
+        {
+          "field": "Events 사유",
+          "before": "SuccessfulCreate",
+          "after": "FailedCreate",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl describe rs로 FailedCreate 원인이 Quota인지 Admission 정책인지 확인한다."
+    }
+  ]
 }

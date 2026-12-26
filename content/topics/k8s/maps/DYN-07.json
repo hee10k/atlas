@@ -68,5 +68,60 @@
         "explanation": "Deployment 컨트롤러가 새 ReplicaSet의 Pod이 모두 이용 가능해졌으면 롤아웃 진행 상태를 완료로 기록한다."
       }
     ]
-  }
+  },
+  "question": "롤링 업데이트 중에 서비스 중단 없이 새 버전 Pod으로 교체하는 조건은 무엇인가요?",
+  "evidence": [
+    {
+      "id": "dyn07-normal",
+      "label": "교체 완료",
+      "summary": "새 ReplicaSet의 Pod이 Ready로 보고된 뒤에야 이전 ReplicaSet의 Pod을 줄이므로 가용 복제 수가 유지된다.",
+      "statusStrip": "상태: 정상 · 새 RS 3/3 · 이전 RS 0/0",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "dp_deployctl",
+        "dp_newrs",
+        "dp_oldrs",
+        "dp_rsctl"
+      ],
+      "terminal": "$ kubectl rollout history deploy/api\nREVISION  CHANGE-CAUSE\n1         image=api:1.4.0\n2         image=api:1.5.0",
+      "nextCheck": "문제가 생기면 kubectl rollout undo deploy/api로 이전 리비전으로 되돌릴 수 있다."
+    },
+    {
+      "id": "dyn07-stuck",
+      "label": "롤아웃 정체",
+      "summary": "새 ReplicaSet이 띄운 Pod이 Readiness를 통과하지 못하면 이전 Pod 축소가 멈춰 구버전이 계속 트래픽을 처리한다.",
+      "statusStrip": "상태: 보호 중 · 새 Pod NotReady · 축소 중단",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "dp_deployctl",
+        "dp_oldrs"
+      ],
+      "faultNodes": [
+        "dp_newrs",
+        "dp_rsctl"
+      ],
+      "faultBadges": {
+        "dp_newrs": "0/1 Ready",
+        "dp_rsctl": "대기"
+      },
+      "terminal": "$ kubectl rollout status deploy/api\nerror: deployment \"api\" exceeded its progress deadline\n$ kubectl get rs -l app=api\nNAME        DESIRED   CURRENT   READY\napi-v150    1         1         0\napi-v140    3         3         3",
+      "diff": [
+        {
+          "field": "새 RS (v1.5.0)",
+          "before": "3/3 Ready",
+          "after": "0/1 Ready",
+          "changed": true
+        },
+        {
+          "field": "이전 RS (v1.4.0)",
+          "before": "0/0",
+          "after": "3/3 유지",
+          "changed": true
+        }
+      ],
+      "nextCheck": "새 Pod의 로그·프로브 실패 원인을 수정하거나 이전 리비전으로 롤백한다."
+    }
+  ]
 }

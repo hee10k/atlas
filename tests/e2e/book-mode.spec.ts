@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전환되고 자유 탐색 후 본문 복귀가 동작한다", async ({ page }) => {
+test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전환되고 딥링크 유지·복귀가 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator("#mode-switch button[data-mode='book']").click();
@@ -8,11 +8,22 @@ test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전
 
   const secondSection = page.locator("#book-pane section.book-sec").nth(1);
   const expectedMap = await secondSection.getAttribute("data-map");
+  const expectedChapter = await secondSection.getAttribute("data-chapter");
+  const expectedSection = await secondSection.getAttribute("data-section");
   expect(expectedMap).toBeTruthy();
 
   await secondSection.scrollIntoViewIfNeeded();
   await page.waitForTimeout(450);
-  expect(page.url()).toContain(`/${expectedMap}`);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", expectedMap!);
+  expect(page.url()).toContain(`#/k8s/book/${expectedChapter}/${expectedSection}`);
+
+  // 새로고침해도 책 읽기 모드와 같은 절·지도가 복원된다.
+  await page.reload();
+  await expect(page.locator("#book-pane")).toBeVisible();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", expectedMap!);
+  await expect(
+    page.locator(`#book-pane section.book-sec[data-chapter="${expectedChapter}"][data-section="${expectedSection}"]`),
+  ).toHaveAttribute("data-active", "true");
 
   // 자유 탐색(하위 지도 드릴)으로 이동하면 본문 복귀 알약 버튼이 나타난다.
   const drillable = page.locator("#world svg g.node:has(circle.drill)").first();
@@ -22,27 +33,48 @@ test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전
   await expect(returnBtn).toBeVisible();
   await expect(returnBtn).toContainText("본문 복귀");
 
-  // 본문 복귀 클릭 시 저장된 절의 지도로 돌아가고 버튼이 숨겨진다.
+  // 본문 복귀 클릭 시 저장된 절의 지도와 딥링크 주소로 돌아가고 버튼이 숨겨진다.
   await returnBtn.click();
   await expect(returnBtn).toBeHidden();
-  await expect.poll(() => page.url()).toContain(`/${expectedMap}`);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", expectedMap!);
+  expect(page.url()).toContain(`#/k8s/book/${expectedChapter}/${expectedSection}`);
 });
 
-test("책 읽기 모드의 모바일 화면(390x844)에서 본문이 바로 열리고 가로 넘침이 없다", async ({ page }) => {
+test("C2-06 지도에서 책 읽기 모드로 들어가면 C1-01로 튀지 않고 C2-06 절에 머문다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C2-06");
+  await page.locator("#mode-switch button[data-mode='book']").click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+  await page.waitForTimeout(550);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-06");
+  await expect(page.locator('#book-pane section.book-sec[data-section="sec-c2-06-01"]')).toHaveAttribute("data-active", "true");
+});
+
+test("책 읽기 모드에서 4개 뷰포트 모두 가로 넘침이 없고 모바일(390x844)에서 본문이 바로 열린다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.locator("#mode-switch button[data-mode='book']").click();
   await expect(page.locator("#sidebar")).toBeVisible();
   await expect(page.locator("#book-pane")).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-  expect(overflow).toBe(false);
+
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(vp);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow, `book mode horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
+  }
 });
 
-test("책 읽기 딥링크가 Service 라벨 불일치 사례(C2-06)로 직접 열린다", async ({ page }) => {
+test("책 읽기 딥링크가 Service 라벨 불일치 사례(C2-06)로 직접 열리고 주소를 유지한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/k8s/book/ch4-service-debug/sec-c2-06-02");
   await expect(page.locator("#book-pane")).toBeVisible();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-06");
   await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0");
   await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
-  expect(page.url()).toContain("/C2-06");
+  expect(page.url()).toContain("#/k8s/book/ch4-service-debug/sec-c2-06-02");
 });

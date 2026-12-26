@@ -207,6 +207,10 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 #sidebar { width: 360px; flex: none; overflow-y: auto; padding: 16px; border-left: 1px solid var(--border); background: var(--sheet); }
 #row.mode-book #sidebar { width: min(460px, 42vw); padding: 0; overflow: hidden; }
 #book-pane { height: 100%; overflow-y: auto; padding: 16px 18px 40vh; scroll-behavior: smooth; }
+:root[data-motion="off"] #book-pane { scroll-behavior: auto; }
+@media (prefers-reduced-motion: reduce) {
+  #book-pane { scroll-behavior: auto; }
+}
 #book-pane.book-empty { padding-bottom: 24px; }
 .book-header { padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
 .book-header-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
