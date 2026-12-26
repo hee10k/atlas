@@ -26,9 +26,50 @@ export interface Box {
 
 const BI_OFFSET = 18;
 const PILL_HEIGHT = 22;
-const PILL_PAD_X = 16;
-const MIN_PILL_WIDTH = 36;
+const PILL_PAD_X = 18;
+const MIN_PILL_WIDTH = 38;
 const LABEL_GAP = 2;
+
+export type NodeTone = "sky" | "teal" | "amber" | "violet" | "rose" | "slate";
+
+/** 노드의 역할 분류(kind)를 시각 계층 톤으로 매핑한다. */
+export function resolveNodeTone(kind: string): NodeTone {
+  const k = kind.trim().toLowerCase();
+  if (
+    k === "위험" || k === "장애" || k === "예외"
+  ) {
+    return "rose";
+  }
+  if (
+    k === "외부" || k === "외부 시스템" || k === "client" || k === "앱" ||
+    k === "abi" || k === "트랩" || k === "진입점" || k === "호출" ||
+    k === "security" || k === "정책" || k === "보안"
+  ) {
+    return "amber";
+  }
+  if (
+    k === "저장소" || k === "메모리" || k === "ram" || k === "캐시" || k === "fs" ||
+    k === "메타" || k === "인덱스" || k === "구조체" || k === "pcb" || k === "rb 트리" ||
+    k === "상위표" || k === "하위표" || k === "table" || k === "버퍼" ||
+    k === "동기화" || k === "락" || k === "큐" || k === "객체" || k === "자원1" || k === "자원2"
+  ) {
+    return "violet";
+  }
+  if (
+    k === "hw" || k === "hw캐시" || k === "hw명령" || k === "hw경로" ||
+    k === "물리" || k === "장치" || k === "i/o" || k === "host" || k === "l1" || k === "l2"
+  ) {
+    return "slate";
+  }
+  if (
+    k === "노드" || k === "컴포넌트" || k === "service" || k === "app" ||
+    k === "l7" || k === "l4" || k === "프로세스" || k === "스레드" ||
+    k === "연산" || k === "해법" || k === "격리" || k === "관측" || k === "프로브" || k === "diag"
+  ) {
+    return "teal";
+  }
+  return "sky";
+}
 
 const PRIMARY_OFFSETS: readonly [number, number][] = [
   [0, 0],
@@ -327,7 +368,7 @@ export class Graph {
         svg("path", { class: "hit", d }),
         svg("path", { class: "line edge-path", d, fill: "none", stroke: kind.color, "stroke-width": 2, "stroke-dasharray": DASH[kind.pattern] }),
         svg("path", { class: "head", d: head, fill: kind.color }),
-        svg("rect", { class: "edge-pill", x: pos.x - pw / 2, y: pos.y - PILL_HEIGHT / 2, width: pw, height: PILL_HEIGHT, rx: 11 }),
+        svg("rect", { class: "edge-pill", x: pos.x - pw / 2, y: pos.y - PILL_HEIGHT / 2, width: pw, height: PILL_HEIGHT, rx: 6 }),
         svg("text", {
           class: "edge-label",
           x: pos.x,
@@ -359,9 +400,11 @@ export class Graph {
       const nameText = truncateText(info.name, CELL.width - 24, 14);
       const hasRole = Boolean(info.roleLine);
 
+      const tone = resolveNodeTone(info.kind);
       const g = svg("g", {
         class: "node",
         "data-id": node.id,
+        "data-tone": tone,
         transform: `translate(${x} ${y})`,
         role: "button",
         tabindex: 0,

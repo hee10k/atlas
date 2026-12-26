@@ -13,7 +13,10 @@ export class AtlasMotion {
     const layer = document.createElementNS("http://www.w3.org/2000/svg", "g");
     layer.setAttribute("class", "motion-layer");
     layer.setAttribute("pointer-events", "none");
-    svg.append(layer);
+    // 선 라벨과 노드 카드 뒤쪽으로 흐르게 하여 모션 점이 글자를 가리지 않도록 한다.
+    const firstEdge = svg.querySelector("g.edge");
+    if (firstEdge) svg.insertBefore(layer, firstEdge);
+    else svg.append(layer);
     this.layer = layer;
     this.layer.style.display = enabled ? "" : "none";
     this.rebuild(null);

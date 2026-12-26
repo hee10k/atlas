@@ -32,8 +32,8 @@ export class Sequence {
       const name = bundle.elements.nodes[id]!.name;
       const g = svg("g", { class: "actor", transform: `translate(${lane(i)} 0)` });
       g.append(
-        svg("rect", { x: -70, y: 8, width: 140, height: 28, rx: 6 }),
-        svg("text", { y: 27 }, name),
+        svg("rect", { x: -72, y: 6, width: 144, height: 32, rx: 8 }),
+        svg("text", { y: 26 }, name),
         svg("line", { class: "lifeline", x1: 0, y1: HEAD, x2: 0, y2: this.size.height - 10 }),
       );
       this.root.append(g);
