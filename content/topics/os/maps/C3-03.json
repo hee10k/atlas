@@ -101,6 +101,11 @@
       "mapId": "ST-02",
       "label": "메모리 압박 · 회수 · OOM 상태 머신",
       "kind": "state"
+    },
+    {
+      "mapId": "C2-04",
+      "label": "가상 메모리 · 페이징 · 폴트 구분",
+      "kind": "graph"
     }
   ],
   "evidence": [

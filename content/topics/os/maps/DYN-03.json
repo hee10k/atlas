@@ -69,6 +69,11 @@
       "mapId": "C3-03",
       "label": "4단계 페이지 테이블 · Buddy/Slab",
       "kind": "graph"
+    },
+    {
+      "mapId": "C2-04",
+      "label": "가상 메모리 · 페이징 · 폴트 구분",
+      "kind": "graph"
     }
   ],
   "evidence": [

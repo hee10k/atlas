@@ -2037,35 +2037,35 @@
       "to": "page_table",
       "label": "주소 매핑",
       "kind": "memory",
-      "explanation": "프로세스의 독립된 가상 주소 공간을 4단계 페이지 테이블(PGD·PUD·PMD·PTE)로 해석해 대응 물리 프레임 번호(PFN)와 읽기·쓰기·실행 권한을 검증합니다."
+      "explanation": "프로세스의 독립된 가상 주소 공간은 페이지 테이블로 물리 프레임 번호와 읽기·쓰기·실행 권한을 찾습니다. CPU는 매 접근마다 이 변환을 TLB에서 먼저 찾고, TLB에 없을 때만 하드웨어가 페이지 테이블을 읽습니다."
     },
     "page_table--ram_frame": {
       "from": "page_table",
       "to": "ram_frame",
       "label": "PFN 접근",
       "kind": "hw",
-      "explanation": "Present 비트가 1인 유효한 PTE가 가리키는 실제 물리 DRAM 프레임(PFN)에 하위 12비트 오프셋을 결합해 CPU 캐시와 메모리에 직접 읽고 씁니다."
+      "explanation": "권한이 있고 데이터가 물리 메모리에 있으면 PTE가 가리키는 물리 프레임에 바로 접근합니다. 이 경로는 TLB 미스가 있어도 페이지 폴트 없이 끝날 수 있습니다."
     },
     "page_table--page_fault": {
       "from": "page_table",
       "to": "page_fault",
       "label": "매핑 부재",
       "kind": "diag",
-      "explanation": "아직 물리 프레임이 할당되지 않은 페이지(Present=0)나 fork 직후 CoW 읽기 전용 페이지에 쓰기를 시도하면 CPU가 #PF 페이지 폴트 예외를 발생시킵니다."
+      "explanation": "페이지 테이블을 읽었는데 접근 권한이 없거나 데이터가 물리 메모리에 없으면 CPU가 페이지 폴트 예외를 일으켜 커널에 처리를 넘깁니다. TLB 미스 자체는 예외가 아닙니다."
     },
     "page_fault--ram_frame": {
       "from": "page_fault",
       "to": "ram_frame",
       "label": "프레임 할당",
       "kind": "memory",
-      "explanation": "커널 폴트 핸들러가 VMA 권한을 확인한 뒤 새 물리 프레임을 할당(Minor/CoW)하거나 디스크·스왑에서 내용을 채운 뒤(Major) PTE를 유효하게 갱신합니다."
+      "explanation": "커널의 폴트 처리는 PTE 상태로 갈라집니다. PTE가 없으면 요구 페이징이나 익명 페이지 할당, present가 아니면 스왑 읽기, 쓰기 접근인데 쓰기 권한이 없으면 CoW 복사를 합니다. 저장소에서 읽지 않아도 되면 minor 폴트입니다."
     },
     "ram_frame--reclaim_oom": {
       "from": "ram_frame",
       "to": "reclaim_oom",
       "label": "여유 고갈",
       "kind": "diag",
-      "explanation": "가용 물리 프레임이 Zone의 low·min 워터마크 아래로 내려가면 kswapd 백그라운드 회수, 앱 Direct Reclaim, 최후 OOM Killer가 단계적으로 가동됩니다."
+      "explanation": "여유가 low 워터마크에 닿으면 kswapd가 비동기로 회수하고, min 워터마크에 닿으면 할당한 프로세스가 직접 회수하며 멈춥니다. 그래도 부족하면 OOM Killer가 동작합니다."
     },
     "cr3_reg--pgd_pud": {
       "from": "cr3_reg",
@@ -2857,6 +2857,27 @@
       "label": "링 정렬",
       "kind": "memory",
       "explanation": "공유 링 버퍼의 head/tail 인덱스를 캐시 라인 정렬해 경합을 줄이면 비동기 I/O 처리량이 높아집니다."
+    },
+    "va_space--tlb_cache": {
+      "from": "va_space",
+      "to": "tlb_cache",
+      "label": "TLB 조회",
+      "kind": "hw",
+      "explanation": "CPU가 가상 주소를 물리 주소로 바꿀 때 MMU는 먼저 TLB에서 변환을 찾습니다. TLB에 최근 변환 결과가 있으면 페이지 테이블을 읽지 않고 변환이 끝납니다."
+    },
+    "tlb_cache--page_table": {
+      "from": "tlb_cache",
+      "to": "page_table",
+      "label": "미스 시 워크",
+      "kind": "hw",
+      "explanation": "TLB에 변환이 없으면 하드웨어 페이지 워크가 페이지 테이블을 직접 읽어 물리 주소를 구합니다. 이것이 TLB 미스이며 예외가 아니라서 커널이 개입하지 않습니다."
+    },
+    "page_fault--page_cache": {
+      "from": "page_fault",
+      "to": "page_cache",
+      "label": "저장소 읽기",
+      "kind": "io",
+      "explanation": "파일 페이지 폴트에서 커널은 페이지 캐시에 페이지가 이미 있으면 저장소를 읽지 않고 끝냅니다. 캐시에 없으면 저장소에서 페이지를 읽어 캐시에 채운 뒤 연결하며, 이 폴트가 major 폴트입니다."
     }
   }
 }
