@@ -3,11 +3,12 @@
   "level": "detail",
   "depth": 4,
   "title": "버퍼 쓰기 (write → Dirty → fsync)",
-  "order": 17,
+  "order": 18,
   "question": "write()가 즉시 끝났는데 전원이 나가면 데이터가 유실되는 이유와 fsync()의 역할은?",
-  "summary": "일반 write()는 RAM 페이지 캐시에 데이터를 복사하고 Dirty 표시만 남긴 채 수 마이크로초 만에 반환한다. 정전에도 유실되지 않게 하려면 fsync()가 Dirty 블록과 ext4 저널 트랜잭션을 NVMe까지 커밋해야 한다.",
-  "analogy": "메모장(RAM 페이지 캐시)에 빠르게 받아 적고 접수증을 주는 것이 write(), 금고 원장(NVMe 저널)에 정식으로 옮겨 적고 자물쇠를 잠근 뒤 확인해 주는 것이 fsync()다.",
-  "detail": "버퍼드 쓰기 덕분에 일반 파일 처리량은 압도적으로 빠르지만, Dirty 페이지가 수 GiB 쌓인 상태에서 fsync()가 호출되면 jbd2 저널 커밋이 밀려 수백 밀리초 동안 스레드가 D-상태로 멈출 수 있다.",
+  "summary": "일반 write()는 VFS를 거쳐 RAM 페이지 캐시에 데이터를 복사하고 Dirty 표시만 남긴 채 수 마이크로초 만에 반환한다. 정전에도 유실되지 않게 하려면 fsync()가 VFS와 페이지 캐시의 Dirty 블록, ext4 저널 트랜잭션을 NVMe까지 커밋해야 한다.",
+  "analogy": "메모장에 빠르게 받아 적고 접수증을 주는 것이 write(), 금고 원장에 정식으로 옮겨 적고 자물쇠를 잠근 뒤 확인해 주는 것이 fsync()다.",
+  "detail": "버퍼드 쓰기 덕분에 일반 파일 처리량은 압도적으로 빠르지만, Dirty 페이지가 수 GiB 쌓인 상태에서 fsync()가 호출되면 jbd2 저널 커밋이 밀려 fsync()를 호출한 앱 스레드(db-writer)가 jbd2_log_wait_commit D-상태로 수백 밀리초 동안 멈출 수 있다.",
+  "deepNote": "fsync()는 데이터와 파일 크기·타임스탬프 메타데이터를 모두 동기화하고, fdatasync()는 파일 크기 변화가 없을 때 mtime 같은 비필수 메타데이터 저널 커밋을 생략해 DB WAL 지연을 줄인다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["app_io", "vfs_layer", "page_cache", "journal_fs", "blk_nvme"],
@@ -15,7 +16,19 @@
       { "from": "app_io", "to": "vfs_layer" },
       { "from": "vfs_layer", "to": "page_cache" },
       { "from": "page_cache", "to": "app_io" },
-      { "from": "app_io", "to": "journal_fs" },
+      {
+        "from": "app_io",
+        "to": "vfs_layer",
+        "label": "fsync 호출",
+        "explanation": "데이터베이스처럼 전원 차단에도 영속성이 필수인 워크로드가 fsync()/fdatasync()를 호출해 해당 FD의 강제 디스크 동기화를 요청한다."
+      },
+      {
+        "from": "vfs_layer",
+        "to": "page_cache",
+        "label": "Dirty 플러시",
+        "explanation": "VFS가 파일시스템의 fsync 핸들러를 호출해 대상 inode의 XArray 페이지 캐시에서 Dirty 태그가 붙은 페이지를 모두 수집해 내려보낸다."
+      },
+      { "from": "page_cache", "to": "journal_fs" },
       { "from": "journal_fs", "to": "blk_nvme" },
       { "from": "blk_nvme", "to": "app_io" }
     ]
@@ -37,17 +50,33 @@
     {
       "id": "os-dyn-05-fsync-stall",
       "label": "fsync 저널 지연",
-      "summary": "Dirty 페이지 1.8Gi가 몰려 jbd2 저널 커밋과 NVMe 플러시에 420ms가 걸린다.",
-      "statusStrip": "상태: 지연 · fsync 420ms · Dirty 1.8Gi",
-      "highlightNodes": ["app_io", "journal_fs"],
+      "summary": "Dirty 페이지 1.8GiB가 몰려 jbd2 저널 커밋과 NVMe 플러시에 420ms가 걸리며, fsync() 호출 스레드(db-writer)가 jbd2_log_wait_commit에서 대기한다.",
+      "statusStrip": "상태: 지연 · fsync 420ms · Dirty 1.8GiB",
+      "highlightNodes": ["app_io", "vfs_layer", "page_cache", "journal_fs"],
       "faultNodes": ["blk_nvme"],
       "faultBadges": { "blk_nvme": "420ms" },
-      "terminal": "$ strace -T -e trace=fsync ./db_commit\nfsync(4) = 0 <0.420188>\n$ ps -eo pid,stat,wchan:20,comm | grep jbd2\n 2109 D    jbd2_log_wait_commit jbd2/nvme0n1",
+      "terminal": "$ strace -T -e trace=fsync ./db_commit\nfsync(4) = 0 <0.420188>\n$ ps -eLo pid,tid,stat,wchan:22,comm | awk '$3 ~ /^D/'\n 2104  2104 Dl   jbd2_log_wait_commit   db-writer\n  418   418 D    io_schedule            jbd2/nvme0n1p2",
       "diff": [
         { "field": "fsync 지연", "before": "0.8ms", "after": "420ms", "changed": true },
-        { "field": "Dirty 크기", "before": "24Mi", "after": "1.8Gi", "changed": true }
+        { "field": "Dirty 크기", "before": "24MiB", "after": "1.8GiB", "changed": true }
       ],
       "nextCheck": "블록 I/O · NVMe SQ/CQ 지도(C4-02)에서 하위 큐 포화 여부를 함께 점검한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "일반 버퍼드 write() 호출이 12마이크로초 만에 성공(0 이상) 반환되었는데 직후 갑작스러운 전원 차단 시 데이터가 사라질 수 있는 이유와 영속성 보장 방법은?",
+    "choices": [
+      "write()는 디스크에 쓰지 않고 파일의 dentry 이름만 갱신하므로 rm을 호출하기 전에는 저장되지 않는다",
+      "write()는 NVMe 드라이버의 Completion Queue가 가득 차면 자동으로 데이터를 폐기하고 성공을 반환한다",
+      "write()가 반환된 뒤 프로세스가 SIGTERM을 받아야만 커널이 블록 계층에 쓰기 요청을 제출한다",
+      "write()는 RAM 페이지 캐시에 Dirty로 복사만 하고 끝나므로 fsync()로 저널·디스크 커밋을 마쳐야 한다"
+    ],
+    "answer": 3,
+    "choiceExplanations": [
+      "오답: write()는 실제 데이터를 페이지 캐시에 복사하며, dentry 이름만 갱신하는 동작이 아니다.",
+      "오답: NVMe 큐가 가득 차면 데이터를 버리는 게 아니라 blk_mq_get_tag에서 D-상태로 대기한다.",
+      "오답: 백그라운드 flusher 스레드가 주기·임계치에 따라 비동기로 내려보내며 SIGTERM과 무관하다.",
+      "정답: 일반 write()는 휘발성 RAM 페이지 캐시에 Dirty 표시만 남기고 즉시 반환되므로, 전원 차단 내구성을 얻으려면 fsync()/fdatasync()로 저널과 NVMe 플러시까지 완료해야 한다."
+    ]
+  }
 }

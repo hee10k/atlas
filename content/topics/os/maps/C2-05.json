@@ -6,7 +6,7 @@
   "order": 6,
   "question": "write()는 빠른데 fsync()만 느려지고, 파일을 지워도 디스크가 비지 않는 이유는 무엇인가요?",
   "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재된다. 일반 write()는 Dirty 페이지만 만들고 즉시 반환하며, 내구성이 필요할 때 fsync()가 ext4 저널과 blk-mq 큐를 거쳐 NVMe까지 커밋한다.",
-  "analogy": "write()는 택배를 아파트 경비실(페이지 캐시)에 맡기고 바로 돌아오는 것이고, fsync()는 택배 트럭이 목적지 창고(NVMe)에 도착해 영수증(저널 커밋)을 찍을 때까지 기다리는 것이다.",
+  "analogy": "write()는 택배를 아파트 경비실에 맡기고 바로 돌아오는 것이고, fsync()는 택배 트럭이 목적지 창고에 도착해 정식 수령증을 찍을 때까지 기다리는 것이다.",
   "detail": "파일 삭제(rm)는 디렉터리 이름(dentry)과 inode의 링크 수(nlink)만 0으로 줄인다. 프로세스가 여전히 FD를 열어 두고 있으면 inode 참조 카운트가 살아 있어 디스크 공간이 풀리지 않으므로 lsof +L1으로 미해제 FD를 찾아야 한다.",
   "diagram": {
     "kind": "graph",
@@ -29,7 +29,7 @@
       "id": "os-c2-05-buffered",
       "label": "버퍼링 정상 쓰기",
       "summary": "write()는 페이지 캐시에 Dirty로 복사된 뒤 반환되고 저널·블록 계층이 비동기 병합한다.",
-      "statusStrip": "상태: 정상 · Dirty 96Mi · NVMe 지연 1.6ms",
+      "statusStrip": "상태: 정상 · Dirty 96MiB · NVMe 지연 1.6ms",
       "highlightNodes": ["app_io", "vfs_layer", "page_cache", "journal_fs", "blk_nvme"],
       "highlightEdges": ["app_io--vfs_layer", "vfs_layer--page_cache", "page_cache--journal_fs", "journal_fs--blk_nvme"],
       "terminal": "$ grep -E 'Dirty|Writeback' /proc/meminfo\nDirty:             98304 kB\nWriteback:          4096 kB",
@@ -40,7 +40,7 @@
       "label": "삭제된 열린 파일",
       "summary": "rm으로 디렉터리 항목은 사라졌지만 프로세스 FD가 살아 있어 inode 블록이 해제되지 않는다.",
       "statusStrip": "상태: 경고 · df 98% · lsof +L1 미해제 FD 발견",
-      "highlightNodes": ["app_io", "vfs_layer"],
+      "highlightNodes": ["app_io"],
       "highlightEdges": ["app_io--vfs_layer"],
       "faultNodes": ["vfs_layer"],
       "faultBadges": { "vfs_layer": "FD 점유" },
@@ -53,13 +53,19 @@
     }
   ],
   "quiz": {
-    "question": "/var/log에서 40GB 로그 파일을 rm으로 삭제했는데 df -h 사용률은 여전히 98%이고 du 합계는 작다. 가장 먼저 실행해 원인을 확인해야 할 명령은?",
+    "question": "/var/log에서 40GiB 로그 파일을 rm으로 삭제했는데 df -h 사용률은 여전히 98%이고 du 합계는 작다. 가장 먼저 실행해 원인을 확인해야 할 명령은?",
     "choices": [
-      "sync 명령을 여러 번 실행해 페이지 캐시를 비운다",
-      "lsof +L1 로 삭제되었지만 프로세스 FD가 여전히 열려 있는 (deleted) 파일을 찾는다",
-      "vmstat 1 로 CPU 런큐 길이를 확인한다",
-      "free -h 로 익명 메모리를 확인한다"
+      "sync 명령을 여러 번 반복 실행해 커널 페이지 캐시에 남은 Dirty 블록을 즉시 디스크로 비운다",
+      "vmstat 1 5 를 실행해 CPU 실행 대기(r)와 인터럽트 불가 I/O 대기(b) 스레드 개수를 측정한다",
+      "free -h 와 /proc/meminfo 를 비교해 익명 RSS 메모리가 디스크 공간을 점유하고 있는지 확인한다",
+      "lsof +L1 로 링크 수가 0이지만 FD가 아직 열려 있는 (deleted) 파일을 찾는다"
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "오답: sync는 Dirty 페이지를 디스크에 반영할 뿐, 열린 FD 때문에 유지되는 inode 데이터 블록을 해제하지 못한다.",
+      "오답: vmstat은 CPU·메모리·스왑 추이를 보여 줄 뿐 삭제 후 열린 파일 핸들을 식별할 수 없다.",
+      "오답: free -h는 RAM 사용량 도구이므로 /var/log 블록 파일시스템의 df/du 불일치 원인을 찾지 못한다.",
+      "정답: rm은 디렉터리 링크(nlink)만 0으로 만들며, 프로세스가 FD를 닫기 전까지 블록이 해제되지 않으므로 lsof +L1로 점유 프로세스를 찾는다."
+    ]
   }
 }

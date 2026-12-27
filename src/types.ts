@@ -2,6 +2,8 @@ export type Level = "context" | "container" | "component" | "detail";
 
 export type ViewMode = "map" | "book";
 
+export type DepthLens = "beginner" | "practitioner" | "expert";
+
 /** 주제별 유연한 추상화 계층 정의 (N-단계 깊이 지원). */
 export interface LayerMeta {
   depth: number;
@@ -65,6 +67,7 @@ export interface StateNode {
   detail?: string;
   example?: string;
   pitfall?: string;
+  deepNote?: string;
 }
 
 export interface StateTransition {
@@ -96,6 +99,7 @@ export interface AnatomyItem {
   detail?: string;
   example?: string;
   pitfall?: string;
+  deepNote?: string;
 }
 
 export interface AnatomyGroup {
@@ -122,6 +126,8 @@ export interface Quiz {
   question: string;
   choices: string[];
   answer: number;
+  /** 각 보기별 교정 해설 (선택). 오답 선택 시 왜 틀렸는지, 정답 선택 시 왜 맞는지 즉시 설명한다. */
+  choiceExplanations?: string[];
 }
 
 export interface EvidenceDiffRow {
@@ -153,6 +159,9 @@ export interface BookSection {
   focusNode?: string;
   caseId?: string;
   callout?: string;
+  /** 10초 예측 질문 (POE 교수법, 선택). */
+  predictQuestion?: string;
+  predictHint?: string;
 }
 
 export interface BookChapter {
@@ -160,6 +169,10 @@ export interface BookChapter {
   part: string;
   title: string;
   question: string;
+  /** 선행 조직자: 학습 목표, 선수 개념, 예상 강의 시간(분). */
+  learningObjectives?: string[];
+  prerequisites?: string[];
+  durationMin?: number;
   sections: BookSection[];
 }
 
@@ -176,6 +189,7 @@ export interface Map {
   summary: string;
   analogy?: string;
   detail?: string;
+  deepNote?: string;
   diagram: GraphDiagram | SequenceDiagram | StateDiagram | AnatomyDiagram;
   relatedViews?: RelatedView[];
   evidence?: EvidenceCase[];
@@ -191,6 +205,7 @@ export interface NodeInfo {
   detail?: string;
   example?: string;
   pitfall?: string;
+  deepNote?: string;
   related: string[];
 }
 

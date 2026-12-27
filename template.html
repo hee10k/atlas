@@ -42,6 +42,13 @@
           <button type="button" data-mode="book" aria-pressed="false"></button>
         </div>
         <span class="hud-sep" aria-hidden="true"></span>
+        <div id="depth-switch" role="group" aria-label="학습 깊이 렌즈">
+          <button type="button" data-depth="beginner" aria-pressed="false" title="입문: 일상 비유와 핵심 요약 중심">입문</button>
+          <button type="button" data-depth="practitioner" aria-pressed="true" title="실무: 동작 원리·CLI·장애 사례 균형">실무</button>
+          <button type="button" data-depth="expert" aria-pressed="false" title="심화: 커널 자료구조·RFC·트레이드오프 전면">심화</button>
+        </div>
+        <span class="hud-sep" aria-hidden="true"></span>
+        <button id="lecture-toggle" type="button" class="hud-icon-btn" aria-label="강의 모드 전환" aria-pressed="false" title="강의·프레젠테이션 모드 (P)"></button>
         <button id="search-open" type="button" class="hud-icon-btn" aria-label="개념 검색" title="개념 검색 (/)"></button>
         <button id="theme-toggle" type="button" class="hud-icon-btn" aria-label="다크 모드 전환" aria-pressed="false" title="다크 모드 전환"></button>
         <div class="settings-wrap">
@@ -50,11 +57,26 @@
             <p class="popover-title">지도 탐색 설정</p>
             <label class="toggle-row"><input type="checkbox" id="opt-zoom-drill"> <span>휠 확대·축소로 추상화 레이어 이동</span></label>
             <label class="toggle-row"><input type="checkbox" id="opt-motion"> <span>연결선 라이브 모션 패킷</span></label>
-            <p class="popover-hint">단축키: <code>M</code> 트리 · <code>I</code> 해설 · <code>/</code> 검색 · <code>Backspace</code> 상위</p>
+            <p class="popover-hint">단축키: <code>M</code> 트리 · <code>I</code> 해설 · <code>/</code> 검색 · <code>P</code> 강의 · <code>D</code> 펜 · <code>Backspace</code> 상위</p>
           </div>
         </div>
         <button id="detail-open" type="button" class="hud-pill-btn accent-soft" aria-controls="sidebar" aria-expanded="false" title="해설 인스펙터 (I)"></button>
       </div>
+    </div>
+
+    <div id="lecture-bar" class="hud-island" hidden role="toolbar" aria-label="강의 화이트보드 도구">
+      <span class="lecture-badge">강의 모드</span>
+      <button id="wb-pen" type="button" class="hud-pill-btn" aria-pressed="false" title="화이트보드 펜 켜기/끄기 (D)"></button>
+      <div class="wb-colors" role="group" aria-label="펜 색상">
+        <button type="button" class="wb-swatch" data-color="#ef4444" aria-pressed="true" aria-label="빨간 펜" style="--swatch:#ef4444"></button>
+        <button type="button" class="wb-swatch" data-color="#f59e0b" aria-pressed="false" aria-label="주황 펜" style="--swatch:#f59e0b"></button>
+        <button type="button" class="wb-swatch" data-color="#0d9488" aria-pressed="false" aria-label="청록 펜" style="--swatch:#0d9488"></button>
+      </div>
+      <button id="wb-clear" type="button" class="hud-icon-btn" aria-label="필기 지우기" title="필기 지우기 (C)"></button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button id="lecture-prev" type="button" class="hud-pill-btn" title="이전 사례/단계 (←)">← 이전</button>
+      <button id="lecture-next" type="button" class="hud-pill-btn" title="다음 사례/단계 (→)">다음 →</button>
+      <button id="lecture-exit" type="button" class="hud-pill-btn" title="강의 모드 종료 (P)">종료</button>
     </div>
 
     <div id="hud-bottom">
@@ -81,12 +103,17 @@
 
       <div id="hud-bottom-right" aria-label="지도 줌 및 미니맵">
         <div id="minimap" class="hud-island" aria-label="지도 미니맵" hidden></div>
-        <div id="zoom-controls" class="hud-island" role="group" aria-label="확대·축소">
-          <button id="zoom-out" type="button" class="hud-icon-btn" aria-label="축소" title="축소"></button>
-          <button id="zoom-fit" type="button" class="zoom-pct-btn" aria-label="화면 맞춤" title="화면 맞춤 (0)">100%</button>
-          <button id="zoom-in" type="button" class="hud-icon-btn" aria-label="확대" title="확대"></button>
-          <span class="hud-sep" aria-hidden="true"></span>
-          <button id="motion-toggle" type="button" class="hud-icon-btn" aria-pressed="true" aria-label="모션 토글" title="모션 일시정지"></button>
+        <div class="legend-wrap">
+          <div id="legend-popover" class="floating-popover legend-popover" role="region" aria-label="지도 기호 범례" hidden></div>
+          <div id="zoom-controls" class="hud-island" role="group" aria-label="확대·축소">
+            <button id="legend-open" type="button" class="hud-icon-btn" aria-label="지도 범례" aria-controls="legend-popover" aria-expanded="false" title="기호 범례"></button>
+            <span class="hud-sep" aria-hidden="true"></span>
+            <button id="zoom-out" type="button" class="hud-icon-btn" aria-label="축소" title="축소"></button>
+            <button id="zoom-fit" type="button" class="zoom-pct-btn" aria-label="화면 맞춤" title="화면 맞춤 (0)">100%</button>
+            <button id="zoom-in" type="button" class="hud-icon-btn" aria-label="확대" title="확대"></button>
+            <span class="hud-sep" aria-hidden="true"></span>
+            <button id="motion-toggle" type="button" class="hud-icon-btn" aria-pressed="true" aria-label="모션 토글" title="모션 일시정지"></button>
+          </div>
         </div>
       </div>
     </div>

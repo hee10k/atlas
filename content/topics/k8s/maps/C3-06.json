@@ -90,42 +90,25 @@
         "to": "wk_sandbox"
       },
       {
-        "from": "cri",
-        "to": "wk_task"
-      },
-      {
         "from": "wk_sandbox",
         "to": "wk_ns"
       },
       {
         "from": "wk_task",
+        "to": "wk_cgroup"
+      },
+      {
+        "from": "cri",
         "to": "wk_runc"
       },
       {
-        "from": "wk_task",
-        "to": "wk_cgroup"
+        "from": "wk_runc",
+        "to": "wk_task"
       }
     ]
   },
-  "analogy": "자재 창고(이미지 저장소)에서 레이어를 꺼내 작업대(스냅샷)를 깔고, 사무실 골조(샌드박스)를 세운 뒤 저수준 시동 장치(runc)로 커널 격리(네임스페이스·cgroup)를 걸어 기계를 돌리는 과정과 같다.",
+  "analogy": "자재 창고에서 부품을 꺼내 작업대를 깔고, 사무실 골조를 세운 뒤 안전 잠금장치를 걸어 실제 기계를 가동하는 과정과 같다.",
   "detail": "kubelet은 구체적인 컨테이너 실행 방식을 몰라도 표준 CRI(gRPC)만 호출한다. containerd나 CRI-O 같은 고수준 런타임이 이미지 관리와 OverlayFS 스냅샷, 샌드박스를 조율하고 실제 리눅스 프로세스 생성과 커널 격리 적용은 OCI 런타임(runc)에 위임한다.",
-  "relatedViews": [
-    {
-      "mapId": "ANAT-01",
-      "label": "Pod 샌드박스 · 선언 구조 해부도",
-      "kind": "anatomy"
-    },
-    {
-      "mapId": "ST-01",
-      "label": "Pod 수명주기와 장애 상태 머신",
-      "kind": "state"
-    },
-    {
-      "mapId": "DYN-04",
-      "label": "컨테이너 시작과 헬스 검사 순서도",
-      "kind": "sequence"
-    }
-  ],
   "question": "kubelet의 CRI 요청을 받은 containerd는 이미지 레이어, OverlayFS 스냅샷, Pause 샌드박스, runc를 어떤 순서로 조립하나요?",
   "evidence": [
     {
@@ -151,8 +134,8 @@
         "wk_snapshot--wk_task",
         "cri--wk_sandbox",
         "wk_sandbox--wk_ns",
-        "cri--wk_task",
-        "wk_task--wk_runc",
+        "cri--wk_runc",
+        "wk_runc--wk_task",
         "wk_task--wk_cgroup"
       ],
       "terminal": "$ crictl pods --name api-1\nPOD ID        CREATED        STATE   NAME    NAMESPACE\n9f2b1c4d8e1a  2 minutes ago  Ready   api-1   prod\n\n$ crictl ps --pod 9f2b1c4d8e1a\nCONTAINER     IMAGE         STATE     NAME\n4a8d2f1c9b0e  api:1.5.0     Running   app",
@@ -161,8 +144,8 @@
     {
       "id": "c3-06-runc-fail",
       "label": "runc 컨테이너 실행 명령 오류",
-      "summary": "이미지 Pull과 OverlayFS 스냅샷 준비는 끝났지만 존재하지 않는 실행 바이너리나 권한 문제로 runc 프로세스 생성이 실패하면 RunContainerError가 발생한다.",
-      "statusStrip": "상태: 장애 · StartError · runc exec 파일 없음",
+      "summary": "이미지 Pull과 OverlayFS 스냅샷 준비는 끝났지만 존재하지 않는 실행 바이너리나 권한 문제로 runc 컨테이너 생성이 실패하면 CreateContainerError가 발생한다.",
+      "statusStrip": "상태: 장애 · CreateContainerError · runc exec 파일 없음",
       "highlightNodes": [
         "kubelet",
         "cri",
@@ -172,8 +155,8 @@
       ],
       "highlightEdges": [
         "kubelet--cri",
-        "cri--wk_task",
-        "wk_task--wk_runc"
+        "cri--wk_runc",
+        "wk_runc--wk_task"
       ],
       "faultNodes": [
         "wk_task",
@@ -202,13 +185,27 @@
     }
   ],
   "quiz": {
-    "question": "Kubernetes 워커 노드에서 kubelet이 containerd와 통신해 Pod 샌드박스와 컨테이너를 제어할 때 사용하는 표준 인터페이스와, 실제 리눅스 프로세스·네임스페이스 생성을 맡는 저수준 OCI 런타임 조합은?",
+    "question": "워커 노드에서 kubelet이 containerd와 통신해 Pod 샌드박스와 컨테이너를 제어할 때 사용하는 표준 인터페이스와, 실제 리눅스 프로세스·네임스페이스 생성을 맡는 저수준 OCI 런타임 조합은 무엇인가?",
     "choices": [
-      "CNI / kube-proxy",
-      "CSI / external-attacher",
-      "CRI (gRPC) / runc",
-      "OIDC / CoreDNS"
+      "CNI (네트워크 플러그인) / kube-proxy",
+      "CSI (스토리지 플러그인) / external-attacher",
+      "OIDC (외부 인증 프로토콜) / CoreDNS",
+      "CRI (gRPC 표준 인터페이스) / runc"
     ],
-    "answer": 2
-  }
+    "answer": 3,
+    "choiceExplanations": [
+      "오답이다. CNI와 kube-proxy는 Pod 네트워크 인터페이스 연결과 Service 패킷 전달 규칙을 담당하는 네트워크 계층 요소다.",
+      "오답이다. CSI와 external-attacher는 영구 볼륨 생성과 노드 연결을 담당하는 스토리지 계층 요소다.",
+      "오답이다. OIDC는 API 사용자 인증 방식이고 CoreDNS는 클러스터 내부 이름 풀이를 담당하는 DNS 서버다.",
+      "정답이다. kubelet은 CRI gRPC로 containerd 같은 고수준 런타임을 호출하고, 실제 리눅스 격리 프로세스 생성은 OCI 런타임 runc가 수행한다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-05",
+      "label": "kubelet의 내부 구성",
+      "kind": "graph"
+    }
+  ],
+  "deepNote": "containerd는 CRI 요청마다 독립된 containerd-shim-runc-v2 프로세스를 띄워 runc 실행 후 컨테이너의 stdio와 종료 코드를 대리 유지하므로, containerd 데몬 업그레이드·재시작 중에도 실행 중인 워크로드가 중단되지 않는다."
 }

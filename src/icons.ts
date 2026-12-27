@@ -20,7 +20,7 @@ export function resolveNodeGlyph(kind: string, nodeId = ""): NodeGlyph {
   if (k === "외부" || k === "외부 시스템" || k === "client" || k === "앱" || id.includes("user") || id.includes("client") || id.includes("operator")) {
     return "user";
   }
-  if (k === "security" || k === "보안" || k === "정책" || k === "트랩" || k === "abi" || k === "진입점" || id.includes("firewall") || id.includes("rbac") || id.includes("policy")) {
+  if (k === "security" || k === "보안" || k === "정책" || k === "보안 정책" || k === "트랩" || k === "abi" || k === "진입점" || id.includes("firewall") || id.includes("rbac") || id.includes("policy")) {
     return "shield";
   }
   if (
@@ -48,7 +48,7 @@ export function resolveNodeGlyph(kind: string, nodeId = ""): NodeGlyph {
     return "cluster";
   }
   if (
-    k === "스케줄러" || k === "스케줄" || k === "동기화" || k === "락" || k === "큐" ||
+    k === "스케줄러" || k === "스케줄" || k === "컨트롤러" || k === "동기화" || k === "락" || k === "큐" ||
     k === "rb 트리" || k === "구조체" || k === "pcb" || id.includes("controller") || id.includes("scheduler") || id.includes("apiserver")
   ) {
     return "control";
@@ -139,7 +139,13 @@ export type UiIconName =
   | "sim"
   | "book"
   | "star"
-  | "starFill";
+  | "starFill"
+  | "present"
+  | "pen"
+  | "trash"
+  | "copy"
+  | "check"
+  | "info";
 
 const UI_ICON_PATHS: Record<UiIconName, string> = {
   tree: `<path d="M4 5h4M4 11h4M8 5v6M8 8h4M12 6h4v4h-4zM12 12h4v4h-4zM4 3h4v4H4z"/>`,
@@ -162,6 +168,12 @@ const UI_ICON_PATHS: Record<UiIconName, string> = {
   book: `<path d="M3.5 4.8A2.2 2.2 0 0 1 5.7 3.5H10v13H5.7a2.2 2.2 0 0 0-2.2 1.3V4.8ZM16.5 4.8A2.2 2.2 0 0 0 14.3 3.5H10v13h4.3a2.2 2.2 0 0 1 2.2 1.3V4.8Z"/>`,
   star: `<path d="m10 3.3 2 4.1 4.5.6-3.3 3.2.8 4.5L10 13.5l-4 2.2.8-4.5L3.5 8l4.5-.6 2-4.1Z"/>`,
   starFill: `<path d="m10 3.3 2 4.1 4.5.6-3.3 3.2.8 4.5L10 13.5l-4 2.2.8-4.5L3.5 8l4.5-.6 2-4.1Z" fill="currentColor"/>`,
+  present: `<rect x="3" y="4" width="14" height="9.5" rx="1.8"/><path d="M10 13.5V17M7 17h6"/>`,
+  pen: `<path d="M13.8 3.8 16.2 6.2 7.4 15 4 16l1-3.4 8.8-8.8Z"/>`,
+  trash: `<path d="M4.5 6h11M8 6V4.2h4V6M6.2 6l.7 10.2h6.2l.7-10.2"/>`,
+  copy: `<rect x="7" y="7" width="9" height="9" rx="1.8"/><path d="M13 7V5.2A1.2 1.2 0 0 0 11.8 4H5.2A1.2 1.2 0 0 0 4 5.2v6.6A1.2 1.2 0 0 0 5.2 13H7"/>`,
+  check: `<path d="m4.5 10.5 3.5 3.5 7.5-7.5"/>`,
+  info: `<circle cx="10" cy="10" r="6.8"/><path d="M10 9.2v4.3M10 6.8h.01"/>`,
 };
 
 /** HTML 버튼 내부에 넣을 20x20 벡터 SVG 아이콘 엘리먼트를 만든다. */

@@ -1,36 +1,55 @@
+import type { DepthLens } from "./types.ts";
+
+export type MasteryStatus = "done" | "review";
+
 export interface Settings {
   dark: boolean;
   zoomDrill: boolean;
   motion?: boolean;
   pinnedInspector?: boolean;
+  depthLens: DepthLens;
 }
 
 const KEY = "atlas";
-const DEFAULT_SETTINGS: Settings = { dark: false, zoomDrill: true, pinnedInspector: false };
+const DEFAULT_SETTINGS: Settings = { dark: false, zoomDrill: true, pinnedInspector: false, depthLens: "practitioner" };
 
 interface Stored {
   read: string[];
   marks: string[];
+  mastery: Record<string, MasteryStatus>;
+  wrongQuizzes: string[];
   settings: Settings;
   lastTopic?: string;
 }
 
+function isDepthLens(v: unknown): v is DepthLens {
+  return v === "beginner" || v === "practitioner" || v === "expert";
+}
+
 function load(): Stored {
-  const fallback: Stored = { read: [], marks: [], settings: { ...DEFAULT_SETTINGS } };
+  const fallback: Stored = { read: [], marks: [], mastery: {}, wrongQuizzes: [], settings: { ...DEFAULT_SETTINGS } };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fallback;
-    // 저장된 값이 JSON이라도 모양이 다를 수 있다. 글자열만 남기고 설정은 참·거짓만 받는다.
     const data = JSON.parse(raw) as Partial<Stored> | null;
     const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
     const rawSettings = (data?.settings ?? {}) as Record<string, unknown>;
-    const flag = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
+    const flag = (v: unknown, def: boolean): boolean => (typeof v === "boolean" ? v : def);
+    const mastery: Record<string, MasteryStatus> = {};
+    if (data?.mastery && typeof data.mastery === "object") {
+      for (const [k, v] of Object.entries(data.mastery)) {
+        if (v === "done" || v === "review") mastery[k] = v;
+      }
+    }
     return {
       read: strings(data?.read),
       marks: strings(data?.marks),
+      mastery,
+      wrongQuizzes: strings(data?.wrongQuizzes),
       settings: {
         dark: flag(rawSettings.dark, DEFAULT_SETTINGS.dark),
         zoomDrill: flag(rawSettings.zoomDrill, DEFAULT_SETTINGS.zoomDrill),
+        depthLens: isDepthLens(rawSettings.depthLens) ? rawSettings.depthLens : DEFAULT_SETTINGS.depthLens,
         ...(typeof rawSettings.motion === "boolean" ? { motion: rawSettings.motion } : {}),
         ...(typeof rawSettings.pinnedInspector === "boolean" ? { pinnedInspector: rawSettings.pinnedInspector } : {}),
       },
@@ -70,6 +89,27 @@ export const store = {
     state.marks = state.marks.includes(key) ? state.marks.filter((k) => k !== key) : [...state.marks, key];
     save();
     return state.marks.includes(key);
+  },
+  mastery(key: string): MasteryStatus | null {
+    return state.mastery[key] ?? null;
+  },
+  setMastery(key: string, status: MasteryStatus | null): void {
+    if (status === null) delete state.mastery[key];
+    else state.mastery[key] = status;
+    save();
+  },
+  recordQuizResult(key: string, correct: boolean): void {
+    const has = state.wrongQuizzes.includes(key);
+    if (correct && has) {
+      state.wrongQuizzes = state.wrongQuizzes.filter((k) => k !== key);
+      save();
+    } else if (!correct && !has) {
+      state.wrongQuizzes = [...state.wrongQuizzes, key];
+      save();
+    }
+  },
+  isWrongQuiz(key: string): boolean {
+    return state.wrongQuizzes.includes(key);
   },
   settings(): Settings {
     return { ...state.settings };

@@ -6,8 +6,9 @@
   "order": 24,
   "question": "파일시스템의 블록 요청(bio)은 blk-mq와 NVMe Submission/Completion 큐, DMA를 거쳐 어떻게 완료되나요?",
   "summary": "파일시스템이 만든 struct bio는 코어별 소프트웨어 큐(ctx)와 I/O 스케줄러를 거쳐 하드웨어 큐(hctx)에서 태그를 받은 뒤, NVMe Submission Queue와 Doorbell을 통해 PCIe DMA로 전송되고 Completion Queue + MSI-X 인터럽트로 완료된다.",
-  "analogy": "각 층 우편함(Per-CPU SW 큐) -> 물류 배차(I/O 스케줄러) -> 상차 도크(HW 큐) -> 주방 주문 벨(NVMe Doorbell) -> 자동 컨베이어(DMA) -> 완료 문자 알림(CQ + MSI-X)으로 이어지는 초고속 배송 파이프라인이다.",
-  "detail": "blk-mq(Multi-Queue Block Layer)는 과거 단일 전역 큐 락 병목을 없애기 위해 코어별 소프트웨어 큐와 NVMe 다중 하드웨어 큐를 분리했다. 요청 태그(nr_requests)가 소진되거나 SSD 응답이 지연되면 I/O를 요청한 스레드들이 모두 D-상태에 머물며 Load Average가 급등한다.",
+  "analogy": "각 층 우편함 -> 물류 배차 관리자 -> 상차 도크 -> 주방 주문 벨 -> 자동 컨베이어 -> 완료 문자 알림으로 이어지는 초고속 배송 파이프라인이다.",
+  "detail": "blk-mq(Multi-Queue Block Layer)는 과거 단일 전역 큐 락 병목을 없애기 위해 코어별 소프트웨어 큐와 NVMe 다중 하드웨어 큐를 분리했다. 요청 태그(nr_requests)가 소진되거나 SSD 응답이 지연되면 I/O를 요청한 스레드들이 모두 D-상태에 머물며 Load Average가 급등한다. 고속 NVMe에서 스케줄러를 none으로 두면 I/O 스케줄러 단계를 우회해 직결할 수 있다.",
+  "deepNote": "Little's Law(L = lambda * W)에 따라 iostat의 평균 큐 깊이(aqu-sz)는 초당 요청 수(r/s, w/s)와 평균 대기 시간(r_await, w_await)의 곱과 일치하며, 태그 고갈 시 스레드는 sbitmap 대기 큐(blk_mq_get_tag)에서 D-상태로 멈춘다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -41,38 +42,44 @@
     {
       "id": "os-c4-02-healthy",
       "label": "NVMe 정상 다중 큐 처리",
-      "summary": "스케줄러가 none으로 설정된 NVMe에서 평균 큐 깊이(aqu-sz) 2.1, 지연(await) 0.4ms로 쾌적하게 처리된다.",
-      "statusStrip": "상태: 정상 · scheduler=none · await 0.4ms · aqu-sz 2.1",
+      "summary": "읽기 마감 보장을 위해 mq-deadline 스케줄러를 켠 NVMe에서 평균 큐 깊이(aqu-sz) 2.23, 지연(await) 0.32~0.48ms로 쾌적하게 처리된다.",
+      "statusStrip": "상태: 정상 · scheduler=mq-deadline · await 0.4ms · aqu-sz 2.23",
       "highlightNodes": ["blk_bio", "blk_sw_q", "blk_iosched", "blk_hw_q", "nvme_sq", "nvme_dma", "nvme_cq"],
       "highlightEdges": ["blk_bio--blk_sw_q", "blk_sw_q--blk_iosched", "blk_iosched--blk_hw_q", "blk_hw_q--nvme_sq", "nvme_sq--nvme_dma", "nvme_dma--nvme_cq", "nvme_cq--blk_bio"],
-      "terminal": "$ cat /sys/block/nvme0n1/queue/scheduler\n[none] mq-deadline kyber bfq\n$ iostat -xz 1 1 /dev/nvme0n1\nDevice    r/s     w/s   r_await w_await  aqu-sz  %util\nnvme0n1  4200    1850      0.32    0.48    2.10  18.40",
+      "terminal": "$ cat /sys/block/nvme0n1/queue/scheduler\nnone [mq-deadline] kyber bfq\n$ iostat -xz -y 1 1 /dev/nvme0n1\nDevice    r/s     w/s   r_await w_await  aqu-sz  %util\nnvme0n1  4200    1850      0.32    0.48    2.23  18.40",
       "nextCheck": "NVMe 큐 포화 사례에서 aqu-sz와 await이 치솟을 때 어떤 계층이 막히는지 비교한다."
     },
     {
       "id": "os-c4-02-qd-full",
       "label": "NVMe 큐 포화 & 태그 고갈",
-      "summary": "대량 동기 쓰기와 SSD 가비지 컬렉션 지연으로 aqu-sz가 128까지 차고 w_await이 85ms로 폭증하며 스레드가 D-상태로 쌓인다.",
-      "statusStrip": "상태: 포화 · aqu-sz 128 · w_await 85ms · blk_mq_get_tag 대기",
-      "highlightNodes": ["blk_bio", "blk_sw_q", "blk_hw_q", "nvme_sq"],
-      "highlightEdges": ["blk_hw_q--nvme_sq", "nvme_sq--nvme_dma"],
+      "summary": "대량 동기 쓰기와 SSD 가비지 컬렉션 지연으로 w/s=1450, w_await=88ms, aqu-sz=128.00(Little's Law 일치)까지 포화되며 스레드가 D-상태로 쌓인다.",
+      "statusStrip": "상태: 포화 · aqu-sz 128 · w_await 88ms · blk_mq_get_tag 대기",
+      "highlightNodes": ["blk_bio", "blk_sw_q", "blk_iosched", "nvme_sq"],
+      "highlightEdges": ["blk_bio--blk_sw_q", "blk_sw_q--blk_iosched", "blk_iosched--blk_hw_q", "blk_hw_q--nvme_sq", "nvme_sq--nvme_dma"],
       "faultNodes": ["blk_hw_q", "nvme_dma"],
-      "faultBadges": { "blk_hw_q": "태그 고갈", "nvme_dma": "85ms 지연" },
-      "terminal": "$ iostat -xz 1 1 /dev/nvme0n1\nDevice    r/s     w/s   r_await w_await  aqu-sz  %util\nnvme0n1   310   11200     42.10   85.40  128.00  99.80\n$ ps -eo pid,stat,wchan:22,comm | grep ' D ' | head -n 3\n 2104 D    blk_mq_get_tag         db-writer\n 2108 D    io_schedule            db-writer",
+      "faultBadges": { "blk_hw_q": "태그 고갈", "nvme_dma": "88ms 지연" },
+      "terminal": "$ iostat -xz -y 1 1 /dev/nvme0n1\nDevice    r/s     w/s   r_await w_await  aqu-sz  %util\nnvme0n1    10    1450     40.00   88.00  128.00  99.80\n$ ps -eLo pid,tid,stat,wchan:22,comm | awk '$3 ~ /^D/' | head -n 3\n 2104  2104 Dl   blk_mq_get_tag         db-writer\n 2104  2108 Dl   io_schedule            db-writer",
       "diff": [
-        { "field": "w_await", "before": "0.48ms", "after": "85.40ms", "changed": true },
-        { "field": "평균 큐 깊이 (aqu-sz)", "before": "2.10", "after": "128.00 (포화)", "changed": true }
+        { "field": "w_await", "before": "0.48ms", "after": "88.00ms", "changed": true },
+        { "field": "평균 큐 깊이 (aqu-sz)", "before": "2.23", "after": "128.00 (포화)", "changed": true }
       ],
       "nextCheck": "write -> fsync 시퀀스(DYN-05)로 이동해 저널 커밋과 Dirty 플러시 흐름을 함께 점검한다."
     }
   ],
   "quiz": {
-    "question": "iostat -xz 1 출력에서 NVMe 장치의 aqu-sz(평균 큐 깊이)가 128까지 차고 w_await이 85ms로 치솟았으며, ps wchan에서 다수 스레드가 blk_mq_get_tag에 D-상태로 묶여 있다. 가장 정확한 원인은?",
+    "question": "iostat -xz -y 1 출력에서 NVMe 장치의 aqu-sz(평균 큐 깊이)가 128까지 차고 w_await이 88ms로 치솟았으며, ps wchan에서 다수 스레드가 blk_mq_get_tag에 D-상태로 묶여 있다. 가장 정확한 원인은?",
     "choices": [
-      "CPU 코어의 TLB 미스가 급증해 페이지 워크가 지연되고 있다",
-      "블록 계층 하드웨어 큐(hctx)의 요청 태그가 모두 소진될 만큼 NVMe 쓰기 큐가 포화되었다",
-      "파일이 rm으로 삭제되어 inode 링크가 0이 되었다",
-      "Futex 락 워드가 2로 고정되어 교착 상태가 발생했다"
+      "CPU 코어의 TLB 캐시 미스가 급증해 4단계 페이지 테이블 워크에 모든 시간이 소모되고 있다",
+      "하드웨어 큐(hctx) 요청 태그가 모두 소진될 만큼 NVMe 쓰기 큐가 포화되었다",
+      "로그 파일이 rm으로 삭제되어 inode의 링크 수가 0이 되면서 파일시스템 마운트가 읽기 전용이 되었다",
+      "사용자 공간 뮤텍스의 Futex 락 워드가 2로 고정되어 스레드들이 순환 대기 교착 상태에 빠졌다"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "오답: TLB 미스는 CPU 연산 지연(%us/%sy)으로 나타나며 blk_mq_get_tag D-상태나 NVMe aqu-sz 포화를 유발하지 않는다.",
+      "정답: blk_mq_get_tag는 하드웨어 디스패치 큐(hctx)의 요청 태그가 고갈되어 새 I/O를 제출하지 못하고 D-상태로 대기하는 대표 심볼이다.",
+      "오답: 삭제된 열린 파일은 df 용량 미해제 문제를 일으키지만 blk_mq_get_tag 태그 고갈과는 직접 관련이 없다.",
+      "오답: Futex 교착은 S 상태(futex_wait_queue)로 나타나며 디스크 iostat aqu-sz나 D-상태를 유발하지 않는다."
+    ]
   }
 }

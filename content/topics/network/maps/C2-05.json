@@ -5,13 +5,13 @@
   "title": "L7 DNS · TLS 1.3 · HTTP · 리버스 프록시",
   "order": 6,
   "question": "도메인 해석부터 TLS 1.3 암호화, HTTP 요청, 리버스 프록시 502 오류까지는 어떻게 연결되나요?",
-  "summary": "L7 계층은 재귀 DNS로 IP를 확보한 뒤 TLS 1.3(SNI/ALPN)으로 안전한 채널을 열고, HTTP 요청을 리버스 프록시를 통해 오리진 앱에 전달한다.",
-  "analogy": "전화번호부(DNS)로 번호를 찾고, 암호 수첩(TLS 1.3)을 맞춘 뒤, 주문서(HTTP)를 홀 매니저(리버스 프록시)에게 건네 주방(오리진 앱)에서 처리하게 하는 흐름이다.",
-  "detail": "L7 응용 계층은 도메인을 IP로 푸는 DNS, 1-RTT 키 교환과 인증서 체인 검증을 수행하는 TLS 1.3, 멀티플렉싱을 지원하는 HTTP/2, 그리고 앞단에서 TLS를 종료하고 업스트림으로 분기하는 리버스 프록시가 맞물려 동작한다. 장애 시 DNS 오류(NXDOMAIN), TLS 검증 실패, 업스트림 502를 단계별로 분리하는 것이 핵심이다.",
+  "summary": "L7 계층은 재귀 DNS로 IP를 확보한 뒤 리버스 프록시 앞단에서 TLS 1.3(SNI/ALPN)과 HTTP/2를 종료하고, 프록시가 백엔드 오리진 앱으로 새 TCP 연결을 열어 요청을 전달한다.",
+  "analogy": "전화번호부로 번호를 찾고, 암호 수첩을 맞춘 뒤, 주문서를 홀 매니저에게 건네 주방에서 처리하게 하는 흐름이다.",
+  "detail": "L7 응용 계층은 도메인을 IP로 푸는 DNS, 1-RTT 키 교환과 인증서 체인 검증을 수행하는 TLS 1.3, 멀티플렉싱을 지원하는 HTTP/2, 그리고 앞단에서 TLS와 클라이언트 TCP를 종료한 뒤 업스트림으로 새 연결을 중계하는 리버스 프록시가 맞물려 동작한다. 장애 시 DNS 오류(NXDOMAIN), TLS 검증 실패, 업스트림 502를 단계별로 분리하는 것이 핵심이다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "l7_edge", "label": "L7 애플리케이션 계층", "tone": "amber" }
+      { "id": "l7_edge", "label": "L7 애플리케이션 계층 (TLS·HTTP는 프록시에서 종료)", "tone": "amber" }
     ],
     "nodes": [
       { "id": "dns_client", "group": "l7_edge", "drill": "C3-04", "x": 0, "y": 0 },
@@ -31,38 +31,44 @@
     {
       "id": "net-c2-05-tls",
       "label": "TLS 1.3 · h2 정상",
-      "summary": "ALPN으로 h2를 협상하고 TLS 1.3 인증서 검증 후 200 OK를 받는다.",
+      "summary": "ALPN으로 h2를 협상하고 TLS 1.3 인증서 검증 후 리버스 프록시와 오리진 앱을 거쳐 200 OK를 받는다.",
       "statusStrip": "상태: 정상 · TLSv1.3 · ALPN:h2 · 200 OK",
       "highlightNodes": ["dns_client", "tls_layer", "http_codec", "rev_proxy", "origin_app"],
       "highlightEdges": ["dns_client--tls_layer", "tls_layer--http_codec", "http_codec--rev_proxy", "rev_proxy--origin_app"],
       "terminal": "$ curl -sSv --http2 https://api.example.com/health 2>&1 | grep -E 'ALPN|SSL connection|< HTTP'\n* ALPN: server accepted h2\n* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n< HTTP/2 200",
-      "nextCheck": "TLS 1.3 계층 노드를 더블클릭해 DNS+TLS+HTTP 전체 왕복 시퀀스를 확인한다."
+      "nextCheck": "TLS 1.3 계층 노드를 더블클릭해 DNS+TLS+HTTP 전체 왕복 시퀀스(DYN-04)를 확인한다."
     },
     {
       "id": "net-c2-05-502",
       "label": "프록시 502 Bad Gateway",
-      "summary": "외부 DNS와 TLS는 정상 통과했지만 사설 오리진 앱의 8080 포트가 내려가 프록시가 502를 돌려준다.",
-      "statusStrip": "장애: L7 502 · 업스트림 10.10.20.11:8080 연결 거부",
+      "summary": "외부 DNS와 TLS는 정상 통과했지만 사설 오리진 앱의 8080 포트가 내려가 리버스 프록시가 502를 돌려준다(기본 Envoy 응답은 내부 사설 IP를 외부에 노출하지 않는다).",
+      "statusStrip": "장애: L7 502 · 업스트림 연결 거부(UF) · 내부 IP는 프록시 로그로 확인",
       "highlightNodes": ["dns_client", "tls_layer", "http_codec", "rev_proxy"],
       "highlightEdges": ["dns_client--tls_layer", "tls_layer--http_codec", "http_codec--rev_proxy", "rev_proxy--origin_app"],
       "faultNodes": ["origin_app"],
       "faultBadges": { "origin_app": "502 다운" },
-      "terminal": "$ curl -i https://api.example.com/health\nHTTP/2 502\nserver: envoy\n\nupstream connect error or disconnect/reset before headers (connection refused 10.10.20.11:8080)",
+      "terminal": "$ curl -i https://api.example.com/health\nHTTP/2 502\nserver: envoy\n\nupstream connect error or disconnect/reset before headers. reset reason: remote connection failure\n# 내부 사설 IP(10.10.20.11:8080)는 클라이언트 응답이 아닌 Envoy 액세스 로그(response_flags=UF)에서 확인한다",
       "diff": [
         { "field": "DNS / TLS", "before": "정상", "after": "정상 (외부 경로 통과)", "changed": false },
-        { "field": "오리진 8080", "before": "HTTP 200 OK", "after": "RST -> HTTP 502", "changed": true }
+        { "field": "오리진 8080", "before": "HTTP 200 OK", "after": "RST -> HTTP 502 (UF)", "changed": true }
       ],
-      "nextCheck": "DNS 해석기 노드를 열어 DNS 캐시, TLS 1.3 키 교환(C4-02), HTTP/2 구성을 확인한다."
+      "nextCheck": "DNS 해석기 노드를 열어 DNS 캐시, TLS 1.3 키 교환(C4-02), HTTP/2 구성(C3-04)을 확인한다."
     }
   ],
   "quiz": {
     "question": "`curl -v https://api.example.com/health` 실행 시 TLS 1.3 핸드셰이크까지는 성공했는데 `HTTP/2 502 Bad Gateway` 응답이 돌아왔습니다. 가장 먼저 점검해야 할 구간은 어디인가요?",
     "choices": [
-      "클라이언트 로컬 스위치의 802.1Q VLAN 태그",
-      "외부 경계 방화벽의 인바운드 TCP 443 규칙",
-      "재귀 DNS 서버의 A 레코드 존재 여부",
-      "리버스 프록시와 내부 오리진 앱 서버(예: 10.10.20.11:8080) 사이의 연결 및 앱 기동 상태"
+      "리버스 프록시와 내부 오리진 앱 서버 사이의 연결 및 앱 기동 상태",
+      "클라이언트 로컬 스위치 액세스 포트와 상단 트렁크 링크의 802.1Q VLAN 허용 목록 설정",
+      "외부 경계 방화벽과 퍼블릭 서브넷 NACL의 인바운드 TCP 443 포트 허용 규칙 여부",
+      "재귀 DNS 리졸버의 캐시 TTL 만료와 권한 DNS 존의 A 레코드 위임 체인 구성 상태"
     ],
-    "answer": 3
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. HTTP 502가 반환됐다는 것은 DNS, 방화벽 443, TCP, TLS까지 모두 통과해 리버스 프록시에 도달했다는 뜻이므로 프록시 뒤 업스트림 앱을 바로 점검해야 한다.",
+      "VLAN 태그가 틀어졌다면 애초에 ARP와 TCP 3-Way Handshake조차 성립하지 못한다.",
+      "외부 방화벽 443이 막혀 있다면 TLS 1.3 핸드셰이크에 진입하지 못하고 연결 타임아웃이 발생한다.",
+      "DNS 레코드가 없다면 IP를 찾지 못해 `curl (6) Could not resolve host` 오류가 난다."
+    ]
   }
 }

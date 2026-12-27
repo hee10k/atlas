@@ -6,8 +6,8 @@
   "order": 4,
   "question": "CPU 사용률이 낮은데 서비스가 멈추는(Hang) 교착 상태는 어떻게 생기고 풀리나요?",
   "summary": "여러 워커 스레드가 공유 상태를 고치려면 Mutex·Futex로 경쟁 상태를 막아야 하지만, 스레드마다 락 획득 순서가 어긋나면 순환 대기(Deadlock)로 멈춰 선다. 전역 락 순서 규칙이 순환 고리를 구조적으로 끊는다.",
-  "analogy": "외길 다리 양쪽에서 진입한 두 트럭이 서로 '네가 먼저 비켜라'며 시동을 끈 채 멈춘 모습이다. 기름(CPU)은 안 쓰지만 도로(서비스)는 완전히 마비된다.",
-  "detail": "교착 상태는 CPU가 96% 유휴(idle)인데 요청 응답만 0이 되는 전형적인 Hang 증상을 보인다. 장애 시 재기동부터 하기 전에 ps wchan(futex_wait_queue)과 스레드 스택 덤프를 확보해야 역순 락 지점을 정확히 고칠 수 있다.",
+  "analogy": "외길 다리 양쪽에서 진입한 두 트럭이 서로 '네가 먼저 비켜라'며 시동을 끈 채 멈춘 모습이다. 기름은 쓰지 않지만 도로는 완전히 마비된다.",
+  "detail": "교착 상태는 CPU가 96% 유휴(idle)인데 요청 응답만 0이 되는 전형적인 Hang 증상을 보인다. 장애 시 재기동부터 하기 전에 ps -eLo wchan(futex_wait_queue)과 스레드 스택 덤프를 확보해야 역순 락 지점을 정확히 고칠 수 있다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -31,11 +31,11 @@
       "label": "AB 교착 Hang",
       "summary": "worker-A(mutex_1->2)와 worker-B(mutex_2->1)가 교차 대기하며 futex_wait_queue에 정지한다.",
       "statusStrip": "상태: Hang · 교착 스레드 2개 · CPU idle 96%",
-      "highlightNodes": ["worker_threads", "mutex_lock"],
-      "highlightEdges": ["mutex_lock--deadlock_cycle"],
+      "highlightNodes": ["worker_threads", "race_cond", "mutex_lock"],
+      "highlightEdges": ["worker_threads--race_cond", "race_cond--mutex_lock", "mutex_lock--deadlock_cycle"],
       "faultNodes": ["deadlock_cycle"],
       "faultBadges": { "deadlock_cycle": "Deadlock" },
-      "terminal": "$ ps -eo pid,tid,stat,wchan:20,comm | grep futex\n 3301 3302 Sl   futex_wait_queue     worker-A\n 3301 3303 Sl   futex_wait_queue     worker-B\n$ top -bn1 | head -n 3\n%Cpu(s): 3.0 %us, 1.0 %sy, 0.0 ni, 96.0 %id, 0.0 %wa",
+      "terminal": "$ ps -eLo pid,tid,stat,wchan:20,comm | grep futex\n 3301  3302 Sl   futex_wait_queue     worker-A\n 3301  3303 Sl   futex_wait_queue     worker-B\n$ top -bn1 | head -n 3\ntop - 14:28:04 up 12 days,  3:32,  1 user,  load average: 0.08, 0.12, 0.15\nTasks: 142 total,   1 running, 141 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  3.0 us,  1.0 sy,  0.0 ni, 96.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st",
       "diff": [
         { "field": "교착 스레드", "before": "0", "after": "2 (futex_wait_queue)", "changed": true },
         { "field": "CPU idle", "before": "81%", "after": "96%", "changed": true }
@@ -47,9 +47,9 @@
       "label": "락 순서 복구",
       "summary": "모든 스레드가 항상 mutex_1 다음 mutex_2 순서로 획득하도록 통일하면 순환 대기가 제거된다.",
       "statusStrip": "상태: 정상 · 전역 순서 A->B 강제 · 교착 0개",
-      "highlightNodes": ["worker_threads", "mutex_lock", "lock_order"],
-      "highlightEdges": ["lock_order--mutex_lock"],
-      "terminal": "$ ps -eo pid,tid,stat,wchan:20,comm | grep worker\n 3301 3302 Rl   -                    worker-A\n 3301 3303 Sl   -                    worker-B",
+      "highlightNodes": ["worker_threads", "race_cond", "mutex_lock", "lock_order"],
+      "highlightEdges": ["worker_threads--race_cond", "race_cond--mutex_lock", "lock_order--mutex_lock"],
+      "terminal": "$ ps -eLo pid,tid,stat,wchan:20,comm | grep worker\n 3301  3302 Rl   -                    worker-A\n 3301  3303 Sl   ep_poll              worker-B",
       "diff": [
         { "field": "락 순서", "before": "A:1->2, B:2->1", "after": "공통: 1->2", "changed": true },
         { "field": "교착 스레드", "before": "2", "after": "0", "changed": true }
@@ -58,13 +58,19 @@
     }
   ],
   "quiz": {
-    "question": "서비스가 응답 없이 멈췄는데 CPU idle은 96%이고 ps wchan에서 두 스레드가 futex_wait_queue에 고정되어 있다. 근본 해결책으로 가장 적절한 것은?",
+    "question": "CPU idle은 96%인데 서비스가 멈췄고, 스레드 덤프와 ps -eLo wchan에서 worker-A(mutex_1 점유 후 mutex_2 대기)와 worker-B(mutex_2 점유 후 mutex_1 대기)가 모두 futex_wait_queue에 고정되어 있다. 근본 해결책은?",
     "choices": [
-      "CPU 코어를 추가해 두 스레드가 동시에 실행되도록 만든다",
-      "모든 스레드가 두 뮤텍스를 항상 동일한 전역 순서(예: A -> B)로 획득하도록 수정한다",
-      "페이지 캐시를 비워 메모리 여유를 확보한다",
-      "스레드 우선순위(nice)를 높여 스케줄러가 먼저 실행하게 만든다"
+      "CPU 코어 수를 증설해 두 워커 스레드가 서로 다른 코어에서 동시에 실행되도록 병렬도를 높인다",
+      "시스템의 페이지 캐시를 비우고 스왑 공간을 늘려 스레드 수면 대기가 발생하지 않도록 만든다",
+      "두 스레드 중 하나의 nice 우선순위를 높여 스케줄러가 먼저 실행해 락을 강제로 빼앗게 한다",
+      "모든 스레드가 두 뮤텍스를 동일한 전역 순서(예: 1 -> 2)로 획득하도록 수정한다"
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "오답: CPU가 이미 96% 유휴 상태이므로 코어를 늘려도 상호 순환 대기 고리는 절대 풀리지 않는다.",
+      "오답: 메모리 부족이 아니라 락 획득 순서 역전에 의한 동기화 교착이므로 캐시 정리는 무관하다.",
+      "오답: 뮤텍스는 비선점(Non-preemptive) 자원이므로 nice 우선순위를 높여도 상대가 점유한 락을 빼앗을 수 없다.",
+      "정답: 전역 락 순서(Lock Hierarchy)를 강제하면 교착 상태의 4대 조건 중 순환 대기 고리가 구조적으로 성립할 수 없다."
+    ]
   }
 }

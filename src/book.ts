@@ -1,12 +1,15 @@
 import { html } from "./dom.ts";
+import { uiIcon } from "./icons.ts";
 import type { Model } from "./model.ts";
-import { stepId, type BookChapter, type BookSection, type EvidenceCase, type Map as AtlasMap, type Quiz, type Selection } from "./types.ts";
+import { mapKey, store } from "./store.ts";
+import { stepId, type BookChapter, type BookSection, type DepthLens, type EvidenceCase, type Map as AtlasMap, type Quiz, type Selection } from "./types.ts";
 
 export interface BookReaderOptions {
   sidebarEl: HTMLElement;
   rowEl: HTMLElement;
   returnBtn: HTMLButtonElement;
   model: Model;
+  depthLens: DepthLens;
   onSectionChange: (section: BookSection, chapter: BookChapter, reason: "scroll" | "click" | "return") => void;
   onFocusItem: (mapId: string, selection: Selection) => void;
   onSelectCase: (mapId: string, caseId: string) => void;
@@ -24,14 +27,18 @@ interface RichGuide {
   detail?: string;
   example?: string;
   pitfall?: string;
+  deepNote?: string;
 }
 
-/** 데이터 연동형 완주 책 읽기 모드. 모든 계층 지도와 구성 요소의 5단 해설·사례·퀴즈를 본문과 왼쪽 지도로 연동한다. */
+const BuiltInMap = globalThis.Map;
+
+/** 교육학·뇌과학 기반 책 읽기 모드. 반복 노드 자동 참조 칩화, 장 선행 조직자, 10초 예측 질문, 3단 학습 깊이 렌즈, 숙달도·복습 필터를 제공한다. */
 export class BookReader {
   private readonly sidebarEl: HTMLElement;
   private readonly rowEl: HTMLElement;
   private readonly returnBtn: HTMLButtonElement;
   private model: Model;
+  private depthLens: DepthLens;
   private readonly onSectionChange: BookReaderOptions["onSectionChange"];
   private readonly onFocusItem: BookReaderOptions["onFocusItem"];
   private readonly onSelectCase: BookReaderOptions["onSelectCase"];
@@ -40,9 +47,12 @@ export class BookReader {
   private active = false;
   private exploring = false;
   private expandAll = false;
+  private reviewOnly = false;
+  private chaptersCache: BookChapter[] = [];
   private pane: HTMLElement | null = null;
   private progressTextEl: HTMLElement | null = null;
   private progressFillEl: HTMLElement | null = null;
+  private masteryTextEl: HTMLElement | null = null;
   private entries: ActiveBookEntry[] = [];
   private observer: IntersectionObserver | null = null;
   private onScrollHandler: (() => void) | null = null;
@@ -54,6 +64,7 @@ export class BookReader {
     this.rowEl = options.rowEl;
     this.returnBtn = options.returnBtn;
     this.model = options.model;
+    this.depthLens = options.depthLens;
     this.onSectionChange = options.onSectionChange;
     this.onFocusItem = options.onFocusItem;
     this.onSelectCase = options.onSelectCase;
@@ -66,6 +77,15 @@ export class BookReader {
     this.model = model;
     this.saved = null;
     this.expandAll = false;
+    this.reviewOnly = false;
+  }
+
+  setDepthLens(lens: DepthLens): void {
+    this.depthLens = lens;
+    if (this.active && this.chaptersCache.length) {
+      const cur = this.saved;
+      this.activate(this.chaptersCache, cur ? { chapterId: cur.chapter.id, sectionId: cur.section.id } : undefined);
+    }
   }
 
   isActive(): boolean {
@@ -87,6 +107,7 @@ export class BookReader {
     this.teardownListeners();
     this.active = true;
     this.exploring = false;
+    this.chaptersCache = chapters;
     this.returnBtn.hidden = true;
     this.rowEl.classList.add("mode-book");
     this.sidebarEl.classList.add("book-active");
@@ -114,6 +135,7 @@ export class BookReader {
     const bundle = this.model.bundle;
     const totalMaps = bundle.maps.length;
     const totalNodes = Object.keys(bundle.elements.nodes).length;
+    const lensLabel: Record<DepthLens, string> = { beginner: "입문", practitioner: "실무", expert: "심화" };
 
     const expandAllBtn = html(
       "button",
@@ -135,10 +157,29 @@ export class BookReader {
       this.expandAll ? "요약 카드로 접기" : "전체 상세 펼치기",
     );
 
+    const reviewFilterBtn = html(
+      "button",
+      {
+        type: "button",
+        class: "book-expand-btn",
+        "data-book-review-filter": "true",
+        "aria-pressed": String(this.reviewOnly),
+        onclick: () => {
+          this.reviewOnly = !this.reviewOnly;
+          reviewFilterBtn.setAttribute("aria-pressed", String(this.reviewOnly));
+          reviewFilterBtn.textContent = this.reviewOnly ? "전체 절 보기" : "복습·오답만";
+          this.applyReviewFilter();
+        },
+      },
+      this.reviewOnly ? "전체 절 보기" : "복습·오답만",
+    );
+
     const progressText = html("span", { class: "book-progress-text" }, "");
     const progressFill = html("span", { class: "book-progress-fill" });
+    const masteryText = html("span", { class: "book-mastery-text" }, "");
     this.progressTextEl = progressText;
     this.progressFillEl = progressFill;
+    this.masteryTextEl = masteryText;
 
     const nav = html(
       "nav",
@@ -165,7 +206,7 @@ export class BookReader {
       "ul",
       { class: "book-toc-list" },
       ...chapters.flatMap((ch) => [
-        html("li", { class: "book-toc-ch" }, `${ch.part} · ${ch.title}`),
+        html("li", { class: "book-toc-ch" }, ch.durationMin ? `${ch.part} · ${ch.title} (약 ${ch.durationMin}분)` : `${ch.part} · ${ch.title}`),
         ...ch.sections.map((sec) => {
           const map = this.tryMap(sec.mapId);
           const code = map ? this.model.layerCode(map) : "";
@@ -202,45 +243,67 @@ export class BookReader {
       html(
         "div",
         { class: "book-header-top" },
-        html("span", { class: "meta" }, `완주 해설서 · ${totalMaps}개 지도 · ${totalNodes}개 핵심 요소`),
+        html("span", { class: "meta" }, `완주 해설서 · ${lensLabel[this.depthLens]} 렌즈 · ${totalMaps}장 · ${totalNodes}요소`),
         html("button", { type: "button", class: "book-back", onclick: () => this.onBackToMap() }, "지도 보기"),
       ),
       html("h1", {}, `${bundle.topic.title} 아틀라스 해설서`),
       html(
         "p",
         { class: "book-intro" },
-        "상위 추상화부터 내부 원리까지 모든 계층과 구성 요소를 차례로 훑습니다. 절이나 요소 카드를 누르면 왼쪽 지도가 즉시 연동됩니다.",
+        "상위 추상화부터 내부 원리까지 순서대로 읽습니다. 이미 배운 노드는 1줄 참조 칩으로 압축해 인지 부하를 줄이고, 요소나 사례를 누르면 왼쪽 지도가 즉시 연동됩니다.",
       ),
       html(
         "div",
         { class: "book-toolbar" },
-        html("div", { class: "book-progress-wrap" }, progressText, html("div", { class: "book-progress-track" }, progressFill)),
-        expandAllBtn,
+        html(
+          "div",
+          { class: "book-progress-wrap" },
+          html("div", { class: "book-progress-meta" }, progressText, masteryText),
+          html("div", { class: "book-progress-track" }, progressFill),
+        ),
+        html("div", { class: "book-toolbar-btns" }, reviewFilterBtn, expandAllBtn),
       ),
       nav,
       tocDetails,
     );
 
     const renderedMaps = new Set<string>();
-    const chapterEls = chapters.map((chapter) =>
-      html(
+    const introducedNodes = new BuiltInMap<string, { part: string; chapterId: string; sectionId: string }>();
+
+    const chapterEls = chapters.map((chapter) => {
+      const organizer = this.renderChapterOrganizer(chapter);
+      return html(
         "article",
         { class: "book-chapter", "data-chapter": chapter.id },
-        html("p", { class: "book-part" }, chapter.part),
-        html("h2", {}, chapter.title),
-        html("p", { class: "book-question" }, chapter.question),
+        html(
+          "div",
+          { class: "book-chapter-head" },
+          html("p", { class: "book-part" }, chapter.durationMin ? `${chapter.part} · 예상 강의 약 ${chapter.durationMin}분` : chapter.part),
+          html("h2", {}, chapter.title),
+          html("p", { class: "book-question" }, chapter.question),
+        ),
+        ...(organizer ? [organizer] : []),
         ...chapter.sections.map((section) => {
           const isPrimaryForMap = !renderedMaps.has(section.mapId);
           renderedMaps.add(section.mapId);
           const flatIdx = entries.findIndex((e) => e.chapter.id === chapter.id && e.section.id === section.id);
-          return this.renderSection(chapter, section, isPrimaryForMap, entries[flatIdx - 1] ?? null, entries[flatIdx + 1] ?? null);
+          return this.renderSection(
+            chapter,
+            section,
+            isPrimaryForMap,
+            introducedNodes,
+            entries[flatIdx - 1] ?? null,
+            entries[flatIdx + 1] ?? null,
+          );
         }),
-      ),
-    );
+      );
+    });
 
     this.pane = html("div", { id: "book-pane", tabindex: "0", "aria-label": "책 읽기 본문" }, header, ...chapterEls);
     this.sidebarEl.replaceChildren(this.pane);
     this.syncHighlight();
+    this.updateMasteryCount();
+    this.applyReviewFilter();
 
     const shouldScroll = Boolean(
       chosen && (initial?.sectionId || initial?.chapterId || (initial?.mapId && entries.indexOf(chosen) > 0)),
@@ -254,10 +317,96 @@ export class BookReader {
     return chosen;
   }
 
+  private renderChapterOrganizer(chapter: BookChapter): HTMLElement | null {
+    const hasObj = Boolean(chapter.learningObjectives?.length);
+    const hasPre = Boolean(chapter.prerequisites?.length);
+    if (!hasObj && !hasPre) return null;
+    const box = html("div", { class: "book-organizer" });
+    if (hasObj) {
+      box.append(
+        html("strong", { class: "book-org-title" }, "이 장을 마치면 답할 수 있는 질문"),
+        html("ul", { class: "book-org-list" }, ...chapter.learningObjectives!.map((o) => html("li", {}, o))),
+      );
+    }
+    if (hasPre) {
+      box.append(
+        html(
+          "div",
+          { class: "book-org-pre" },
+          html("span", { class: "book-org-label" }, "선수 개념"),
+          ...chapter.prerequisites!.map((p) => html("span", { class: "book-pre-chip" }, p)),
+        ),
+      );
+    }
+    return box;
+  }
+
+  private sectionKey(chapterId: string, sectionId: string): string {
+    return `${this.model.bundle.topic.id}/book/${chapterId}/${sectionId}`;
+  }
+
+  private updateMasteryCount(): void {
+    if (!this.masteryTextEl) return;
+    let done = 0;
+    let review = 0;
+    for (const e of this.entries) {
+      const m = store.mastery(this.sectionKey(e.chapter.id, e.section.id));
+      if (m === "done") done += 1;
+      else if (m === "review") review += 1;
+    }
+    this.masteryTextEl.textContent = review > 0 ? `완료 ${done} · 복습 ${review}` : `완료 ${done}/${this.entries.length}`;
+  }
+
+  private applyReviewFilter(): void {
+    if (!this.pane) return;
+    const topicId = this.model.bundle.topic.id;
+    this.pane.querySelectorAll<HTMLElement>("section.book-sec").forEach((el) => {
+      if (!this.reviewOnly) {
+        el.hidden = false;
+        return;
+      }
+      const ch = el.dataset.chapter ?? "";
+      const sec = el.dataset.section ?? "";
+      const mapId = el.dataset.map ?? "";
+      const isMarkedReview = store.mastery(this.sectionKey(ch, sec)) === "review";
+      const isWrong = store.isWrongQuiz(mapKey(topicId, mapId));
+      el.hidden = !(isMarkedReview || isWrong);
+    });
+  }
+
+  private renderCodeBlock(codeText: string): HTMLElement {
+    const copyBtn = html(
+      "button",
+      {
+        type: "button",
+        class: "copy-code-btn",
+        "aria-label": "명령 복사",
+        onclick: () => {
+          navigator.clipboard?.writeText(codeText).catch(() => {});
+          copyBtn.replaceChildren(uiIcon("check", 12), html("span", {}, "복사됨"));
+          copyBtn.classList.add("copied");
+          setTimeout(() => {
+            copyBtn.replaceChildren(uiIcon("copy", 12), html("span", {}, "복사"));
+            copyBtn.classList.remove("copied");
+          }, 1500);
+        },
+      },
+      uiIcon("copy", 12),
+      html("span", {}, "복사"),
+    );
+    return html(
+      "div",
+      { class: "code-block-wrap" },
+      copyBtn,
+      html("pre", { class: "evidence-term compact" }, html("code", {}, codeText)),
+    );
+  }
+
   private renderSection(
     chapter: BookChapter,
     section: BookSection,
     isPrimaryForMap: boolean,
+    introducedNodes: globalThis.Map<string, { part: string; chapterId: string; sectionId: string }>,
     prevEntry: ActiveBookEntry | null,
     nextEntry: ActiveBookEntry | null,
   ): HTMLElement {
@@ -267,6 +416,7 @@ export class BookReader {
     const layerName = map ? this.model.layerName(map) : "";
     const crumbs = map ? this.model.crumbs(map.id) : [];
     const trail = crumbs.length > 1 ? crumbs.slice(0, -1).map((m) => m.title).join(" › ") : "";
+    const secKey = this.sectionKey(chapter.id, section.id);
 
     const metaRow = html(
       "span",
@@ -299,38 +449,55 @@ export class BookReader {
       ),
     );
 
-    if (map?.question && isPrimaryForMap) {
+    // 10초 예측 질문 (POE 교수법)
+    if (section.predictQuestion) {
+      secEl.append(
+        html(
+          "details",
+          { class: "book-predict" },
+          html("summary", {}, `10초 예측: ${section.predictQuestion}`),
+          html("p", {}, section.predictHint ?? "아래 본문과 왼쪽 지도에서 답을 확인해 보세요."),
+        ),
+      );
+    } else if (map?.question && isPrimaryForMap) {
       secEl.append(html("p", { class: "book-map-question" }, `Q. ${map.question}`));
+    }
+
+    if (this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
+      secEl.append(
+        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, map.analogy)),
+      );
     }
 
     secEl.append(html("p", { class: "book-sec-body" }, section.body));
 
-    if (map?.analogy && isPrimaryForMap) {
+    if (this.depthLens === "practitioner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
-        html(
-          "div",
-          { class: "explain-card analogy book-inline-card" },
-          html("strong", {}, "비유로 감 잡기"),
-          html("p", {}, map.analogy),
-        ),
+        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, map.analogy)),
       );
     }
 
-    if (map?.detail && isPrimaryForMap && map.detail.trim() !== section.body.trim()) {
+    if (map?.detail && isPrimaryForMap && map.detail.trim() !== section.body.trim() && this.depthLens !== "beginner") {
       secEl.append(html("p", { class: "book-sec-detail" }, map.detail));
     }
 
+    if (map?.deepNote && isPrimaryForMap && this.depthLens === "expert") {
+      secEl.append(
+        html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 스펙 · 트레이드오프"), html("p", {}, map.deepNote)),
+      );
+    }
+
     if (map && isPrimaryForMap) {
-      const atlasBlock = this.renderMapElements(map);
+      const atlasBlock = this.renderMapElements(map, chapter, section, introducedNodes);
       if (atlasBlock) secEl.append(atlasBlock);
     } else if (map && section.focusNode && map.diagram.kind === "graph") {
       const info = this.model.bundle.elements.nodes[section.focusNode];
       if (info) {
-        secEl.append(this.renderGuideCard(map.id, info.kind, info.name, info, { type: "node", id: section.focusNode }));
+        secEl.append(this.renderGuideCard(map.id, info.kind, info.name, info, { type: "node", id: section.focusNode }, info.roleLine));
       }
     }
 
-    if (map?.evidence?.length && (isPrimaryForMap || section.caseId)) {
+    if (map?.evidence?.length && (isPrimaryForMap || section.caseId) && this.depthLens !== "beginner") {
       secEl.append(this.renderEvidenceBlock(map, section.caseId));
     }
 
@@ -346,8 +513,32 @@ export class BookReader {
     }
 
     if (map?.quiz && isPrimaryForMap) {
-      secEl.append(this.renderInlineQuiz(map.quiz));
+      secEl.append(this.renderInlineQuiz(map.id, map.quiz));
     }
+
+    // 숙달도 체크(이해 완료 / 다시 보기) + 이전/다음 절 내비게이션
+    const doneBtn = html("button", { type: "button", class: "book-mastery-btn", "data-state": "done" }, "✓ 이해 완료");
+    const revBtn = html("button", { type: "button", class: "book-mastery-btn review", "data-state": "review" }, "★ 다시 보기");
+    const syncMasteryBtns = (): void => {
+      const cur = store.mastery(secKey);
+      doneBtn.setAttribute("aria-pressed", String(cur === "done"));
+      revBtn.setAttribute("aria-pressed", String(cur === "review"));
+    };
+    doneBtn.addEventListener("click", () => {
+      store.setMastery(secKey, store.mastery(secKey) === "done" ? null : "done");
+      syncMasteryBtns();
+      this.updateMasteryCount();
+      this.applyReviewFilter();
+    });
+    revBtn.addEventListener("click", () => {
+      store.setMastery(secKey, store.mastery(secKey) === "review" ? null : "review");
+      syncMasteryBtns();
+      this.updateMasteryCount();
+      this.applyReviewFilter();
+    });
+    syncMasteryBtns();
+
+    secEl.append(html("div", { class: "book-sec-mastery" }, doneBtn, revBtn));
 
     if (prevEntry || nextEntry) {
       const navRow = html("div", { class: "book-sec-nav" });
@@ -375,24 +566,60 @@ export class BookReader {
     return secEl;
   }
 
-  /** 지도에 등장하는 모든 구성 요소(노드 · 단계 · 상태 · 해부 항목)를 100% 도감 카드로 렌더링한다. */
-  private renderMapElements(map: AtlasMap): HTMLElement | null {
+  /** 지도에 등장하는 구성 요소를 도감 카드로 렌더링한다. 이미 앞 장에서 학습한 노드는 1줄 참조 칩으로 압축해 인지 부하를 줄인다. */
+  private renderMapElements(
+    map: AtlasMap,
+    chapter: BookChapter,
+    section: BookSection,
+    introducedNodes: globalThis.Map<string, { part: string; chapterId: string; sectionId: string }>,
+  ): HTMLElement | null {
     const bundle = this.model.bundle;
     const diagram = map.diagram;
 
     if (diagram.kind === "graph") {
       if (!diagram.nodes.length) return null;
-      const cards = diagram.nodes.map((ref) => {
+      const freshCards: HTMLElement[] = [];
+      const refChips: HTMLElement[] = [];
+
+      for (const ref of diagram.nodes) {
         const info = bundle.elements.nodes[ref.id];
-        if (!info) return null;
-        return this.renderGuideCard(map.id, info.kind, info.name, info, { type: "node", id: ref.id }, info.roleLine);
-      }).filter((el): el is HTMLElement => el !== null);
-      return html(
-        "div",
-        { class: "book-elements", "data-book-elements": map.id },
-        html("p", { class: "book-subhead" }, `이 지도의 구성 요소 (${cards.length}개)`),
-        ...cards,
-      );
+        if (!info) continue;
+        const firstSeen = introducedNodes.get(ref.id);
+        if (firstSeen) {
+          refChips.push(
+            html(
+              "button",
+              {
+                type: "button",
+                class: "book-ref-chip",
+                "data-book-ref-id": ref.id,
+                title: `${info.name} (${firstSeen.part}에서 최초 해설) · 클릭 시 왼쪽 지도 포커스`,
+                onclick: () => {
+                  this.suppressObserverUntil = performance.now() + 300;
+                  this.onFocusItem(map.id, { type: "node", id: ref.id });
+                },
+              },
+              html("span", { class: "book-ref-name" }, info.name),
+              html("span", { class: "book-ref-src" }, `${firstSeen.part} 참고`),
+            ),
+          );
+        } else {
+          introducedNodes.set(ref.id, { part: chapter.part, chapterId: chapter.id, sectionId: section.id });
+          freshCards.push(this.renderGuideCard(map.id, info.kind, info.name, info, { type: "node", id: ref.id }, info.roleLine));
+        }
+      }
+
+      const wrap = html("div", { class: "book-elements", "data-book-elements": map.id });
+      if (freshCards.length) {
+        wrap.append(html("p", { class: "book-subhead" }, `이 절에서 새로 배우는 구성 요소 (${freshCards.length}개)`), ...freshCards);
+      }
+      if (refChips.length) {
+        wrap.append(
+          html("p", { class: "book-subhead subtle" }, `앞선 장에서 배운 협력 요소 (${refChips.length}개 · 클릭 시 지도 강조)`),
+          html("div", { class: "book-ref-list" }, ...refChips),
+        );
+      }
+      return wrap;
     }
 
     if (diagram.kind === "sequence") {
@@ -482,44 +709,42 @@ export class BookReader {
     selection: Selection,
     subtitle?: string,
   ): HTMLElement {
-    const body = html("div", { class: "book-item-body" }, html("p", { class: "book-item-summary-full" }, info.summary));
-    if (info.analogy) {
-      body.append(
-        html(
-          "div",
-          { class: "explain-card analogy book-inline-card" },
-          html("strong", {}, "비유"),
-          html("p", {}, info.analogy),
-        ),
-      );
-    }
-    if (info.detail) {
-      body.append(html("p", { class: "book-item-detail" }, info.detail));
-    }
-    if (info.example) {
-      const isCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:)/.test(info.example.trim());
-      if (isCode) {
-        body.append(html("pre", { class: "evidence-term compact" }, html("code", {}, info.example)));
-      } else {
+    const body = html("div", { class: "book-item-body" });
+    if (this.depthLens === "beginner") {
+      if (info.analogy) {
+        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유"), html("p", {}, info.analogy)));
+      }
+      body.append(html("p", { class: "book-item-summary-full" }, info.summary));
+      if (info.detail) {
         body.append(
           html(
-            "div",
-            { class: "explain-card example book-inline-card" },
-            html("strong", {}, "실무 관찰 · 예시"),
-            html("p", {}, info.example),
+            "details",
+            { class: "depth-more" },
+            html("summary", {}, "동작 원리 더 보기"),
+            html("div", { class: "depth-more-body" }, html("p", { class: "book-item-detail" }, info.detail)),
           ),
         );
       }
-    }
-    if (info.pitfall) {
-      body.append(
-        html(
-          "div",
-          { class: "explain-card pitfall book-inline-card" },
-          html("strong", {}, "자주 겪는 오해 · 장애"),
-          html("p", {}, info.pitfall),
-        ),
-      );
+    } else {
+      body.append(html("p", { class: "book-item-summary-full" }, info.summary));
+      if (info.analogy && this.depthLens !== "expert") {
+        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유"), html("p", {}, info.analogy)));
+      }
+      if (info.detail) body.append(html("p", { class: "book-item-detail" }, info.detail));
+      if (info.deepNote && this.depthLens === "expert") {
+        body.append(html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 스펙"), html("p", {}, info.deepNote)));
+      }
+      if (info.example) {
+        const isCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:|readlink|ethtool|iostat)/.test(info.example.trim());
+        if (isCode) {
+          body.append(this.renderCodeBlock(info.example));
+        } else {
+          body.append(html("div", { class: "explain-card example book-inline-card" }, html("strong", {}, "실무 관찰 · 예시"), html("p", {}, info.example)));
+        }
+      }
+      if (info.pitfall) {
+        body.append(html("div", { class: "explain-card pitfall book-inline-card" }, html("strong", {}, "자주 겪는 오해 · 장애"), html("p", {}, info.pitfall)));
+      }
     }
 
     const summaryEl = html(
@@ -589,7 +814,7 @@ export class BookReader {
           "details",
           { class: "book-evidence-details" },
           html("summary", { class: "book-evidence-toggle" }, "터미널 관찰 명령 · 출력 펼치기"),
-          html("pre", { class: "evidence-term compact" }, html("code", {}, current.terminal)),
+          this.renderCodeBlock(current.terminal),
         ),
       );
     };
@@ -598,9 +823,10 @@ export class BookReader {
     return box;
   }
 
-  private renderInlineQuiz(quiz: Quiz): HTMLElement {
+  private renderInlineQuiz(mapId: string, quiz: Quiz): HTMLElement {
     let picked: number | null = null;
     const box = html("div", { class: "book-quiz" });
+    const qKey = mapKey(this.model.bundle.topic.id, mapId);
 
     const renderQuizBody = (): void => {
       const choices = html(
@@ -617,6 +843,7 @@ export class BookReader {
               "aria-pressed": String(isPicked),
               onclick: () => {
                 picked = idx;
+                store.recordQuizResult(qKey, idx === quiz.answer);
                 this.suppressObserverUntil = performance.now() + 200;
                 renderQuizBody();
               },
@@ -626,17 +853,24 @@ export class BookReader {
         }),
       );
       const nodes: HTMLElement[] = [
-        html("p", { class: "book-subhead" }, "이 절 확인 퀴즈"),
+        html("p", { class: "book-subhead" }, "인출 연습 · 이해 점검"),
         html("p", { class: "book-quiz-q" }, quiz.question),
         choices,
       ];
       if (picked !== null) {
         const ok = picked === quiz.answer;
+        const pickedExp = quiz.choiceExplanations?.[picked];
+        const rightExp = quiz.choiceExplanations?.[quiz.answer];
+        const text = ok
+          ? (pickedExp ? `정답입니다. ${pickedExp}` : "정답입니다.")
+          : (pickedExp
+              ? `오답입니다. ${pickedExp} (정답: ${quiz.answer + 1}번${rightExp ? ` · ${rightExp}` : ""})`
+              : `정답은 ${quiz.answer + 1}번("${quiz.choices[quiz.answer]}")입니다.`);
         nodes.push(
           html(
             "p",
             { class: ok ? "quiz-feedback ok" : "quiz-feedback err", role: "status", "aria-live": "polite" },
-            ok ? "정답입니다." : `정답은 ${quiz.answer + 1}번("${quiz.choices[quiz.answer]}")입니다.`,
+            text,
           ),
         );
       }
@@ -707,6 +941,7 @@ export class BookReader {
     this.pane = null;
     this.progressTextEl = null;
     this.progressFillEl = null;
+    this.masteryTextEl = null;
     this.returnBtn.hidden = true;
     this.rowEl.classList.remove("mode-book");
     this.sidebarEl.classList.remove("book-active");
@@ -737,9 +972,9 @@ export class BookReader {
   private bindObserver(entries: ActiveBookEntry[]): void {
     const pane = this.pane;
     if (!pane) return;
-    const byKey = new Map<string, ActiveBookEntry>(entries.map((e) => [`${e.chapter.id}/${e.section.id}`, e]));
+    const byKey = new BuiltInMap<string, ActiveBookEntry>(entries.map((e) => [`${e.chapter.id}/${e.section.id}`, e]));
     const sectionEls = Array.from(pane.querySelectorAll<HTMLElement>("section.book-sec"));
-    const ratios = new Map<HTMLElement, number>();
+    const ratios = new BuiltInMap<HTMLElement, number>();
 
     const pickActive = (): void => {
       if (!this.active || performance.now() < this.suppressObserverUntil) return;
@@ -748,8 +983,8 @@ export class BookReader {
       let bestEl: HTMLElement | null = null;
       let bestDist = Infinity;
 
-      // 긴 절(노드 도감 포함)에서도 뷰포트 상단 35% 기준선을 덮고 있는 절을 우선 선택한다.
       for (const el of sectionEls) {
+        if (el.hidden) continue;
         const rect = el.getBoundingClientRect();
         if (rect.top <= anchorY && rect.bottom >= anchorY) {
           bestEl = el;
@@ -759,6 +994,7 @@ export class BookReader {
       if (!bestEl) {
         let bestRatio = 0;
         for (const el of sectionEls) {
+          if (el.hidden) continue;
           const r = ratios.get(el) ?? 0;
           if (r < 0.2) continue;
           const rect = el.getBoundingClientRect();
@@ -772,6 +1008,7 @@ export class BookReader {
       }
       if (!bestEl) {
         for (const el of sectionEls) {
+          if (el.hidden) continue;
           const rect = el.getBoundingClientRect();
           if (rect.bottom <= paneRect.top || rect.top >= paneRect.bottom) continue;
           const dist = Math.abs((rect.top + rect.bottom) / 2 - anchorY);

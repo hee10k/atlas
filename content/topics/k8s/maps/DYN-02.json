@@ -9,38 +9,38 @@
     "kind": "sequence",
     "participants": [
       "apiserver",
-      "cp_deploy_ctrl",
-      "cp_rs_ctrl",
+      "dp_deployctl",
+      "dp_rsctl",
       "scheduler",
       "kubelet"
     ],
     "steps": [
       {
         "from": "apiserver",
-        "to": "cp_deploy_ctrl",
+        "to": "dp_deployctl",
         "label": "Deployment 변경 알림",
         "explanation": "운영자가 Deployment를 수정하면 그 변화가 감시 중인 Deployment 컨트롤러에 전달된다. 컨트롤러는 캐시에서 새 Pod 템플릿과 현재 ReplicaSet을 비교한다."
       },
       {
-        "from": "cp_deploy_ctrl",
+        "from": "dp_deployctl",
         "to": "apiserver",
         "label": "새 ReplicaSet 생성",
         "explanation": "Pod 템플릿이 바뀌었으므로 컨트롤러는 새 템플릿으로 ReplicaSet을 만든다. 처음에는 크기가 0이고 이전 ReplicaSet이 계속 Pod을 운영한다."
       },
       {
-        "from": "cp_deploy_ctrl",
+        "from": "dp_deployctl",
         "to": "apiserver",
         "label": "ReplicaSet 크기 조정",
         "explanation": "롤링 업데이트 동안 컨트롤러는 새 ReplicaSet을 조금씩 늘리고 이전 ReplicaSet을 줄인다. 새 Pod이 준비되었는지 확인하며 진행해 서비스가 끊기지 않도록 한다."
       },
       {
         "from": "apiserver",
-        "to": "cp_rs_ctrl",
+        "to": "dp_rsctl",
         "label": "ReplicaSet 변경 알림",
         "explanation": "새 ReplicaSet의 복제 수가 바뀌면 ReplicaSet 컨트롤러가 감시하다가 변화를 알아챈다."
       },
       {
-        "from": "cp_rs_ctrl",
+        "from": "dp_rsctl",
         "to": "apiserver",
         "label": "Pod 생성",
         "explanation": "ReplicaSet 컨트롤러는 복제 수에 맞게 새 Pod을 만든다. 이때 Pod에는 노드가 정해져 있지 않아 스케줄러가 배치할 때까지 대기 상태로 남는다."
@@ -58,10 +58,16 @@
         "explanation": "스케줄러가 선택한 노드를 API 서버가 Pod에 반영한다. 노드가 정해졌지만 Pod은 컨테이너가 만들어지기 전까지 Pending 상태다."
       },
       {
+        "from": "apiserver",
+        "to": "kubelet",
+        "label": "배정 Pod 알림 (Watch)",
+        "explanation": "Pod의 spec.nodeName이 확정되면 API 서버 Watch 스트림이 해당 워커 노드의 kubelet에 새 Pod 배정 이벤트를 전달한다."
+      },
+      {
         "from": "kubelet",
         "to": "apiserver",
-        "label": "Pod 실행·상태 보고",
-        "explanation": "선택된 노드의 kubelet이 새 Pod을 발견하여 실행하고 상태를 보고한다. 새 Pod이 준비되면 Deployment 컨트롤러가 다음 단계로 진행한다."
+        "label": "실행 상태 보고",
+        "explanation": "선택된 노드의 kubelet이 런타임으로 새 Pod을 실행하고 Running·Ready 상태를 API 서버에 보고한다. 새 Pod이 준비되면 Deployment 컨트롤러가 다음 교체를 이어 간다."
       }
     ]
   },
@@ -74,8 +80,8 @@
       "statusStrip": "상태: 정상 · Deploy -> RS -> Pod -> Running",
       "highlightNodes": [
         "apiserver",
-        "cp_deploy_ctrl",
-        "cp_rs_ctrl",
+        "dp_deployctl",
+        "dp_rsctl",
         "scheduler",
         "kubelet"
       ],
@@ -89,13 +95,13 @@
       "statusStrip": "상태: 정체 · FailedCreate · 새 Pod 0/3",
       "highlightNodes": [
         "apiserver",
-        "cp_deploy_ctrl"
+        "dp_deployctl"
       ],
       "faultNodes": [
-        "cp_rs_ctrl"
+        "dp_rsctl"
       ],
       "faultBadges": {
-        "cp_rs_ctrl": "생성 거부"
+        "dp_rsctl": "생성 거부"
       },
       "terminal": "$ kubectl describe rs api-6c7b9d4f58\nEvents:\n  Warning  FailedCreate  replicaset-controller  Error creating: pods \"api-6c7b9d4f58-x\" is forbidden: exceeded quota",
       "diff": [
@@ -115,6 +121,8 @@
       "nextCheck": "kubectl describe rs로 FailedCreate 원인이 Quota인지 Admission 정책인지 확인한다."
     }
   ],
+  "analogy": "본사 기획팀이 새 메뉴판의 수량을 올리면, 매장 배치팀이 부족한 인원을 채용하고 배차팀과 지점 반장이 차례로 현장에 투입하는 다단계 릴레이와 같다.",
+  "detail": "Deployment 변경이 곧바로 Pod 수정으로 이어지지 않고 Deployment -> ReplicaSet -> Pod 계층을 거치는 이유는 리비전 이력 보관과 점진적 교체, 즉각적인 롤백을 선언형으로 분리하기 위해서다. 각 컨트롤러는 앞 단계가 API 서버에 남긴 객체 변경 이벤트에만 반응한다.",
   "relatedViews": [
     {
       "mapId": "DYN-03",
@@ -127,6 +135,20 @@
       "kind": "sequence"
     }
   ],
-  "analogy": "본사 기획팀(Deployment 컨트롤러)이 새 메뉴판(새 ReplicaSet)의 수량을 올리면, 매장 배치팀(ReplicaSet 컨트롤러)이 부족한 인원(Pod)을 채용하고 배차팀(스케줄러)과 지점 반장(kubelet)이 차례로 현장에 투입하는 다단계 릴레이와 같다.",
-  "detail": "Deployment 변경이 곧바로 Pod 수정으로 이어지지 않고 Deployment -> ReplicaSet -> Pod 계층을 거치는 이유는 리비전 이력 보관과 점진적 교체, 즉각적인 롤백을 선언형으로 분리하기 위해서다. 각 컨트롤러는 앞 단계가 API 서버에 남긴 객체 변경 이벤트에만 반응한다."
+  "quiz": {
+    "question": "DYN-02(Deployment 변경이 Pod에 전달되는 순서)에서 운영자가 Pod 템플릿을 수정했을 때 Deployment 컨트롤러가 수행하는 직접적인 작업으로 옳은 것은 무엇인가?",
+    "choices": [
+      "기존 워커 노드의 kubelet에 직접 접속해 실행 중인 컨테이너 이미지만 제자리 교체한다.",
+      "ReplicaSet을 거치지 않고 새 버전 Pod 객체를 API 서버에 직접 생성한 뒤 노드를 지정한다.",
+      "스케줄러의 대기 큐에 새 버전 이미지를 직접 넣어 기존 ReplicaSet Pod을 즉시 삭제한다.",
+      "새 템플릿용 ReplicaSet을 만들고 신구 ReplicaSet의 목표 replicas 수를 점진적으로 조정한다."
+    ],
+    "answer": 3,
+    "choiceExplanations": [
+      "오답이다. Deployment 컨트롤러는 kubelet에 직접 접속하지 않으며 제자리 이미지 교체가 아니라 새 Pod으로 교체한다.",
+      "오답이다. Pod 생성은 ReplicaSet 컨트롤러가 담당하며, Deployment 컨트롤러는 노드 지정(스케줄링)도 수행하지 않는다.",
+      "오답이다. 스케줄러 큐를 직접 조작하지 않고 API 서버에 새 ReplicaSet을 기록해 선언적으로 변경을 전파한다.",
+      "정답이다. Deployment 컨트롤러는 새 ReplicaSet을 생성(초기 크기 0)한 뒤 롤링 업데이트로 새 것과 이전 것의 크기를 교차 조정한다."
+    ]
+  }
 }

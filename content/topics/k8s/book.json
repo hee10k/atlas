@@ -19,7 +19,9 @@
         "body": "바깥 경계에서 한 단계 안으로 확대하면 클러스터의 역할이 관리 경로와 데이터 경로로 선명하게 갈라집니다. 운영자가 보낸 kubectl 선언 요청은 API 서버가 자리한 컨트롤 플레인으로 들어가 원하는 상태가 기록되고 제어 루프가 가동됩니다. 반대로 사용자의 HTTP 요청은 컨트롤 플레인을 거치지 않고 Ingress 컨트롤러를 통해 워커 노드 위의 앱 Pod으로 곧바로 향합니다. 이 분리 덕분에 API 서버가 잠시 점검 중이어도 기존 사용자 서비스 트래픽은 정상 처리됩니다.",
         "mapId": "C2-01",
         "focusNode": "ingress",
-        "callout": "서비스 응답 장애가 났을 때 관리 경로(API 서버) 문제인지, 데이터 경로(Ingress·Service·Pod) 문제인지 먼저 구분하는 습관이 중요합니다."
+        "callout": "서비스 응답 장애가 났을 때 관리 경로(API 서버) 문제인지, 데이터 경로(Ingress·Service·Pod) 문제인지 먼저 구분하는 습관이 중요합니다.",
+        "predictQuestion": "API 서버가 5분 동안 완전히 멈췄습니다. 이때 이미 실행 중인 웹 서비스에 접속하는 외부 사용자는 503 오류를 겪을까요, 아니면 정상 응답을 받을까요?",
+        "predictHint": "사용자의 HTTP 요청 패킷이 API 서버를 거쳐 워커 노드로 가는지, 아니면 Ingress 컨트롤러에서 곧장 워커 노드로 가는지 떠올려 보세요."
       },
       {
         "id": "sec-dyn-01",
@@ -27,9 +29,21 @@
         "body": "두 경로의 구조를 잡았으니 이제 운영자의 선언이 실제 컨테이너 프로세스로 이어지는 전체 여정을 미리 살펴봅니다. 운영자가 Pod 선언을 제출하면 API 서버가 이를 etcd에 기록하고, 변경을 감지한 스케줄러가 조건에 맞는 워커 노드를 골라 바인딩합니다. 이어 해당 노드의 kubelet이 배정 사실을 Watch 이벤트로 받아 컨테이너 런타임에 이미지 준비와 프로세스 실행을 요청하고 Running 상태를 다시 보고합니다. 다음 장부터는 이 흐름을 이루는 컨트롤 플레인과 각 계층을 깊이 파고듭니다.",
         "mapId": "DYN-01",
         "caseId": "dyn01-normal",
-        "callout": "Pod이 뜨지 않을 때는 API 서버 저장, 스케줄러 노드 배정, kubelet과 런타임 실행 중 어느 단계에서 멈췄는지 Events 시간순으로 추적합니다."
+        "callout": "Pod이 뜨지 않을 때는 API 서버 저장, 스케줄러 노드 배정, kubelet과 런타임 실행 중 어느 단계에서 멈췄는지 Events 시간순으로 추적합니다.",
+        "predictQuestion": "운영자가 kubectl apply를 실행해 API 서버가 'created'를 출력했습니다. 바로 그 순간 컨테이너 프로세스가 이미 워커 노드에서 실행 중일까요?",
+        "predictHint": "API 서버가 etcd에 선언을 저장하는 단계와 스케줄러·kubelet이 Watch로 이를 처리하는 단계는 비동기로 이어집니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "클러스터 외부의 세 접점(사용자 트래픽, 운영자 선언, 이미지 레지스트리)을 구분해 장애 범위를 좁힐 수 있습니다.",
+      "관리 경로(컨트롤 플레인)와 데이터 경로(Ingress·워커 노드)가 분리된 이유를 설명할 수 있습니다.",
+      "kubectl apply 요청이 API 서버, 스케줄러, kubelet을 거쳐 컨테이너 기동까지 이어지는 큰 흐름을 그릴 수 있습니다."
+    ],
+    "prerequisites": [
+      "컨테이너 기초",
+      "HTTP 기본 개념"
+    ],
+    "durationMin": 15
   },
   {
     "id": "ch2-control-plane",
@@ -51,7 +65,9 @@
         "body": "API 서버에 객체 생성이나 수정 요청이 도착하면 곧바로 저장소에 쓰이지 않고 다섯 단계의 엄격한 파이프라인을 순서대로 거칩니다. 먼저 인증으로 요청 주체의 신원을 확인하고 인가로 자원·동사 권한을 검사합니다. 이어 변경 승인이 기본값이나 사이드카를 주입하고, OpenAPI 스키마 검증과 검증 승인이 필드 형식과 클러스터 정책을 최종 확인합니다. 앞 단계에서 거부되면 뒤 단계는 실행되지 않으며, 모든 관문을 통과해 etcd에 기록된 변경만 감시 스트림으로 전파됩니다.",
         "mapId": "C3-02",
         "focusNode": "cp_validate",
-        "callout": "API 쓰기 요청이 거절될 때는 HTTP 상태 코드와 오류 문구로 인증(401), 인가(403), 스키마(422), 어드미션 중 탈락 단계를 즉시 가려냅니다."
+        "callout": "API 쓰기 요청이 거절될 때는 HTTP 상태 코드와 오류 문구로 인증(401), 인가(403), 스키마(422), 어드미션 중 탈락 단계를 즉시 가려냅니다.",
+        "predictQuestion": "Pod 생성 요청이 RBAC 권한 부족으로 거절되었습니다. 이때 MutatingAdmissionWebhook이 이미 실행되어 사이드카 주입을 마친 상태일까요?",
+        "predictHint": "인증(AuthN)과 인가(AuthZ) 관문이 어드미션보다 앞인지 뒤인지 생각해 보세요."
       },
       {
         "id": "sec-c4-02",
@@ -59,7 +75,9 @@
         "body": "파이프라인을 통과한 쓰기 요청은 결국 etcd 분산 저장소에 안전하게 영속화되어야 합니다. API 서버의 gRPC 쓰기 요청을 받은 etcd 리더는 Raft 합의 알고리즘을 통해 과반수(Quorum) 멤버의 WAL(Write-Ahead Log) 디스크에 fsync를 마쳐야 커밋을 확정합니다. 커밋된 데이터는 MVCC bbolt 저장소에 단조 증가하는 전역 Revision(resourceVersion)으로 기록되고, 스냅샷·압축과 Watch 허브를 거쳐 구독 중인 API 서버와 모든 제어 루프로 즉시 푸시됩니다.",
         "mapId": "C4-02",
         "caseId": "c402-quorum-ok",
-        "callout": "etcd 디스크의 WAL fsync 지연이 커지면 Raft 리더 선출이 반복되고 API 서버 타임아웃이 발생하므로 반드시 저지연 SSD를 사용해야 합니다."
+        "callout": "etcd 디스크의 WAL fsync 지연이 커지면 Raft 리더 선출이 반복되고 API 서버 타임아웃이 발생하므로 반드시 저지연 SSD를 사용해야 합니다.",
+        "predictQuestion": "3대로 구성된 etcd 클러스터에서 1대가 죽었을 때와 2대가 죽었을 때, 클러스터는 각각 새 Pod 생성 요청을 받아들일 수 있을까요?",
+        "predictHint": "Raft 합의에서 쓰기 커밋을 확정하려면 전체 3대 중 최소 몇 대(Quorum)가 WAL fsync에 응답해야 하는지 계산해 보세요."
       },
       {
         "id": "sec-c3-03",
@@ -77,7 +95,17 @@
         "caseId": "dyn02-normal",
         "callout": "각 컨트롤러는 다음 컨트롤러를 직접 호출하지 않고 오직 API 서버의 상태 변화를 관찰해 자기 몫만 수행하므로 부분 장애가 생겨도 스스로 복구됩니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "모든 제어 컴포넌트가 etcd에 직접 붙지 않고 API 서버를 단일 관문으로 삼는 이유를 이해합니다.",
+      "API 서버의 인증, 인가, 변형·검증 어드미션, 스키마 검증 순서를 설명하고 오류 코드를 구분할 수 있습니다.",
+      "etcd의 Raft 과반수(Quorum) 합의, WAL fsync, MVCC Watch가 SharedInformer 제어 루프로 이어지는 원리를 파악합니다."
+    ],
+    "prerequisites": [
+      "1장 클러스터 맥락",
+      "REST API 기초"
+    ],
+    "durationMin": 25
   },
   {
     "id": "ch3-workloads-scheduling",
@@ -99,7 +127,9 @@
         "body": "가장 자주 쓰이는 Deployment의 내부를 한 층 더 확대하면, Deployment 컨트롤러가 Pod을 직접 만들지 않고 ReplicaSet의 목표 숫자만 조정한다는 구조가 보입니다. Pod 템플릿이 바뀌면 새 ReplicaSet을 생성하고 롤아웃 전략(maxSurge, maxUnavailable)에 따라 신구 ReplicaSet의 크기를 교차 조정합니다. 완료된 이전 ReplicaSet은 리비전 이력으로 남아 장애 발생 시 즉시 이전 버전으로 롤백할 수 있게 뒷받침합니다.",
         "mapId": "C3-10",
         "focusNode": "dp_deployctl",
-        "callout": "kubectl rollout history와 rollout undo가 빠르게 동작하는 이유는 이전 리비전의 ReplicaSet 템플릿이 revisionHistoryLimit만큼 보관되기 때문입니다."
+        "callout": "kubectl rollout history와 rollout undo가 빠르게 동작하는 이유는 이전 리비전의 ReplicaSet 템플릿이 revisionHistoryLimit만큼 보관되기 때문입니다.",
+        "predictQuestion": "replicas가 4인 Deployment에 maxSurge: 1, maxUnavailable: 0을 주었습니다. 배포 도중 동시에 존재하는 Pod 수의 최댓값과 최소 Ready 수는 몇 개일까요?",
+        "predictHint": "maxSurge는 목표 replicas에 더할 수 있는 초과 개수이고, maxUnavailable은 내려가도 되는 최대 비가용 개수입니다."
       },
       {
         "id": "sec-dyn-07",
@@ -115,7 +145,9 @@
         "body": "ReplicaSet 컨트롤러가 새 Pod을 만들면 아직 spec.nodeName이 비어 있는 Pending 상태로 API 서버에 등록됩니다. 스케줄러는 이 Pod을 우선순위 대기 큐에서 꺼낸 뒤 두 단계로 노드를 고릅니다. 먼저 필터링 단계에서 CPU·메모리 requests 여유, taint와 toleration, 친화성 조건에 맞지 않는 노드를 걸러냅니다. 이어 점수 계산 단계에서 후보 노드마다 자원 균형과 선호 점수를 매겨 최고점 노드를 API 서버에 바인딩합니다.",
         "mapId": "C3-04",
         "focusNode": "cp_filter",
-        "callout": "스케줄러는 노드의 실제 CPU·메모리 사용량이 아니라 이미 배치된 Pod들의 requests 합계만 기준으로 삼으므로 자원 요청량을 현실적으로 적어야 합니다."
+        "callout": "스케줄러는 노드의 실제 CPU·메모리 사용량이 아니라 이미 배치된 Pod들의 requests 합계만 기준으로 삼으므로 자원 요청량을 현실적으로 적어야 합니다.",
+        "predictQuestion": "gpu-1 노드에 'gpu=true:NoSchedule' Taint를 걸고, Pod에는 일치하는 Toleration만 넣었습니다. 이 Pod이 반드시 gpu-1에만 배치될까요?",
+        "predictHint": "Toleration이 '허용' 조건인지 '강제 선택' 조건인지 구분해 보세요."
       },
       {
         "id": "sec-dyn-03",
@@ -131,9 +163,21 @@
         "body": "정상적으로 배치되어 실행되던 Pod도 워커 노드 자체가 멈추면 자가 치유 절차를 밟게 됩니다. 노드의 Lease 하트비트가 일정 시간 끊기면 Node 컨트롤러가 Ready 조건을 Unknown으로 바꾸고 unreachable 테인트를 추가합니다. 일시적 순단을 고려한 유예 시간이 지난 뒤 Pod이 축출·삭제되면, ReplicaSet 컨트롤러가 즉시 새 Pod을 생성하고 스케줄러가 건강한 노드에 재배치합니다. 이제 이렇게 살아 있는 Pod들로 트래픽이 어떻게 연결되는지 다음 장에서 살핍니다.",
         "mapId": "DYN-08",
         "caseId": "dyn08-recovered",
-        "callout": "무상태 워크로드의 자가 치유는 장애 노드의 프로세스를 옮기는 것이 아니라, 기존 Pod을 축출한 뒤 건강한 노드에 새 Pod을 다시 생성하는 과정입니다."
+        "callout": "무상태 워크로드의 자가 치유는 장애 노드의 프로세스를 옮기는 것이 아니라, 기존 Pod을 축출한 뒤 건강한 노드에 새 Pod을 다시 생성하는 과정입니다.",
+        "predictQuestion": "워커 노드가 갑자기 전원이 꺼져 응답이 사라졌습니다. 클러스터는 몇 초 안에 해당 노드의 Pod을 즉시 다른 노드로 옮길까요?",
+        "predictHint": "일시적인 네트워크 순단과 실제 노드 장애를 구분하기 위한 Lease 만료 시간과 축출 유예 시간이 존재합니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "Deployment, StatefulSet, DaemonSet, Job·CronJob의 차이를 워크로드 특성에 맞춰 선택할 수 있습니다.",
+      "maxSurge와 maxUnavailable 전략에 따른 무중단 롤링 업데이트와 리비전 롤백 과정을 계산할 수 있습니다.",
+      "스케줄러의 필터링·점수 계산 단계와 노드 장애 시 Lease 만료 기반 Pod 복구 흐름을 추적할 수 있습니다."
+    ],
+    "prerequisites": [
+      "2장 제어 루프",
+      "YAML 매니페스트 기초"
+    ],
+    "durationMin": 28
   },
   {
     "id": "ch4-service-debug",
@@ -155,7 +199,9 @@
         "body": "앱 컨테이너가 http://api처럼 짧은 Service 이름으로 요청을 보내면 가장 먼저 DNS 이름 풀이가 일어납니다. kubelet이 Pod 안에 생성한 /etc/resolv.conf의 search 도메인과 ndots 규칙에 따라 전체 도메인 이름(FQDN)이 완성되고, 질의 패킷은 kube-dns Service를 거쳐 CoreDNS에 도착합니다. CoreDNS는 API 서버에서 감시한 Service와 EndpointSlice 정보로 내부 레코드를 응답하고, 외부 도메인은 업스트림 DNS로 전달합니다.",
         "mapId": "C3-08",
         "focusNode": "nw_dns",
-        "callout": "클러스터 내부 통신에서 이름 풀이 지연이나 NXDOMAIN 오류가 반복되면 CoreDNS Pod 상태와 Pod 내부 /etc/resolv.conf의 ndots 설정을 함께 점검합니다."
+        "callout": "클러스터 내부 통신에서 이름 풀이 지연이나 NXDOMAIN 오류가 반복되면 CoreDNS Pod 상태와 Pod 내부 /etc/resolv.conf의 ndots 설정을 함께 점검합니다.",
+        "predictQuestion": "Pod 안에서 외부 도메인 api.example.com을 조회할 때 DNS 질의가 생각보다 여러 번 발생합니다. 무엇이 먼저 붙어서 조회되기 때문일까요?",
+        "predictHint": "/etc/resolv.conf의 search 도메인 목록과 options ndots:5 기준을 떠올려 보세요."
       },
       {
         "id": "sec-c2-06-01",
@@ -171,7 +217,9 @@
         "body": "실무에서 자주 마주치는 연결 장애 사례를 짚어 봅니다. 배포 과정에서 Pod 라벨이 app=backend로 바뀌었는데 Service의 selector가 기존 app=api에 남아 있으면 어떤 일이 벌어질까요? kubectl get pods로 보면 Pod 3개가 모두 Running과 Ready 3/3으로 건강해 보입니다. 그러나 라벨 조건이 어긋난 순간 EndpointSlice는 빈 목록이 되고, kube-proxy는 전달할 대상을 찾지 못해 Connection refused를 반환합니다.",
         "mapId": "C2-06",
         "caseId": "svc-02-label-changed",
-        "callout": "Pod이 모두 건강한데 Service 호출만 실패한다면 애플리케이션 로그를 파고들기 전에 kubectl get endpointslices로 연결 목록 개수부터 확인합니다."
+        "callout": "Pod이 모두 건강한데 Service 호출만 실패한다면 애플리케이션 로그를 파고들기 전에 kubectl get endpointslices로 연결 목록 개수부터 확인합니다.",
+        "predictQuestion": "kubectl get pods에서 3개 Pod이 모두 Running 1/1 Ready인데 Service ClusterIP 호출만 Connection refused가 납니다. 가장 먼저 확인해야 할 리소스는 무엇일까요?",
+        "predictHint": "Service와 Pod을 실제로 연결해 주는 라벨 조건과 그 결과 목록을 저장하는 객체를 떠올려 보세요."
       },
       {
         "id": "sec-c2-06-03",
@@ -184,7 +232,7 @@
       {
         "id": "sec-c2-06-04",
         "title": "04 응답 검증: ClusterIP HTTP 200 회복 확인",
-        "body": "선언을 고친 뒤에는 제어 루프의 반영 결과를 실제 네트워크 응답으로 끝까지 검증해야 합니다. 클러스터 내부에서 ClusterIP 10.96.0.10:80으로 curl 요청을 보내 HTTP/1.1 200 OK가 돌아오는지 확인하면 복구 절차가 마무리됩니다. 이 네 단계를 통해 선언 수정이 EndpointSlice와 전달 규칙에 어떻게 이어지는지 보았으니, 이제 가상 주소 ClusterIP가 리눅스 커널과 kube-proxy 안에서 실제 Pod IP로 바뀌는 원리를 L4 지도로 더 깊이 살펴봅니다.",
+        "body": "선언을 고친 뒤에는 제어 루프의 반영 결과를 실제 네트워크 응답으로 끝까지 검증해야 합니다. 클러스터 내부에서 ClusterIP 10.96.42.15:80으로 curl 요청을 보내 HTTP/1.1 200 OK가 돌아오는지 확인하면 복구 절차가 마무리됩니다. 이 네 단계를 통해 선언 수정이 EndpointSlice와 전달 규칙에 어떻게 이어지는지 보았으니, 이제 가상 주소 ClusterIP가 리눅스 커널과 kube-proxy 안에서 실제 Pod IP로 바뀌는 원리를 L5 지도로 더 깊이 살펴봅니다.",
         "mapId": "C2-06",
         "caseId": "svc-04-verified",
         "callout": "네트워크 설정을 수정한 뒤에는 Pod Ready 상태, EndpointSlice IP 목록, 실제 ClusterIP 대상 HTTP 응답 세 단계를 순서대로 확인해 복구를 확정합니다."
@@ -195,7 +243,9 @@
         "body": "Service의 ClusterIP는 어떤 네트워크 인터페이스에도 실제로 묶여 있지 않은 가상 주소입니다. 각 워커 노드의 kube-proxy는 API 서버의 Service와 EndpointSlice를 감시해 리눅스 커널의 iptables 체인이나 IPVS 해시 테이블에 DNAT 규칙을 동기화합니다. 패킷이 커널에 진입하면 목적지 주소가 Ready Pod IP로 변환되고, conntrack 테이블이 연결 상태를 기억해 응답 패킷의 출발지 주소를 다시 ClusterIP로 복원합니다.",
         "mapId": "C4-01",
         "caseId": "c401-dnat-ok",
-        "callout": "EndpointSlice가 정상인데도 간헐적 패킷 드롭이나 타임아웃이 발생하면 노드의 nf_conntrack 테이블 포화 여부와 iptables·IPVS 규칙 동기화 상태를 점검합니다."
+        "callout": "EndpointSlice가 정상인데도 간헐적 패킷 드롭이나 타임아웃이 발생하면 노드의 nf_conntrack 테이블 포화 여부와 iptables·IPVS 규칙 동기화 상태를 점검합니다.",
+        "predictQuestion": "Service의 ClusterIP로 요청을 보낸 뒤 응답 패킷이 돌아올 때, 호출한 Pod은 응답의 출발지 주소를 실제 Pod IP로 볼까요, 아니면 ClusterIP로 볼까요?",
+        "predictHint": "DNAT 이후 연결 상태를 기록하고 역변환해 주는 리눅스 커널 테이블을 생각해 보세요."
       },
       {
         "id": "sec-c3-07",
@@ -211,9 +261,21 @@
         "body": "외부 사용자의 HTTPS 요청이 실제로 Pod까지 닿는 시간 순서를 따라가면 흥미로운 점이 보입니다. Ingress 컨트롤러는 Service의 ClusterIP로 트래픽을 보내지 않고, 미리 감시해 둔 EndpointSlice에서 Ready Pod IP를 직접 꺼내 리버스 프록시 업스트림으로 삼습니다. 덕분에 외부 요청은 TLS 종단 뒤 kube-proxy의 DNAT 단계를 거치지 않고 Pod IP로 곧장 전달됩니다. 다음 장에서는 데이터 영속성과 설정·보안 통제를 다룹니다.",
         "mapId": "DYN-05",
         "caseId": "dyn05-normal",
-        "callout": "Ingress 요청에서 503 Service Temporarily Unavailable이 떨어지면 Ingress 규칙의 Service 이름과 포트, 그리고 해당 Service의 EndpointSlice가 비어 있지 않은지 확인합니다."
+        "callout": "Ingress 요청에서 503 Service Temporarily Unavailable이 떨어지면 Ingress 규칙의 Service 이름과 포트, 그리고 해당 Service의 EndpointSlice가 비어 있지 않은지 확인합니다.",
+        "predictQuestion": "외부 HTTPS 요청이 Ingress 컨트롤러에 도착한 뒤 백엔드 Pod으로 넘어갈 때, kube-proxy의 ClusterIP DNAT을 반드시 거칠까요?",
+        "predictHint": "Ingress 컨트롤러가 API 서버에서 어떤 객체를 직접 감시하고 있는지 떠올려 보세요."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "CoreDNS와 /etc/resolv.conf(search·ndots)를 통한 클러스터 내부 Service 이름 풀이 원리를 설명할 수 있습니다.",
+      "Ready 3/3인데 접속이 거부될 때 selector와 EndpointSlice를 확인하고 선언형으로 복구할 수 있습니다.",
+      "kube-proxy(iptables·IPVS DNAT·conntrack)와 Ingress의 Pod IP 직접 전달 경로 차이를 비교할 수 있습니다."
+    ],
+    "prerequisites": [
+      "DNS·TCP/IP 기초",
+      "3장 워크로드·스케줄링"
+    ],
+    "durationMin": 35
   },
   {
     "id": "ch5-storage-config-security",
@@ -243,7 +305,9 @@
         "body": "CSI 구성 요소들이 실제 시간 순서로 어떻게 맞물리는지 볼륨 수명 주기를 따라가 봅니다. 운영자가 PVC를 만들면 프로비저너가 CSI 컨트롤러 플러그인에 볼륨 생성을 요청해 PV로 등록하고 PVC와 바인딩합니다. 이어 Pod이 특정 워커 노드에 배정되면 어태처가 스토리지 볼륨을 해당 노드에 연결(Attach)하고 VolumeAttachment에 기록합니다. 마지막으로 연결 완료를 확인한 kubelet이 CSI 노드 플러그인에 마운트를 지시해 컨테이너 경로에 붙입니다.",
         "mapId": "DYN-06",
         "caseId": "dyn06-normal",
-        "callout": "ReadWriteOnce 볼륨을 쓰는 Pod이 노드 교체 중 ContainerCreating에 멈추면 이전 노드에서 VolumeAttachment가 해제되지 않은 Multi-Attach 오류인지 Events를 확인합니다."
+        "callout": "ReadWriteOnce 볼륨을 쓰는 Pod이 노드 교체 중 ContainerCreating에 멈추면 이전 노드에서 VolumeAttachment가 해제되지 않은 Multi-Attach 오류인지 Events를 확인합니다.",
+        "predictQuestion": "ReadWriteOnce(RWO) 볼륨을 쓰는 Pod이 장애 난 노드에서 새 노드로 빠르게 옮겨지려 할 때 Multi-Attach 오류가 나는 이유는 무엇일까요?",
+        "predictHint": "이전 노드의 VolumeAttachment가 분리(Detach)되기 전에 새 노드에 Attach를 시도하면 어떻게 될지 생각해 보세요."
       },
       {
         "id": "sec-c3-12",
@@ -251,7 +315,9 @@
         "body": "영구 볼륨과 별개로 애플리케이션의 설정값과 자격 증명은 컨테이너 이미지 밖으로 분리해 환경별로 유연하게 관리해야 합니다. 일반 설정은 ConfigMap에, 비밀번호·TLS 인증서·레지스트리 접근 키 같은 민감 정보는 Secret에 키-값 형태로 API 서버에 저장합니다. Pod은 이를 환경 변수나 볼륨 파일로 전달받으며, Secret은 워커 노드의 메모리 기반 파일 시스템(tmpfs)으로 마운트되고 etcd 단계에서는 저장 데이터 암호화(KMS)로 보호할 수 있습니다.",
         "mapId": "C3-12",
         "focusNode": "sc_secret",
-        "callout": "환경 변수로 주입한 ConfigMap과 Secret은 Pod 시작 시 고정되지만, 볼륨 마운트 방식은 kubelet이 주기적으로 자동 갱신하므로 반영 방식 차이를 구분해야 합니다."
+        "callout": "환경 변수로 주입한 ConfigMap과 Secret은 Pod 시작 시 고정되지만, 볼륨 마운트 방식은 kubelet이 주기적으로 자동 갱신하므로 반영 방식 차이를 구분해야 합니다.",
+        "predictQuestion": "실행 중인 Pod에 연결된 ConfigMap 값을 수정했습니다. 환경 변수로 받은 값과 subPath 없는 볼륨 파일로 마운트한 값 중 어느 쪽이 재시작 없이 갱신될까요?",
+        "predictHint": "프로세스 기동 시 복사되는 값과 kubelet이 주기적으로 심볼릭 링크를 교체하는 파일 경로를 비교해 보세요."
       },
       {
         "id": "sec-c2-09",
@@ -285,7 +351,17 @@
         "caseId": "anat02-defense-ok",
         "callout": "default-deny Egress NetworkPolicy를 적용할 때는 CoreDNS(UDP/TCP 53) 송신 허용 규칙을 함께 열어야 내부 서비스 이름 풀이가 끊기지 않습니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "PVC·PV·StorageClass 추상화와 CSI 컨트롤러·노드 플러그인의 역할 분리를 이해합니다.",
+      "ConfigMap·Secret의 환경 변수 주입과 볼륨 마운트 갱신 방식 차이를 정확히 구분할 수 있습니다.",
+      "RBAC(403), Admission Webhook, NetworkPolicy, 컨테이너 보안 설정이 이루는 다층 방어 구조를 설계할 수 있습니다."
+    ],
+    "prerequisites": [
+      "리눅스 파일 마운트 기초",
+      "4장 네트워킹"
+    ],
+    "durationMin": 32
   },
   {
     "id": "ch6-worker-runtime",
@@ -307,7 +383,9 @@
         "body": "워커 노드의 세 에이전트 아래에는 실제 격리와 자원 제한을 수행하는 호스트 리눅스 커널 계층이 놓여 있습니다. 컨테이너는 무거운 가상 머신이 아니라 리눅스 커널 기능을 정교하게 조합해 만든 격리된 프로세스입니다. 런타임이 컨테이너를 기동할 때 CNI 플러그인이 Pod IP와 가상 네트워크 인터페이스를 연결하고, 커널 네임스페이스가 프로세스·파일·네트워크 시야를 분리하며, cgroup이 CPU와 메모리 사용 상한을 실제로 강제합니다. 이어서 kubelet과 런타임 내부를 자세히 봅니다.",
         "mapId": "C2-03",
         "focusNode": "cri",
-        "callout": "컨테이너가 OOMKilled(Exit Code 137)로 종료되면 호스트 전체 메모리가 남아 있더라도 해당 컨테이너의 cgroup 메모리 limit을 넘겼는지부터 확인해야 합니다."
+        "callout": "컨테이너가 OOMKilled(Exit Code 137)로 종료되면 호스트 전체 메모리가 남아 있더라도 해당 컨테이너의 cgroup 메모리 limit을 넘겼는지부터 확인해야 합니다.",
+        "predictQuestion": "컨테이너가 CPU limits를 넘었을 때와 Memory limits를 넘었을 때, 두 경우 모두 컨테이너가 강제 종료(OOMKilled)될까요?",
+        "predictHint": "CPU는 속도를 늦출 수 있는 압축 가능 자원이고, 메모리는 이미 할당된 공간을 뺏기 어려운 비압축 자원입니다."
       },
       {
         "id": "sec-c3-05",
@@ -325,7 +403,17 @@
         "focusNode": "wk_sandbox",
         "callout": "워커 노드의 /var/lib/containerd 디스크가 가득 차면 DiskPressure 조건이 켜지면서 새 이미지 Pull이 실패하고 실행 중인 Pod까지 축출될 수 있습니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "워커 노드의 kubelet, 컨테이너 런타임, kube-proxy가 장애 시 서로 미치는 영향 범위를 구분할 수 있습니다.",
+      "리눅스 커널 네임스페이스와 cgroup이 CPU 스로틀링과 OOMKilled(Exit 137)를 일으키는 원리를 이해합니다.",
+      "kubelet의 PLEG·볼륨 관리자·프로브 모듈과 CRI gRPC에서 runc까지 이어지는 실행 계층을 설명할 수 있습니다."
+    ],
+    "prerequisites": [
+      "리눅스 프로세스 기초",
+      "5장 스토리지·보안"
+    ],
+    "durationMin": 20
   },
   {
     "id": "ch7-pod-lifecycle-anatomy",
@@ -339,7 +427,9 @@
         "body": "런타임이 띄운 Pod 안을 들여다보면 여러 컨테이너가 하나의 실행 단위로 묶이는 정교한 구조가 보입니다. 가장 먼저 기동하는 Pause 컨테이너가 Network와 IPC 네임스페이스를 붙잡고 샌드박스를 유지하므로, 같은 Pod 안의 앱과 사이드카 컨테이너는 동일한 IP 주소를 쓰고 localhost 포트로 직접 통신합니다. 초기화(Init) 컨테이너가 차례로 성공(exit 0)한 뒤에야 앱 컨테이너가 시작되며, 선언된 볼륨을 통해 설정과 데이터를 함께 읽고 씁니다.",
         "mapId": "C2-04",
         "focusNode": "wk_pause",
-        "callout": "Pod 상태가 Running이 아니라 Init:0/1에 머물러 있다면 앱 컨테이너는 아직 시작조차 하지 않은 것이므로 Init 컨테이너 로그(-c 옵션)부터 확인합니다."
+        "callout": "Pod 상태가 Running이 아니라 Init:0/1에 머물러 있다면 앱 컨테이너는 아직 시작조차 하지 않은 것이므로 Init 컨테이너 로그(-c 옵션)부터 확인합니다.",
+        "predictQuestion": "같은 Pod 안의 앱 컨테이너만 크래시해 재시작되었습니다. 이때 Pod의 IP 주소는 새 주소로 바뀔까요, 아니면 그대로 유지될까요?",
+        "predictHint": "Pod의 Network 네임스페이스와 eth0 인터페이스를 실제로 붙잡고 있는 컨테이너가 누구인지 떠올려 보세요."
       },
       {
         "id": "sec-dyn-04",
@@ -347,7 +437,9 @@
         "body": "컨테이너 프로세스가 시작되어 Running 상태가 되었다고 해서 곧바로 사용자 트래픽이 들어오는 것은 아닙니다. kubelet은 볼륨 마운트와 샌드박스·컨테이너 시작을 마친 뒤 설정된 헬스 프로브를 주기적으로 실행합니다. 특히 Readiness 프로브가 성공 응답을 반환해야만 kubelet이 Pod의 Ready 조건을 True로 보고하고 Service EndpointSlice에 편입됩니다. 반대로 503 같은 실패 응답이 돌아오면 트래픽 목록에서 자동으로 제외됩니다.",
         "mapId": "DYN-04",
         "caseId": "dyn04-probe-fail",
-        "callout": "Readiness 프로브는 트래픽 유입 여부를 결정하고 Liveness 프로브는 컨테이너 재시작 여부를 결정하므로, 외부 의존성 장애를 Liveness에 넣으면 불필요한 연쇄 재시작을 유발합니다."
+        "callout": "Readiness 프로브는 트래픽 유입 여부를 결정하고 Liveness 프로브는 컨테이너 재시작 여부를 결정하므로, 외부 의존성 장애를 Liveness에 넣으면 불필요한 연쇄 재시작을 유발합니다.",
+        "predictQuestion": "외부 DB가 30초 동안 느려졌습니다. 앱의 Liveness Probe에 DB 연결 검사를 넣어 두면 어떤 부작용이 벌어질까요?",
+        "predictHint": "Liveness 실패 시 kubelet이 트래픽만 잠시 빼는지, 아니면 컨테이너를 재시작시키는지 구분해 보세요."
       },
       {
         "id": "sec-st-01",
@@ -365,6 +457,16 @@
         "caseId": "anat01-shared-netns",
         "callout": "선언(spec)과 현실(status)의 간극을 줄이는 제어 루프와 커널 격리(네임스페이스·cgroup·SecurityContext)를 함께 떠올리면 어떤 Kubernetes 장애도 구조적으로 해석할 수 있습니다."
       }
-    ]
+    ],
+    "learningObjectives": [
+      "Pause 컨테이너가 Network 네임스페이스를 공유해 같은 Pod 내부 localhost 통신과 IP 유지를 가능케 함을 이해합니다.",
+      "Startup·Readiness·Liveness Probe의 역할 차이를 구분해 불필요한 연쇄 재시작을 예방할 수 있습니다.",
+      "Pending, ImagePullBackOff, CrashLoopBackOff 등 Pod 상태 전이와 선언형 오브젝트 구조를 종합해 장애를 진단할 수 있습니다."
+    ],
+    "prerequisites": [
+      "6장 워커 노드·런타임",
+      "1~5장 핵심 개념"
+    ],
+    "durationMin": 22
   }
 ]

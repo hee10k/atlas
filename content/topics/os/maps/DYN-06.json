@@ -3,11 +3,12 @@
   "level": "detail",
   "depth": 4,
   "title": "Linux 장애 진단 (Load · D상태 · 누수 · Hang)",
-  "order": 18,
+  "order": 19,
   "question": "운영 서버가 느리거나 멈췄을 때 네 가지 대표 병목을 어떤 순서로 가려내나요?",
-  "summary": "먼저 top/vmstat으로 Load 원인이 CPU 포화(%us, r)인지 I/O 정체(%wa, D)인지 가른다. D-상태가 많으면 ps wchan과 iostat으로 스토리지를, 메모리 의심 시 available·dmesg·lsof +L1을, CPU 유휴 Hang이면 futex_wait_queue를 순서대로 추적한다.",
-  "analogy": "응급실 의사의 60초 표준 체크리스트다. 혈압·맥박(top/vmstat)을 먼저 재고, 수치가 가리키는 장기(CPU · 스토리지 · 메모리 · 락)로 바로 정밀 검사를 좁혀 오진을 막는다.",
-  "detail": "감으로 서버를 재기동하면 증거가 영영 사라진다. 4갈래 트리아지 순서(1. r/%us -> 2. D/%wa/wchan -> 3. available/dmesg/lsof +L1 -> 4. futex_wait_queue + cgroup stat)를 습관화하면 몇 분 안에 근본 원인을 특정할 수 있다.",
+  "summary": "먼저 top/vmstat으로 Load 원인이 CPU 포화(%us, r)인지 I/O 정체(%wa, D)인지 가른다. D-상태가 많으면 ps wchan과 iostat·bpftrace로 스토리지를, 메모리 압박 시 available·pgsteal_direct·dmesg를, CPU 유휴 Hang이면 futex_wait_queue와 perf trace·cgroup cpu.stat을 순서대로 추적한다.",
+  "analogy": "응급실 의사의 60초 표준 체크리스트다. 혈압과 맥박을 먼저 재고, 수치가 가리키는 장기로 바로 정밀 검사를 좁혀 오진을 막는다.",
+  "detail": "감으로 서버를 재기동하면 증거가 영영 사라진다. 4갈래 트리아지 순서(1. r/%us -> 2. D/%wa/wchan/bpftrace -> 3. available/pgsteal_direct/dmesg -> 4. futex_wait_queue/perf trace/cgroup stat)를 습관화하면 몇 분 안에 근본 원인을 특정할 수 있다. 디스크 용량 불일치(df vs du)는 별도로 lsof +L1으로 확인한다.",
+  "deepNote": "프로덕션에서 strace는 ptrace 기반이라 프로세스를 매 syscall마다 2회 정지시켜 지연을 크게 키우므로, 고트래픽 환경에서는 eBPF(bpftrace/BCC)나 perf trace로 저부하 계측하는 것이 정석이다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["ebpf_diag", "proc_sched", "vfs_storage", "virt_mem", "sync_lock"],
@@ -29,28 +30,59 @@
     {
       "id": "os-dyn-06-dstate",
       "label": "Load · D상태 추적",
-      "summary": "높은 Load에도 %us가 4%로 낮아 스토리지 병목으로 좁힌 뒤 ps wchan으로 원인을 확정한다.",
-      "statusStrip": "진단 완료: CPU 정상 · D=16 스토리지 정체",
+      "summary": "높은 Load에도 %us가 4%로 낮아 스토리지 병목으로 좁힌 뒤 ps -eLo wchan과 bpftrace 블록 지연 히스토그램으로 원인을 확정한다.",
+      "statusStrip": "진단 완료: CPU 정상 · D=16 스토리지 정체 · NVMe 지연 급등",
       "highlightNodes": ["ebpf_diag", "proc_sched"],
       "faultNodes": ["vfs_storage"],
       "faultBadges": { "vfs_storage": "D=16" },
-      "terminal": "$ top -bn1 | head -n 4\nload average: 17.20, 14.80, 9.10\n%Cpu(s): 4.0 %us, 2.0 %sy, 0.0 ni, 18.0 %id, 76.0 %wa\n$ ps -eo pid,stat,wchan:20,comm | grep ' D '\n 2104 D    io_schedule          db-writer\n 2109 D    jbd2_log_wait_commit jbd2/nvme0n1",
-      "nextCheck": "iostat -xz 1로 장치 %util과 await을 확인한다."
+      "terminal": "$ top -bn1 | head -n 3\ntop - 15:10:04 up 12 days,  4:14,  1 user,  load average: 17.20, 14.80, 9.10\nTasks: 158 total,   1 running, 157 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  4.0 us,  2.0 sy,  0.0 ni, 18.0 id, 76.0 wa,  0.0 hi,  0.0 si,  0.0 st\n$ ps -eLo pid,tid,stat,wchan:22,comm | awk '$3 ~ /^D/'\n 2104  2104 Dl   jbd2_log_wait_commit   db-writer\n  418   418 D    io_schedule            jbd2/nvme0n1p2\n$ sudo bpftrace -e 'tracepoint:block:block_rq_issue { @s[args->sector]=nsecs; } tracepoint:block:block_rq_complete /@s[args->sector]/ { @ms=hist((nsecs-@s[args->sector])/1000000); delete(@s[args->sector]); }'\n@ms: [64, 128)  412 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|",
+      "nextCheck": "iostat -xz -y 1로 장치 %util과 w_await을 확인하고 쓰기 폭주 원인을 차단한다."
     },
     {
       "id": "os-dyn-06-leak",
-      "label": "누수 · 열린 파일 추적",
-      "summary": "free가 아닌 available 고갈과 lsof +L1 미해제 FD를 대조해 메모리/디스크 점유를 구분한다.",
-      "statusStrip": "진단 완료: available 510Mi · anon-rss 누수 확인",
-      "highlightNodes": ["ebpf_diag", "virt_mem"],
+      "label": "익명 메모리 누수 추적",
+      "summary": "free가 아닌 available이 78MiB까지 붕괴하고 pgsteal_direct와 eBPF OOM 이벤트가 확인되어 익명 RSS 누수로 확정한다.",
+      "statusStrip": "진단 완료: available 78MiB · pgsteal_direct 급증 · anon-rss 누수",
+      "highlightNodes": ["ebpf_diag"],
       "faultNodes": ["virt_mem"],
       "faultBadges": { "virt_mem": "누수" },
-      "terminal": "$ free -h\nMem:           16Gi      15.5Gi        82Mi        20Mi       460Mi       510Mi\n$ lsof +L1 | head -n 2\nCOMMAND   PID USER   FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME\nnginx    1920 root    4w   REG  259,2 42949672960     0 8124 /var/log/access.log (deleted)",
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.8Gi        56Mi        16Mi       148Mi        78Mi\n$ grep -E 'pgsteal_kswapd|pgsteal_direct' /proc/vmstat\npgsteal_kswapd 318200\npgsteal_direct 52410\n$ sudo bpftrace -e 'tracepoint:oom:mark_victim { printf(\"OOM pid=%d\\n\", args->pid); }'\nOOM pid=4812",
       "diff": [
-        { "field": "메모리 원인", "before": "페이지 캐시 의심", "after": "익명 RSS 누수 확정", "changed": true },
-        { "field": "디스크 원인", "before": "파일 용량 부족", "after": "deleted FD 점유", "changed": true }
+        { "field": "MemAvailable", "before": "12.1GiB", "after": "78MiB (익명 RSS 누수 확정)", "changed": true },
+        { "field": "pgsteal_direct", "before": "0", "after": "52,410 (Direct Reclaim 정체)", "changed": true }
       ],
-      "nextCheck": "컨테이너 환경이라면 cgroup v2 memory.events와 컨테이너 해부도(ANAT-02)도 함께 확인한다."
+      "nextCheck": "컨테이너 환경이라면 cgroup v2 memory.events와 컨테이너 해부도(ANAT-02)를 확인하고, 디스크 용량 불일치(df vs du)는 별도로 lsof +L1으로 점검한다."
+    },
+    {
+      "id": "os-dyn-06-hang",
+      "label": "CPU 유휴 Hang & Futex 추적",
+      "summary": "CPU idle이 96%인데 응답이 멈춰 ps -eLo wchan과 perf trace -e futex로 락 교착과 cgroup 스로틀 여부를 가려낸다.",
+      "statusStrip": "진단 완료: CPU idle 96% · futex_wait_queue 고착 확인",
+      "highlightNodes": ["ebpf_diag", "proc_sched"],
+      "faultNodes": ["sync_lock"],
+      "faultBadges": { "sync_lock": "Futex Hang" },
+      "terminal": "$ ps -eLo pid,tid,stat,wchan:22,comm | grep futex\n 3301  3302 Sl   futex_wait_queue       worker-A\n 3301  3303 Sl   futex_wait_queue       worker-B\n$ sudo perf trace -e futex -p 3301 --duration 100\n   512.041 (1000.0 ms): worker-A/3302 futex(uaddr: 0x55b010, op: WAIT_PRIVATE, val: 2) ...",
+      "diff": [
+        { "field": "서비스 응답", "before": "정상 (2ms)", "after": "무응답 Hang (futex_wait_queue)", "changed": true },
+        { "field": "진단 수단", "before": "감으로 재기동", "after": "ps -eLo + perf trace + gdb 덤프", "changed": true }
+      ],
+      "nextCheck": "재기동 전에 gdb 스레드 백트레이스로 역순 락 고리를 확보하고, 컨테이너라면 cpu.stat의 nr_throttled도 대조한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "운영 Linux 서버가 갑자기 느려지거나 무응답이 되었을 때, 감으로 재기동하지 않고 원인을 가장 빠르고 정확하게 가르는 1차 트리아지 판단 기준은?",
+    "choices": [
+      "top·vmstat으로 r/%us(CPU), b/%wa/D(I/O), available(메모리), futex(Hang)를 순서대로 가른다",
+      "트래픽이 몰린 프로덕션 프로세스에 즉시 strace -f를 붙여 모든 시스템 콜을 수 분간 전수 기록한다",
+      "free -h의 free 컬럼이 500MiB 미만이면 무조건 메모리 누수로 판정하고 drop_caches를 반복 실행한다",
+      "Load Average가 CPU 코어 수의 2배를 넘으면 즉시 CPU 부족으로 확정하고 스케일 아웃부터 진행한다"
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "정답: 먼저 top/vmstat으로 CPU(r, %us)와 I/O(b, %wa, D)를 가르고, 이어 메모리(available, pgsteal_direct)와 유휴 Hang(futex, cgroup)을 좁혀 나가는 것이 정석이다.",
+      "오답: strace는 ptrace 오버헤드로 매 시스템 콜마다 앱을 두 번 정지시키므로 고트래픽 운영 서버에서는 eBPF/perf 기반 도구를 우선 써야 한다.",
+      "오답: free가 작아도 available이 넉넉하면 정상 페이지 캐시이며, drop_caches는 오히려 디스크 읽기 폭주를 유발한다.",
+      "오답: Linux Load Average에는 D-상태 I/O 대기도 포함되므로 %us와 %wa를 대조하지 않고 CPU 부족으로 단정하면 오진한다."
+    ]
+  }
 }

@@ -5,17 +5,18 @@
   "title": "패킷 캡슐화 해부도 (L2 이더넷 · L3 IPv4 · L4 TCP/UDP · L7 TLS/HTTP)",
   "order": 22,
   "question": "와이어를 타고 흐르는 한 장의 이더넷 프레임 안에는 L2, L3, L4, L7 헤더가 어떤 순서와 바이트 크기로 중첩되어 있나요?",
-  "summary": "송신 시 애플리케이션 데이터(L7) 앞에 TCP/UDP(L4), IPv4(L3), 이더넷(L2) 헤더가 차례로 덧씌워진다(캡슐화). 각 필드를 클릭하면 바이트 크기, 비유, tcpdump 관측 예시, 실무 함정을 확인할 수 있다.",
-  "analogy": "편지 내용(L7)을 방수 등기 봉투(L4 TCP)에 넣고, 도로명 주소 상자(L3 IP)에 담은 뒤, 당일 배달 트럭 송장(L2 이더넷)을 겉면에 붙이는 4중 포장과 같다.",
-  "detail": "표준 이더넷 MTU 1500B에서 IPv4 기본 헤더(20B)와 TCP 기본 헤더(20B)를 빼면 순수 L7 페이로드 최대치(MSS)는 1460B가 된다.",
+  "summary": "송신 시 애플리케이션 데이터(L7) 앞에 TCP/UDP(L4), IPv4(L3), 이더넷 헤더(L2)와 끝부분 FCS 트레일러(4B)가 차례로 붙는다(캡슐화). 각 필드를 클릭하면 RFC 와이어 순서, 바이트 크기, tcpdump 관측 예시, 실무 함정을 확인할 수 있다.",
+  "analogy": "편지 본문을 등기 봉투에 넣고, 도로명 주소 상자에 담은 뒤, 당일 배달 트럭 송장과 파손 확인 봉인을 겉면에 붙이는 4중 포장과 같다.",
+  "detail": "표준 이더넷 MTU 1500B에서 IPv4 기본 헤더(20B)와 TCP 기본 헤더(20B)를 빼면 순수 L7 페이로드 최대치(MSS)는 1460B가 된다. L2 프레임 전체는 14B 헤더(VLAN 시 18B) + 1500B 페이로드 + 4B FCS 트레일러로 최대 1518B(VLAN 시 1522B)다.",
+  "deepNote": "RFC 791(IPv4)과 RFC 9293(TCP)의 와이어 순서대로 Header Checksum은 IPv4 출발지·목적지 IP 앞에 놓이며, TCP 기본 20B는 포트(4B)·Seq/Ack(8B)·Data Offset/Flags(2B)·Window(2B)·Checksum(2B)·Urgent Pointer(2B)의 합이다. NIC 하드웨어 오프로드(TSO/GSO/Checksum Offload)가 켜지면 송신 호스트 tcpdump에서는 헤더 길이와 체크섬이 실제 와이어 전송 직전 값과 다르게 관측될 수 있다.",
   "diagram": {
     "kind": "anatomy",
     "layout": "packet",
     "groups": [
       {
         "id": "grp_l2",
-        "title": "L2 이더넷 헤더 (14B · VLAN 시 18B)",
-        "subtitle": "같은 링크(서브넷) 홉마다 교체되는 물리 전달 봉투",
+        "title": "L2 이더넷 헤더 (14B · VLAN 시 18B) + FCS 트레일러 (4B)",
+        "subtitle": "같은 링크(서브넷) 홉마다 교체되는 물리 전달 봉투와 무결성 검산",
         "tone": "teal",
         "items": [
           {
@@ -27,7 +28,7 @@
             "span": 2,
             "summary": "현재 링크에서 이 프레임을 바로 받아야 할 다음 홉(같은 LAN 피어 또는 기본 게이트웨이)의 48비트 MAC 주소다.",
             "analogy": "이번 구간 배송 기사가 당장 내려놓아야 할 바로 다음 물류 창고 번호와 같다.",
-            "detail": "ARP로 알아낸 MAC이 채워진다. 브로드캐스트(ARP 요청 등)일 때는 `ff:ff:ff:ff:ff:ff`를 적는다. 라우터를 지날 때마다 다음 링크의 MAC으로 새로 쓰인다.",
+            "detail": "ARP로 알아낸 MAC이 채워진다. 브로드캐스트(ARP 요청 등)일 때는 `ff:ff:ff:ff:ff:ff`를 적는다. L3 라우터 홉을 지날 때마다 다음 링크의 MAC으로 새로 쓰인다.",
             "example": "tcpdump -enn -c 1 -> 02:42:ac:11:00:0a > 00:50:56:c0:00:01 (게이트웨이 MAC)",
             "pitfall": "외부 서버(203.0.113.20)로 보낼 때 목적지 MAC에 최종 서버 MAC이 들어간다고 착각하기 쉽지만, 실제로는 항상 같은 LAN 안의 기본 게이트웨이 MAC이 들어간다."
           },
@@ -40,7 +41,7 @@
             "span": 2,
             "summary": "현재 링크로 프레임을 방금 내보낸 호스트 또는 라우터 인터페이스의 48비트 MAC 주소다.",
             "analogy": "스위치가 '아, 이 사람이 3번 포트에 앉아 있구나'라고 자리표를 적을 때 참고하는 발신자 명찰과 같다.",
-            "detail": "L2 스위치는 프레임이 들어올 때마다 이 출발지 MAC과 수신 포트를 CAM 테이블에 자동 학습한다.",
+            "detail": "L2 스위치는 프레임이 들어올 때마다 이 출발지 MAC과 수신 포트를 MAC 학습 테이블(FDB/CAM)에 자동 기록한다.",
             "example": "ip link show eth0 -> link/ether 02:42:ac:11:00:0a brd ff:ff:ff:ff:ff:ff",
             "pitfall": "가상 머신이나 컨테이너 클론 시 동일한 MAC 주소가 같은 LAN에 중복되면 스위치 MAC 테이블이 두 포트 사이를 계속 튀는 MAC Flapping 장애가 난다."
           },
@@ -51,11 +52,11 @@
             "sublabel": "TPID 0x8100 · VID(12b)",
             "tone": "teal",
             "span": 1,
-            "summary": "트렁크 링크에서 가상 LAN을 구분하기 위해 삽입되는 4바이트 선택적 태그(12비트 VID: 1~4094)다.",
+            "summary": "트렁크 링크에서 가상 LAN을 구분하기 위해 삽입되는 4바이트 선택적 태그(TPID 2B + 12비트 VID 1~4094 포함 TCI 2B)다.",
             "analogy": "한 버스에 탄 여러 부서 승객을 구별하는 색깔별 출입 목걸이와 같다.",
-            "detail": "스위치 액세스 포트에서는 제거되고 트렁크 구간에서만 붙는다. 4바이트가 추가되므로 전체 이더넷 프레임 최대 크기가 1518B에서 1522B로 늘어난다.",
-            "example": "tcpdump -enn vlan -> ethertype 802.1Q (0x8100), vlan 10, p 0",
-            "pitfall": "NIC 드라이버가 VLAN 태그를 하드웨어로 벗겨 버리면(VLAN offloading) `tcpdump`에 태그가 안 보일 수 있다."
+            "detail": "일반 단말이 꽂힌 액세스 포트에서는 태그가 없고(Untagged), 스위치 간 트렁크 구간에서만 붙는다. 4바이트가 추가되므로 전체 이더넷 프레임 최대 크기가 1518B에서 1522B로 늘어난다.",
+            "example": "tcpdump -enn -i trunk0 vlan -> ethertype 802.1Q (0x8100), vlan 10, p 0",
+            "pitfall": "NIC 드라이버가 VLAN 태그를 하드웨어로 벗겨 버리면(RX VLAN offloading) `tcpdump`에 태그가 안 보일 수 있다."
           },
           {
             "id": "eth_type",
@@ -65,17 +66,30 @@
             "tone": "teal",
             "span": 1,
             "summary": "이더넷 헤더 바로 뒤에 이어지는 상위 프로토콜이 IPv4(0x0800), ARP(0x0806), IPv6(0x86DD) 중 무엇인지 알리는 식별자다.",
-            "analogy": "택배 상자 겉면에 '안에 든 것은 일반 소포(IPv4)인지 주소 문의서(ARP)인지' 적어 둔 분류 코드와 같다.",
-            "detail": "커널 `netif_receive_skb()`는 이 2바이트 값을 보고 패킷을 `ip_rcv()`, `arp_rcv()`, `ipv6_rcv()` 중 알맞은 핸들러로 넘긴다.",
+            "analogy": "택배 상자 겉면에 안에 든 것이 일반 소포인지 주소 문의서인지 적어 둔 분류 코드와 같다.",
+            "detail": "커널 `netif_receive_skb()`는 이 2바이트 값을 보고 프레임을 `ip_rcv()`, `arp_rcv()`, `ipv6_rcv()` 중 알맞은 핸들러로 넘긴다.",
             "example": "ethertype IPv4 (0x0800), length 74 | ethertype ARP (0x0806), length 42",
             "pitfall": "VLAN 태그(0x8100)가 있으면 첫 EtherType 자리에 0x8100이 오고, 실제 IPv4(0x0800)는 4바이트 뒤로 밀린다."
+          },
+          {
+            "id": "eth_fcs",
+            "label": "FCS 트레일러 (CRC-32)",
+            "badge": "4B (끝)",
+            "sublabel": "물리 전송 비트 손상 검증",
+            "tone": "teal",
+            "span": 1,
+            "summary": "이더넷 프레임 맨 뒤에 붙는 4바이트 CRC-32 오류 검출 코드로, 케이블 잡음이나 포트 불량으로 비트가 뒤집힌 프레임을 NIC와 스위치가 즉시 폐기하게 한다.",
+            "analogy": "상자 맨 끝에 붙여 두어 운송 도중 찌그러지거나 훼손된 화물을 입구에서 바로 걸러 내는 봉인 검수표와 같다.",
+            "detail": "표준 이더넷 최대 프레임 1518B는 14B 헤더 + 1500B MTU 페이로드 + 4B FCS 트레일러의 합이다. 대부분의 NIC는 FCS 검증을 통과한 뒤 트레일러를 벗겨 커널에 올리므로 일반 `tcpdump`에는 보이지 않는다.",
+            "example": "ethtool -S eth0 | grep -E 'rx_crc_errors|rx_fcs_errors'  # 물리 링크 CRC 손상 카운터 확인",
+            "pitfall": "케이블 접촉 불량이나 Duplex 불일치로 `rx_crc_errors`가 올라가도 `tcpdump`에는 깨진 프레임이 아예 보이지 않으므로 반드시 `ethtool -S`를 확인해야 한다."
           }
         ]
       },
       {
         "id": "grp_l3",
-        "title": "L3 IPv4 헤더 (기본 20B)",
-        "subtitle": "서브넷과 인터넷을 건너 최종 목적지까지 안내하는 논리 주소 헤더",
+        "title": "L3 IPv4 헤더 (기본 20B · RFC 791 와이어 순서)",
+        "subtitle": "1B+1B+2B+2B+2B+1B+1B+2B+8B = 20B 정확 일치",
         "tone": "sky",
         "items": [
           {
@@ -86,10 +100,23 @@
             "tone": "sky",
             "span": 1,
             "summary": "상위 4비트는 IP 버전(4), 하위 4비트 IHL은 32비트 워드 단위의 헤더 길이(기본값 5 -> 20바이트)를 뜻한다.",
-            "analogy": "문서 첫 줄에 '양식 버전 4, 머리말은 20바이트 뒤에서 끝납니다'라고 적어 둔 목차 표시와 같다.",
+            "analogy": "문서 첫 줄에 양식 버전과 머리말 끝 위치를 적어 둔 목차 표시와 같다.",
             "detail": "표준 IPv4 패킷의 첫 바이트는 거의 항상 `0x45`(Version=4, IHL=5)다. IP 옵션이 붙으면 IHL이 최대 15(60바이트)까지 커진다.",
             "example": "Hex dump 첫 바이트: 45 00 -> Version 4, Header Length 20 bytes",
             "pitfall": "IP 옵션이 붙은 비표준 패킷(IHL > 5)은 보안 장비나 하드웨어 라우터의 고속 경로(Fast Path)에서 드롭되거나 느린 CPU 경로로 빠진다."
+          },
+          {
+            "id": "ip_dscp_ecn",
+            "label": "DSCP · ECN",
+            "badge": "1B",
+            "sublabel": "QoS 우선순위(6b) · 혼잡 알림(2b)",
+            "tone": "sky",
+            "span": 1,
+            "summary": "상위 6비트 DSCP는 음성·제어 트래픽 등 QoS 우선순위를 표시하고, 하위 2비트 ECN은 라우터가 패킷을 버리지 않고 혼잡을 알리는 용도로 쓴다.",
+            "analogy": "소포 겉면에 붙은 '긴급 특송' 우선순위 라벨과 '도로 정체 주의' 신호등 표시와 같다.",
+            "detail": "RFC 791의 Type of Service(ToS) 1바이트가 현대 네트워크에서 DSCP(RFC 2474)와 ECN(RFC 3168)으로 재정의됐다. ECN을 지원하는 라우터는 큐가 차기 시작할 때 패킷을 드롭하는 대신 CE(Congestion Experienced) 비트를 표시해 TCP 송신 측이 손실 없이 속도를 줄이게 한다.",
+            "example": "tcpdump -nn -v -> (tos 0x2,ECT(0), ttl 64, id 1024, length 1500)",
+            "pitfall": "오래된 중간 방화벽이 ECN 비트가 켜진 SYN 패킷을 비정상으로 간주해 드롭하는 사례가 있어 리눅스 기본값(`tcp_ecn=2`)은 수신 요청 시에만 수동으로 응답한다."
           },
           {
             "id": "ip_total_len",
@@ -98,11 +125,24 @@
             "sublabel": "IP 헤더 + L4 + 페이로드",
             "tone": "sky",
             "span": 1,
-            "summary": "L2 이더넷 헤더를 제외한 IPv4 헤더부터 L7 데이터 끝까지의 전체 패킷 크기(바이트)다.",
-            "analogy": "물류 규격(MTU 1500B)을 넘는지 바로 판정할 수 있게 소포 겉면에 적은 총 무게·부피 표기다.",
+            "summary": "L2 이더넷 헤더와 FCS를 제외한 IPv4 헤더부터 L7 데이터 끝까지의 전체 L3 패킷 크기(바이트)다.",
+            "analogy": "물류 규격을 넘는지 바로 판정할 수 있게 소포 겉면에 적은 총 무게·부피 표기다.",
             "detail": "표준 이더넷 링크에서 이 값은 최대 1500바이트를 넘길 수 없다. TCP SYN(옵션 포함)은 보통 60바이트, 꽉 채운 HTTP 데이터 패킷은 1500바이트다.",
             "example": "tcpdump -nn -v -> (tos 0x0, ttl 64, id 1024, flags [DF], length 1500)",
             "pitfall": "송신 호스트에서 TSO(TCP Segmentation Offload)가 켜져 있으면 커널 단계 `tcpdump`에 length가 4000~65000B로 찍히지만 NIC가 전송 직전 1500B로 쪼갠다."
+          },
+          {
+            "id": "ip_id",
+            "label": "Identification",
+            "badge": "2B",
+            "sublabel": "단편화 조각 재조립 식별 번호",
+            "tone": "sky",
+            "span": 1,
+            "summary": "하나의 큰 IPv4 패킷이 여러 조각으로 단편화됐을 때 수신 측이 같은 원본 패킷에서 나뉜 조각들을 묶어 재조립할 수 있도록 부여하는 16비트 식별자다.",
+            "analogy": "큰 짐을 세 상자로 나눠 보낼 때 모든 상자에 똑같은 묶음 번호를 적어 도착지에서 짝을 맞추게 하는 번호표와 같다.",
+            "detail": "DF=1인 현대 TCP 패킷에서는 단편화가 일어나지 않으므로 리눅스 커널은 보안(유휴 스캔 방지)과 성능을 위해 패킷마다 무작위 또는 0으로 채우는 경우도 많다(RFC 6864).",
+            "example": "tcpdump -nn -v -> IP (id 4120, offset 0, flags [+]) / (id 4120, offset 1480, flags [none])",
+            "pitfall": "고속망에서 단편화가 빈번하면 16비트 ID(65,536개)가 수 밀리초 만에 한 바퀴 돌아 서로 다른 패킷 조각이 잘못 섞여 데이터가 깨질 수 있다."
           },
           {
             "id": "ip_flags_df",
@@ -110,10 +150,10 @@
             "badge": "2B",
             "sublabel": "DF=1 단편화 금지 · PMTUD",
             "tone": "sky",
-            "span": 2,
-            "summary": "중간 라우터가 패킷을 쪼갤 수 있는지 여부(DF: Don't Fragment)와 단편화된 조각의 오프셋을 나타낸다.",
-            "analogy": "소포 겉면에 붙은 '분할 배송 금지(DF)' 취급 주의 스티커와 같다.",
-            "detail": "현대 OS의 거의 모든 TCP 패킷은 성능과 보안을 위해 DF=1을 켜고 보낸다. 작은 MTU 구간을 만나면 라우터가 쪼개지 않고 폐기한 뒤 ICMP 3/4로 알려 PMTUD가 작동한다.",
+            "span": 1,
+            "summary": "중간 라우터가 패킷을 쪼갤 수 있는지 여부(DF: Don't Fragment)와 단편화된 조각의 8바이트 단위 오프셋(13비트)을 나타낸다.",
+            "analogy": "소포 겉면에 붙은 '분할 배송 금지' 취급 주의 스티커와 같다.",
+            "detail": "현대 OS의 거의 모든 TCP 패킷은 성능과 보안을 위해 DF=1을 켜고 보낸다. 작은 MTU 구간을 만나면 라우터가 쪼개지 않고 폐기하면서 ICMP 3/4로 알려 PMTUD가 작동한다.",
             "example": "tcpdump -v -> flags [DF], offset 0 | ping -M do -s 1472로 DF 테스트",
             "pitfall": "DF=1 패킷이 1400B 터널에서 버려지는데 방화벽이 ICMP 3/4까지 막아 버리면 MTU 블랙홀 장애가 발생한다."
           },
@@ -124,10 +164,10 @@
             "sublabel": "라우터 홉마다 -1 (루프 방지)",
             "tone": "sky",
             "span": 1,
-            "summary": "패킷이 라우터를 통과할 때마다 1씩 감소하며 0이 되면 폐기되는 생존 홉 수(리눅스 초기값 64, 윈도우 128)다.",
+            "summary": "패킷이 L3 라우터를 통과할 때마다 1씩 감소하며 0이 되면 폐기되는 생존 홉 수(리눅스 초기값 64, 윈도우 128)다.",
             "analogy": "잘못된 경로를 영원히 맴돌지 못하게 걸어 둔 '최대 64회 환승 제한' 시한장치와 같다.",
             "detail": "TTL이 0이 된 라우터는 패킷을 버리고 출발지에 ICMP Time Exceeded를 보낸다. `traceroute`는 TTL을 1, 2, 3...으로 늘려 보내며 각 홉의 라우터 IP를 밝혀낸다.",
-            "example": "ping 결과 ttl=57 -> 초기값 64에서 라우터 7홉을 지나 도착했음을 역산 가능",
+            "example": "ping 결과 ttl=57 -> 초기값 64에서 L3 라우터 7홉을 지나 도착했음을 역산 가능",
             "pitfall": "라우팅 루프가 생기면 TTL이 0이 될 때까지 두 라우터 사이를 수십 번 왕복하며 회선 대역폭을 순식간에 태워 버린다."
           },
           {
@@ -138,10 +178,23 @@
             "tone": "sky",
             "span": 1,
             "summary": "IPv4 헤더 바로 뒤에 들어 있는 상위 L4 프로토콜 번호(TCP=6, UDP=17, ICMP=1)를 지정한다.",
-            "analogy": "상자 안의 봉투가 등기우편(TCP 6)인지 일반 엽서(UDP 17)인지 안내하는 라벨이다.",
+            "analogy": "상자 안의 봉투가 등기우편인지 일반 엽서인지 안내하는 분류 라벨이다.",
             "detail": "수신 커널은 IP 헤더를 벗긴 뒤 이 번호를 보고 `tcp_v4_rcv()`(6) 또는 `udp_rcv()`(17)로 `sk_buff`를 전달한다.",
             "example": "tcpdump -v -> proto TCP (6) | proto UDP (17) | proto ICMP (1)",
             "pitfall": "방화벽 정책에서 TCP(6)와 UDP(17)를 헷갈려 DNS(주로 UDP 53, 큰 응답은 TCP 53)나 QUIC(UDP 443)을 빠뜨리는 실수가 흔하다."
+          },
+          {
+            "id": "ip_checksum",
+            "label": "Header Checksum",
+            "badge": "2B",
+            "sublabel": "Src/Dst IP 앞 · 매 홉 재계산",
+            "tone": "sky",
+            "span": 1,
+            "summary": "RFC 791 와이어 순서상 Protocol 바로 뒤, 출발지·목적지 IP 앞에 놓이며 IPv4 헤더(20B) 손상 여부를 검증하는 16비트 1의 보수 체크섬이다.",
+            "analogy": "송장 내용의 합계 숫자를 적어 두어 오타나 훼손이 생기면 즉시 알아채는 검산표와 같다.",
+            "detail": "라우터가 TTL을 1 줄이거나 NAT가 IP를 바꿀 때마다 헤더가 달라지므로 반드시 재계산해야 한다. IPv6에서는 라우터 부하를 줄이기 위해 L3 체크섬을 아예 제거했다.",
+            "example": "tcpdump -vv -> cksum 0x7a21 (correct) 또는 bad cksum 경고",
+            "pitfall": "송신 호스트에서 `tcpdump -vv`로 보면 NIC 하드웨어 체크섬 오프로드 때문에 `incorrect`로 보일 수 있으나 실제 와이어로 나갈 때 NIC가 올바른 값을 채워 넣는다."
           },
           {
             "id": "ip_src_dst",
@@ -149,32 +202,19 @@
             "badge": "8B (4B+4B)",
             "sublabel": "종단 주소 · SNAT/DNAT 변경 대상",
             "tone": "sky",
-            "span": 4,
-            "summary": "각각 32비트(4바이트)로 표현되는 발신지(Src)와 최종 수신지(Dst)의 논리 IPv4 주소다.",
-            "analogy": "보내는 사람과 받는 사람의 도로명 주소다. 일반 라우터는 건드리지 않지만 NAT 관문에서만 대표 주소로 고쳐 적는다.",
-            "detail": "NAT이 없다면 종단 간 변하지 않는다. SNAT 경계에서는 출발지 IP가 사설 -> 공인으로, DNAT 경계에서는 목적지 IP가 공인 VIP -> 사설 앱 IP로 바뀐다.",
-            "example": "SNAT 전: 192.168.1.10 > 203.0.113.20 -> SNAT 후: 203.0.113.10 > 203.0.113.20",
-            "pitfall": "L4 NAT LB나 리버스 프록시 뒤 앱 로그에 클라이언트 실제 IP 대신 프록시/NAT IP만 찍힌다면 `X-Forwarded-For`나 PROXY Protocol 설정을 확인해야 한다."
-          },
-          {
-            "id": "ip_checksum",
-            "label": "Header Checksum",
-            "badge": "2B",
-            "sublabel": "TTL·NAT 변경 시 매 홉 재계산",
-            "tone": "sky",
             "span": 2,
-            "summary": "IPv4 헤더(20B)가 전송 중 손상되지 않았는지 검증하는 16비트 1의 보수 체크섬이다.",
-            "analogy": "송장 내용의 합계 숫자를 적어 두어 오타나 훼손이 생기면 즉시 알아채는 검산표와 같다.",
-            "detail": "라우터가 TTL을 1 줄이거나 NAT가 IP를 바꿀 때마다 헤더가 달라지므로 반드시 재계산해야 한다. IPv6에서는 성능 향상을 위해 L3 체크섬을 아예 제거했다.",
-            "example": "tcpdump -vv -> cksum 0x7a21 (correct) 또는 bad cksum 경고",
-            "pitfall": "송신 호스트에서 `tcpdump -vv`로 보면 NIC 하드웨어 체크섬 오프로드 때문에 `incorrect`로 보일 수 있으나 실제 와이어로 나갈 때 NIC가 올바른 값을 채워 넣는다."
+            "summary": "IPv4 기본 헤더의 마지막 8바이트(각 32비트)로 표현되는 발신지(Src)와 최종 수신지(Dst)의 논리 IPv4 주소다.",
+            "analogy": "보내는 사람과 받는 사람의 도로명 주소다. 일반 라우터는 건드리지 않지만 NAT 관문에서만 대표 주소로 고쳐 적는다.",
+            "detail": "NAT이 없다면 종단 간 변하지 않는다. SNAT 경계에서는 출발지 IP가 사설 -> 공인으로, L4 DNAT 경계에서는 목적지 IP가 공인 VIP -> 사설 백엔드 IP로 바뀐다.",
+            "example": "SNAT 전: 192.168.1.10 > 203.0.113.20 -> SNAT 후: 203.0.113.10 > 203.0.113.20",
+            "pitfall": "L4 NAT LB나 리버스 프록시 뒤 앱 로그에 클라이언트 실제 IP 대신 프록시/NAT IP만 찍힌다면 L7 `X-Forwarded-For`나 L4 PROXY Protocol 설정을 확인해야 한다."
           }
         ]
       },
       {
         "id": "grp_l4",
         "title": "L4 전송 헤더 (TCP 기본 20B · UDP 8B)",
-        "subtitle": "프로세스 포트 식별과 연결 신뢰성·순서·흐름 제어",
+        "subtitle": "TCP 4B+8B+2B+2B+2B+2B = 20B 정확 일치 (+ 옵션 0~40B)",
         "tone": "violet",
         "items": [
           {
@@ -185,10 +225,10 @@
             "tone": "violet",
             "span": 2,
             "summary": "같은 IP를 쓰는 호스트 안에서 어느 프로세스(소켓)로 데이터를 보낼지 구분하는 16비트 포트 번호 쌍이다.",
-            "analogy": "건물 주소(IP)는 하나지만 그 안의 443호(웹 서버), 53호(DNS), 52340호(브라우저 탭)를 가르는 호수 번호와 같다.",
-            "detail": "0~1023은 잘 알려진 포트(HTTP 80, HTTPS 443, SSH 22), 클라이언트는 보통 32768~60999 범위의 임시 포트를 사용한다.",
+            "analogy": "건물 주소는 하나지만 그 안의 443호(웹 서버), 53호(DNS), 52340호(브라우저 탭)를 가르는 호수 번호와 같다.",
+            "detail": "0~1023은 잘 알려진 포트(HTTP 80, HTTPS 443, SSH 22), 리눅스 클라이언트는 기본 32768~60999 범위(28,232개)의 임시 포트를 사용한다.",
             "example": "IP 203.0.113.10.52340 > 203.0.113.20.443",
-            "pitfall": "같은 목적지 IP:포트로 초당 수천 개 짧은 연결을 만들면 16비트 임시 포트(~28,000개)가 TIME_WAIT에 묶여 고갈될 수 있다."
+            "pitfall": "같은 목적지 IP:포트로 초당 수천 개 짧은 연결을 만들면 16비트 임시 포트(28,232개)가 TIME_WAIT에 묶여 고갈될 수 있다."
           },
           {
             "id": "tcp_seq_ack",
@@ -198,21 +238,21 @@
             "tone": "violet",
             "span": 2,
             "summary": "Seq는 이 세그먼트 첫 바이트의 순번이고, Ack는 상대에게 '이 번호 직전까지 모두 잘 받았으니 다음은 이 번호를 보내라'고 알리는 누적 확인 번호다.",
-            "analogy": "책의 쪽번호(Seq)와 '1460쪽까지 다 읽었으니 1461쪽부터 보내 주세요(Ack)'라는 독자 회신과 같다.",
+            "analogy": "책의 쪽번호와 '1460쪽까지 다 읽었으니 1461쪽부터 보내 주세요'라는 독자 회신과 같다.",
             "detail": "SYN과 FIN도 1바이트를 차지한 것으로 계산해 Ack가 1 올라간다. 같은 Ack 번호가 3번 연속 중복 수신되면(3x Dup ACK) 중간 유실로 판단해 Fast Retransmit이 발동한다.",
             "example": "Flags [P.], seq 1:1461, ack 1, length 1460 -> 응답: Flags [.], ack 1461",
             "pitfall": "32비트 Seq 번호는 4GB 전송마다 한 바퀴 돌아(Wrap-around) 10Gbps 이상 고속망에서는 몇 초 만에 겹칠 수 있으므로 TCP Timestamps(PAWS) 옵션이 이를 방어한다."
           },
           {
             "id": "tcp_flags",
-            "label": "TCP 플래그",
+            "label": "Data Offset · 플래그",
             "badge": "2B",
-            "sublabel": "SYN · ACK · FIN · RST · PSH",
+            "sublabel": "헤더 길이(4b) · 예약 · SYN/ACK/FIN/RST",
             "tone": "violet",
             "span": 1,
-            "summary": "연결 시작(SYN), 확인(ACK), 정상 종료(FIN), 강제 중단(RST), 즉시 앱 전달(PSH) 등 TCP 상태 전이를 지시하는 제어 비트다.",
-            "analogy": "통화 버튼(SYN), 수신 확인(ACK), 정상 종료(FIN), 강제 끊기(RST) 같은 핵심 신호 버튼과 같다.",
-            "detail": "tcpdump에서는 `S`(SYN), `.`(ACK), `F`(FIN), `R`(RST), `P`(PSH) 기호로 간략히 표시된다.",
+            "summary": "상위 4비트 Data Offset(32비트 워드 단위 TCP 헤더 길이, 기본 5=20B)과 예약 비트, 그리고 연결 시작(SYN)·확인(ACK)·정상 종료(FIN)·강제 중단(RST)·즉시 전달(PSH) 제어 플래그를 담는다.",
+            "analogy": "머리말 끝 위치 표기와 통화 시작·수신 확인·종료·강제 끊기 신호 버튼을 한 줄에 모아 둔 조작판과 같다.",
+            "detail": "Data Offset이 5면 옵션 없는 20B, 리눅스 기본 Timestamps(12B)가 붙으면 Data Offset=8(32B)이 된다. `tcpdump`에서는 `S`(SYN), `.`(ACK), `F`(FIN), `R`(RST), `P`(PSH) 기호로 표시한다.",
             "example": "tcpdump -> Flags [S] (시작), [S.] (수락), [P.] (데이터), [F.] (종료), [R.] (리셋)",
             "pitfall": "SYN만 보이고 응답이 없으면 방화벽 DROP, SYN 직후 `[R.]`이 즉시 돌아오면 포트 미오픈(리스너 없음) 또는 REJECT다."
           },
@@ -230,6 +270,32 @@
             "pitfall": "패킷 캡처를 연결 중간부터 시작하면 초기 SYN의 wscale 값을 몰라 Wireshark가 실제보다 훨씬 작은 Window 값으로 오표시할 수 있다."
           },
           {
+            "id": "tcp_checksum",
+            "label": "TCP Checksum",
+            "badge": "2B",
+            "sublabel": "의사 헤더 + TCP 헤더 + 페이로드",
+            "tone": "violet",
+            "span": 1,
+            "summary": "TCP 헤더와 페이로드뿐 아니라 IP 출발지·목적지 주소를 포함한 의사 헤더(Pseudo-Header)까지 함께 검산하는 필수 16비트 무결성 체크섬이다.",
+            "analogy": "봉투 내용물뿐 아니라 겉면 발신·수신 주소까지 한꺼번에 합산해 위변조나 오배달을 막는 통합 검산 숫자다.",
+            "detail": "SNAT/DNAT 장비가 IP 주소나 포트 번호를 바꾸면 의사 헤더 값이 달라지므로 IPv4 체크섬과 함께 TCP Checksum도 반드시 증분 재계산해야 한다.",
+            "example": "tcpdump -vv -> cksum 0x3b12 (correct)",
+            "pitfall": "송신 측에서 TX Checksum Offload가 켜져 있으면 로컬 `tcpdump -vv`에 `bad cksum`으로 보일 수 있으며, 실제 손상 여부는 수신 측 캡처나 `nstat TcpInCsumErrors`로 판별한다."
+          },
+          {
+            "id": "tcp_urg_ptr",
+            "label": "Urgent Pointer",
+            "badge": "2B",
+            "sublabel": "URG=1 시 긴급 데이터 끝 오프셋",
+            "tone": "violet",
+            "span": 1,
+            "summary": "URG 플래그가 1로 설정됐을 때 현재 시퀀스 번호로부터 긴급(Out-of-Band) 데이터가 끝나는 지점을 가리키는 16비트 오프셋이다.",
+            "analogy": "긴 서류 뭉치 안에서 '여기까지가 당장 읽어야 할 긴급 메모'라고 표시해 두는 책갈피 위치 번호와 같다.",
+            "detail": "과거 Telnet이나 FTP의 중단 신호(Ctrl+C)에 쓰였으나 현대 HTTP·TLS·gRPC 트래픽에서는 거의 사용되지 않고 0으로 채워진다(RFC 6093은 새 프로토콜의 URG 사용을 비권장).",
+            "example": "일반 HTTPS 트래픽에서는 URG=0, Urgent Pointer=0x0000 고정",
+            "pitfall": "일부 침입 탐지 장비(IDS)나 방화벽은 비정상적 URG 플래그 조합(Xmas 스캔 등)을 공격으로 간주해 즉시 차단한다."
+          },
+          {
             "id": "tcp_options",
             "label": "TCP 옵션",
             "badge": "0~40B",
@@ -237,8 +303,8 @@
             "tone": "violet",
             "span": 2,
             "summary": "기본 20바이트 TCP 헤더 뒤에 붙어 최대 세그먼트 크기(MSS), 윈도우 스케일, 선택적 확인(SACK), 타임스탬프를 협상하는 확장 영역이다.",
-            "analogy": "등기 봉투 뒷면에 추가하는 '최대 상자 크기(MSS), 부분 재발송 허용(SACK)' 같은 특약 조항과 같다.",
-            "detail": "TCP 기본 헤더 20B + Timestamps(12B) = 32B가 리눅스 데이터 패킷의 일반적 크기여서 실제 페이로드가 1448B가 되는 경우가 많다.",
+            "analogy": "등기 봉투 뒷면에 추가하는 '최대 상자 크기, 부분 재발송 허용' 같은 특약 조항과 같다.",
+            "detail": "TCP 기본 헤더 20B + Timestamps(12B) = 32B가 리눅스 데이터 세그먼트의 일반적 크기여서 실제 페이로드가 1448B가 되는 경우가 많다.",
             "example": "SYN options [mss 1460,sackOK,TS val 12345 ecr 0,nop,wscale 7]",
             "pitfall": "터널 MTU가 1400B인 구간에서 라우터에 MSS Clamping(예: 1360)을 걸면 SYN 옵션의 MSS 값을 낮춰 MTU 블랙홀을 깔끔하게 예방한다."
           },
@@ -251,7 +317,7 @@
             "span": 2,
             "summary": "TCP의 시퀀스·플래그·윈도우 없이 포트, 전체 길이, 체크섬 딱 8바이트만으로 데이터그램을 실어 나르는 초경량 L4 헤더다.",
             "analogy": "복잡한 서명란 없이 '보내는 호수, 받는 호수, 무게'만 적은 즉석 엽서와 같다.",
-            "detail": "DNS(53), NTP(123), WireGuard, HTTP/3(QUIC)가 사용한다. 연결 상태가 없어 빠르지만 신뢰성·혼잡 제어는 필요 시 상위 앱(QUIC 등)이 직접 구현한다.",
+            "detail": "DNS(53), NTP(123), WireGuard, HTTP/3(QUIC)가 사용한다. 연결 상태가 없어 빠르지만 신뢰성·혼잡 제어는 필요 시 상위 계층(QUIC 등)이 직접 구현한다.",
             "example": "tcpdump -> IP 192.168.1.10.54120 > 198.51.100.53.53: UDP, length 33",
             "pitfall": "UDP 데이터그램이 MTU(1500B)를 넘으면 IP 단편화가 일어나고, 조각 중 하나만 유실돼도 전체 메시지가 폐기되므로 DNSSEC·QUIC은 1232B 이하 크기를 권장한다."
           }
@@ -271,8 +337,8 @@
             "tone": "amber",
             "span": 2,
             "summary": "HTTP 요청과 응답을 5바이트 TLS 레코드 헤더, AEAD 암호문, 16바이트 무결성 인증 태그로 감싼 보안 페이로드다.",
-            "analogy": "편지 내용을 암호로 쓰고 변조 방지 봉인 씰(16B 태그)을 붙여 남이 훔쳐보거나 고치지 못하게 만든 보안 파우치다.",
-            "detail": "와이어에서 `tcpdump`로 HTTPS 패킷을 잡아도 TLS 1.3 이후 구간은 모두 난수처럼 보이는 암호문이라 호스트명(SNI) 외에는 읽을 수 없다.",
+            "analogy": "편지 내용을 암호로 쓰고 변조 방지 봉인 씰을 붙여 남이 훔쳐보거나 고치지 못하게 만든 보안 파우치다.",
+            "detail": "TLS 1.3 초기 `ClientHello`에는 SNI뿐 아니라 ALPN 목록, 지원 암호 스위트, KeyShare 공개키가 평문으로 노출되지만, `ServerHello` 직후 유도된 핸드셰이크 키로 서버 인증서와 이후 모든 HTTP 데이터는 완전히 암호화된다.",
             "example": "TLSv1.3 Application Data (ContentType 0x17, Record Len 512, Tag 16B)",
             "pitfall": "디버깅 시 암호화된 트래픽 내부를 봐야 한다면 `SSLKEYLOGFILE` 환경변수로 세션키를 기록해 Wireshark에서 복호화할 수 있다."
           },
@@ -297,7 +363,7 @@
             "tone": "amber",
             "span": 2,
             "summary": "도메인 이름 질의와 A/AAAA/CNAME 응답, 응답 코드(NOERROR, NXDOMAIN, SERVFAIL), TTL을 담는 UDP/TCP 53 페이로드다.",
-            "analogy": "전화번호 안내소에 건네는 'api.example.com 번호가 뭔가요?' 질문지와 '203.0.113.20 (60초 유효)' 답변지다.",
+            "analogy": "전화번호 안내소에 건네는 질문지와 유효 시간이 적힌 답변지다.",
             "detail": "12바이트 고정 헤더에 16비트 트랜잭션 ID와 플래그(QR, AA, RD, RA, RCODE)가 들어가며, 이어서 Question과 Answer 섹션이 온다.",
             "example": "tcpdump -nn port 53 -> 41822+ A? api.example.com. -> 41822 1/0/0 A 203.0.113.20 (TTL 60)",
             "pitfall": "UDP 53 응답이 512B(EDNS0 미지원 시)를 넘으면 TC(Truncated) 비트가 켜지며, 클라이언트는 TCP 53으로 자동 재질의하므로 방화벽에서 TCP 53도 막지 않아야 한다."
@@ -311,36 +377,47 @@
     { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" },
     { "mapId": "DYN-03", "label": "TCP 핸드셰이크 · Fast Retransmit", "kind": "sequence" },
     { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
-    { "mapId": "DYN-01", "label": "ARP 브로드캐스트 · L2 전달", "kind": "sequence" }
+    { "mapId": "C4-02", "label": "TLS 1.3 내부 (ECDHE · 인증서 검증)", "kind": "graph" },
+    { "mapId": "C3-06", "label": "커널 네트워크 스택 (DMA · NAPI · sk_buff)", "kind": "graph" },
+    { "mapId": "DYN-01", "label": "ARP 브로드캐스트 · L2 전달", "kind": "sequence" },
+    { "mapId": "DYN-02", "label": "SNAT·DNAT conntrack 왕복 시퀀스", "kind": "sequence" },
+    { "mapId": "DYN-04", "label": "DNS + TLS 1.3 + HTTP 왕복 시퀀스", "kind": "sequence" },
+    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단 시퀀스", "kind": "sequence" }
   ],
   "evidence": [
     {
       "id": "net-anat-01-hop",
       "label": "홉별 변경 필드 대조",
-      "summary": "라우터 홉을 넘을 때마다 L2 MAC, IP TTL, IP Checksum은 바뀌고, NAT 경계에서만 출발지/목적지 IP와 포트가 변환된다.",
-      "statusStrip": "핵심: 매 홉 MAC·TTL·Checksum 변경 | NAT 경계에서만 IP 변경",
-      "highlightNodes": ["eth_dst_mac", "eth_src_mac", "ip_ttl", "ip_checksum", "ip_src_dst"],
-      "terminal": "# Hop 1 (LAN)   MAC 02:42..0a -> 00:50..01 | IP 192.168.1.10 -> 203.0.113.20 | TTL 64\n# Hop 3 (SNAT)  MAC 00:50..02 -> 00:1b..02 | IP 203.0.113.10 -> 203.0.113.20 | TTL 63\n# Hop 5 (DNAT)  MAC 02:00..05 -> 02:00..0b | IP 203.0.113.10 -> 10.10.20.11  | TTL 62",
-      "nextCheck": "각 헤더 필드를 클릭해 바이트 크기와 실무 트러블슈팅 함정을 확인한다."
+      "summary": "L3 라우터 홉을 넘을 때마다 L2 MAC·FCS, IP TTL(-1), IP Checksum이 반드시 바뀌고, NAT/L4 LB 경계에서만 IP·포트와 TCP Checksum이 변환된다.",
+      "statusStrip": "핵심: 매 L3 홉 MAC·TTL(-1)·Checksum 변경 | NAT 경계에서만 IP 변경",
+      "highlightNodes": ["eth_dst_mac", "eth_src_mac", "eth_fcs", "ip_ttl", "ip_checksum", "ip_src_dst"],
+      "terminal": "# Hop 1 (로컬 LAN 송출)      MAC 02:42..0a -> 00:50..01 | IP 192.168.1.10 -> 203.0.113.20 | TTL 64\n# Hop 2 (SNAT 라우터 통과)   MAC 00:50..02 -> 00:1b..02 | IP 203.0.113.10 -> 203.0.113.20 | TTL 63\n# Hop 3 (ISP 중계 라우터)    MAC 00:1b..03 -> 00:1c..09 | IP 203.0.113.10 -> 203.0.113.20 | TTL 62\n# Hop 4 (L4 DNAT LB 통과)    MAC 02:00..05 -> 02:00..0b | IP 203.0.113.10 -> 10.10.20.11  | TTL 61\n# 참고: L7 리버스 프록시는 기존 TCP 연결을 종료하고 백엔드에 새 TCP 연결을 생성한다.",
+      "nextCheck": "각 헤더 필드를 클릭해 RFC 791/9293 바이트 크기와 실무 트러블슈팅 함정을 확인한다."
     },
     {
       "id": "net-anat-01-mtu",
       "label": "MTU 1500B · MSS 1460B 계산",
-      "summary": "이더넷 MTU 1500B = IPv4 헤더(20B) + TCP 기본 헤더(20B) + 최대 L7 페이로드 MSS(1460B) 구조다.",
-      "statusStrip": "크기 공식: MTU 1500B - IP 20B - TCP 20B = MSS 1460B",
-      "highlightNodes": ["ip_total_len", "ip_flags_df", "tcp_options", "l7_http_payload"],
-      "terminal": "# 표준 이더넷 링크: MTU 1500B -> MSS 1460B (TS 옵션 12B 포함 시 페이로드 1448B)\n# VPN/VXLAN 터널:  MTU 1400B -> MSS 1360B (MSS Clamping 권장)",
+      "summary": "표준 이더넷 프레임 1518B = L2 헤더(14B) + MTU 1500B[IPv4(20B) + TCP(20B) + MSS(1460B)] + FCS(4B) 구조다.",
+      "statusStrip": "크기 공식: MTU 1500B - IP 20B - TCP 20B = MSS 1460B (+ L2 14B + FCS 4B = 1518B)",
+      "highlightNodes": ["eth_fcs", "ip_total_len", "ip_flags_df", "tcp_options", "l7_http_payload"],
+      "terminal": "# 표준 이더넷 링크: L2(14B) + MTU 1500B + FCS(4B) = 1518B (802.1Q VLAN 시 1522B)\n# TCP 페이로드:     MTU 1500B - IP 20B - TCP 20B = MSS 1460B (TS 옵션 12B 포함 시 1448B)\n# VPN/VXLAN 터널:   MTU 1400B -> MSS 1360B (경계 라우터 MSS Clamping 권장)",
       "nextCheck": "MTU 블랙홀 시퀀스(DYN-05)로 이동해 1500B DF 패킷이 1400B 터널에서 멈추는 과정을 본다."
     }
   ],
   "quiz": {
     "question": "NAT가 없는 일반 L3 라우터 홉을 하나 통과할 때 패킷 헤더에서 반드시 변경되는 필드 묶음으로 옳은 것은 무엇인가요?",
     "choices": [
-      "출발지 IP, 목적지 IP, TCP 포트 번호",
-      "L2 출발지·목적지 MAC 주소, IPv4 TTL(1 감소), IPv4 Header Checksum",
-      "TCP 시퀀스 번호, TLS SNI 호스트명, HTTP 경로",
-      "EtherType, IPv4 Protocol 번호, TCP Window 크기"
+      "L3 출발지·목적지 IP 주소, L4 출발지·목적지 포트 번호, TCP 의사 헤더 체크섬까지 모두 재작성된다",
+      "TCP 시퀀스 번호와 누적 ACK 번호, TLS 1.3 SNI 호스트명, HTTP 요청 경로가 구간마다 갱신된다",
+      "EtherType 식별자, IPv4 Protocol 번호(6/17), TCP Window(rwnd) 크기와 Data Offset이 조정된다",
+      "L2 출발지·목적지 MAC과 FCS, IPv4 TTL(-1), IPv4 Header Checksum이 갱신된다"
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "IP 주소와 포트 치환은 NAT 경계에서만 일어나며, 일반 L3 라우터는 종단 IP와 L4 포트를 변경하지 않는다.",
+      "TCP 시퀀스·ACK와 L7 TLS/HTTP 필드는 종단 간(End-to-End) 영역이므로 중간 L3 라우터가 건드리지 않는다.",
+      "EtherType, IPv4 Protocol, TCP Window는 라우팅 홉 통과 시 그대로 유지되는 필드다.",
+      "정답이다. L3 라우터는 다음 링크에 맞춰 L2 MAC·FCS를 새로 쓰고, 루프 방지를 위해 TTL을 1 줄인 뒤 IPv4 Header Checksum을 재계산한다."
+    ]
   }
 }

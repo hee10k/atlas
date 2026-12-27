@@ -4,36 +4,35 @@
   "depth": 3,
   "title": "VPC 라우트 테이블 · NACL vs Security Group · tcpdump/ss",
   "order": 12,
-  "question": "VPC 안의 라우트 테이블, stateless NACL, stateful SG를 tcpdump와 ss로 어떻게 검증하나요?",
-  "summary": "라우트 테이블이 경로를 정한 뒤 NACL과 SG가 패킷을 각각 양방향 명시(stateless) 또는 세션 추적(stateful)으로 검사하며, tcpdump와 ss가 실제 통과·드롭 증거를 남긴다.",
-  "analogy": "방향 표지판(라우트 테이블), 양방향 검문소(NACL), 도장 기억형 출입문(SG)을 거쳐 가는 동안 블랙박스(tcpdump/ss)로 어디서 막혔는지 촬영해 확인하는 구조다.",
-  "detail": "VPC 네트워크 장애를 추적할 때는 패킷이 거쳐 가는 네 관문(서브넷 라우트 테이블 -> stateless NACL -> stateful Security Group -> 호스트 소켓)을 순서대로 대조해야 한다. NACL은 규칙 번호가 낮은 순으로 평가되며 상태를 기억하지 않으므로 인바운드 443과 별개로 아웃바운드 임시 포트(1024-65535)를 열어야 하고, `tcpdump`에 SYN이 찍히는데 클라이언트가 타임아웃된다면 아웃바운드 NACL이나 비대칭 라우팅을 즉시 의심한다.",
+  "question": "VPC 안의 라우트 테이블, stateless NACL, stateful SG를 직렬로 거치는 패킷을 tcpdump와 ss로 어떻게 검증하나요?",
+  "summary": "패킷은 라우트 테이블 -> stateless NACL -> stateful Security Group을 순서대로(직렬) 통과한 뒤 호스트 소켓에 닿으며, tcpdump와 ss가 실제 통과·드롭 증거를 남긴다.",
+  "analogy": "방향 표지판(라우트 테이블)을 보고 양방향 검문소(NACL)를 지난 뒤, 도장 기억형 출입문(SG)까지 순서대로 통과하는 동안 블랙박스(tcpdump/ss)로 어디서 막혔는지 촬영해 확인하는 구조다.",
+  "detail": "VPC 인바운드 패킷은 병렬이 아니라 직렬 관문(서브넷 라우트 테이블 -> 서브넷 경계 stateless NACL -> 인스턴스 ENI의 stateful Security Group -> 호스트 소켓)을 순서대로 통과한다. NACL은 규칙 번호가 낮은 순으로 첫 일치 규칙을 적용하고 상태를 기억하지 않으므로 인바운드 443과 별개로 아웃바운드 임시 포트(1024-65535)를 허용해야 한다. 반면 Security Group은 허용된 인바운드 세션의 응답을 자동으로 통과시킨다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "vpc_ctrl", "label": "VPC 정책 · 관측 구성", "tone": "rose" }
+      { "id": "vpc_ctrl", "label": "VPC 직렬 보안 관문 · 호스트 관측", "tone": "rose" }
     ],
     "nodes": [
       { "id": "vpc_rt", "group": "vpc_ctrl", "x": 0, "y": 1 },
-      { "id": "nacl_stateless", "group": "vpc_ctrl", "drill": "DYN-05", "x": 1, "y": 0 },
-      { "id": "sg_stateful", "group": "vpc_ctrl", "drill": "DYN-06", "x": 1, "y": 2 },
-      { "id": "pkt_probe", "group": "vpc_ctrl", "portal": "ANAT-01", "x": 2, "y": 1 }
+      { "id": "nacl_stateless", "group": "vpc_ctrl", "drill": "DYN-05", "x": 1, "y": 1 },
+      { "id": "sg_stateful", "group": "vpc_ctrl", "drill": "DYN-06", "x": 2, "y": 1 },
+      { "id": "pkt_probe", "group": "vpc_ctrl", "portal": "ANAT-01", "x": 3, "y": 1 }
     ],
     "edges": [
       { "from": "vpc_rt", "to": "nacl_stateless" },
-      { "from": "vpc_rt", "to": "sg_stateful" },
-      { "from": "nacl_stateless", "to": "pkt_probe" },
+      { "from": "nacl_stateless", "to": "sg_stateful" },
       { "from": "sg_stateful", "to": "pkt_probe" }
     ]
   },
   "evidence": [
     {
       "id": "net-c3-05-ok",
-      "label": "정상 VPC 정책 통과 · tcpdump/ss 검증",
-      "summary": "서브넷 라우트 테이블, 양방향 NACL, stateful SG를 모두 통과해 인스턴스 NIC에서 3-Way Handshake가 완료되고 ESTAB 소켓이 수립된다.",
-      "statusStrip": "상태: 정상 · RT OK · NACL 양방향 OK · SG 443 허용 · ESTAB",
+      "label": "정상 VPC 직렬 통과 · tcpdump/ss 검증",
+      "summary": "서브넷 라우트 테이블 -> 양방향 NACL -> stateful SG를 순서대로 통과해 인스턴스 NIC에서 3-Way Handshake가 완료되고 ESTAB 소켓이 수립된다.",
+      "statusStrip": "상태: 정상 · RT -> NACL -> SG 직렬 통과 · ESTAB",
       "highlightNodes": ["vpc_rt", "nacl_stateless", "sg_stateful", "pkt_probe"],
-      "highlightEdges": ["vpc_rt--nacl_stateless", "vpc_rt--sg_stateful", "nacl_stateless--pkt_probe", "sg_stateful--pkt_probe"],
+      "highlightEdges": ["vpc_rt--nacl_stateless", "nacl_stateless--sg_stateful", "sg_stateful--pkt_probe"],
       "terminal": "$ ip route show default\ndefault via 10.10.20.1 dev eth0 proto dhcp metric 100\n$ tcpdump -nn -c 3 'tcp port 443'\n14:40:01.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:40:01.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:40:01.012 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [.], ack 501\n$ ss -tanp state established 'sport = :443'\nESTAB 0 0 10.10.20.11:443 203.0.113.10:52340 users:((\"envoy\",pid=1024,fd=18))",
       "diff": [
         { "field": "NACL Inbound / Outbound", "before": "443 허용 / 1024-65535 허용", "after": "양방향 정상 통과", "changed": false },
@@ -44,10 +43,10 @@
     {
       "id": "net-c3-05-nacl",
       "label": "Stateless NACL 아웃바운드 임시 포트 차단",
-      "summary": "서버 tcpdump에는 SYN 수신과 SYN-ACK 송신이 모두 찍히지만, NACL 아웃바운드 1024-65535 규칙 누락으로 응답이 서브넷 경계에서 버려져 서버 소켓이 SYN_RECV에 갇힌다.",
+      "summary": "서버 tcpdump에는 SYN 수신과 SYN-ACK 송신이 모두 찍히지만, 직렬 경계의 NACL 아웃바운드 1024-65535 규칙 누락으로 응답이 서브넷 밖으로 나가지 못해 서버 소켓이 SYN_RECV에 갇힌다.",
       "statusStrip": "장애: NACL Egress 거부 · SYN-ACK 유실 · 서버 SYN_RECV 누적",
       "highlightNodes": ["vpc_rt", "sg_stateful", "pkt_probe"],
-      "highlightEdges": ["vpc_rt--nacl_stateless", "vpc_rt--sg_stateful", "sg_stateful--pkt_probe"],
+      "highlightEdges": ["vpc_rt--nacl_stateless", "nacl_stateless--sg_stateful", "sg_stateful--pkt_probe"],
       "faultNodes": ["nacl_stateless"],
       "faultBadges": { "nacl_stateless": "Egress 거부" },
       "terminal": "$ tcpdump -nn -c 4 'tcp port 443'\n14:42:10.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S]\n14:42:10.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]\n14:42:11.015 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]  # ACK 미도착 -> SYN-ACK 재전송\n$ ss -tan state syn-recv 'sport = :443'\nSYN-RECV 0 0 10.10.20.11:443 203.0.113.10:52340",
@@ -59,13 +58,19 @@
     }
   ],
   "quiz": {
-    "question": "클라우드 인스턴스에서 `tcpdump`를 걸었더니 클라이언트의 TCP 443 SYN이 정상 도착하고 서버도 SYN-ACK를 내보내는데, `ss -tan`에서는 `SYN-RECV`에만 머물고 클라이언트는 타임아웃됩니다. 가장 유력한 원인은 무엇인가요?",
+    "question": "VPC 서브넷 NACL에 `Rule 100: ALLOW 0.0.0.0/0 TCP 443`을 먼저 둔 상태에서 특정 공격 IP(`198.51.100.77/32`)만 차단하려고 `Rule 120: DENY 198.51.100.77/32 TCP 443`을 추가했습니다. 실제 결과와 올바른 수정 방법은 무엇인가요?",
     "choices": [
-      "서버 앱 프로세스가 443 포트에 LISTEN을 열지 않았다",
-      "서브넷 NACL의 아웃바운드 규칙에 클라이언트 임시 포트(1024-65535) 허용이 빠져 SYN-ACK가 서브넷 밖으로 나가지 못했다",
-      "Security Group이 stateful이라 응답 트래픽을 자동으로 막았다",
-      "클라이언트 DNS 캐시가 만료되어 NXDOMAIN이 발생했다"
+      "Rule 100이 먼저 일치하므로 DENY를 Rule 90으로 내린다",
+      "Rule 120이 더 구체적이라 번호와 관계없이 우선 차단된다",
+      "NACL은 stateful이므로 SG에서 아웃바운드 규칙을 지운다",
+      "모든 허용 규칙을 지우고 기본 거부(*)만 남기면 통과된다"
     ],
-    "answer": 1
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. NACL은 규칙 번호가 낮은 순서부터 평가해 첫 일치 규칙만 즉시 적용하므로, Rule 100보다 작은 번호(예: Rule 90)로 DENY를 배치해야 차단된다.",
+      "NACL은 라우팅 테이블(LPM)과 달리 CIDR 구체성이 아니라 규칙 번호 오름차순으로 평가한다.",
+      "NACL은 stateless 필터이며, SG의 아웃바운드 규칙을 삭제해도 NACL Rule 100의 인바운드 허용 평가 순서는 달라지지 않는다.",
+      "기본 거부(*)만 남기면 공격 IP뿐 아니라 정상 사용자 트래픽까지 전부 차단된다."
+    ]
   }
 }

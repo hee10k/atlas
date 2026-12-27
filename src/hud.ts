@@ -3,7 +3,7 @@ import { uiIcon } from "./icons.ts";
 import type { Model } from "./model.ts";
 import type { Graph } from "./graph.ts";
 import type { Camera } from "./camera.ts";
-import type { Map, TopicBundle, ViewMode } from "./types.ts";
+import { DASH, DEFAULT_EDGE_KINDS, type DepthLens, type Map, type TopicBundle, type ViewMode } from "./types.ts";
 
 export class Hud {
   private readonly crumb = document.getElementById("crumb")!;
@@ -13,6 +13,14 @@ export class Hud {
   private readonly topicBtn = document.getElementById("topic-btn") as HTMLButtonElement;
   private readonly topicMenu = document.getElementById("topic-menu")!;
   private readonly modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]"));
+  private readonly depthButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#depth-switch button[data-depth]"));
+  private readonly lectureBtn = document.getElementById("lecture-toggle") as HTMLButtonElement;
+  private readonly lectureBar = document.getElementById("lecture-bar")!;
+  private readonly wbPenBtn = document.getElementById("wb-pen") as HTMLButtonElement;
+  private readonly wbClearBtn = document.getElementById("wb-clear") as HTMLButtonElement;
+  private readonly wbSwatches = Array.from(document.querySelectorAll<HTMLButtonElement>(".wb-swatch"));
+  private readonly legendBtn = document.getElementById("legend-open") as HTMLButtonElement;
+  private readonly legendPopover = document.getElementById("legend-popover")!;
   private readonly casebar = document.getElementById("casebar")!;
   private readonly viewSwitch = document.getElementById("view-switch")!;
   private readonly zoomFitBtn = document.getElementById("zoom-fit") as HTMLButtonElement;
@@ -46,6 +54,11 @@ export class Hud {
 
     const settingsOpen = document.getElementById("settings-open")!;
     settingsOpen.replaceChildren(uiIcon("sliders", 15));
+
+    this.lectureBtn.replaceChildren(uiIcon("present", 15));
+    this.wbPenBtn.replaceChildren(uiIcon("pen", 13), html("span", {}, "펜 (D)"));
+    this.wbClearBtn.replaceChildren(uiIcon("trash", 14));
+    this.legendBtn.replaceChildren(uiIcon("info", 14));
 
     const zoomOut = document.getElementById("zoom-out")!;
     zoomOut.replaceChildren(uiIcon("minus", 14));
@@ -139,6 +152,76 @@ export class Hud {
     for (const btn of this.modeButtons) {
       btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
     }
+  }
+
+  syncDepthLens(lens: DepthLens): void {
+    for (const btn of this.depthButtons) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.depth === lens));
+    }
+  }
+
+  syncLectureMode(active: boolean, penOn: boolean, penColor: string): void {
+    document.documentElement.dataset.lecture = active ? "on" : "off";
+    this.lectureBtn.setAttribute("aria-pressed", String(active));
+    this.lectureBar.hidden = !active;
+    this.wbPenBtn.setAttribute("aria-pressed", String(penOn));
+    for (const sw of this.wbSwatches) {
+      sw.setAttribute("aria-pressed", String(sw.dataset.color === penColor));
+    }
+  }
+
+  renderLegend(map: Map): void {
+    const kinds = { ...DEFAULT_EDGE_KINDS, ...this.model.bundle.topic.edgeKinds };
+    const usedKinds = new Set<string>();
+    if (map.diagram.kind === "graph") {
+      for (const e of map.diagram.edges) {
+        const info = this.model.bundle.elements.edges[`${e.from}--${e.to}`];
+        if (info) usedKinds.add(info.kind);
+      }
+    } else if (map.diagram.kind === "sequence") {
+      for (const st of map.diagram.steps) {
+        const info = this.model.bundle.elements.edges[`${st.from}-->${st.to}`];
+        if (info) usedKinds.add(info.kind);
+      }
+    }
+    const items = [...usedKinds].map((k) => {
+      const meta = kinds[k];
+      if (!meta) return null;
+      const lineSvg = svg(
+        "svg",
+        { width: 28, height: 10, viewBox: "0 0 28 10", "aria-hidden": "true" },
+        svg("line", {
+          x1: 1, y1: 5, x2: 27, y2: 5,
+          stroke: meta.color,
+          "stroke-width": 2.2,
+          "stroke-dasharray": DASH[meta.pattern],
+          "stroke-linecap": "round",
+        }),
+      );
+      return html("div", { class: "legend-row" }, lineSvg, html("span", {}, meta.name));
+    }).filter((el): el is HTMLDivElement => el !== null);
+
+    this.legendPopover.replaceChildren(
+      html("p", { class: "popover-title" }, "지도 기호 범례"),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip drill" }, "+"), html("span", {}, "하위 추상화 계층 진입")),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip portal" }, "↗"), html("span", {}, "다른 브랜치 · 타 도메인 참고")),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip step" }, "1"), html("span", {}, "활성 사례의 순차 흐름 순서")),
+      ...(items.length ? [html("p", { class: "legend-sub" }, "연결선 종류"), ...items] : []),
+    );
+  }
+
+  openLegend(): void {
+    this.legendPopover.hidden = false;
+    this.legendBtn.setAttribute("aria-expanded", "true");
+  }
+
+  closeLegend(): void {
+    this.legendPopover.hidden = true;
+    this.legendBtn.setAttribute("aria-expanded", "false");
+  }
+
+  isLegendOpen(): boolean {
+    return !this.legendPopover.hidden;
   }
 
   syncThemeIcon(dark: boolean): void {

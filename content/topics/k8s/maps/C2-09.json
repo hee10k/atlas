@@ -54,7 +54,7 @@
         "id": "sc_sa",
         "x": 4,
         "y": 1,
-        "drill": "C3-12"
+        "portal": "ANAT-01"
       }
     ],
     "edges": [
@@ -88,13 +88,11 @@
       },
       {
         "from": "sc_binding",
-        "to": "sc_role",
-        "kind": "admin"
+        "to": "sc_role"
       },
       {
         "from": "sc_binding",
-        "to": "sc_sa",
-        "kind": "admin"
+        "to": "sc_sa"
       }
     ]
   },
@@ -171,13 +169,36 @@
   "analogy": "정문 신분증 확인(인증 401) -> 부서 자료실 권한 대장 대조(RBAC 인가 403) -> 규정·예산 최종 감사(어드미션)의 3단 보안 검문소와 같다.",
   "detail": "API 서버로 들어오는 모든 요청은 인증(AuthN)에서 주체를 확정하고, 인가(AuthZ)에서 RoleBinding·ClusterRoleBinding의 허용 규칙을 대조한 뒤, 쓰기 요청에 한해 어드미션에서 변형·정책 검증을 통과해야 etcd에 저장된다.",
   "quiz": {
-    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았다. 이 오류가 의미하는 정확한 단계와 점검 방법은?",
+    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았다. 이 오류가 의미하는 단계와 올바른 점검 방법은 무엇인가?",
     "choices": [
-      "인증(AuthN) 단계에서 토큰이 만료되었으므로 kubeconfig 인증서를 재발급해야 한다.",
-      "인증(AuthN)은 통과했지만 인가(AuthZ) 단계에서 prod 네임스페이스의 secrets 조회 권한이 없으므로, kubectl auth can-i와 해당 네임스페이스의 Role/RoleBinding을 점검해야 한다.",
-      "Validating 어드미션 웹훅이 읽기(GET) 요청을 거부했으므로 Webhook 서버를 재시작해야 한다.",
-      "etcd 암호화가 꺼져 있어서 secrets 조회가 차단되었다."
+      "인증(AuthN)에서 토큰이 만료되었으므로 kubeconfig 클라이언트 인증서를 즉시 재발급한다.",
+      "인증(AuthN)은 통과했으나 인가(AuthZ) 거부이므로 Role과 RoleBinding을 점검한다.",
+      "어드미션(Admission) 검증 실패이므로 Secret 객체의 YAML 필드 형식을 다시 확인한다.",
+      "etcd 저장 공간이 가득 찼으므로 불필요한 Secret을 삭제하고 압축(Compaction)을 실행한다."
     ],
-    "answer": 1
-  }
+    "answer": 1,
+    "choiceExplanations": [
+      "오답이다. 자격 증명 실패나 토큰 만료로 신원 확인이 거부될 때는 403 Forbidden이 아니라 401 Unauthorized가 반환된다.",
+      "정답이다. 403 Forbidden은 신원은 확인되었으나 RBAC 권한이 부족함을 뜻하므로 kubectl auth can-i와 Role·RoleBinding을 점검해야 한다.",
+      "오답이다. 어드미션 검증은 주로 쓰기 요청의 정책·형식을 검사하며, get 같은 읽기 조회의 403 오류와는 관련이 없다.",
+      "오답이다. etcd 용량 문제는 저장 실패 오류를 유발하며 RBAC 권한 거부를 뜻하는 403 Forbidden의 원인이 아니다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-11",
+      "label": "어드미션 컨트롤러의 내부 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-12",
+      "label": "ConfigMap과 Secret의 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "ANAT-02",
+      "label": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+      "kind": "anatomy"
+    }
+  ]
 }

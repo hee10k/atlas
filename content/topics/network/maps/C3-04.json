@@ -5,9 +5,9 @@
   "title": "재귀 DNS 해석 · TLS 1.3 핸드셰이크 · SNI/ALPN",
   "order": 11,
   "question": "DNS 캐시, 권한 존, TLS 1.3 키 교환, SNI/ALPN 확장은 HTTP/2 연결까지 어떻게 이어지나요?",
-  "summary": "재귀 DNS 캐시가 미스면 권한 존에서 레코드를 확인하고, TLS 1.3 키 교환이 SNI/ALPN 확장을 협상한 뒤 단일 TCP 위에서 HTTP/2 멀티플렉싱을 연다.",
+  "summary": "재귀 DNS 캐시가 미스일 때만 권한 존에서 A/AAAA 레코드를 조회하고, 얻은 IP로 TCP/TLS 1.3 연결을 연 뒤 SNI/ALPN 협상을 거쳐 단일 TCP 위에서 HTTP/2 멀티플렉싱을 연다.",
   "analogy": "단축 다이얼(DNS 캐시)이나 원본 전화부(권한 존)로 번호를 찾고, 암호 수첩(TLS 키 교환)과 대화 언어(SNI/ALPN)를 맞춘 뒤 여러 안건을 한 통화에 묶어 처리(HTTP/2)하는 구조다.",
-  "detail": "L7 요청이 지연되거나 실패할 때는 DNS 캐시 TTL 적중 여부와 권한 네임서버 응답 코드(NOERROR/NXDOMAIN/SERVFAIL)를 먼저 확인해야 한다. IP가 확정된 뒤에는 TLS 1.3 ClientHello에 실린 SNI로 올바른 가상 호스트 인증서를 고르고 ALPN으로 h2를 합의해야 단일 TCP 연결 위에서 여러 HTTP/2 스트림을 병렬 전송할 수 있다.",
+  "detail": "L7 요청이 지연되거나 실패할 때는 DNS 캐시 TTL 적중 여부와, 캐시 미스 시 조회되는 권한 네임서버 응답 코드(NOERROR/NXDOMAIN/SERVFAIL)를 먼저 확인해야 한다. IP가 확정된 뒤에는 클라이언트가 TCP 연결을 맺고 TLS 1.3 ClientHello에 실린 SNI로 가상 호스트 인증서를 고르며, ALPN으로 h2를 합의해야 단일 TCP 연결 위에서 여러 HTTP/2 스트림을 병렬 전송할 수 있다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -31,10 +31,10 @@
     {
       "id": "net-c3-04-ok",
       "label": "DNS 캐시 적중 · SNI/ALPN h2 정상",
-      "summary": "재귀 DNS가 TTL 42초 남은 A 레코드를 2ms 만에 반환하고, TLS 1.3 SNI와 ALPN(h2) 협상을 거쳐 HTTP/2 멀티플렉싱이 열린다.",
-      "statusStrip": "상태: 정상 · DNS 2ms · SNI api.example.com · ALPN:h2",
-      "highlightNodes": ["dns_cache", "auth_zone", "tls_kex", "sni_alpn", "http2_mux"],
-      "highlightEdges": ["dns_cache--auth_zone", "auth_zone--http2_mux", "tls_kex--sni_alpn", "sni_alpn--http2_mux"],
+      "summary": "재귀 DNS가 TTL 42초 남은 A 레코드를 캐시에서 2ms 만에 반환해 권한 존 질의를 생략하고, TLS 1.3 SNI/ALPN(h2) 협상을 거쳐 HTTP/2 멀티플렉싱이 열린다.",
+      "statusStrip": "상태: 정상 · DNS 캐시 적중 2ms · SNI api.example.com · ALPN:h2",
+      "highlightNodes": ["dns_cache", "tls_kex", "sni_alpn", "http2_mux"],
+      "highlightEdges": ["tls_kex--sni_alpn", "sni_alpn--http2_mux"],
       "terminal": "$ dig +noall +answer +stats api.example.com | grep -E 'IN\\s+A|Query time'\napi.example.com.\t42\tIN\tA\t203.0.113.20\n;; Query time: 2 msec\n$ openssl s_client -connect 203.0.113.20:443 -servername api.example.com -alpn h2,http/1.1 -brief </dev/null\nProtocol version: TLSv1.3\nALPN protocol: h2\nVerification: OK",
       "diff": [
         { "field": "DNS 응답 시간", "before": "캐시 미스 38ms (권한 존 조회)", "after": "캐시 적중 2ms (TTL 42s)", "changed": true },
@@ -62,11 +62,17 @@
   "quiz": {
     "question": "하나의 공인 IP(203.0.113.20:443) 뒤에서 여러 도메인(`api.example.com`, `admin.example.com`)의 서로 다른 TLS 인증서를 구분해 내려주기 위해 클라이언트가 `ClientHello`에 실어 보내는 확장은 무엇인가요?",
     "choices": [
-      "HTTP Host 헤더만으로 암호화 이전에 인증서를 선택한다",
-      "TLS SNI(Server Name Indication) 확장으로 접속 도메인을 알려 서버가 알맞은 인증서를 선택하게 한다",
-      "ARP 요청의 목적지 MAC 필드에 도메인 이름을 인코딩한다",
-      "TCP MSS 옵션에 인증서 지문을 담아 보낸다"
+      "HTTP Host 헤더로 암호화 이전에 인증서를 고른다",
+      "ARP 요청의 목적지 MAC 필드에 호스트명을 기록한다",
+      "TCP MSS 옵션에 인증서 지문을 담아 서버로 보낸다",
+      "TLS SNI 확장으로 접속 도메인을 서버에 미리 알린다"
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "HTTP Host 헤더는 TLS 핸드셰이크가 끝나고 암호화 채널이 열린 뒤에야 전송되므로, 인증서 선택 시점에는 서버가 읽을 수 없다.",
+      "ARP는 동일 서브넷의 IP를 L2 MAC 주소로 푸는 프로토콜이며 도메인 이름이나 TLS 인증서를 다루지 않는다.",
+      "TCP MSS 옵션은 세그먼트 최대 페이로드 바이트 크기를 합의하는 L4 옵션으로 인증서 식별과 무관하다.",
+      "정답이다. 클라이언트가 TLS ClientHello의 SNI(Server Name Indication) 확장에 도메인 이름을 실어 보내야 서버가 가상 호스트에 맞는 인증서를 내려줄 수 있다."
+    ]
   }
 }

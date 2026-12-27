@@ -15,7 +15,8 @@ import { Sidebar } from "./sidebar.ts";
 import { StateDiagramView } from "./state-diagram.ts";
 import { mapKey, store } from "./store.ts";
 import { TreeDrawer } from "./tree.ts";
-import { edgeId, type AtlasData, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
+import { edgeId, type AtlasData, type DepthLens, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
+import { WhiteboardOverlay } from "./whiteboard.ts";
 
 const data: AtlasData = JSON.parse(document.getElementById("atlas-data")!.textContent!);
 const defaultBundle = data.topics[0]!;
@@ -52,9 +53,18 @@ const searchOpenBtn = document.getElementById("search-open") as HTMLButtonElemen
 const themeToggleBtn = document.getElementById("theme-toggle") as HTMLButtonElement;
 const motionToggleBtn = document.getElementById("motion-toggle") as HTMLButtonElement;
 const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
+const lectureToggleBtn = document.getElementById("lecture-toggle") as HTMLButtonElement;
+const lectureExitBtn = document.getElementById("lecture-exit") as HTMLButtonElement;
+const lecturePrevBtn = document.getElementById("lecture-prev") as HTMLButtonElement;
+const lectureNextBtn = document.getElementById("lecture-next") as HTMLButtonElement;
+const wbPenBtn = document.getElementById("wb-pen") as HTMLButtonElement;
+const wbClearBtn = document.getElementById("wb-clear") as HTMLButtonElement;
+const legendOpenBtn = document.getElementById("legend-open") as HTMLButtonElement;
+const legendPopoverEl = document.getElementById("legend-popover")!;
 
 let model = new Model(findTopicBundle(store.lastTopic()) ?? defaultBundle);
 const motion = new AtlasMotion();
+const whiteboard = new WhiteboardOverlay(canvas);
 let currentMap: Map | undefined;
 let graph: Graph | null = null;
 let sequence: Sequence | null = null;
@@ -75,6 +85,8 @@ let preserveTrailOnce = false;
 let darkEnabled = store.settings().dark;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let inspectorPinned = Boolean(store.settings().pinnedInspector);
+let depthLens: DepthLens = store.settings().depthLens ?? "practitioner";
+let lectureMode = false;
 let inspectorOpen = false;
 let wheelInCount = 0;
 let wheelOutCount = 0;
@@ -273,6 +285,7 @@ function zoomOutToParent(): void {
 
 function bindTopic(bundle: TopicBundle): void {
   stop();
+  whiteboard.clear();
   camera?.destroy();
   camera = null;
   motion.destroy();
@@ -406,6 +419,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   }
 
   stop();
+  whiteboard.clear();
   camera?.destroy();
   camera = null;
   motion.destroy();
@@ -636,6 +650,7 @@ function syncHud(): void {
     onViewSwitch: switchRelatedView,
   });
   hud.syncMode(viewMode);
+  hud.renderLegend(currentMap);
   syncCasebar();
   document.title = `${currentMap.title} · Atlas`;
 }
@@ -707,8 +722,10 @@ function selectCase(caseId: string): void {
     selection = null;
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
   }
-  sidebar.showTab("evidence");
-  openInspector(false);
+  if (!lectureMode) {
+    sidebar.showTab("evidence");
+    openInspector(false);
+  }
   syncCasebar();
   syncSide();
   syncGraphOverlay();
@@ -840,6 +857,52 @@ function syncMotion(): void {
   motion.setEnabled(motionEnabled);
 }
 
+function applyDepthLens(next: DepthLens): void {
+  depthLens = next;
+  document.documentElement.dataset.depth = next;
+  store.setSetting("depthLens", next);
+  hud.syncDepthLens(next);
+  sidebar.setDepthLens(next);
+  bookReader.setDepthLens(next);
+  if (viewMode === "map") syncSide();
+}
+
+function setLectureMode(on: boolean): void {
+  lectureMode = on;
+  if (on) {
+    if (viewMode === "book") setMode("map");
+    overlays.closeUnpinned("program");
+    if (inspectorOpen) {
+      inspectorOpen = false;
+      syncInspectorLayout(false);
+    }
+    hud.syncLectureMode(true, whiteboard.isEnabled(), whiteboard.getColor());
+  } else {
+    whiteboard.setEnabled(false);
+    whiteboard.clear();
+    hud.syncLectureMode(false, false, whiteboard.getColor());
+  }
+  requestAnimationFrame(() => {
+    camera?.fit();
+    hud.updateMinimapViewport(camera);
+  });
+}
+
+function stepLecture(delta: -1 | 1): void {
+  if (sequence) {
+    const nextIdx = Math.max(0, Math.min(sequence.steps - 1, sequence.current + delta));
+    jumpTo(nextIdx);
+    return;
+  }
+  const cases = currentMap?.evidence;
+  if (!cases?.length) return;
+  const idx = Math.max(0, cases.findIndex((c) => c.id === activeCaseId));
+  const next = cases[(idx + delta + cases.length) % cases.length]!;
+  activeCaseId = next.id;
+  syncCasebar();
+  syncGraphOverlay();
+}
+
 /** 양방향 시맨틱 줌: 드릴 노드 위 확대 시 하위 레이어 진입, 최소 배율(0.58×)에서 한 번 더 축소 시 상위 레이어 복귀 */
 function setupSemanticWheelZoom(): void {
   if (!camera) return;
@@ -928,6 +991,7 @@ const bookReader = new BookReader({
   rowEl: workspaceEl,
   returnBtn: returnToBookBtn,
   model,
+  depthLens,
   onSectionChange: (section, chapter) => applyBookSection(chapter.id, section),
   onFocusItem: focusBookItem,
   onSelectCase: selectBookCase,
@@ -994,6 +1058,15 @@ overlays.register({
   },
 });
 overlays.register({
+  id: "legend",
+  el: legendPopoverEl,
+  trigger: legendOpenBtn,
+  priority: 18,
+  isOpen: () => hud.isLegendOpen(),
+  dismissOnFocusOut: true,
+  close: () => hud.closeLegend(),
+});
+overlays.register({
   id: "tree",
   el: treeDrawer.el,
   trigger: treeOpenBtn,
@@ -1010,9 +1083,9 @@ overlays.register({
   isOpen: () => inspectorOpen,
   isPinned: () => isInspectorDocked(),
   dismissOnFocusOut: true,
-  // 캔버스 노드/선/상태/해부도 클릭이나 하단 사례 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
+  // 캔버스 노드/선/상태/해부도 클릭이나 하단 사례·깊이 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
   ignoreOutside: (target) =>
-    target instanceof Element && Boolean(target.closest("g.node, g.edge, g.state-node, g.state-tr, g.anat-item, #casebar, #mode-switch")),
+    target instanceof Element && Boolean(target.closest("g.node, g.edge, g.state-node, g.state-tr, g.anat-item, #casebar, #mode-switch, #depth-switch")),
   close: () => {
     inspectorOpen = false;
     syncInspectorLayout(false);
@@ -1040,6 +1113,42 @@ document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").f
     const mode = btn.dataset.mode as ViewMode | undefined;
     if (mode === "map" || mode === "book") setMode(mode);
   });
+});
+
+document.querySelectorAll<HTMLButtonElement>("#depth-switch button[data-depth]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const d = btn.dataset.depth as DepthLens | undefined;
+    if (d === "beginner" || d === "practitioner" || d === "expert") applyDepthLens(d);
+  });
+});
+
+lectureToggleBtn.addEventListener("click", () => setLectureMode(!lectureMode));
+lectureExitBtn.addEventListener("click", () => setLectureMode(false));
+lecturePrevBtn.addEventListener("click", () => stepLecture(-1));
+lectureNextBtn.addEventListener("click", () => stepLecture(1));
+
+wbPenBtn.addEventListener("click", () => {
+  const next = !whiteboard.isEnabled();
+  whiteboard.setEnabled(next);
+  hud.syncLectureMode(lectureMode, next, whiteboard.getColor());
+});
+document.querySelectorAll<HTMLButtonElement>(".wb-swatch").forEach((sw) => {
+  sw.addEventListener("click", () => {
+    const color = sw.dataset.color ?? "#ef4444";
+    whiteboard.setColor(color);
+    whiteboard.setEnabled(true);
+    hud.syncLectureMode(lectureMode, true, color);
+  });
+});
+wbClearBtn.addEventListener("click", () => whiteboard.clear());
+
+legendOpenBtn.addEventListener("click", () => {
+  if (hud.isLegendOpen()) {
+    hud.closeLegend();
+  } else {
+    overlays.closeOthers("legend");
+    hud.openLegend();
+  }
 });
 
 searchOpenBtn.addEventListener("click", () => {
@@ -1149,6 +1258,31 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (inspectorOpen) closeInspector();
     else openInspector(true);
+  } else if (e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    setLectureMode(!lectureMode);
+  } else if (lectureMode && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    const next = !whiteboard.isEnabled();
+    whiteboard.setEnabled(next);
+    hud.syncLectureMode(lectureMode, next, whiteboard.getColor());
+  } else if (lectureMode && e.key.toLowerCase() === "c") {
+    e.preventDefault();
+    whiteboard.clear();
+  } else if (lectureMode && e.key === "ArrowLeft") {
+    e.preventDefault();
+    stepLecture(-1);
+  } else if (lectureMode && e.key === "ArrowRight") {
+    e.preventDefault();
+    stepLecture(1);
+  } else if (lectureMode && e.key === "Escape") {
+    e.preventDefault();
+    if (whiteboard.isEnabled()) {
+      whiteboard.setEnabled(false);
+      hud.syncLectureMode(lectureMode, false, whiteboard.getColor());
+    } else {
+      setLectureMode(false);
+    }
   } else if (e.key === "Backspace" || e.key === "[") {
     if (currentMap && resolveActiveParent(currentMap.id)) {
       e.preventDefault();
@@ -1180,6 +1314,8 @@ speedSelect.addEventListener("change", () => {
 // 초기 설정 적용: 데스크톱에서도 인스펙터는 핀 고정 시에만 열리고, 기본은 100% 풀스크린 지도다.
 applyTheme(darkEnabled);
 syncMotion();
+applyDepthLens(depthLens);
+hud.syncLectureMode(false, false, whiteboard.getColor());
 syncPlayButton(false);
 inspectorOpen = inspectorPinned && !isCompactViewport();
 syncInspectorLayout(false);

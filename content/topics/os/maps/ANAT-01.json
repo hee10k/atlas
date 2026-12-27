@@ -7,7 +7,7 @@
   "question": "프로세스의 가상 메모리 영역(Stack·mmap·Heap·Data·Text)은 어떤 4단계 테이블을 거쳐 물리 RAM으로 변환되나요?",
   "summary": "64비트 프로세스는 상위 커널 공간과 하위 사용자 공간(Stack, mmap, Heap, BSS, Data, Text)으로 나뉜 가상 주소를 쓰며, MMU는 TLB를 먼저 조회한 뒤 미스 시 CR3 -> PGD -> PUD -> PMD -> PTE 4단계 워크로 물리 프레임(PA)을 찾는다.",
   "analogy": "아파트 단지 배치도(가상 주소 공간)와 4단계 우편 주소 체계(시/도 PGD -> 구/군 PUD -> 동 PMD -> 호수 PTE), 그리고 자주 가는 집을 외워 둔 단축 내비게이션(TLB)이 함께 맞물려 돌아가는 구조다.",
-  "detail": "각 가상 메모리 세그먼트는 /proc/<pid>/maps에서 VMA 구간과 권한(r-xp, rw-p 등)으로 그대로 확인할 수 있다. 48비트 가상 주소는 9+9+9+9비트로 4단계 테이블을 색인하고 하위 12비트로 4KiB 페이지 내부 오프셋을 지정한다.",
+  "detail": "각 가상 메모리 세그먼트는 /proc/<pid>/maps에서 VMA 구간과 권한(r-xp, rw-p 등)으로 그대로 확인할 수 있으며, 실제 /proc/<pid>/maps 출력은 낮은 주소(Text)에서 높은 주소(Stack) 순으로 나열된다. 48비트 가상 주소는 9+9+9+9비트로 4단계 테이블을 색인하고 하위 12비트로 4KiB 페이지 내부 오프셋을 지정하며, 상위 16비트가 47번 비트의 부호 확장 규칙을 어긴 0x00008000... ~ 0xffff7fff... 구간은 하드웨어가 거부하는 Non-Canonical Address Hole이다.",
   "diagram": {
     "kind": "anatomy",
     "layout": "memory",
@@ -39,7 +39,7 @@
             "tone": "slate",
             "summary": "사용자 모드 실행 중에는 최소한의 트램폴린만 남기고 커널 매핑을 숨겨 투기적 실행 공격을 막는 경계다.",
             "analogy": "은행 객장과 금고 사이의 이중 방탄유리다. 일반 고객은 금고 내부 배치조차 엿볼 수 없다.",
-            "detail": "PTE의 User/Supervisor 비트가 0이면 Ring 3에서 접근할 수 없다. KPTI는 아예 사용자용 PGD와 커널용 PGD를 분리해 syscall 왕복 시 CR3를 전환한다.",
+            "detail": "PTE의 User/Supervisor 비트가 0이면 Ring 3에서 접근할 수 없다. KPTI는 아예 사용자용 PGD와 커널용 PGD를 분리해 syscall 왕복 시 CR3를 전환한다. 또한 x86_64 48비트 주소 공간에서 사용자(0x0000...~0x00007fff...)와 커널(0xffff8000...~0xffff...) 사이에는 접근 시 일반 보호 예외(#GP)가 나는 Non-Canonical Address Hole(0x00008000...~0xffff7fff...)이 비어 있다.",
             "example": "cat /sys/devices/system/cpu/vulnerabilities/meltdown 로 현재 시스템의 KPTI 완화 적용 여부를 확인한다.",
             "pitfall": "KPTI는 보안을 강화하지만 시스템 콜이 초당 수십만 번 발생하는 워크로드에서는 CR3 전환과 TLB 손실로 CPU %sy 비중이 높아진다."
           }
@@ -48,7 +48,7 @@
       {
         "id": "user_space_va",
         "title": "사용자 가상 주소 공간 (하위 0x0000... ~ 0x7fff... · Ring 3)",
-        "subtitle": "/proc/<pid>/maps에서 확인하는 프로세스 전용 주소 배치 (위에서 아래로 높은 주소 -> 낮은 주소)",
+        "subtitle": "해부도는 관례상 위->아래(높은 주소->낮은 주소)로 배치 · 실제 /proc/<pid>/maps는 낮은 주소->높은 주소(Text->Stack) 순 출력",
         "tone": "teal",
         "items": [
           {
@@ -217,7 +217,7 @@
     {
       "id": "os-anat-01-maps",
       "label": "/proc/<pid>/maps 주소 공간 실측",
-      "summary": "실행 중인 프로세스의 Text(r-xp), Data(rw-p), Heap, libc mmap, Stack 구간이 실제 가상 주소 대역에 어떻게 배치되는지 확인한다.",
+      "summary": "실행 중인 프로세스의 Text(r-xp), Data(rw-p), Heap, libc mmap, Stack 구간이 실제 /proc/<pid>/maps에서 낮은 주소에서 높은 주소 순으로 출력되는 배치를 확인한다.",
       "statusStrip": "상태: 정상 · Text/Data/Heap/mmap/Stack 권한 분리 확인",
       "highlightNodes": ["va_text", "va_data", "va_heap", "va_mmap", "va_stack"],
       "terminal": "$ cat /proc/4812/maps | head -n 7\n55a1c2000000-55a1c2020000 r-xp 00000000 103:02 9012 /usr/bin/worker\n55a1c2220000-55a1c2224000 rw-p 00020000 103:02 9012 /usr/bin/worker\n55a1c3100000-55a1c5400000 rw-p 00000000 00:00 0     [heap]\n7f9a10000000-7f9a10190000 r-xp 00000000 103:02 1044 /lib/x86_64-linux-gnu/libc.so.6\n7ffd4a100000-7ffd4a121000 rw-p 00000000 00:00 0     [stack]",
@@ -228,7 +228,7 @@
       "label": "TLB 미스 급증 & HugePage 효과",
       "summary": "대용량 해시 테이블 랜덤 접근 시 4KiB 페이지에서는 dTLB 미스가 치솟지만, 2MiB PMD HugePage를 쓰면 페이지 워크 비용이 크게 줄어든다.",
       "statusStrip": "상태: 진단 · 4KiB dTLB 미스율 18% -> 2MiB THP 0.9%",
-      "highlightNodes": ["pt_tlb", "pt_pgd", "pt_pud", "pt_pmd", "pt_pte"],
+      "highlightNodes": ["pt_pgd", "pt_pud", "pt_pmd", "pt_pte"],
       "faultNodes": ["pt_tlb"],
       "faultBadges": { "pt_tlb": "Miss 18%" },
       "terminal": "$ perf stat -e dTLB-loads,dTLB-load-misses ./hash_bench_4k\n  1,240,000,000  dTLB-loads\n    223,200,000  dTLB-load-misses   #  18.00% of all dTLB cache accesses\n$ perf stat -e dTLB-loads,dTLB-load-misses ./hash_bench_2m\n  1,240,000,000  dTLB-loads\n     11,160,000  dTLB-load-misses   #   0.90% of all dTLB cache accesses",
@@ -242,11 +242,17 @@
   "quiz": {
     "question": "x86_64 Linux의 4단계 페이지 테이블에서 가상 주소를 변환할 때 MMU가 가장 먼저 확인하는 지름길과, 미스 시 거치는 올바른 계층 순서는?",
     "choices": [
-      "PTE 먼저 조회 -> 미스 시 PMD -> PUD -> PGD -> TLB",
-      "TLB 먼저 조회 -> 미스 시 CR3 -> PGD -> PUD -> PMD -> PTE -> PA",
-      "Slab 캐시 먼저 조회 -> 미스 시 Buddy -> PGD -> PA",
-      "Heap 먼저 조회 -> 미스 시 Stack -> mmap -> PTE"
+      "TLB 조회 -> 미스 시 CR3 -> PGD -> PUD -> PMD -> PTE -> PA",
+      "PTE부터 역순으로 조회 -> 미스 시 PMD -> PUD -> PGD -> TLB 순으로 탐색",
+      "커널 Slab 캐시 조회 -> 미스 시 Buddy 할당자 -> PGD -> PA 순으로 변환",
+      "사용자 Heap 영역 조회 -> 미스 시 Stack -> mmap -> PTE 순으로 직접 매핑"
     ],
-    "answer": 1
+    "answer": 0,
+    "choiceExplanations": [
+      "정답: MMU는 먼저 초고속 캐시인 TLB를 확인하고, 미스가 나면 CR3 루트에서 PGD -> PUD -> PMD -> PTE 4단계를 거쳐 물리 주소(PA)를 계산한다.",
+      "오답: 주소 변환은 최상위 디렉터리(PGD)에서 말단(PTE)으로 내려가며, TLB는 미스 뒤가 아니라 가장 먼저 조회하는 하드웨어 캐시다.",
+      "오답: Slab과 Buddy는 커널 물리 메모리·객체 할당자이며 CPU MMU의 가상-물리 주소 변환 계층이 아니다.",
+      "오답: Heap, Stack, mmap은 프로세스 가상 주소 공간의 VMA 세그먼트이지 페이지 테이블 탐색 단계가 아니다."
+    ]
   }
 }

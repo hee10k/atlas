@@ -32,7 +32,7 @@
         "portal": "C3-06"
       },
       {
-        "id": "wk_volume",
+        "id": "st_vol",
         "x": 0,
         "y": 1
       },
@@ -88,7 +88,7 @@
       },
       {
         "from": "pod",
-        "to": "wk_volume"
+        "to": "st_vol"
       },
       {
         "from": "cri",
@@ -115,8 +115,12 @@
         "to": "wk_sidecar"
       },
       {
-        "from": "wk_volume",
+        "from": "st_vol",
         "to": "wk_app"
+      },
+      {
+        "from": "cri",
+        "to": "wk_init"
       }
     ]
   },
@@ -135,17 +139,18 @@
         "wk_init",
         "wk_app",
         "wk_sidecar",
-        "wk_volume"
+        "st_vol"
       ],
       "highlightEdges": [
         "kubelet--cri",
         "cri--wk_pause",
+        "cri--wk_init",
         "wk_pause--wk_netns",
         "wk_pause--wk_app",
         "wk_pause--wk_sidecar",
         "wk_init--wk_app",
         "wk_app--wk_sidecar",
-        "wk_volume--wk_app"
+        "st_vol--wk_app"
       ],
       "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   0          5m",
       "nextCheck": "앱 컨테이너가 localhost로 사이드카와 통신하는 구조를 확인한다."
@@ -162,7 +167,8 @@
       ],
       "highlightEdges": [
         "kubelet--cri",
-        "cri--wk_pause"
+        "cri--wk_pause",
+        "cri--wk_init"
       ],
       "faultNodes": [
         "wk_init"
@@ -188,8 +194,24 @@
       "nextCheck": "kubectl logs api-1 -c init-config로 선행 작업 실패 원인을 확인한다."
     }
   ],
-  "analogy": "대표 주소와 화이트보드를 지키는 관리인(Pause) 아래, 오픈 준비반(Init), 주연(앱), 전담 스태프(사이드카)가 한 사무실에서 협업하는 구조와 같다.",
+  "analogy": "대표 주소와 공용 게시판을 지키는 상주 관리인 아래, 오픈 준비반과 주연, 전담 스태프가 한 사무실에서 협업하는 구조와 같다.",
   "detail": "Pod 안의 컨테이너들은 Pause 컨테이너가 붙잡고 있는 Network·IPC 네임스페이스를 공유해 같은 IP와 localhost를 쓴다. Init 컨테이너가 순서대로 완료(exit 0)된 뒤에 앱과 사이드카가 시작되며, 볼륨을 통해 파일을 주고받는다.",
+  "quiz": {
+    "question": "하나의 Pod 안에 앱 컨테이너(포트 8080)와 사이드카 컨테이너가 함께 실행 중이다. 사이드카가 앱 컨테이너의 헬스 엔드포인트를 호출할 때 가장 적절한 주소와 주의점은 무엇인가?",
+    "choices": [
+      "Network 네임스페이스를 공유하므로 localhost:8080으로 호출하며, 같은 포트를 중복 사용하면 충돌한다.",
+      "반드시 Service의 ClusterIP를 거쳐야만 통신할 수 있으며, 두 컨테이너가 같은 포트를 열어도 무방하다.",
+      "Init 컨테이너가 내부 가상 브리지를 먼저 구성해 주어야만 두 컨테이너 사이의 localhost 통신이 열린다.",
+      "Pod 명세에 hostNetwork: true 옵션을 활성화하지 않으면 같은 Pod 안 컨테이너끼리 통신할 수 없다."
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. Pause 컨테이너가 Network 네임스페이스를 공유해 주므로 127.0.0.1:8080으로 직접 통신할 수 있고 포트 공간도 함께 쓴다.",
+      "오답이다. 같은 Pod 내부 통신은 Service를 거칠 필요가 없으며, 네트워크 공간을 공유하므로 동일 포트 번호를 중복 바인딩하면 충돌한다.",
+      "오답이다. 공유 네트워크 공간은 Pause 샌드박스가 생성하며, Init 컨테이너는 앱 실행 전 초기화 작업만 수행한다.",
+      "오답이다. hostNetwork는 호스트의 네트워크를 쓸 때 사용하는 옵션이며, 같은 Pod 내부 통신에 필요한 설정이 아니다."
+    ]
+  },
   "relatedViews": [
     {
       "mapId": "ST-01",
@@ -198,23 +220,13 @@
     },
     {
       "mapId": "ANAT-01",
-      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
       "kind": "anatomy"
     },
     {
       "mapId": "DYN-04",
-      "label": "컨테이너 시작과 헬스 검사 순서도",
+      "label": "컨테이너 시작과 헬스 검사 통과",
       "kind": "sequence"
     }
-  ],
-  "quiz": {
-    "question": "하나의 Pod 안에 앱 컨테이너(포트 8080)와 사이드카 컨테이너가 함께 실행 중이다. 사이드카가 앱 컨테이너의 헬스 엔드포인트를 호출할 때 가장 적절한 주소와 주의점은?",
-    "choices": [
-      "Service의 ClusterIP를 거쳐야만 통신할 수 있으며 같은 포트를 둘 다 열어도 무방하다.",
-      "두 컨테이너가 Pause의 Network 네임스페이스를 공유하므로 127.0.0.1:8080(localhost)으로 직접 호출할 수 있으며, 두 컨테이너가 같은 포트 번호를 중복 바인딩하면 충돌한다.",
-      "Init 컨테이너가 네트워크 브리지를 만들어 주어야 localhost 통신이 가능하다.",
-      "hostNetwork: true를 켜지 않으면 같은 Pod 안 컨테이너끼리 통신할 수 없다."
-    ],
-    "answer": 1
-  }
+  ]
 }

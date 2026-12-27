@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "API 서버의 요청 처리 단계",
   "order": 7,
-  "summary": "객체를 만들거나 고치는 쓰기 요청은 인증, 인가, 변경 승인, 스키마 검증, 검증 승인을 차례로 통과해야 etcd에 저장된다. 저장된 변화는 감시 스트림으로 클라이언트에게 전해진다.",
+  "summary": "객체를 만들거나 고치는 쓰기 요청은 인증, 인가, 변형 어드미션, 스키마 검증, 검증 어드미션을 차례로 통과해야 etcd에 저장된다. 저장된 변화는 감시 스트림으로 클라이언트에게 전해진다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -104,8 +104,7 @@
       },
       {
         "from": "cp_openapi",
-        "to": "cp_validate",
-        "kind": "data"
+        "to": "cp_validate"
       },
       {
         "from": "cp_validating",
@@ -113,8 +112,7 @@
       },
       {
         "from": "apiserver",
-        "to": "etcd",
-        "kind": "data"
+        "to": "etcd"
       },
       {
         "from": "apiserver",
@@ -122,25 +120,16 @@
       },
       {
         "from": "cp_watch",
-        "to": "kubelet",
-        "kind": "data"
+        "to": "kubelet"
+      },
+      {
+        "from": "cp_validating",
+        "to": "cp_webhook"
       }
     ]
   },
   "analogy": "결재 서류가 접수되면 신원 확인 -> 권한 확인 -> 기본 항목 보완 -> 양식 검사 -> 규정 최종 심사의 5개 도장을 모두 받아야 금고에 보관되고 공지가 전파되는 결재 라인과 같다.",
-  "detail": "API 서버의 쓰기 파이프라인은 인증(AuthN) -> 인가(AuthZ) -> 변경 승인(Mutating) -> OpenAPI 스키마 검증 -> 검증 승인(Validating) 순으로 엄격히 흐른다. 앞 단계에서 거부되면 뒤 단계는 실행되지 않으며, 모두 통과해 etcd에 기록된 변경만 Watch 스트림으로 전파된다.",
-  "relatedViews": [
-    {
-      "mapId": "DYN-09",
-      "label": "API 요청 인증·인가·어드미션 순서",
-      "kind": "sequence"
-    },
-    {
-      "mapId": "C4-02",
-      "label": "etcd Raft · WAL · MVCC · Watch 상세",
-      "kind": "graph"
-    }
-  ],
+  "detail": "API 서버의 쓰기 파이프라인은 인증(AuthN) -> 인가(AuthZ) -> 변형 어드미션(Mutating) -> OpenAPI 스키마 검증 -> 검증 어드미션(Validating) 순으로 엄격히 흐른다. 앞 단계에서 거부되면 뒤 단계는 실행되지 않으며, 모두 통과해 etcd에 기록된 변경만 Watch 스트림으로 전파된다.",
   "question": "kubectl apply 쓰기 요청은 API 서버의 5단계 파이프라인 중 어디에서 수정·검증·거부되며 언제 etcd에 기록되나요?",
   "evidence": [
     {
@@ -173,12 +162,12 @@
         "cp_watch--kubelet"
       ],
       "terminal": "$ kubectl apply -f deploy.yaml -v=6\nPOST https://10.0.0.10:6443/apis/apps/v1/namespaces/prod/deployments 201 Created in 18ms\ndeployment.apps/api created",
-      "nextCheck": "인증·인가(cp_authz)나 etcd 포털로 이동해 각 관문의 세부 동작을 확인한다."
+      "nextCheck": "인증·인가 모듈이나 etcd 포털로 이동해 각 관문의 세부 동작을 확인한다."
     },
     {
       "id": "c3-02-schema-fail",
       "label": "OpenAPI 스키마 검증 422 거부",
-      "summary": "인증과 인가를 통과했더라도 필드 타입이 틀리거나 필수 항목이 누락된 매니페스트는 스키마 검증 단계에서 422 Invalid로 차단된다.",
+      "summary": "인증과 인가를 통과했더라도 음수 replicas처럼 스키마·도메인 제약을 위반한 매니페스트는 검증 단계에서 HTTP 422 Invalid로 차단된다. (타입 자체가 잘못된 문자열 입력은 디코딩 단계 HTTP 400 Bad Request다.)",
       "statusStrip": "상태: 거부 · 422 Unprocessable Entity · 스키마 검증 탈락",
       "highlightNodes": [
         "operator",
@@ -202,7 +191,7 @@
       "faultBadges": {
         "cp_validate": "422 Invalid"
       },
-      "terminal": "$ kubectl apply -f bad-deploy.yaml\nThe Deployment \"api\" is invalid: spec.replicas: Invalid value: \"three\": must be an integer\n# HTTP 422 Unprocessable Entity (etcd 미저장)",
+      "terminal": "$ kubectl apply -f bad-deploy.yaml\nThe Deployment \"api\" is invalid: spec.replicas: Invalid value: -1: must be greater than or equal to 0\n# HTTP 422 Unprocessable Entity (etcd 미저장)",
       "diff": [
         {
           "field": "파이프라인 도달 단계",
@@ -221,13 +210,32 @@
     }
   ],
   "quiz": {
-    "question": "kubectl apply로 Pod을 생성할 때 API 서버 내부 파이프라인이 실행되는 정확한 순서는 무엇인가?",
+    "question": "kubectl apply로 Pod을 생성할 때 API 서버 내부 요청 처리 파이프라인이 실행되는 정확한 순서는 무엇인가?",
     "choices": [
-      "인증(AuthN) -> 인가(AuthZ) -> 검증 어드미션(Validating) -> 변형 어드미션(Mutating) -> etcd 저장",
-      "인증(AuthN) -> 인가(AuthZ) -> 변형 어드미션(Mutating) -> 스키마 검증 -> 검증 어드미션(Validating) -> etcd 저장",
-      "변형 어드미션(Mutating) -> 인증(AuthN) -> 인가(AuthZ) -> 검증 어드미션(Validating) -> etcd 저장",
-      "인가(AuthZ) -> 인증(AuthN) -> etcd 저장 -> 변형 어드미션(Mutating)"
+      "인증(AuthN) -> 인가(AuthZ) -> 검증 어드미션 -> 변형 어드미션 -> 스키마 검증 -> etcd 저장",
+      "변형 어드미션 -> 인증(AuthN) -> 인가(AuthZ) -> 스키마 검증 -> 검증 어드미션 -> etcd 저장",
+      "인가(AuthZ) -> 인증(AuthN) -> 스키마 검증 -> etcd 저장 -> 변형 어드미션 -> 검증 어드미션",
+      "인증(AuthN) -> 인가(AuthZ) -> 변형 어드미션 -> 스키마 검증 -> 검증 어드미션 -> etcd 저장"
     ],
-    "answer": 1
-  }
+    "answer": 3,
+    "choiceExplanations": [
+      "오답이다. 변형 어드미션이 객체를 먼저 수정해야 그 최종 결과에 대해 스키마 검증과 검증 어드미션을 올바르게 수행할 수 있다.",
+      "오답이다. 신원 확인과 권한 검사를 거치지 않은 요청에 대해 어드미션 Webhook을 먼저 호출하지 않는다.",
+      "오답이다. 인증이 인가보다 먼저여야 하며, etcd 저장은 모든 검증과 어드미션을 통과한 맨 마지막 단계다.",
+      "정답이다. 인증으로 신원을 확인하고 인가로 권한을 검사한 뒤 변형, 스키마 검증, 검증 순서를 통과해야 비로소 etcd에 저장된다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C4-02",
+      "label": "etcd Raft 리더 선출 · WAL · MVCC 스냅샷 · Watch 스트림",
+      "kind": "graph"
+    },
+    {
+      "mapId": "DYN-09",
+      "label": "API 요청이 거치는 인증, 인가, 어드미션",
+      "kind": "sequence"
+    }
+  ],
+  "deepNote": "API 서버 요청 파이프라인은 인증(AuthN) -> 인가(AuthZ) -> Mutating Admission(순차 실행, reinvocationPolicy 지원) -> Object Schema Validation(OpenAPI v3 + CEL) -> Validating Admission(병렬 실행 + 내장 ValidatingAdmissionPolicy) -> etcd Compare-And-Swap 저장 순으로 고정되어 있다."
 }

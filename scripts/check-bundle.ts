@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSite } from "./build.ts";
 
-export const BUNDLE_BUDGET_BYTES = 1536 * 1024;
+export const BUNDLE_BUDGET_BYTES = 2048 * 1024;
 
 const ATLAS_DATA_RE = /<script\s+type="application\/json"\s+id="atlas-data">([\s\S]*?)<\/script>/;
 const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;

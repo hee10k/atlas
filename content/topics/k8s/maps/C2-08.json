@@ -116,6 +116,10 @@
       {
         "from": "kubelet",
         "to": "pod"
+      },
+      {
+        "from": "dp_cronjob",
+        "to": "apiserver"
       }
     ]
   },
@@ -178,16 +182,22 @@
       "nextCheck": "kubectl get rs -l app=api로 새 ReplicaSet과 이전 ReplicaSet 크기를 비교한다."
     }
   ],
-  "analogy": "상시 교대 매장 직원(Deployment), 지정석과 개인 금고를 쓰는 전담팀(StatefulSet), 모든 지점에 1명씩 상주하는 경비원(DaemonSet), 완료하면 퇴근하는 일회성 과업(Job·CronJob)을 목적에 맞게 선택하는 조직 편성과 같다.",
+  "analogy": "상시 교대 매장 직원, 지정석과 개인 금고를 쓰는 전담팀, 모든 지점에 한 명씩 상주하는 경비원, 완료하면 퇴근하는 일회성 과업을 목적에 맞게 편성하는 조직도와 같다.",
   "detail": "운영자는 Pod을 직접 만들지 않고 워크로드 수명 주기에 맞는 상위 선언 객체를 선택한다. 각 컨트롤러는 API 서버의 Watch 스트림으로 선언과 현실의 차이를 감지해 Pod을 생성·교체·복구한다.",
   "quiz": {
-    "question": "클러스터의 모든 워커 노드에서 호스트 커널 로그와 메트릭을 수집하는 에이전트를 노드당 정확히 1개씩 띄우고, 새 노드가 추가될 때마다 자동 배치되게 하려면 어떤 워크로드 객체가 가장 적합한가?",
+    "question": "클러스터의 모든 워커 노드에서 호스트 커널 로그와 메트릭을 수집하는 에이전트를 노드당 정확히 1개씩 띄우고, 새 노드가 추가될 때마다 자동 배치되게 하려면 어떤 워크로드 객체가 적합한가?",
     "choices": [
-      "replicas를 현재 워커 노드 수와 같게 맞춘 Deployment",
-      "StatefulSet과 Headless Service 조합",
-      "DaemonSet",
-      "매분 실행되는 CronJob"
+      "DaemonSet (모든 대상 노드에 Pod을 하나씩 자동 배치하고 유지)",
+      "Deployment (replicas를 현재 워커 노드 개수와 동일하게 지정)",
+      "StatefulSet (고정 네트워크 식별자와 Headless Service를 결합)",
+      "CronJob (매분마다 전체 노드를 대상으로 수집 작업을 반복 실행)"
     ],
-    "answer": 2
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. DaemonSet은 클러스터의 모든 노드(또는 조건에 맞는 노드)에 에이전트 Pod을 하나씩 자동 배치하고 노드 추가·제거에 맞춘다.",
+      "오답이다. Deployment는 노드마다 1개 배치를 보장하지 않고, 노드가 늘어나도 replicas 수를 수동으로 수정하지 않으면 자동 배치되지 않는다.",
+      "오답이다. StatefulSet은 순서와 고정 식별자가 필요한 상태 저장 앱용이며, 노드당 1개 에이전트 자동 배치를 목적으로 설계되지 않았다.",
+      "오답이다. CronJob은 주기적으로 실행되고 끝나는 배치 작업용이므로 상시 실행되는 로그·메트릭 수집 에이전트에 맞지 않는다."
+    ]
   }
 }

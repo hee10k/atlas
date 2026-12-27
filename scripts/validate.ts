@@ -47,19 +47,24 @@ function reachable(topic: Topic, maps: Map[]): Set<string> {
 const bothExist = (edge: { from: string; to: string }, nodes: Record<string, NodeInfo>): boolean =>
   Object.hasOwn(nodes, edge.from) && Object.hasOwn(nodes, edge.to);
 
-function scanEmDash(value: unknown, path: string, errors: string[]): void {
+const BANNED_STALE_PHRASES = ["시뮬레이터", ".pcap 다운로드"] as const;
+
+function scanProhibited(value: unknown, path: string, errors: string[]): void {
   if (typeof value === "string") {
     if (value.includes("—")) errors.push(`${path}: 엠대시(—)는 사용할 수 없다`);
+    for (const phrase of BANNED_STALE_PHRASES) {
+      if (value.includes(phrase)) errors.push(`${path}: 삭제된 기능 문구("${phrase}")가 남아 있다`);
+    }
     return;
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) scanEmDash(value[i], `${path}[${i}]`, errors);
+    for (let i = 0; i < value.length; i++) scanProhibited(value[i], `${path}[${i}]`, errors);
     return;
   }
   if (value !== null && typeof value === "object") {
     for (const [key, val] of Object.entries(value)) {
       if (key.includes("—")) errors.push(`${path}.${key}: 엠대시(—)는 사용할 수 없다`);
-      scanEmDash(val, `${path}.${key}`, errors);
+      scanProhibited(val, `${path}.${key}`, errors);
     }
   }
 }
@@ -68,7 +73,7 @@ function validateEvidence(
   mapId: string,
   evidence: EvidenceCase[],
   presentNodes: Set<string>,
-  presentEdges: Set<string> | undefined,
+  presentEdges: globalThis.Map<string, { from: string; to: string }> | undefined,
   errors: string[],
 ): void {
   const seenIds = new Set<string>();
@@ -84,12 +89,17 @@ function validateEvidence(
     for (const field of ["label", "summary", "terminal", "nextCheck"] as const) {
       if (!ev[field]?.trim()) errors.push(`${mapId}: evidence ${label}에 ${field}이(가) 비어 있다`);
     }
-    for (const nodeId of ev.highlightNodes ?? []) {
+    const hlSet = new Set(ev.highlightNodes ?? []);
+    const faultSet = new Set(ev.faultNodes ?? []);
+    for (const nodeId of hlSet) {
       if (!presentNodes.has(nodeId)) {
         errors.push(`${mapId}: evidence ${label}가 지도에 없는 노드를 가리킨다: ${nodeId}`);
       }
+      if (faultSet.has(nodeId)) {
+        errors.push(`${mapId}: evidence ${label}에서 노드 ${nodeId}가 highlightNodes와 faultNodes에 동시에 들어 있다`);
+      }
     }
-    for (const nodeId of ev.faultNodes ?? []) {
+    for (const nodeId of faultSet) {
       if (!presentNodes.has(nodeId)) {
         errors.push(`${mapId}: evidence ${label}의 faultNodes가 지도에 없는 노드를 가리킨다: ${nodeId}`);
       }
@@ -100,9 +110,13 @@ function validateEvidence(
       }
     }
     if (presentEdges) {
+      const litNodes = new Set([...hlSet, ...faultSet]);
       for (const eid of ev.highlightEdges ?? []) {
-        if (!presentEdges.has(eid)) {
+        const endpoints = presentEdges.get(eid);
+        if (!endpoints) {
           errors.push(`${mapId}: evidence ${label}가 지도에 없는 선을 가리킨다: ${eid}`);
+        } else if (!litNodes.has(endpoints.from) || !litNodes.has(endpoints.to)) {
+          errors.push(`${mapId}: evidence ${label}의 highlightEdge ${eid} 끝점이 highlightNodes/faultNodes에 없다`);
         }
       }
     }
@@ -154,9 +168,19 @@ export function validate(input: TopicInput): string[] {
   const mapNodes = new BuiltInMap<string, Set<string>>();
   const mapEvidenceIds = new BuiltInMap<string, Set<string>>();
 
+  const nodeNameOwner = new BuiltInMap<string, string>();
   for (const [id, node] of Object.entries(elements.nodes)) {
     if (!NODE_ID.test(id)) errors.push(`elements: 노드 ID 형식이 잘못되었다: ${id}`);
     if (!node.name || !node.summary) errors.push(`elements: 노드 ${id}에 name 또는 summary가 없다`);
+    if (node.name) {
+      const normalized = node.name.trim().toLowerCase();
+      const prevOwner = nodeNameOwner.get(normalized);
+      if (prevOwner && prevOwner !== id) {
+        errors.push(`elements: 노드 이름이 중복된다: "${node.name}" (${prevOwner}, ${id})`);
+      } else {
+        nodeNameOwner.set(normalized, id);
+      }
+    }
     for (const r of node.related) {
       if (!Object.hasOwn(elements.nodes, r)) errors.push(`elements: 노드 ${id}의 관련 노드가 없다: ${r}`);
     }
@@ -188,11 +212,29 @@ export function validate(input: TopicInput): string[] {
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
     for (const rv of map.relatedViews ?? []) {
-      if (!byId.has(rv.mapId)) errors.push(`${id}: relatedViews가 없는 지도를 가리킨다: ${rv.mapId}`);
+      if (!byId.has(rv.mapId)) {
+        errors.push(`${id}: relatedViews가 없는 지도를 가리킨다: ${rv.mapId}`);
+      } else if (rv.mapId !== id) {
+        const peer = mapById.get(rv.mapId);
+        if (peer && !(peer.relatedViews ?? []).some((p) => p.mapId === id)) {
+          errors.push(`${id}: relatedViews가 단방향이다 (${id} -> ${rv.mapId}, 역방향 링크 없음)`);
+        }
+      }
+    }
+    if (map.quiz) {
+      const q = map.quiz;
+      if (!Array.isArray(q.choices) || q.choices.length < 2) {
+        errors.push(`${id}: quiz.choices는 2개 이상이어야 한다`);
+      } else if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.choices.length) {
+        errors.push(`${id}: quiz.answer(${q.answer})가 선택지 범위를 벗어났다`);
+      }
+      if (q.choiceExplanations && q.choiceExplanations.length !== q.choices.length) {
+        errors.push(`${id}: quiz.choiceExplanations 길이(${q.choiceExplanations.length})가 choices 길이(${q.choices.length})와 다르다`);
+      }
     }
 
     let present: Set<string>;
-    let presentEdges: Set<string> | undefined;
+    let presentEdges: globalThis.Map<string, { from: string; to: string }> | undefined;
 
     if (diagram.kind === "sequence") {
       if (map.depth === undefined && map.level !== "detail") errors.push(`${id}: 순서 다이어그램은 detail 계층에만 쓸 수 있다`);
@@ -278,14 +320,14 @@ export function validate(input: TopicInput): string[] {
           errors.push(`${id}: 노드 ${node.id}의 group이 정의되지 않았다: ${node.group}`);
         }
       }
-      presentEdges = new Set<string>();
+      presentEdges = new BuiltInMap<string, { from: string; to: string }>();
       for (const edge of diagram.edges) {
         const eid = edgeId(edge.from, edge.to);
         if (![edge.from, edge.to].every((end) => present.has(end))) {
           errors.push(`${id}: 선의 끝 노드가 지도에 없다: ${eid}`);
           continue;
         }
-        presentEdges.add(eid);
+        presentEdges.set(eid, { from: edge.from, to: edge.to });
         // 끝 노드가 요소로 존재하지 않으면 "없는 노드" 오류가 이미 나왔으므로 설명은 검사하지 않는다.
         if (bothExist(edge, elements.nodes) && !Object.hasOwn(elements.edges, eid)) {
           errors.push(`${id}: 선의 설명이 없다: ${eid}`);
@@ -313,10 +355,10 @@ export function validate(input: TopicInput): string[] {
     }
   }
 
-  scanEmDash(topic, "topic", errors);
-  scanEmDash(elements, "elements", errors);
-  scanEmDash(maps, "maps", errors);
-  if (chapters) scanEmDash(chapters, "chapters", errors);
+  scanProhibited(topic, "topic", errors);
+  scanProhibited(elements, "elements", errors);
+  scanProhibited(maps, "maps", errors);
+  if (chapters) scanProhibited(chapters, "chapters", errors);
 
   // 같은 결함이 두 번 보고되지 않도록 중복을 없앤다. 순서는 첫 등장 순서다.
   return [...new Set(errors)];

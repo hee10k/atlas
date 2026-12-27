@@ -3,11 +3,12 @@
   "level": "detail",
   "depth": 4,
   "title": "시스템 콜 트랩 왕복 (Ring 3 ↔ Ring 0)",
-  "order": 13,
-  "question": "앱의 read() 한 번이 커널을 거쳐 다시 사용자 모드로 돌아오는 정확한 순서는?",
-  "summary": "표준 라이브러리(glibc)가 레지스터에 시스템 콜 번호와 인자를 세팅해 syscall 명령을 실행하면 CPU가 Ring 0으로 전환하고, 커널 게이트가 sys_read를 호출해 VFS 읽기를 마친 뒤 sysret으로 결과를 반환한다.",
-  "analogy": "민원인이 신청서(레지스터)를 작성해 보안 검색대(syscall)를 통과하면, 행정 담당관(sys_read)이 창고(VFS)에서 서류를 꺼내 복사해 준 뒤 다시 출구(sysret)로 안내하는 왕복 절차다.",
-  "detail": "짧은 바이트를 수백만 번 나눠 read/write하면 실제 복사 시간보다 Ring 3 <-> Ring 0 문맥 전환과 KPTI 전환 비용이 더 커진다. 버퍼링(bufio)이나 writev/io_uring 배칭이 %sy를 획기적으로 줄여 준다.",
+  "order": 14,
+  "question": "앱의 openat()/read() 한 번이 커널을 거쳐 다시 사용자 모드로 돌아오는 정확한 순서는?",
+  "summary": "표준 라이브러리(glibc)가 레지스터에 시스템 콜 번호와 인자를 세팅해 syscall 명령을 실행하면 CPU가 Ring 0으로 전환하고, 커널 게이트가 sys_read나 sys_openat을 호출해 VFS 작업을 마친 뒤 CPU의 sysret과 glibc를 거쳐 결과를 반환한다.",
+  "analogy": "민원인이 신청서를 작성해 보안 검색대를 통과하면, 행정 담당관이 창고에서 서류를 확인·복사해 준 뒤 다시 출구와 안내 창구를 거쳐 결과를 돌려주는 왕복 절차다.",
+  "detail": "짧은 바이트를 수백만 번 나눠 read/write하면 실제 복사 시간보다 Ring 3 <-> Ring 0 문맥 전환과 KPTI 페이지 테이블 전환 비용이 더 커진다. 버퍼링(bufio)이나 writev/io_uring 배칭이 %sy를 획기적으로 줄여 준다.",
+  "deepNote": "x86_64 syscall 명령은 RIP를 RCX에, RFLAGS를 R11에 저장하고 MSR LSTAR(entry_SYSCALL_64)로 점프한다. clock_gettime() 같은 일부 읽기 전용 호출은 vDSO 공유 페이지에서 커널 진입 없이 바로 처리된다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["user_app", "libc_abi", "cpu_core", "syscall_gate", "vfs_layer"],
@@ -17,7 +18,9 @@
       { "from": "cpu_core", "to": "syscall_gate" },
       { "from": "syscall_gate", "to": "vfs_layer" },
       { "from": "vfs_layer", "to": "syscall_gate" },
-      { "from": "syscall_gate", "to": "user_app" }
+      { "from": "syscall_gate", "to": "cpu_core" },
+      { "from": "cpu_core", "to": "libc_abi" },
+      { "from": "libc_abi", "to": "user_app" }
     ]
   },
   "relatedViews": [
@@ -28,7 +31,7 @@
     {
       "id": "os-dyn-01-ok",
       "label": "정상 read 왕복",
-      "summary": "유효한 FD에서 데이터를 읽어 14바이트를 반환하고 sysret으로 Ring 3에 복귀한다.",
+      "summary": "유효한 FD에서 데이터를 읽어 14바이트를 반환하고 sysret과 glibc를 거쳐 Ring 3 앱에 복귀한다.",
       "statusStrip": "상태: 정상 · read(3) = 14 (0.012ms)",
       "highlightNodes": ["user_app", "libc_abi", "cpu_core", "syscall_gate", "vfs_layer"],
       "terminal": "$ strace -T -e trace=read cat /etc/hostname\nread(3, \"atlas-node-01\\n\", 131072) = 14 <0.000012>",
@@ -37,16 +40,32 @@
     {
       "id": "os-dyn-01-eacces",
       "label": "권한 거부 (EACCES)",
-      "summary": "VFS 권한 검사 실패 시 커널이 음수 오류(-EACCES)를 돌려주고 glibc가 errno를 설정한다.",
-      "statusStrip": "상태: 거부 · -EACCES 반환 · errno=13",
+      "summary": "openat() 같은 파일 시스템 콜이 VFS 권한 검사에서 실패하면 커널이 -EACCES를 돌려주고 glibc가 errno=13을 설정한다.",
+      "statusStrip": "상태: 거부 · openat -> -EACCES 반환 · errno=13",
       "highlightNodes": ["user_app", "libc_abi", "cpu_core", "syscall_gate"],
       "faultNodes": ["vfs_layer"],
       "faultBadges": { "vfs_layer": "EACCES" },
       "terminal": "$ strace -e trace=openat cat /etc/shadow\nopenat(AT_FDCWD, \"/etc/shadow\", O_RDONLY) = -1 EACCES (Permission denied)",
       "diff": [
-        { "field": "반환값", "before": "14 bytes", "after": "-1 (EACCES)", "changed": true }
+        { "field": "반환값", "before": "성공 (FD/바이트 수)", "after": "-1 (errno=EACCES)", "changed": true }
       ],
       "nextCheck": "cred UID/GID와 파일 inode 권한·Capability 설정을 점검한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "1MiB 파일을 1바이트씩 100만 번 read() 호출로 읽을 때, 64KiB 버퍼로 16번 나눠 읽을 때보다 CPU의 %sy(커널 시간)가 압도적으로 치솟는 근본 이유는?",
+    "choices": [
+      "1바이트 읽기마다 NVMe SSD 컨트롤러가 페이지 캐시를 우회해 물리 플래시 섹터를 새로 탐색하기 때문이다",
+      "glibc 표준 라이브러리가 1바이트 요청마다 새 워커 스레드와 커널 스택을 동적으로 생성해 삭제하기 때문이다",
+      "매 호출마다 Ring 3 <-> Ring 0 트랩 왕복과 레지스터 보존, KPTI 전환 비용이 누적되기 때문이다",
+      "VFS가 1바이트 읽기마다 ext4 저널 트랜잭션을 커밋하고 파일의 inode 링크 수를 갱신하기 때문이다"
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "오답: 일반 버퍼드 read()는 페이지 캐시에서 데이터를 복사하므로 매 호출마다 NVMe 디스크로 가지 않는다.",
+      "오답: read()는 호출 스레드 자신에서 동기 실행되며 새 스레드를 생성하지 않는다.",
+      "정답: 데이터 복사량보다 syscall/sysret 권한 전환, 레지스터 저장·복원, KPTI CR3 전환 비용이 100만 배 누적되어 %sy가 폭발한다.",
+      "오답: 읽기(read) 호출은 ext4 저널 쓰기 커밋이나 inode 링크 수 변경을 수행하지 않는다."
+    ]
+  }
 }

@@ -6,8 +6,8 @@
   "order": 5,
   "question": "free -h의 free가 거의 0인데도 정상인 경우와 실제 OOM 직전 상태는 어떻게 구별하나요?",
   "summary": "각 프로세스의 가상 주소 공간은 4단계 페이지 테이블로 물리 RAM 프레임에 매핑된다. 미매핑 접근은 페이지 폴트로 해결하며, 남는 RAM은 페이지 캐시로 활용하다가 익명 메모리 누수로 고갈되면 kswapd·Direct Reclaim·OOM Killer가 단계적으로 가동된다.",
-  "analogy": "빈 책상(free RAM)을 그냥 비워 두지 않고 자주 보는 파일 사본(페이지 캐시)을 올려 두었다가, 새 책(앱 힙)을 둘 자리가 필요하면 사본을 즉시 치워 공간을 만드는 방식이다.",
-  "detail": "Linux 메모리 진단의 핵심은 'free'가 아니라 'available'이다. buff/cache가 크고 available이 넉넉하면 건강한 상태지만, 회수 불가능한 익명 RSS(AnonPages)가 RAM을 가득 채워 available이 바닥나면 Direct Reclaim 지연 끝에 OOM Killer가 발동한다.",
+  "analogy": "빈 책상을 그냥 비워 두지 않고 자주 보는 참고서 사본을 올려 두었다가, 새 책을 놓을 자리가 필요하면 사본을 즉시 치워 공간을 만드는 방식이다.",
+  "detail": "Linux 메모리 진단의 핵심은 'free'가 아니라 'available'이다. buff/cache가 크고 available이 넉넉하면 건강한 상태지만, 회수 불가능한 익명 RSS(AnonPages)가 RAM을 가득 채워 available이 수십 MiB 수준으로 바닥나면 Direct Reclaim 지연 끝에 OOM Killer가 발동한다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -29,39 +29,45 @@
     {
       "id": "os-c2-04-cache-ok",
       "label": "건강한 페이지 캐시",
-      "summary": "free가 240Mi여도 buff/cache 12.1Gi가 클린 상태라 available 11.8Gi를 즉시 쓸 수 있다.",
-      "statusStrip": "상태: 정상 · free 240Mi · buff/cache 12.1Gi · available 11.8Gi",
+      "summary": "free가 310MiB여도 buff/cache 12.5GiB가 클린 상태라 available 12.2GiB를 즉시 쓸 수 있다.",
+      "statusStrip": "상태: 정상 · free 310MiB · buff/cache 12.5GiB · available 12.2GiB",
       "highlightNodes": ["va_space", "page_table", "ram_frame"],
       "highlightEdges": ["va_space--page_table", "page_table--ram_frame"],
-      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.7Gi       240Mi       120Mi      12.1Gi       11.8Gi",
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.2Gi       310Mi        96Mi      12.5Gi       12.2Gi",
       "nextCheck": "익명 RSS 누수 사례와 available 수치를 비교한다."
     },
     {
       "id": "os-c2-04-oom",
       "label": "익명 누수 OOM",
-      "summary": "회수 불가 익명 RSS가 15.1Gi로 치솟아 available이 0.5Gi로 붕괴하고 OOM Killer가 동작한다.",
-      "statusStrip": "상태: 위험 · available 510Mi · OOM Kill 발생",
+      "summary": "회수 불가 익명 RSS가 14.42GiB(15120800kB)로 치솟아 available이 64MiB로 붕괴하고 OOM Killer가 동작한다.",
+      "statusStrip": "상태: 위험 · available 64MiB · anon-rss 14.42GiB · OOM Kill",
       "highlightNodes": ["va_space", "page_table", "ram_frame"],
-      "highlightEdges": ["page_table--ram_frame", "ram_frame--reclaim_oom"],
+      "highlightEdges": ["va_space--page_table", "page_table--ram_frame", "ram_frame--reclaim_oom"],
       "faultNodes": ["reclaim_oom"],
       "faultBadges": { "reclaim_oom": "SIGKILL" },
-      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.5Gi        82Mi        20Mi       460Mi       510Mi\n$ dmesg -T | tail -n 2\n[14:22:05] kswapd0: entering direct reclaim\n[14:22:06] Out of memory: Killed process 4812 (worker) anon-rss:15120800kB",
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.8Gi        52Mi        16Mi       152Mi        64Mi\n$ dmesg -T | tail -n 2\n[Sat Dec 26 14:22:06 2026] worker invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0\n[Sat Dec 26 14:22:06 2026] Out of memory: Killed process 4812 (worker) total-vm:16012400kB, anon-rss:15120800kB",
       "diff": [
-        { "field": "buff/cache", "before": "12.1Gi", "after": "460Mi", "changed": true },
-        { "field": "available", "before": "11.8Gi", "after": "510Mi", "changed": true },
-        { "field": "OOM Killer", "before": "0회", "after": "1회 (SIGKILL)", "changed": true }
+        { "field": "buff/cache", "before": "12.5GiB", "after": "152MiB", "changed": true },
+        { "field": "available", "before": "12.2GiB", "after": "64MiB", "changed": true },
+        { "field": "OOM Killer", "before": "0회", "after": "1회 (SIGKILL · 14.42GiB)", "changed": true }
       ],
-      "nextCheck": "회수·OOM Killer 노드를 더블클릭해 단계별 회수 시퀀스를 확인한다."
+      "nextCheck": "회수·OOM Killer 노드를 클릭해 단계별 회수 시퀀스(DYN-04)를 확인한다."
     }
   ],
   "quiz": {
-    "question": "16GiB Linux 서버의 free -h 결과에서 free=240Mi, buff/cache=12.1Gi, available=11.8Gi로 표시된다. 올바른 판단은?",
+    "question": "16GiB Linux 서버의 free -h 결과에서 free=310Mi, buff/cache=12.5Gi, available=12.2Gi로 표시된다. 올바른 판단은?",
     "choices": [
-      "메모리가 98% 고갈되어 곧 OOM Killer가 실행될 위험 상태다",
-      "남는 RAM을 파일 페이지 캐시로 효율적으로 활용 중이며, 필요 시 즉시 회수 가능해 정상 상태다",
-      "스왑이 고장 났으므로 즉시 서버를 재부팅해야 한다",
-      "커널 메모리 누수로 12.1Gi가 영구 점유된 상태다"
+      "가용 물리 메모리가 98% 이상 고갈되어 몇 분 안에 OOM Killer가 실행될 매우 위험한 상태다",
+      "커널 드라이버 메모리 누수로 인해 12.5GiB가 회수 불가능한 영역으로 영구 점유된 상태다",
+      "남는 RAM을 클린 파일 페이지 캐시로 활용 중이며 필요 시 즉시 회수 가능해 정상이다",
+      "스왑 파티션이 비활성화되어 페이지 교체가 중단되었으므로 즉시 서버를 재부팅해야 한다"
     ],
-    "answer": 1
+    "answer": 2,
+    "choiceExplanations": [
+      "오답: free가 작더라도 available이 12.2GiB로 넉넉하므로 메모리 고갈이나 OOM 위험 상태가 아니다.",
+      "오답: buff/cache에 잡힌 대부분은 디스크와 동기화된 클린 페이지 캐시로, 영구 누수가 아니다.",
+      "정답: Linux는 유휴 RAM을 파일 페이지 캐시로 적극 활용하며, 앱이 요청하면 클린 캐시를 즉시 회수하므로 available 12.2GiB는 건강한 상태다.",
+      "오답: 스왑 유무와 관계없이 available이 전체 RAM의 75% 이상 남아 있으므로 재부팅할 이유가 전혀 없다."
+    ]
   }
 }

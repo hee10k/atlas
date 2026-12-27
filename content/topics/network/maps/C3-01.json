@@ -2,50 +2,49 @@
   "id": "C3-01",
   "level": "component",
   "depth": 3,
-  "title": "스위치 MAC 테이블 · ARP 캐시 · 802.1Q 트렁크",
+  "title": "스위치 MAC 테이블 · 802.1Q 트렁크 · 호스트 ARP 캐시",
   "order": 8,
-  "question": "스위치 내부의 MAC 학습 테이블, ARP 캐시, 802.1Q 태거는 어떤 순서로 프레임을 처리하나요?",
-  "summary": "프레임 파서가 헤더와 FCS를 검증하면 스위치는 MAC 학습 테이블로 포트를 찾고, 이웃 IP/MAC은 ARP 캐시로 관리하며, 트렁크 송출 시 802.1Q VID 태그를 붙이거나 뗀다.",
-  "analogy": "입구 스캐너(프레임 파서)가 상자 파손 여부를 확인한 뒤, 좌석표(MAC 테이블)와 포스트잇 연락처(ARP 캐시)를 보고 노선 바코드(802.1Q)를 붙이거나 떼어 내보내는 내부 공정이다.",
-  "detail": "L2 스위치 ASIC은 수신 프레임의 FCS 체크섬으로 물리 계층 손상을 먼저 걸러 낸 뒤, 출발지 MAC과 입력 포트·VLAN ID를 CAM(MAC 학습) 테이블에 300초 기본 Aging 타이머와 함께 기록한다. 목적지 MAC이 테이블에 있으면 해당 포트로만 유니캐스트 포워딩하고, 없으면 같은 VLAN의 모든 포트로 플러딩하며, 스위치 간 트렁크 경계에서 4바이트 802.1Q 태그를 삽입·제거한다.",
+  "question": "L2 스위치는 어떤 테이블로 프레임을 전달하며, 호스트의 ARP 캐시는 어디서 별도로 동작하나요?",
+  "summary": "L2 스위치 ASIC은 프레임 파서 검증 뒤 MAC 학습 테이블(FDB)과 802.1Q 태거만으로 L2 프레임을 전달한다. ARP 캐시(ip neigh)는 스위치 전달 경로 밖에서 호스트·L3 라우터가 IP를 MAC으로 풀 때 사용한다.",
+  "analogy": "스위치 내부는 입구 스캐너(프레임 파서), 좌석표(MAC 테이블), 노선 바코드(802.1Q)만으로 돌아가는 L2 고속 공정이고, ARP 캐시는 각 단말·라우터 책상 위 개인 연락처 수첩(IP-MAC 매핑)이다.",
+  "detail": "L2 스위치 ASIC은 수신한 L2 프레임의 FCS 체크섬으로 물리 계층 손상을 걸러 낸 뒤, 출발지 MAC과 입력 포트·VLAN ID를 CAM(FDB/MAC 학습) 테이블에 300초 기본 Aging 타이머와 함께 기록한다. 목적지 MAC이 테이블에 있으면 해당 포트로 유니캐스트 포워딩하고, 없으면 같은 VLAN의 다른 포트로 플러딩하며, 트렁크 경계에서 4바이트 802.1Q 태그를 삽입·제거한다. 스위치는 IP 헤더를 보지 않으므로 ARP 캐시(ip neigh)는 L2 스위칭 경로에 끼어들지 않고, 발신 호스트나 L3 라우터가 L2 프레임을 조립하기 전에 다음 홉 MAC을 찾을 때만 별도로 조회한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "switch_mem", "label": "스위치 내부 테이블·태거", "tone": "teal" }
+      { "id": "switch_mem", "label": "L2 스위치 전달 경로 (FDB · 802.1Q)", "tone": "teal" },
+      { "id": "host_neigh", "label": "호스트·L3 라우터 이웃 캐시 (스위치 외부)", "tone": "blue" }
     ],
     "nodes": [
       { "id": "frame_parser", "group": "switch_mem", "portal": "ANAT-01", "x": 0, "y": 1 },
-      { "id": "mac_table", "group": "switch_mem", "x": 1, "y": 0 },
-      { "id": "arp_cache", "group": "switch_mem", "drill": "DYN-01", "x": 1, "y": 2 },
-      { "id": "tag_8021q", "group": "switch_mem", "x": 2, "y": 1 }
+      { "id": "mac_table", "group": "switch_mem", "x": 1, "y": 1 },
+      { "id": "tag_8021q", "group": "switch_mem", "x": 2, "y": 1 },
+      { "id": "arp_cache", "group": "host_neigh", "drill": "DYN-01", "x": 1, "y": 2 }
     ],
     "edges": [
       { "from": "frame_parser", "to": "mac_table" },
-      { "from": "frame_parser", "to": "arp_cache" },
-      { "from": "mac_table", "to": "tag_8021q" },
-      { "from": "arp_cache", "to": "tag_8021q" }
+      { "from": "mac_table", "to": "tag_8021q" }
     ]
   },
   "evidence": [
     {
       "id": "net-c3-01-ok",
       "label": "정상 MAC 학습 · VLAN 10 스위칭",
-      "summary": "MAC 학습 테이블(FDB)과 ARP 캐시가 일치하며, 트렁크 포트에서 VLAN 10 태그를 붙여 게이트웨이로 유니캐스트 전달된다.",
-      "statusStrip": "상태: 정상 · FDB 학습 완료 · ARP REACHABLE · VID 10",
-      "highlightNodes": ["frame_parser", "mac_table", "arp_cache", "tag_8021q"],
-      "highlightEdges": ["frame_parser--mac_table", "frame_parser--arp_cache", "mac_table--tag_8021q", "arp_cache--tag_8021q"],
+      "summary": "스위치는 FDB(MAC 학습 테이블)와 802.1Q 태그만으로 L2 프레임을 유니캐스트 전달하며, 호스트는 별도의 ARP 캐시(REACHABLE)로 게이트웨이 MAC을 참조한다.",
+      "statusStrip": "상태: 정상 · FDB 학습 완료 · VID 10 · 호스트 ARP REACHABLE",
+      "highlightNodes": ["frame_parser", "mac_table", "tag_8021q"],
+      "highlightEdges": ["frame_parser--mac_table", "mac_table--tag_8021q"],
       "terminal": "$ bridge fdb show dev eth0 | grep 00:50:56\n00:50:56:c0:00:01 vlan 10 master br0\n$ ip neigh show dev eth0\n192.168.1.1 lladdr 00:50:56:c0:00:01 REACHABLE\n$ tcpdump -enn -c 1 -i eth0 'vlan 10'\n14:04:01.004 02:42:ac:11:00:0a > 00:50:56:c0:00:01, ethertype 802.1Q (0x8100), vlan 10, IPv4, length 78",
       "diff": [
-        { "field": "MAC 테이블 상태", "before": "미학습 (플러딩)", "after": "port 1 / vlan 10 고정 학습", "changed": true },
+        { "field": "스위치 FDB 상태", "before": "미학습 (플러딩)", "after": "port 1 / vlan 10 고정 학습", "changed": true },
         { "field": "프레임 전달 방식", "before": "VLAN 전체 플러딩", "after": "지정 포트 유니캐스트", "changed": true }
       ],
-      "nextCheck": "ARP 캐시 노드를 더블클릭해 브로드캐스트에서 유니캐스트로 전환되는 시퀀스(DYN-01)를 본다."
+      "nextCheck": "ARP 캐시 노드를 더블클릭해 호스트가 브로드캐스트 ARP로 MAC을 배우는 시퀀스(DYN-01)를 본다."
     },
     {
       "id": "net-c3-01-flap",
       "label": "MAC Flapping · 중복 MAC 장애",
-      "summary": "가상 머신 복제로 동일 MAC이 스위치 두 포트에서 번갈아 수신되어 MAC 테이블이 계속 덮어쓰이고 패킷이 간헐적으로 끊긴다.",
-      "statusStrip": "장애: MAC Flapping 감지 · swp1 <-> swp4 반복 이동 · 패킷 유실",
+      "summary": "가상 머신 복제로 동일 MAC이 스위치 두 포트에서 번갈아 수신되어 MAC 테이블이 계속 덮어쓰이고 L2 프레임이 간헐적으로 유실된다.",
+      "statusStrip": "장애: MAC Flapping 감지 · swp1 <-> swp4 반복 이동 · 프레임 유실",
       "highlightNodes": ["frame_parser", "tag_8021q"],
       "highlightEdges": ["frame_parser--mac_table", "mac_table--tag_8021q"],
       "faultNodes": ["mac_table"],
@@ -53,19 +52,25 @@
       "terminal": "$ dmesg | grep -i 'received packet on' | tail -n 2\nbr0: received packet on swp4 with own address as source address (addr:02:42:ac:11:00:0a, vlan:10)\n$ bridge fdb show | grep 02:42:ac:11:00:0a\n02:42:ac:11:00:0a dev swp4 vlan 10 master br0  # 1초 전에는 swp1\n$ ip -s link show eth0 | grep -A 1 'RX:'\n    RX: bytes  packets  errors  dropped\n        94812     1120      14      382",
       "diff": [
         { "field": "학습 포트", "before": "swp1 고정", "after": "swp1 <-> swp4 매초 이동 (Flap)", "changed": true },
-        { "field": "통신 품질", "before": "0% 손실 · 0.3ms", "after": "간헐 단절 · 30%+ 패킷 유실", "changed": true }
+        { "field": "통신 품질", "before": "0% 손실 · 0.3ms", "after": "간헐 단절 · 30%+ 유실", "changed": true }
       ],
       "nextCheck": "중복 MAC을 가진 VM/컨테이너 인터페이스를 찾아 고유 MAC 주소로 재할당한다."
     }
   ],
   "quiz": {
-    "question": "스위치가 어떤 프레임의 목적지 MAC 주소를 자신의 MAC 학습 테이블(CAM)에서 찾지 못했을 때 수행하는 기본 동작은 무엇인가요?",
+    "question": "스위치가 어떤 L2 프레임의 목적지 MAC 주소를 자신의 MAC 학습 테이블(FDB/CAM)에서 찾지 못했을 때 수행하는 기본 동작은 무엇인가요?",
     "choices": [
-      "해당 프레임을 즉시 폐기하고 송신 호스트에 ICMP Unreachable을 보낸다",
-      "수신 포트를 제외한 같은 VLAN의 모든 포트로 프레임을 플러딩(Flooding)한다",
-      "프레임의 목적지 MAC을 기본 게이트웨이 MAC으로 덮어쓴다",
+      "수신 포트를 제외한 같은 VLAN 포트로 플러딩한다",
+      "프레임을 즉시 폐기하고 ICMP Unreachable을 송신한다",
+      "ARP 캐시를 조회해 목적지 IP 기준으로 라우팅한다",
       "외부 재귀 DNS 서버에 MAC 주소를 질의해 캐시한다"
     ],
-    "answer": 1
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. 미지 유니캐스트(Unknown Unicast) L2 프레임은 수신 포트를 제외한 동일 VLAN의 모든 포트로 플러딩한 뒤, 응답이 돌아올 때 해당 포트를 FDB에 학습한다.",
+      "스위치는 미지 목적지 MAC을 폐기하거나 ICMP를 만들지 않는다. L2 스위치 ASIC은 IP 계층 오류 메시지를 생성하지 않는다.",
+      "ARP 캐시는 호스트나 L3 라우터가 IP를 MAC으로 변환할 때 쓰는 이웃 테이블이며, 일반 L2 스위치의 포워딩 경로에는 포함되지 않는다.",
+      "DNS는 도메인 이름을 IP 주소로 해석하는 L7 프로토콜이므로 L2 MAC 주소 학습과는 무관하다."
+    ]
   }
 }

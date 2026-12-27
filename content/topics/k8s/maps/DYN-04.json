@@ -127,7 +127,14 @@
       "nextCheck": "프로브 경로·포트·초기 대기 시간(initialDelaySeconds)과 의존 서비스 연결을 확인한다."
     }
   ],
+  "analogy": "현장에 자재를 들여놓고 사무실과 기계를 켠 뒤, 시운전 점검표에서 합격을 받아야 비로소 손님 입장 문을 열어 주는 개업 절차와 같다.",
+  "detail": "컨테이너 프로세스가 Running 상태가 되는 시점과 실제 요청을 받을 준비가 끝난 시점(Ready)은 다르다. Startup Probe가 느린 초기화를 보호하고, Readiness Probe가 Service EndpointSlice 편입을 결정하며, Liveness Probe가 먹통 프로세스 재시작을 담당한다.",
   "relatedViews": [
+    {
+      "mapId": "C2-04",
+      "label": "Pod의 실행 구조",
+      "kind": "graph"
+    },
     {
       "mapId": "ST-01",
       "label": "Pod 수명주기와 장애 상태 머신",
@@ -135,15 +142,29 @@
     },
     {
       "mapId": "ANAT-01",
-      "label": "Pod 샌드박스 · 선언 구조 해부도",
+      "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
       "kind": "anatomy"
     },
     {
       "mapId": "DYN-01",
-      "label": "Pod이 실행되기까지 순서도",
+      "label": "Pod이 실행되기까지",
       "kind": "sequence"
     }
   ],
-  "analogy": "현장에 자재를 들여놓고(볼륨 마운트) 사무실과 기계를 켠 뒤(샌드박스·컨테이너 시작), 시운전 점검표(Readiness 프로브)에서 합격을 받아야 비로소 손님 입장 문(Service Endpoints)을 열어 주는 개업 절차와 같다.",
-  "detail": "컨테이너 프로세스가 Running 상태가 되는 시점과 실제 요청을 받을 준비가 끝난 시점(Ready)은 다르다. Startup 프로브가 느린 초기화를 보호하고, Readiness 프로브가 Service EndpointSlice 편입을 결정하며, Liveness 프로브가 먹통 프로세스 재시작을 담당한다."
+  "quiz": {
+    "question": "DYN-04(컨테이너 시작과 헬스 검사 통과)에서 런타임이 컨테이너 프로세스를 막 시작했지만 아직 Readiness Probe를 통과하지 못했을 때의 상태로 옳은 것은 무엇인가?",
+    "choices": [
+      "kubelet이 이미 Ready=True를 보고했으므로 Service 트래픽이 즉시 해당 Pod으로 유입된다.",
+      "컨테이너는 실행 중이지만 준비 검사가 통과되기 전까지 Service 끝점 선택 대상에서 제외된다.",
+      "kubelet이 Readiness 검사 결과가 나오기 전에 컨테이너가 죽은 것으로 판단해 즉시 재시작한다.",
+      "런타임이 Pod 샌드박스와 볼륨 마운트를 해제한 뒤 초기 대기 상태로 되돌려 놓는다."
+    ],
+    "answer": 1,
+    "choiceExplanations": [
+      "오답이다. Service가 Pod을 끝점으로 선택하려면 단순 실행 중(Running)이 아니라 Readiness 통과 후 Ready 보고가 필요하다.",
+      "정답이다. Readiness Probe를 통과해 kubelet이 API 서버에 Ready 상태를 보고해야 비로소 Service 트래픽이 유입된다.",
+      "오답이다. 컨테이너 재시작 여부를 결정하는 것은 Liveness Probe이며 Readiness 미통과는 재시작 사유가 아니다.",
+      "오답이다. 프로브 통과 대기 중이라고 해서 이미 준비된 Pod 샌드박스와 볼륨 마운트를 해제하지 않는다."
+    ]
+  }
 }

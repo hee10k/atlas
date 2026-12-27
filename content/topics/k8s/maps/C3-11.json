@@ -65,8 +65,7 @@
       },
       {
         "from": "sc_whcfg",
-        "to": "sc_admission",
-        "kind": "data"
+        "to": "sc_admission"
       },
       {
         "from": "sc_admission",
@@ -78,8 +77,7 @@
       },
       {
         "from": "sc_mut",
-        "to": "sc_sa",
-        "kind": "data"
+        "to": "sc_sa"
       },
       {
         "from": "sc_mut",
@@ -91,17 +89,19 @@
       },
       {
         "from": "sc_val",
-        "to": "sc_quota",
-        "kind": "data"
+        "to": "sc_quota"
       },
       {
         "from": "sc_whweb",
-        "to": "sc_secret",
-        "kind": "data"
+        "to": "sc_secret"
+      },
+      {
+        "from": "sc_mut",
+        "to": "sc_val"
       }
     ]
   },
-  "analogy": "서류가 금고에 들어가기 전 보완 접수(변형 어드미션)로 기본값과 도장을 찍고, 최종 심사(검증 어드미션)에서 사내 규정과 예산 한도(ResourceQuota·Webhook)를 통과해야 승인되는 2단계 심사대와 같다.",
+  "analogy": "서류가 금고에 들어가기 전 보완 접수로 기본값과 도장을 찍고, 최종 심사에서 사내 규정과 예산 한도를 통과해야 승인되는 2단계 심사대와 같다.",
   "detail": "어드미션은 항상 Mutating(객체 수정 가능) 단계가 먼저 끝나고 OpenAPI 스키마 검증을 거친 뒤 Validating(허용/거부만 판정) 단계가 실행된다. 외부 HTTPS Webhook은 실패 정책(failurePolicy)과 대상 네임스페이스 필터 설정이 클러스터 안정성에 직결된다.",
   "question": "어드미션 컨트롤러의 변형(Mutating)과 검증(Validating) 단계는 어떤 순서로 실행되며 외부 Webhook 장애는 어떤 영향을 주나요?",
   "evidence": [
@@ -126,72 +126,82 @@
         "sc_admission--sc_mut",
         "sc_mut--sc_sa",
         "sc_mut--sc_whweb",
-        "sc_admission--sc_val",
+        "sc_mut--sc_val",
         "sc_val--sc_whweb",
         "sc_val--sc_quota"
       ],
       "terminal": "$ kubectl apply -f app.yaml\npod/api-1 created\n\n$ kubectl get pod api-1 -o jsonpath='{.spec.containers[*].name}{\"\\n\"}'\napp istio-proxy   # Mutating Webhook이 사이드카를 자동 주입",
-      "nextCheck": "검증 어드미션(sc_val)을 열어 RBAC·Admission·NetworkPolicy 다층 보안 경계 해부도(ANAT-02)를 확인한다."
+      "nextCheck": "검증 어드미션 노드를 열어 RBAC·Admission·NetworkPolicy 다층 보안 경계 해부도(ANAT-02)를 확인한다."
     },
     {
       "id": "c3-11-webhook-timeout",
-      "label": "Webhook 장애 · failurePolicy=Fail 차단",
-      "summary": "외부 Webhook 서버가 응답하지 않거나 TLS 인증서가 만료되었을 때 failurePolicy가 Fail이면 정상 매니페스트 쓰기까지 모두 차단된다.",
-      "statusStrip": "상태: 장애 · Webhook 연결 실패 · 쓰기 요청 전면 차단",
+      "label": "Webhook 타임아웃 · failurePolicy=Fail 차단",
+      "summary": "외부 Webhook 서버가 지연되거나 응답하지 않아 timeoutSeconds(기본 10초)를 넘겼을 때 failurePolicy가 Fail이면 정상 매니페스트 쓰기까지 모두 차단된다.",
+      "statusStrip": "상태: 장애 · Webhook 타임아웃(10s) · failurePolicy=Fail",
       "highlightNodes": [
         "apiserver",
         "sc_whcfg",
         "sc_admission",
+        "sc_mut",
         "sc_val"
       ],
       "highlightEdges": [
         "apiserver--sc_admission",
         "sc_whcfg--sc_admission",
-        "sc_admission--sc_val",
-        "sc_val--sc_whweb",
-        "sc_whweb--sc_secret"
+        "sc_admission--sc_mut",
+        "sc_mut--sc_val",
+        "sc_val--sc_whweb"
       ],
       "faultNodes": [
-        "sc_whweb",
-        "sc_secret"
+        "sc_whweb"
       ],
       "faultBadges": {
-        "sc_whweb": "타임아웃",
-        "sc_secret": "TLS 만료"
+        "sc_whweb": "10s 타임아웃"
       },
-      "terminal": "$ kubectl apply -f app.yaml\nError from server (InternalError): failed calling webhook \"validate.kyverno.svc\": Post \"https://kyverno-svc.kyverno.svc:443/validate\": x509: certificate has expired or is not yet valid",
+      "terminal": "$ kubectl apply -f app.yaml\nError from server (InternalError): failed calling webhook \"validate.kyverno.svc\": failed to call webhook: Post \"https://kyverno-svc.kyverno.svc:443/validate?timeout=10s\": context deadline exceeded",
       "diff": [
         {
-          "field": "Webhook TLS 응답",
+          "field": "Webhook 응답 시간",
           "before": "200 Allowed (12ms)",
-          "after": "x509 만료 / 500 InternalError",
+          "after": "10s 초과 (context deadline exceeded)",
           "changed": true
         },
         {
           "field": "failurePolicy: Fail 영향",
           "before": "쓰기 허용",
-          "after": "대상 네임스페이스 쓰기 차단",
+          "after": "대상 네임스페이스 쓰기 전면 차단",
           "changed": true
         }
       ],
-      "nextCheck": "WebhookConfiguration의 namespaceSelector에서 kube-system이 제외되어 있는지와 TLS Secret 갱신(cert-manager) 상태를 확인한다."
+      "nextCheck": "Webhook Deployment 상태와 Service EndpointSlice를 점검하고, kube-system 제외 namespaceSelector 및 다중 복제본(HA)을 구성한다."
     }
   ],
   "quiz": {
-    "question": "외부 ValidatingAdmissionWebhook을 클러스터에 운영할 때, Webhook 서버 장애가 kube-system의 핵심 컨트롤 플레인·CNI 복구까지 막아 버리는 교착 상태를 예방하는 모범 설정은?",
+    "question": "외부 ValidatingAdmissionWebhook을 운영할 때, Webhook 서버 장애가 kube-system의 핵심 컴포넌트 복구까지 막아 버리는 교착 상태를 예방하는 모범 설정은 무엇인가?",
     "choices": [
-      "모든 네임스페이스를 포함하고 타임아웃을 30초로 늘린다.",
-      "namespaceSelector로 kube-system 등 시스템 네임스페이스를 명시적으로 제외하고 적절한 timeoutSeconds와 다중 복제본(HA)을 구성한다.",
-      "RBAC 인가를 비활성화해 Webhook이 단독으로 인증까지 맡게 한다.",
-      "MutatingWebhook 대신 etcd WAL을 직접 수정하게 구성한다."
+      "namespaceSelector로 kube-system을 제외하고 타임아웃과 HA 복제본을 둔다.",
+      "모든 네임스페이스를 빠짐없이 검사하도록 두고 타임아웃을 최대치인 30초로 길게 늘린다.",
+      "Webhook 서버 장애 시 요청이 막히지 않도록 RBAC 인가를 끄고 인증까지 단독으로 맡긴다.",
+      "Webhook을 API 경로에서 분리하고 etcd의 WAL 로그 파일을 직접 수정하는 방식으로 바꾼다."
     ],
-    "answer": 1
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. 시스템 네임스페이스를 제외하고 짧은 타임아웃과 HA 복제본을 두어야 Webhook 장애가 클러스터 전체 교착으로 번지지 않는다.",
+      "오답이다. kube-system까지 포함해 30초 타임아웃을 주면 장애 시 핵심 복구 요청이 오래 지연되거나 전면 차단되어 교착에 빠진다.",
+      "오답이다. RBAC 인가를 끄는 것은 치명적인 보안 붕괴이며, Webhook 장애 교착을 해결하는 올바른 설정도 아니다.",
+      "오답이다. etcd WAL을 직접 수정하는 것은 Raft 합의와 MVCC 정합성을 파괴하므로 절대 허용되지 않는 방식이다."
+    ]
   },
   "relatedViews": [
     {
-      "mapId": "ANAT-02",
-      "label": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
-      "kind": "anatomy"
+      "mapId": "C2-09",
+      "label": "인증과 권한 부여 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-12",
+      "label": "ConfigMap과 Secret의 구성",
+      "kind": "graph"
     },
     {
       "mapId": "DYN-09",
@@ -199,9 +209,10 @@
       "kind": "sequence"
     },
     {
-      "mapId": "C2-09",
-      "label": "인증과 권한 부여 구성",
-      "kind": "graph"
+      "mapId": "ANAT-02",
+      "label": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+      "kind": "anatomy"
     }
-  ]
+  ],
+  "deepNote": "외부 Admission Webhook은 API 서버의 동기 쓰기 경로에 직렬 개입하므로, failurePolicy: Fail 설정 시 kube-system 제외 namespaceSelector·짧은 timeoutSeconds(5~10초)·다중 복제본(HA)이 없으면 클러스터 자가 치유 전체가 교착될 수 있다."
 }

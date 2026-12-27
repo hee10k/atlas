@@ -1,8 +1,9 @@
 import { html } from "./dom.ts";
+import { uiIcon } from "./icons.ts";
 import type { Model } from "./model.ts";
 import { formatHash } from "./route.ts";
-import { mapKey } from "./store.ts";
-import { stepId, type EvidenceCase, type Map, type NodeInfo, type Quiz, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
+import { mapKey, store } from "./store.ts";
+import { stepId, type DepthLens, type EvidenceCase, type Map, type NodeInfo, type Quiz, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 
 type SidebarTab = "guide" | "evidence" | "quiz";
 
@@ -17,6 +18,7 @@ export class Sidebar {
   private lastMapId: string | null = null;
   private lastSelectionKey = "";
   private activeTab: SidebarTab = "guide";
+  private depthLens: DepthLens = "practitioner";
   private readonly quizAnswers = new BuiltInMap<string, number>();
 
   constructor(
@@ -41,6 +43,10 @@ export class Sidebar {
 
   showTab(tab: SidebarTab): void {
     this.activeTab = tab;
+  }
+
+  setDepthLens(lens: DepthLens): void {
+    this.depthLens = lens;
   }
 
   renderModeNotice(_mode: Exclude<ViewMode, "map">, onBackToMap: () => void): void {
@@ -149,53 +155,138 @@ export class Sidebar {
     this.renderGuide(el, bundle, map, mapId, selection, marked);
   }
 
-  /** 5단 직관 해설 카드(비유 · 동작 원리 · 실무 관찰 예시 · 자주 겪는 오해/장애)를 렌더링한다. */
+  /** 복사 버튼이 달린 코드·터미널 블록을 생성한다. */
+  private renderCodeBlock(codeText: string, compact = false, ariaLabel = "터미널 관찰 결과"): HTMLElement {
+    const copyBtn = html(
+      "button",
+      {
+        type: "button",
+        class: "copy-code-btn",
+        "aria-label": "명령 복사",
+        onclick: () => {
+          navigator.clipboard?.writeText(codeText).catch(() => {});
+          copyBtn.replaceChildren(uiIcon("check", 12), html("span", {}, "복사됨"));
+          copyBtn.classList.add("copied");
+          setTimeout(() => {
+            copyBtn.replaceChildren(uiIcon("copy", 12), html("span", {}, "복사"));
+            copyBtn.classList.remove("copied");
+          }, 1500);
+        },
+      },
+      uiIcon("copy", 12),
+      html("span", {}, "복사"),
+    );
+    return html(
+      "div",
+      { class: "code-block-wrap" },
+      copyBtn,
+      html(
+        "pre",
+        { class: compact ? "evidence-term compact" : "evidence-term", tabindex: 0, "aria-label": ariaLabel },
+        html("code", {}, codeText),
+      ),
+    );
+  }
+
+  /** 학습 깊이 렌즈(입문·실무·심화)에 맞춰 5단 직관 해설 + 심화 스펙 카드를 렌더링한다. */
   private appendRichGuide(
     targetEl: HTMLElement,
-    info: { summary: string; analogy?: string; detail?: string; example?: string; pitfall?: string },
+    info: { summary: string; analogy?: string; detail?: string; example?: string; pitfall?: string; deepNote?: string },
   ): void {
-    targetEl.append(html("p", { class: "guide-summary" }, info.summary));
-    if (info.analogy) {
-      targetEl.append(
-        html(
-          "div",
-          { class: "explain-card analogy" },
-          html("strong", {}, "비유로 감 잡기"),
-          html("p", {}, info.analogy),
-        ),
-      );
+    const lens = this.depthLens;
+    const buildAnalogy = (): HTMLElement | null =>
+      info.analogy
+        ? html("div", { class: "explain-card analogy" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, info.analogy))
+        : null;
+
+    const buildExample = (): HTMLElement[] => {
+      if (!info.example) return [];
+      const looksLikeCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:|readlink|ethtool|iostat)/.test(info.example.trim());
+      if (looksLikeCode) {
+        return [html("h2", { class: "guide-subhead" }, "실무 관찰 · 예시"), this.renderCodeBlock(info.example, true, "실무 관찰 예시")];
+      }
+      return [html("div", { class: "explain-card example" }, html("strong", {}, "실무 장면 · 예시"), html("p", {}, info.example))];
+    };
+
+    const buildPitfall = (): HTMLElement | null =>
+      info.pitfall
+        ? html("div", { class: "explain-card pitfall" }, html("strong", {}, "자주 겪는 오해 · 장애"), html("p", {}, info.pitfall))
+        : null;
+
+    const buildDeep = (): HTMLElement | null =>
+      info.deepNote
+        ? html("div", { class: "explain-card deep" }, html("strong", {}, "심화 스펙 · 트레이드오프"), html("p", {}, info.deepNote))
+        : null;
+
+    if (lens === "beginner") {
+      const analogy = buildAnalogy();
+      if (analogy) targetEl.append(analogy);
+      targetEl.append(html("p", { class: "guide-summary" }, info.summary));
+      const extras: HTMLElement[] = [];
+      if (info.detail) extras.push(html("h2", { class: "guide-subhead" }, "어떻게 동작하나"), html("p", { class: "guide-detail" }, info.detail));
+      extras.push(...buildExample());
+      const pf = buildPitfall();
+      if (pf) extras.push(pf);
+      const dp = buildDeep();
+      if (dp) extras.push(dp);
+      if (extras.length) {
+        targetEl.append(
+          html(
+            "details",
+            { class: "depth-more" },
+            html("summary", {}, "실무 동작 · 명령 · 함정 더 보기"),
+            html("div", { class: "depth-more-body" }, ...extras),
+          ),
+        );
+      }
+      return;
     }
+
+    if (lens === "expert") {
+      targetEl.append(html("p", { class: "guide-summary" }, info.summary));
+      if (info.detail) {
+        targetEl.append(html("h2", { class: "guide-subhead" }, "내부 메커니즘"), html("p", { class: "guide-detail" }, info.detail));
+      }
+      const dp = buildDeep();
+      if (dp) targetEl.append(dp);
+      targetEl.append(...buildExample());
+      const pf = buildPitfall();
+      if (pf) targetEl.append(pf);
+      const analogy = buildAnalogy();
+      if (analogy) {
+        targetEl.append(
+          html(
+            "details",
+            { class: "depth-more" },
+            html("summary", {}, "입문용 비유 보기"),
+            html("div", { class: "depth-more-body" }, analogy),
+          ),
+        );
+      }
+      return;
+    }
+
+    // 실무(practitioner, 기본값): 요약 + 비유 + 원리 + 예시 + 함정 균형 노출, deepNote는 접이식 제공
+    targetEl.append(html("p", { class: "guide-summary" }, info.summary));
+    const analogy = buildAnalogy();
+    if (analogy) targetEl.append(analogy);
     if (info.detail) {
       targetEl.append(
         html("h2", { class: "guide-subhead" }, "어떻게 동작하나"),
         html("p", { class: "guide-detail" }, info.detail),
       );
     }
-    if (info.example) {
-      const looksLikeCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:)/.test(info.example.trim());
-      if (looksLikeCode) {
-        targetEl.append(
-          html("h2", { class: "guide-subhead" }, "실무 관찰 · 예시"),
-          html("pre", { class: "evidence-term compact", tabindex: 0 }, html("code", {}, info.example)),
-        );
-      } else {
-        targetEl.append(
-          html(
-            "div",
-            { class: "explain-card example" },
-            html("strong", {}, "실무 장면 · 예시"),
-            html("p", {}, info.example),
-          ),
-        );
-      }
-    }
-    if (info.pitfall) {
+    targetEl.append(...buildExample());
+    const pf = buildPitfall();
+    if (pf) targetEl.append(pf);
+    const dp = buildDeep();
+    if (dp) {
       targetEl.append(
         html(
-          "div",
-          { class: "explain-card pitfall" },
-          html("strong", {}, "자주 겪는 오해 · 장애"),
-          html("p", {}, info.pitfall),
+          "details",
+          { class: "depth-more" },
+          html("summary", {}, "심화 스펙 · 트레이드오프 보기"),
+          html("div", { class: "depth-more-body" }, dp),
         ),
       );
     }
@@ -423,11 +514,19 @@ export class Sidebar {
       targetEl.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), list);
     }
     const glossary = bundle.topic.glossary;
-    const terms = Object.keys(glossary).filter((k) => map.summary.includes(k) || (map.detail ?? "").includes(k));
+    const corpusParts = [map.title, map.summary, map.detail ?? ""];
+    if (map.diagram.kind === "graph") {
+      for (const n of map.diagram.nodes) {
+        const ni = bundle.elements.nodes[n.id];
+        if (ni) corpusParts.push(ni.name, ni.summary);
+      }
+    }
+    const corpus = corpusParts.join(" ").toLowerCase();
+    const terms = Object.keys(glossary).filter((key) => matchGlossaryKey(key, corpus));
     if (terms.length) {
       const dl = html("dl");
       for (const t of terms) dl.append(html("dt", {}, t), html("dd", {}, glossary[t]!));
-      targetEl.append(heading("용어", "h2"), dl);
+      targetEl.append(heading("이 지도의 핵심 용어", "h2"), dl);
     }
   }
 
@@ -464,11 +563,7 @@ export class Sidebar {
     targetEl.append(
       html("h2", { class: "evidence-title" }, `${String(activeIndex + 1).padStart(2, "0")} · ${active.label.replace(/^\d{2}\s+/, "")}`),
       html("p", {}, active.summary),
-      html(
-        "pre",
-        { class: "evidence-term", tabindex: 0, "aria-label": "터미널 관찰 결과" },
-        html("code", {}, active.terminal),
-      ),
+      this.renderCodeBlock(active.terminal, false, "터미널 관찰 결과"),
     );
 
     if (active.diff?.length) {
@@ -531,6 +626,7 @@ export class Sidebar {
             "aria-pressed": String(isPicked),
             onclick: () => {
               this.quizAnswers.set(answerKey, idx);
+              store.recordQuizResult(answerKey, idx === quiz.answer);
               rerender();
             },
           },
@@ -547,9 +643,13 @@ export class Sidebar {
 
     if (picked !== undefined) {
       const ok = picked === quiz.answer;
+      const pickedExp = quiz.choiceExplanations?.[picked];
+      const rightExp = quiz.choiceExplanations?.[quiz.answer];
       const msg = ok
-        ? "정답입니다."
-        : `선택한 답은 정답이 아닙니다. 정답은 ${quiz.answer + 1}번("${quiz.choices[quiz.answer]}")입니다.`;
+        ? (pickedExp ? `정답입니다. ${pickedExp}` : "정답입니다.")
+        : (pickedExp
+            ? `오답입니다. ${pickedExp} (정답: ${quiz.answer + 1}번${rightExp ? ` · ${rightExp}` : ""})`
+            : `선택한 답은 정답이 아닙니다. 정답은 ${quiz.answer + 1}번("${quiz.choices[quiz.answer]}")입니다.`);
       targetEl.append(
         html("p", { class: ok ? "quiz-feedback ok" : "quiz-feedback err", role: "status", "aria-live": "polite" }, msg),
       );
@@ -573,6 +673,17 @@ function graphDrillTarget(map: Map, nodeId: string): string | undefined {
 
 function graphPortalTarget(map: Map, nodeId: string): string | undefined {
   return map.diagram.kind === "graph" ? map.diagram.nodes.find((n) => n.id === nodeId)?.portal : undefined;
+}
+
+/** "SNAT / DNAT", "이더넷 (Ethernet)" 같은 복합 용어집 키를 별칭 토큰으로 분해해 매칭한다. */
+function matchGlossaryKey(key: string, lowerCorpus: string): boolean {
+  const full = key.trim().toLowerCase();
+  if (lowerCorpus.includes(full)) return true;
+  const aliases = key
+    .split(/[\/(),·]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length >= 2 && s !== "vs");
+  return aliases.some((alias) => lowerCorpus.includes(alias));
 }
 
 function graphChildren(map: Map): { nodeId: string; mapId: string }[] {

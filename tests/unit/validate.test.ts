@@ -291,7 +291,7 @@ test("올바른 groups, portals, evidence, chapters는 오류가 없다", () => 
     label: "정상",
     summary: "요약",
     statusStrip: "정상",
-    highlightNodes: ["a", "b"],
+    highlightNodes: ["a"],
     highlightEdges: ["a--b"],
     faultNodes: ["b"],
     faultBadges: { b: "WARN" },
@@ -340,4 +340,31 @@ test("readTopic은 book.json이 있으면 chapters를 읽어 검증하고 반환
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("M1 품질 게이트: 중복 노드 이름, 삭제된 문구, highlight/fault 충돌, 고아 highlightEdge, choiceExplanations 불일치를 잡는다", () => {
+  const i = validInput();
+  i.elements.nodes.c!.name = "A";
+  i.maps[0]!.evidence = [{
+    id: "bad-gate",
+    label: "충돌 사례",
+    summary: "요약",
+    highlightNodes: ["a", "b"],
+    highlightEdges: ["b--c"],
+    faultNodes: ["b"],
+    terminal: "ok",
+    nextCheck: "시뮬레이터에서 확인",
+  }];
+  i.maps[0]!.quiz = {
+    question: "질문",
+    choices: ["1", "2", "3", "4"],
+    answer: 0,
+    choiceExplanations: ["하나만"],
+  };
+  const errors = validate(i);
+  assert.ok(errors.some((e) => e.includes("노드 이름이 중복")));
+  assert.ok(errors.some((e) => e.includes("시뮬레이터")));
+  assert.ok(errors.some((e) => e.includes("highlightNodes와 faultNodes에 동시에")));
+  assert.ok(errors.some((e) => e.includes("highlightEdge b--c 끝점이")));
+  assert.ok(errors.some((e) => e.includes("choiceExplanations 길이")));
 });

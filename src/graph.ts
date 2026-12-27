@@ -47,7 +47,7 @@ export function resolveNodeTone(kind: string): NodeTone {
   if (
     k === "외부" || k === "외부 시스템" || k === "client" || k === "앱" ||
     k === "abi" || k === "트랩" || k === "진입점" || k === "호출" ||
-    k === "security" || k === "정책" || k === "보안"
+    k === "security" || k === "정책" || k === "보안" || k === "보안 정책"
   ) {
     return "amber";
   }
@@ -66,7 +66,7 @@ export function resolveNodeTone(kind: string): NodeTone {
     return "slate";
   }
   if (
-    k === "노드" || k === "컴포넌트" || k === "service" || k === "app" ||
+    k === "노드" || k === "컴포넌트" || k === "워크로드" || k === "service" || k === "app" ||
     k === "l7" || k === "l4" || k === "프로세스" || k === "스레드" ||
     k === "연산" || k === "해법" || k === "격리" || k === "관측" || k === "프로브" || k === "diag"
   ) {
@@ -253,7 +253,9 @@ export class Graph {
   private readonly drillEls = new BuiltInMap<string, SVGGElement>();
   private readonly portalEls = new BuiltInMap<string, SVGGElement>();
   private readonly edgeEls = new BuiltInMap<string, SVGGElement>();
+  private readonly edgeLabelPos = new BuiltInMap<string, { x: number; y: number; pw: number }>();
   private readonly faultEls: SVGGElement[] = [];
+  private readonly stepBadgeEls: SVGGElement[] = [];
   private readonly pendingSelections = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -453,6 +455,7 @@ export class Graph {
       );
       const pw = pillWidth(info.label);
       const pos = placeLabelBox(lx, ly, pw, PILL_HEIGHT, occupied);
+      this.edgeLabelPos.set(id, { x: pos.x, y: pos.y, pw });
 
       const g = svg("g", { class: "edge", "data-id": id, role: "button", tabindex: 0, "aria-label": `${info.label} (${id})` });
       g.append(
@@ -722,6 +725,8 @@ export class Graph {
   applyEvidence(c: EvidenceCase | null): void {
     for (const badge of this.faultEls) badge.remove();
     this.faultEls.length = 0;
+    for (const badge of this.stepBadgeEls) badge.remove();
+    this.stepBadgeEls.length = 0;
     for (const el of this.nodeEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
     for (const el of this.portalEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
     for (const el of this.drillEls.values()) el.classList.remove("ev-active", "ev-dim", "ev-fault");
@@ -769,6 +774,32 @@ export class Graph {
 
     for (const [id, el] of this.edgeEls) {
       el.classList.add(activeEdges.has(id) ? "ev-active" : "ev-dim");
+    }
+
+    // 관찰 사례가 2개 이상의 경로를 강조하면 화살표 라벨 왼쪽 끝에 순차 번호 배지(1, 2, 3...)를 표시해 그림만으로 인과 순서를 읽히게 한다.
+    const orderedEdges = c.highlightEdges ?? [];
+    if (orderedEdges.length >= 2) {
+      orderedEdges.forEach((eid, idx) => {
+        const el = this.edgeEls.get(eid);
+        const pos = this.edgeLabelPos.get(eid);
+        if (!el || !pos) return;
+        const cx = pos.x - pos.pw / 2 - 2;
+        const cy = pos.y - PILL_HEIGHT / 2 + 1;
+        const numBadge = svg(
+          "g",
+          { class: "flow-step-badge", "pointer-events": "none" },
+          svg("circle", { class: "flow-step-bg", cx, cy, r: 8.5 }),
+          svg("text", {
+            class: "flow-step-num",
+            x: cx,
+            y: cy,
+            "dominant-baseline": "central",
+            "text-anchor": "middle",
+          }, String(idx + 1)),
+        );
+        el.append(numBadge);
+        this.stepBadgeEls.push(numBadge);
+      });
     }
   }
 

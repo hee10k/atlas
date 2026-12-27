@@ -190,10 +190,10 @@ test("선 선택, 경로 브레드크럼, 검색, 다크 모드, 순서 다이�
   await page.locator("#zoom-fit").click();
   await page.locator("#step-range").fill("3");
   await expect(page).toHaveURL(/#\/k8s\/DYN-01\/step\/3$/);
-  await expect(page.locator("#step-label")).toHaveText("3 / 5");
+  await expect(page.locator("#step-label")).toHaveText("3 / 6");
   await page.selectOption("#speed", "2");
   await page.locator("#play").click();
-  await expect(page.locator("#step-label")).toHaveText("5 / 5", { timeout: 10_000 });
+  await expect(page.locator("#step-label")).toHaveText("6 / 6", { timeout: 10_000 });
 });
 
 test("진단 사례 전환, 관찰 증거 터미널·Diff 표, 확인·실습 퀴즈가 동작한다", async ({ page }) => {
@@ -320,6 +320,75 @@ test("신규 L4 상태 머신·해부도·5단 직관 해설·연관 뷰 전환�
   await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
   await page.goto("/#/os/ST-02");
   await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test("M1/M2 학습 깊이 렌즈·기호 범례·흐름 배지·복사 버튼·강의 모드·화이트보드·퀴즈 보기별 해설이 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+
+  // 1. 기본값은 실무(practitioner) 깊이 렌즈
+  await page.goto("/#/k8s/C2-06");
+  await expect(page.locator("html")).toHaveAttribute("data-depth", "practitioner");
+  await expect(page.locator('#depth-switch button[data-depth="practitioner"]')).toHaveAttribute("aria-pressed", "true");
+
+  // 2. 다중 엣지 활성 사례에서 순차 흐름 번호 배지(.flow-step-badge)가 표시되고 기호 범례 팝오버가 열린다.
+  await expect(page.locator("#world .flow-step-badge").first()).toBeVisible();
+  await page.locator("#legend-open").click();
+  await expect(page.locator("#legend-popover")).toBeVisible();
+  const legendBox = await page.locator("#legend-popover").boundingBox();
+  expect(legendBox && legendBox.y >= 0 && legendBox.y + legendBox.height <= 900).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#legend-popover")).toBeHidden();
+
+  // 3. 노드(kproxy) 인스펙터에서 깊이 렌즈 전환(입문 -> 심화) 및 관찰 증거 CLI 복사 버튼 확인
+  await node(page, "kproxy").click();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await page.locator('#depth-switch button[data-depth="beginner"]').click();
+  await expect(page.locator("html")).toHaveAttribute("data-depth", "beginner");
+  await expect(page.locator("#sidebar .depth-more").first()).toBeVisible();
+
+  await page.locator('#depth-switch button[data-depth="expert"]').click();
+  await expect(page.locator("html")).toHaveAttribute("data-depth", "expert");
+  await expect(page.locator("#sidebar .explain-card.deep").first()).toBeVisible();
+
+  await page.locator('#sidebar [role="tab"]', { hasText: "관찰 증거" }).click();
+  await expect(page.locator("#sidebar .copy-code-btn").first()).toBeVisible();
+
+  // 4. 퀴즈 보기별 교정 해설(choiceExplanations)
+  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  const choices = page.locator("#sidebar .quiz-choice");
+  await expect(choices).toHaveCount(4);
+  await choices.nth(0).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toBeVisible();
+  await choices.nth(1).click();
+  await expect(page.locator("#sidebar .quiz-feedback")).toBeVisible();
+
+  // 5. 강의 모드(P) + 화이트보드 펜(D) + 필기 지우기(C) + 종료(P)
+  await page.locator('#depth-switch button[data-depth="practitioner"]').click();
+  await page.locator("#canvas").focus();
+  await page.keyboard.press("p");
+  await expect(page.locator("html")).toHaveAttribute("data-lecture", "on");
+  await expect(page.locator("#lecture-bar")).toBeVisible();
+  await expect(page.locator("#hud-top")).toBeHidden();
+
+  await page.keyboard.press("d");
+  await expect(page.locator("#draw-layer")).toHaveClass(/active/);
+  await page.mouse.move(420, 320);
+  await page.mouse.down();
+  await page.mouse.move(620, 420);
+  await page.mouse.up();
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(1);
+
+  await page.keyboard.press("c");
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(0);
+
+  await page.keyboard.press("p");
+  await expect(page.locator("html")).toHaveAttribute("data-lecture", "off");
+  await expect(page.locator("#lecture-bar")).toBeHidden();
+  await expect(page.locator("#hud-top")).toBeVisible();
 
   expect(errors).toEqual([]);
 });

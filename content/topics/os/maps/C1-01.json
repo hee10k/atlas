@@ -6,8 +6,8 @@
   "order": 1,
   "question": "사용자 프로그램은 어떤 보호 경계를 넘어 하드웨어 자원을 요청하나요?",
   "summary": "사용자 앱은 제한된 권한(Ring 3)에서 실행되므로 디스크나 메모리를 직접 건드릴 수 없다. 표준 라이브러리(glibc)가 syscall 명령으로 특권 모드(Ring 0)의 Linux 커널에 정식 요청을 보내야만 하드웨어 자원을 안전하게 사용할 수 있다.",
-  "analogy": "은행 객장(Ring 3)의 고객은 금고(하드웨어)에 직접 들어갈 수 없다. 반드시 요청서를 작성해(glibc) 창구(syscall)를 거쳐 은행원(Linux 커널 · Ring 0)에게 처리를 위임해야 한다.",
-  "detail": "권한 분리 덕분에 한 앱이 버그로 뻗더라도 다른 프로세스나 디스크 전체를 망가뜨리지 못한다. 모든 파일 읽기, 소켓 송수신, 메모리 확장은 이 경계를 통과하며, 우회해 커널 주소에 직접 접근하려 들면 CPU MMU가 즉시 SIGSEGV로 차단한다.",
+  "analogy": "은행 객장의 손님은 금고에 직접 들어갈 수 없다. 반드시 신청서를 작성해 정식 창구로 제출하고, 자격을 갖춘 은행원에게 출금과 보관을 위임해야 한다.",
+  "detail": "권한 분리 덕분에 한 앱이 버그로 뻗더라도 다른 프로세스나 디스크 전체를 망가뜨리지 못한다. 모든 파일 읽기, 소켓 송수신, 메모리 확장은 이 경계를 통과하며, 우회해 커널 주소에 직접 접근하려 들면 하드웨어 MMU가 페이지 폴트(#PF) 예외를 일으키고 커널 페이지 폴트 핸들러가 권한 위반을 확인해 SIGSEGV 시그널로 프로세스를 종료한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -39,28 +39,34 @@
     {
       "id": "os-c1-01-fault",
       "label": "권한 위반 (SIGSEGV)",
-      "summary": "사용자 앱이 커널 메모리나 매핑되지 않은 주소에 직접 쓰면 CPU MMU가 보호 예외를 일으켜 SIGSEGV로 종료한다.",
-      "statusStrip": "상태: 차단 · Ring 3 보호 위반 · SIGSEGV",
+      "summary": "사용자 앱이 커널 메모리나 미매핑 주소에 접근하면 MMU가 하드웨어 #PF 예외를 일으키고 커널 핸들러가 SIGSEGV로 종료한다.",
+      "statusStrip": "상태: 차단 · Ring 3 보호 위반 · #PF -> SIGSEGV",
       "highlightNodes": ["user_app"],
       "highlightEdges": [],
       "faultNodes": ["linux_kernel"],
       "faultBadges": { "linux_kernel": "접근 거부" },
-      "terminal": "$ ./bad_ptr_demo\nSegmentation fault (core dumped)\n$ dmesg -T | tail -n 2\n[14:11:02] bad_ptr_demo[4021]: segfault at ffffffff81000010 ip 000055a1 error 7",
+      "terminal": "$ ./bad_ptr_demo\nSegmentation fault (core dumped)\n$ dmesg -T | tail -n 2\n[Sat Dec 26 14:11:02 2026] bad_ptr_demo[4021]: segfault at ffffffff81000010 ip 000055a1 error 7",
       "diff": [
-        { "field": "실행 특권", "before": "Ring 3 (정상 syscall)", "after": "Ring 3 (직접 접근)", "changed": true },
-        { "field": "프로세스 결과", "before": "exit(0)", "after": "SIGSEGV (139)", "changed": true }
+        { "field": "실행 특권", "before": "Ring 3 (정상 syscall)", "after": "Ring 3 (직접 접근 시도)", "changed": true },
+        { "field": "프로세스 결과", "before": "exit(0)", "after": "#PF -> SIGSEGV (139)", "changed": true }
       ],
       "nextCheck": "core 덤프 또는 strace/gdb로 잘못된 포인터 접근 위치를 확인한다."
     }
   ],
   "quiz": {
-    "question": "Ring 3에서 실행 중인 사용자 앱이 파일이나 디스크에 접근하려고 할 때 일어나는 올바른 흐름은 무엇인가요?",
+    "question": "Ring 3에서 실행 중인 사용자 앱이 디스크의 파일을 읽으려 할 때 거치는 올바른 권한 경계 흐름은 무엇인가요?",
     "choices": [
-      "앱이 NVMe 하드웨어 레지스터에 직접 데이터를 써서 커널 오버헤드를 피한다",
-      "표준 라이브러리가 레지스터를 채운 뒤 syscall 명령으로 Ring 0 Linux 커널에 작업을 위임한다",
-      "앱이 커널 메모리 주소를 직접 수정하면 커널이 백그라운드에서 변경을 감지해 실행한다",
-      "Ring 3 프로세스는 디스크는 직접 읽을 수 있지만 네트워크 소켓만 커널을 거친다"
+      "사용자 앱이 커널을 우회해 디스크와 메모리 하드웨어 장치에 직접 접근해 대기 지연과 문맥 전환 비용을 줄인다",
+      "표준 라이브러리가 인자를 채운 뒤 syscall로 Ring 0 커널에 파일 읽기를 위임한다",
+      "사용자 앱이 커널 메모리 영역에 요청 값을 직접 기록해 두면 커널이 주기적으로 확인해 데이터를 복사한다",
+      "일반 파일 읽기는 Ring 3에서 커널 없이 바로 수행하고 네트워크 소켓 송수신만 예외적으로 Ring 0 커널을 거친다"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "오답: Ring 3 사용자 프로그램은 하드웨어를 직접 제어할 수 없으며, 무단 접근 시 CPU 하드웨어 예외로 차단된다.",
+      "정답: 앱은 표준 라이브러리(glibc)를 거쳐 syscall 트랩으로 Ring 0 Linux 커널에 정식 요청을 보내 하드웨어 자원을 안전하게 사용한다.",
+      "오답: Ring 3 프로세스가 커널 메모리 주소에 직접 쓰기를 시도하면 MMU가 #PF 예외를 일으키고 커널이 SIGSEGV로 종료한다.",
+      "오답: 파일 읽기, 소켓 통신, 메모리 할당 등 모든 하드웨어·공용 자원 요청은 반드시 시스템 콜 경계를 통과해야 한다."
+    ]
   }
 }

@@ -5,9 +5,9 @@
   "title": "커널 네트워크 스택 · NIC · Ring Buffer · NAPI · sk_buff · 소켓",
   "order": 20,
   "question": "랜선으로 들어온 전기 신호가 리눅스 커널을 통과해 애플리케이션의 `recv()` 버퍼에 도달하기까지 메모리와 CPU에서는 무슨 일이 일어나나요?",
-  "summary": "NIC는 프레임을 CPU 개입 없이 DMA로 RX Ring Buffer에 적재하고, IRQ/NAPI SoftIRQ가 이를 배치로 꺼내 sk_buff 포인터 이동만으로 L2·L3·L4 헤더를 해석한 뒤 소켓 수신 버퍼에 올려 앱을 깨운다.",
-  "analogy": "무인 하역기(DMA)가 회전초밥 레일(Ring Buffer)에 접시를 올리면, 담당자(NAPI)가 몰릴 때 한꺼번에 걷어 내어 겉포장 책갈피만 넘겨 읽고(sk_buff) 배식대(소켓 버퍼)에 올려 주방(앱)을 부르는 과정이다.",
-  "detail": "패킷 드롭은 방화벽뿐 아니라 호스트 내부 RX Ring Buffer 포화(`ethtool -S`), SoftIRQ budget 부족(`/proc/net/softnet_stat`), 소켓 버퍼 넘침(`ss -tm`)에서도 일어난다.",
+  "summary": "NIC는 프레임을 CPU 개입 없이 DMA로 RX Ring Buffer에 적재하고, IRQ/NAPI SoftIRQ(do_softirq/net_rx_action)가 이를 배치로 꺼내 sk_buff 포인터 이동과 IP/TCP/Netfilter 스택을 거쳐 소켓 수신 버퍼에 올려 앱을 깨운다.",
+  "analogy": "무인 하역기(DMA)가 회전초밥 레일(Ring Buffer)에 접시를 올리면, 담당자(NAPI)가 몰릴 때 한꺼번에 걷어 내어 겉포장 책갈피만 넘겨 읽고(sk_buff) 검문(Netfilter)과 분류(IP/TCP)를 거쳐 배식대(소켓 버퍼)에 올려 주방(앱)을 부르는 과정이다.",
+  "detail": "패킷 드롭은 방화벽뿐 아니라 호스트 내부 RX Ring Buffer 포화(`ethtool -S`), SoftIRQ budget/time 부족(`/proc/net/softnet_stat`), IP/TCP/Netfilter 드롭(`nstat`, `nft monitor`), 소켓 버퍼 넘침(`ss -tm`)에서도 일어난다. NAPI의 기본 드라이버 poll weight는 64패킷이고 `net.core.netdev_budget` 기본값은 300패킷이며, 처리량 한계를 넘으면 `ksoftirqd`로 넘어가 CPU `%si`가 상승한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -35,7 +35,7 @@
     {
       "id": "net-c3-06-normal",
       "label": "정상 NAPI 배치 수신",
-      "summary": "RX Ring Buffer 여유가 충분하고 SoftIRQ 드롭 없이 모든 패킷이 소켓 버퍼로 전달된다.",
+      "summary": "RX Ring Buffer 여유가 충분하고 SoftIRQ 드롭 없이 모든 프레임이 IP/TCP/Netfilter를 거쳐 소켓 버퍼로 전달된다.",
       "statusStrip": "상태: 정상 · rx_missed_errors=0 · softnet drop=0",
       "highlightNodes": ["nic_dma", "ring_buffer", "napi_softirq", "sk_buff_core", "socket_buf"],
       "highlightEdges": ["nic_dma--ring_buffer", "ring_buffer--napi_softirq", "napi_softirq--sk_buff_core", "sk_buff_core--socket_buf"],
@@ -45,9 +45,9 @@
     {
       "id": "net-c3-06-drop",
       "label": "RX Ring Buffer 포화 드롭",
-      "summary": "순간 트래픽 폭주 시 RX Ring Buffer(256 슬롯)가 커널 NAPI 폴링보다 빨리 가득 차 NIC 하드웨어에서 패킷이 버려졌다.",
+      "summary": "순간 트래픽 폭주 시 RX Ring Buffer(256 슬롯)가 커널 NAPI 폴링(do_softirq/net_rx_action)보다 빨리 가득 차 NIC 하드웨어에서 프레임이 버려졌다.",
       "statusStrip": "경고: RX Ring Buffer 넘침 · rx_missed_errors 급증",
-      "highlightNodes": ["nic_dma"],
+      "highlightNodes": ["nic_dma", "napi_softirq"],
       "highlightEdges": ["nic_dma--ring_buffer", "ring_buffer--napi_softirq"],
       "faultNodes": ["ring_buffer"],
       "faultBadges": { "ring_buffer": "Ring 넘침" },
@@ -56,17 +56,23 @@
         { "field": "RX Ring 크기", "before": "256 슬롯 (기본)", "after": "4096 슬롯 (증설)", "changed": true },
         { "field": "rx_missed_errors", "before": "14,820 (계속 증가)", "after": "0 (드롭 해소)", "changed": true }
       ],
-      "nextCheck": "소켓 수신·송신 버퍼 노드를 열어 TCP 상태 머신(ST-01)과 버퍼 관계를 이어서 확인한다."
+      "nextCheck": "소켓 수신·송신 버퍼 노드를 더블클릭해 OS 커널의 소켓·IPC 관점(os:C3-05)을 확인하거나, 관련 보기에서 TCP 상태 머신(ST-01)을 연다."
     }
   ],
   "quiz": {
-    "question": "트래픽이 급증할 때 `tcpdump`에는 패킷이 찍히지도 않는데 `ethtool -S eth0`의 `rx_missed_errors`가 계속 증가합니다. 패킷이 버려지고 있는 정확한 지점은 어디인가요?",
+    "question": "트래픽이 급증할 때 `tcpdump`에는 프레임이 찍히지도 않는데 `ethtool -S eth0`의 `rx_missed_errors`가 계속 증가합니다. 패킷이 버려지고 있는 정확한 지점은 어디인가요?",
     "choices": [
-      "애플리케이션 HTTP/2 멀티플렉싱 파서",
-      "커널이 읽기 전에 NIC 하드웨어의 RX Ring Buffer가 가득 차서 폐기되는 구간",
-      "외부 DNS 리졸버의 캐시 만료 구간",
-      "TLS 1.3 인증서 체인 검증 구간"
+      "애플리케이션 HTTP/2 멀티플렉싱 스트림 파서",
+      "외부 재귀 DNS 리졸버의 캐시 TTL 만료 구간",
+      "커널이 읽기 전에 NIC RX Ring Buffer가 넘친 구간",
+      "TLS 1.3 인증서 체인 및 서명 검증 구간"
     ],
-    "answer": 1
+    "answer": 2,
+    "choiceExplanations": [
+      "HTTP/2 파서까지 도달한 트래픽은 이미 커널 스택을 통과했으므로 tcpdump에 포착되며 rx_missed_errors를 올리지 않는다.",
+      "DNS 리졸버 캐시 만료는 이름 해석 지연을 일으킬 뿐 호스트 NIC 하드웨어의 수신 드롭 카운터를 증가시키지 않는다.",
+      "정답이다. 커널 NAPI 폴링이 비우는 속도보다 DMA 적재가 빨라 RX Ring Buffer가 포화되면 tcpdump 훅 이전의 NIC 하드웨어에서 프레임이 폐기된다.",
+      "TLS 인증서 검증 오류는 소켓이 수립된 뒤 발생하므로 패킷은 이미 NIC와 tcpdump를 정상 통과한 상태다."
+    ]
   }
 }

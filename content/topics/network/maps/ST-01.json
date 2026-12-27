@@ -4,10 +4,11 @@
   "depth": 4,
   "title": "TCP 연결 상태 머신 (3-Way 수립 · 4-Way 종료 · RST)",
   "order": 21,
-  "question": "TCP 소켓은 연결 시작부터 종료, 비정상 리셋까지 어떤 상태를 거치며 TIME_WAIT와 CLOSE_WAIT는 왜 쌓이나요?",
-  "summary": "TCP는 연결 지향 프로토콜이므로 양쪽 커널이 소켓마다 현재 상태(CLOSED -> SYN_SENT/SYN_RCVD -> ESTABLISHED -> FIN_WAIT_1/TIME_WAIT/CLOSE_WAIT)를 엄격히 추적하며, 포트 미오픈이나 비정상 패킷을 만나면 RST로 즉시 단절한다.",
-  "analogy": "전화 통화의 '대기(LISTEN) -> 발신(SYN_SENT) -> 통화 중(ESTABLISHED) -> 먼저 끊기(FIN_WAIT/TIME_WAIT) 또는 상대가 끊었는데 수화기를 안 내려놓음(CLOSE_WAIT)'을 규칙표로 정리한 것이다.",
-  "detail": "운영 현장에서 가장 많이 마주치는 두 상태는 TIME_WAIT(능동 종료 측의 정상적 2MSL 대기)와 CLOSE_WAIT(수동 종료 측 앱의 close() 누락 버그)다. 각 상태 노드를 클릭해 원인과 진단 명령을 확인하자.",
+  "question": "TCP 소켓은 연결 시작부터 4-Way 종료(FIN_WAIT_1/2·TIME_WAIT·CLOSE_WAIT·LAST_ACK), 비정상 리셋까지 어떤 상태를 거치나요?",
+  "summary": "TCP는 연결 지향 프로토콜이므로 양쪽 커널이 소켓마다 현재 상태(CLOSED -> SYN_SENT/SYN_RCVD -> ESTABLISHED -> FIN_WAIT_1 -> FIN_WAIT_2 -> TIME_WAIT 또는 CLOSE_WAIT -> LAST_ACK)를 엄격히 추적하며, 포트 미오픈이나 비정상 세그먼트를 만나면 RST로 즉시 단절한다.",
+  "analogy": "전화 통화의 대기, 발신, 통화 중, 먼저 끊고 마무리 대기, 상대가 끊었는데 수화기를 들고 있는 상태를 규칙표로 정리한 것이다.",
+  "detail": "운영 현장에서 가장 자주 마주치는 두 상태는 TIME_WAIT(능동 종료 측의 정상적 2MSL 대기)와 CLOSE_WAIT(수동 종료 측 앱의 close() 누락 버그)다. 4-Way 종료의 중간 단계인 FIN_WAIT_2와 LAST_ACK까지 함께 추적하면 어느 쪽 호스트에서 종료가 멈췄는지 정확히 가려낼 수 있다.",
+  "deepNote": "RFC 9293 기준 2MSL은 120초지만 리눅스 커널은 `TCP_TIMEWAIT_LEN`을 60초로 고정한다. 리눅스 기본 `ip_local_port_range`는 `32768~60999`(28,232개)이며, HTTP Keep-Alive(L7 연결 재사용)는 TIME_WAIT 폭증을 막고, TCP Keepalive(`tcp_keepalive_time=7200s`)는 유휴 소켓의 반개방(half-open) 단절을 L4 탐침으로 감지하는 별개 메커니즘이다.",
   "diagram": {
     "kind": "state",
     "states": [
@@ -72,7 +73,7 @@
         "y": 1,
         "summary": "3-Way Handshake가 완료되어 클라이언트와 서버가 양방향으로 TLS·HTTP 등 애플리케이션 데이터를 자유롭게 주고받는 정상 연결 상태다.",
         "analogy": "양쪽 모두 수화기를 들고 본격적으로 대화를 나누는 통화 중 상태와 같다.",
-        "detail": "이 상태에서 흐름 제어(rwnd), 혼잡 제어(cwnd), SACK, Fast Retransmit, Keep-Alive가 모두 동작한다. 어느 한쪽이 `close()`를 부르면 4-Way 종료 절차로 넘어간다.",
+        "detail": "이 상태에서 흐름 제어(rwnd), 혼잡 제어(cwnd), SACK, Fast Retransmit, L4 TCP Keepalive 탐침이 모두 동작한다. 어느 한쪽이 `close()`를 부르면 4-Way 종료 절차로 넘어간다.",
         "example": "ss -ti state established dst :443  # 활성 세션의 cwnd, rtt, bytes_acked, retrans 확인",
         "pitfall": "중간 NAT 장비나 L4 LB가 유휴 세션을 조용히 지워 버리면 양 끝단은 계속 ESTABLISHED로 착각하다가 다음 데이터 전송 때 갑작스러운 RST나 타임아웃을 맞는다."
       },
@@ -83,11 +84,24 @@
         "tone": "wait",
         "x": 2,
         "y": 2,
-        "summary": "먼저 연결을 끊기로 결정한 쪽(능동 종료 측)이 `close()`를 호출해 FIN을 보내고 상대방의 ACK와 FIN을 기다리는 종료 초반 상태다.",
-        "analogy": "통화를 마치며 '먼저 끊을게요'라고 말하고 상대의 '네, 알겠어요' 인사를 기다리는 순간과 같다.",
-        "detail": "상대의 ACK만 먼저 오면 FIN_WAIT_2를 거쳐 상대의 FIN을 받은 뒤 TIME_WAIT로 넘어가고, 상대의 FIN+ACK가 한꺼번에 오면 곧바로 TIME_WAIT로 진입한다.",
+        "summary": "먼저 연결을 끊기로 결정한 쪽(능동 종료 측)이 `close()`를 호출해 FIN을 보내고 상대방의 ACK를 기다리는 종료 초반 상태다.",
+        "analogy": "통화를 마치며 '먼저 끊을게요'라고 말하고 상대의 첫 확인 응답을 기다리는 순간과 같다.",
+        "detail": "상대의 ACK가 먼저 도착하면 FIN_WAIT_2로 넘어가 상대의 FIN을 기다리고, 상대가 FIN+ACK를 한꺼번에 보내면 곧바로 TIME_WAIT로 진입한다.",
         "example": "ss -tan state fin-wait-1  # 상대 호스트가 갑자기 다운되거나 패킷이 막히면 여기서 오래 머묾",
         "pitfall": "네트워크 단절로 FIN에 대한 ACK가 돌아오지 않으면 소켓이 `FIN_WAIT_1`에 고아(orphan) 상태로 묶여 커널 메모리를 점유한다."
+      },
+      {
+        "id": "FIN_WAIT_2",
+        "label": "FIN_WAIT_2",
+        "sublabel": "ACK 수신 · 상대 FIN 대기",
+        "tone": "wait",
+        "x": 1,
+        "y": 2,
+        "summary": "능동 종료 측이 보낸 FIN에 대한 상대의 ACK를 받은 뒤, 이제 상대방 쪽에서 마저 FIN을 보내 주기를 기다리는 반종료(Half-Closed) 상태다.",
+        "analogy": "'먼저 끊을게요'에 '네 알겠어요' 답은 들었지만, 상대가 남은 말을 마치고 수화기를 내려놓기를 기다리는 상태와 같다.",
+        "detail": "이 상태에서도 상대방이 남은 응답 데이터를 계속 보내는 것은 프로토콜상 허용된다. 리눅스는 상대 앱이 `close()`를 부르지 않아 영원히 묶이는 것을 막기 위해 고아 소켓에 `net.ipv4.tcp_fin_timeout`(기본 60초) 타이머를 적용한다.",
+        "example": "ss -tan state fin-wait-2 && sysctl net.ipv4.tcp_fin_timeout",
+        "pitfall": "한쪽 서버에 `FIN_WAIT_2`가 쌓인다면 반대편 호스트에서는 정확히 대칭으로 `CLOSE_WAIT`가 쌓이고 있을 가능성이 높다."
       },
       {
         "id": "TIME_WAIT",
@@ -96,11 +110,11 @@
         "tone": "terminal",
         "x": 0,
         "y": 2,
-        "summary": "능동 종료 측이 마지막 ACK를 보낸 뒤 혹시 유실됐을지 모를 ACK 재전송과 네트워크에 늦게 떠도는 옛 패킷 소멸을 기다리며 2MSL(리눅스 60초) 동안 머무는 상태다.",
+        "summary": "능동 종료 측이 마지막 ACK를 보낸 뒤 혹시 유실됐을지 모를 ACK 재전송과 네트워크에 늦게 떠도는 옛 세그먼트 소멸을 기다리며 2MSL(리눅스 60초) 동안 머무는 상태다.",
         "analogy": "통화를 끊은 직후 혹시 못 들은 말이 남아 있을지 몰라 같은 전화번호를 1분간 바로 재사용하지 않고 비워 두는 안전 대기 시간과 같다.",
-        "detail": "TIME_WAIT는 에러가 아니라 TCP 프로토콜의 정상적 안전장치다. 다만 HTTP Keep-Alive 없이 초당 수천 번 짧은 연결을 열고 닫으면 같은 목적지에 대한 임시 포트가 TIME_WAIT로 고갈될 수 있다.",
-        "example": "ss -tan state time-wait | wc -l && sysctl net.ipv4.tcp_tw_reuse",
-        "pitfall": "TIME_WAIT를 없애려고 무리하게 SO_LINGER(RST 강제 종료)를 쓰면 마지막 데이터가 유실될 수 있다. 정석은 연결 풀(Keep-Alive) 재사용이다."
+        "detail": "TIME_WAIT는 에러가 아니라 TCP 프로토콜의 정상적 안전장치다. 다만 HTTP Keep-Alive 연결 재사용 없이 초당 수천 번 짧은 연결을 열고 닫으면 같은 목적지에 대한 임시 포트(기본 32768~60999, 28,232개)가 TIME_WAIT로 고갈될 수 있다.",
+        "example": "ss -tan state time-wait | wc -l && sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse",
+        "pitfall": "TIME_WAIT를 없애려고 무리하게 SO_LINGER(RST 강제 종료)를 쓰면 마지막 데이터가 유실될 수 있다. 정석은 L7 HTTP Keep-Alive 커넥션 풀 재사용이다."
       },
       {
         "id": "CLOSE_WAIT",
@@ -113,7 +127,20 @@
         "analogy": "상대방이 '끊을게요' 하고 전화를 끊었는데, 내 손에 수화기를 내려놓지 않은 채 계속 들고 있는 상태와 같다.",
         "detail": "커널은 앱이 남은 데이터를 다 처리하고 `close()`를 부를 때까지 임의로 소켓을 닫지 않는다. 앱이 `close()`를 호출해야 비로소 FIN을 보내고 LAST_ACK를 거쳐 CLOSED로 정리된다.",
         "example": "ss -tanp state close-wait  # 어느 프로세스(PID)가 소켓을 안 닫고 있는지 즉시 식별",
-        "pitfall": "CLOSE_WAIT가 계속 우상향한다면 99% 애플리케이션 코드 버그(예외 처리 시 HTTP 응답 body/소켓 `close()` 누락)이며, 방치하면 `Too many open files`로 서버가 뻗는다."
+        "pitfall": "CLOSE_WAIT가 계속 우상향한다면 99% 애플리케이션 코드 버그(예외 처리 시 HTTP 응답 body/소켓 `close()` 누락)이며, 방치하면 `ulimit -n` 한도에 도달해 `EMFILE (Too many open files)`로 서버가 뻗는다."
+      },
+      {
+        "id": "LAST_ACK",
+        "label": "LAST_ACK",
+        "sublabel": "수동 종료 FIN 송출 · 최종 ACK 대기",
+        "tone": "wait",
+        "x": 2,
+        "y": 3,
+        "summary": "CLOSE_WAIT 상태에서 애플리케이션이 드디어 `close()`를 호출해 커널이 상대에게 FIN을 보낸 뒤, 4-Way Handshake의 마지막 4번째 ACK를 기다리는 상태다.",
+        "analogy": "상대가 끊은 뒤 나도 '네, 끊습니다'라고 마지막 인사를 건네고 수화기가 완전히 내려갈 확인을 기다리는 찰나다.",
+        "detail": "마지막 ACK가 도착하는 순간 소켓은 즉시 CLOSED로 정리되며 TIME_WAIT를 거치지 않는다(TIME_WAIT는 능동 종료 측만 진입한다). ACK가 유실되면 FIN을 재전송한다.",
+        "example": "ss -tan state last-ack  # 보통 1-RTT 만에 사라지며, 누적 시 역방향 경로 단절 의심",
+        "pitfall": "수동 종료 측에 `LAST_ACK`가 대량 정체된다면 방화벽이나 NAT 타임아웃으로 클라이언트의 최종 ACK가 돌아오지 못하고 있다는 신호다."
       }
     ],
     "transitions": [
@@ -172,13 +199,32 @@
         "example": "클라이언트 또는 프록시가 유휴 연결 종료 시 Flags [F.] 송출"
       },
       {
-        "id": "t-time-wait",
+        "id": "t-fin-wait-2",
+        "from": "FIN_WAIT_1",
+        "to": "FIN_WAIT_2",
+        "label": "ACK 수신",
+        "tone": "normal",
+        "explanation": "상대가 내 FIN을 잘 받았다는 ACK를 먼저 보내면 FIN_WAIT_2로 이동해 상대의 FIN을 기다린다.",
+        "example": "상대 Flags [.] 수신 -> FIN_WAIT_2 진입 (표준 4-Way 종료)"
+      },
+      {
+        "id": "t-fin2-timewait",
+        "from": "FIN_WAIT_2",
+        "to": "TIME_WAIT",
+        "label": "상대 FIN 수신 -> ACK",
+        "tone": "normal",
+        "explanation": "상대의 종료 FIN을 확인하고 마지막 4번째 ACK를 회신한 뒤 2MSL 대기(TIME_WAIT)로 진입한다.",
+        "example": "상대 Flags [F.] 수신 -> 마지막 Flags [.] 송신 후 60초 타이머 시작"
+      },
+      {
+        "id": "t-fin1-timewait",
         "from": "FIN_WAIT_1",
         "to": "TIME_WAIT",
-        "label": "상대 FIN/ACK 수신 -> ACK",
+        "label": "FIN+ACK 동시 수신",
         "tone": "normal",
-        "explanation": "상대의 종료 FIN까지 확인하고 마지막 ACK를 보낸 뒤 2MSL 대기 상태(TIME_WAIT)로 진입한다.",
-        "example": "상대 Flags [F.] 수신 -> 마지막 Flags [.] 송신 후 60초 타이머 시작"
+        "curve": 46,
+        "explanation": "상대가 ACK와 자신의 FIN을 한 세그먼트(FIN+ACK)로 합쳐 보내면 FIN_WAIT_2를 건너뛰고 바로 TIME_WAIT로 진입한다.",
+        "example": "상대 Flags [F.] (ACK 포함) 수신 -> 마지막 Flags [.] 송신"
       },
       {
         "id": "t-2msl-done",
@@ -186,7 +232,7 @@
         "to": "CLOSED",
         "label": "2MSL 만료 (포트 반환)",
         "tone": "recovery",
-        "explanation": "2MSL(리눅스 60초)이 지나 네트워크 잔여 패킷 위험이 사라지면 소켓을 완전히 해제한다.",
+        "explanation": "2MSL(리눅스 60초)이 지나 네트워크 잔여 세그먼트 위험이 사라지면 소켓을 완전히 해제한다.",
         "example": "60초 만료 후 임시 포트 52340 재할당 가능"
       },
       {
@@ -199,14 +245,23 @@
         "example": "상대 Flags [F.] 수신 -> 커널이 Flags [.] 자동 응답"
       },
       {
-        "id": "t-close-wait-done",
+        "id": "t-last-ack",
         "from": "CLOSE_WAIT",
-        "to": "CLOSED",
-        "label": "앱 close() -> FIN/ACK",
+        "to": "LAST_ACK",
+        "label": "앱 close() -> FIN",
         "tone": "recovery",
-        "curve": 0.35,
-        "explanation": "애플리케이션이 정상적으로 close()를 호출하면 FIN 송신과 최종 ACK 수신 후 CLOSED로 정리된다.",
-        "example": "socket.close() -> Flags [F.] 송신 -> LAST_ACK -> CLOSED"
+        "explanation": "수동 종료 측 애플리케이션이 정상적으로 close()를 호출하면 커널이 FIN을 보내고 LAST_ACK로 이동한다.",
+        "example": "socket.close() -> Flags [F.] 송신 후 상대 최종 ACK 대기"
+      },
+      {
+        "id": "t-last-ack-done",
+        "from": "LAST_ACK",
+        "to": "CLOSED",
+        "label": "최종 ACK 수신",
+        "tone": "recovery",
+        "curve": 42,
+        "explanation": "상대의 마지막 ACK가 도착하면 수동 종료 측은 TIME_WAIT 없이 즉시 소켓을 CLOSED로 해제한다.",
+        "example": "Flags [.] 수신 -> 소켓·FD 즉시 반환"
       },
       {
         "id": "t-syn-rst",
@@ -214,7 +269,7 @@
         "to": "CLOSED",
         "label": "RST 거부 / SYN 타임아웃",
         "tone": "fault",
-        "curve": -0.35,
+        "curve": -38,
         "explanation": "목적지 포트가 닫혀 RST가 오거나(Connection refused) 방화벽 DROP으로 타임아웃되면 연결이 실패한다.",
         "example": "Flags [R.] 수신 -> ECONNREFUSED | 무응답 -> ETIMEDOUT"
       },
@@ -224,7 +279,7 @@
         "to": "LISTEN",
         "label": "RST / SYN 타임아웃",
         "tone": "fault",
-        "curve": -0.35,
+        "curve": -38,
         "explanation": "클라이언트가 마지막 ACK를 보내지 않고 만료되거나 RST를 보내면 반개방 항목이 제거된다.",
         "example": "SYN Flood 만료 후 SYN Queue 슬롯 회수"
       },
@@ -234,8 +289,8 @@
         "to": "CLOSED",
         "label": "RST 강제 단절",
         "tone": "fault",
-        "curve": -0.35,
-        "explanation": "프로세스 크래시, 중간 LB 유휴 삭제, 프로토콜 오류 시 RST 패킷으로 즉시 연결을 파괴한다.",
+        "curve": -44,
+        "explanation": "프로세스 크래시, 중간 LB 유휴 삭제, 프로토콜 오류 시 RST 세그먼트로 즉시 연결을 파괴한다.",
         "example": "Connection reset by peer (ECONNRESET)"
       }
     ]
@@ -243,40 +298,48 @@
   "relatedViews": [
     { "mapId": "DYN-03", "label": "3-Way · Fast Retransmit 시퀀스", "kind": "sequence" },
     { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
-    { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" }
+    { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
+    { "mapId": "C3-06", "label": "커널 네트워크 스택 (DMA · NAPI · sk_buff)", "kind": "graph" },
+    { "mapId": "DYN-06", "label": "방화벽 443 vs DNS vs 502 장애 추적", "kind": "sequence" }
   ],
   "evidence": [
     {
       "id": "net-st-01-timewait",
       "label": "TIME_WAIT 폭증 (포트 고갈)",
-      "summary": "프록시/클라이언트가 HTTP Keep-Alive 없이 짧은 연결을 능동 종료해 TIME_WAIT가 28,000개까지 쌓였다.",
-      "statusStrip": "경고: TIME_WAIT 28,410개 · 임시 포트 고갈 임박",
-      "highlightNodes": ["ESTABLISHED", "FIN_WAIT_1", "TIME_WAIT"],
+      "summary": "프록시가 HTTP Keep-Alive 연결 재사용 없이 단일 업스트림으로 짧은 연결을 능동 종료해 기본 임시 포트 28,232개 중 27,840개가 TIME_WAIT로 점유됐다.",
+      "statusStrip": "경고: TIME_WAIT 27,840 / 28,232 (98.6%) · 임시 포트 고갈 임박",
+      "highlightNodes": ["ESTABLISHED", "FIN_WAIT_1", "FIN_WAIT_2"],
       "faultNodes": ["TIME_WAIT"],
-      "faultBadges": { "TIME_WAIT": "28,410개" },
-      "terminal": "$ ss -tan | awk 'NR>1 {print $1}' | sort | uniq -c\n  28410 TIME-WAIT\n    124 ESTAB\n     12 LISTEN\n# 해결: 업스트림 Keep-Alive 커넥션 풀 활성화로 연결 재사용",
-      "nextCheck": "연결 시퀀스(DYN-03)로 전환해 패킷 단위 핸드셰이크와 재전송 흐름을 함께 본다."
+      "faultBadges": { "TIME_WAIT": "27,840개" },
+      "terminal": "$ sysctl net.ipv4.ip_local_port_range\nnet.ipv4.ip_local_port_range = 32768 60999  # 단일 대상 최대 28,232 포트\n$ ss -tan | awk 'NR>1 {print $1}' | sort | uniq -c\n  27840 TIME-WAIT\n    124 ESTAB\n     12 LISTEN\n# 해결: L7 HTTP Keep-Alive 커넥션 풀 활성화(연결 재사용) + 필요 시 포트 범위 확장",
+      "nextCheck": "연결 시퀀스(DYN-03)로 전환해 세그먼트 단위 핸드셰이크와 재전송 흐름을 함께 본다."
     },
     {
       "id": "net-st-01-closewait",
       "label": "CLOSE_WAIT 소켓 누수",
-      "summary": "외부 API가 연결을 닫았는데 내 앱이 응답 스트림 close()를 빼먹어 CLOSE_WAIT가 누적되고 파일 디스크립터가 고갈됐다.",
-      "statusStrip": "장애: CLOSE_WAIT 4,120개 · 앱 close() 누락 버그",
-      "highlightNodes": ["ESTABLISHED", "CLOSE_WAIT"],
+      "summary": "외부 API가 연결을 닫았는데 내 앱이 응답 스트림 close()를 빼먹어 CLOSE_WAIT 3,980개가 누적됐고, 열린 FD가 ulimit -n(4096) 한도에 도달해 신규 accept()가 EMFILE로 실패한다.",
+      "statusStrip": "장애: CLOSE_WAIT 3,980개 · FD 4096/4096 한도 도달 (EMFILE)",
+      "highlightNodes": ["ESTABLISHED"],
       "faultNodes": ["CLOSE_WAIT"],
       "faultBadges": { "CLOSE_WAIT": "close() 누락" },
-      "terminal": "$ ss -tanp state close-wait | head -n 4\nCLOSE-WAIT 0 0 10.10.20.11:44912 10.10.30.5:8080 users:((\"api-server\",pid=2144,fd=819))\n$ ls /proc/2144/fd | wc -l\n4182  # ulimit -n(4096) 초과 시 accept() 실패",
-      "nextCheck": "해당 PID의 HTTP 클라이언트 코드에서 응답 Body close() 누락 지점을 수정한다."
+      "terminal": "$ ss -tanp state close-wait | head -n 4\nCLOSE-WAIT 0 0 10.10.20.11:44912 10.10.30.5:8080 users:((\"api-server\",pid=2144,fd=819))\n$ grep 'Max open files' /proc/2144/limits\nMax open files            4096                 4096                 files\n$ ls /proc/2144/fd | wc -l\n4096  # ulimit -n(4096) 상한 도달 -> accept(): EMFILE (Too many open files)",
+      "nextCheck": "해당 PID의 HTTP 클라이언트 코드에서 응답 Body close() 누락 지점을 수정해 LAST_ACK -> CLOSED 정리를 복구한다."
     }
   ],
   "quiz": {
-    "question": "프록시 서버에서 `TIME_WAIT` 소켓이 28,000개까지 폭증해 업스트림 연결 시 임시 포트가 고갈되고 있습니다. 프로토콜 안전성을 해치지 않는 가장 올바른 해결책은 무엇인가요?",
+    "question": "프록시 서버에서 단일 업스트림으로 향하는 `TIME_WAIT` 소켓이 27,840개까지 폭증해 임시 포트(32768~60999)가 고갈 직전입니다. 프로토콜 안전성을 해치지 않는 가장 올바른 해결책은 무엇인가요?",
     "choices": [
-      "SO_LINGER로 모든 연결을 강제 RST 종료해 TIME_WAIT 자체를 없앤다",
-      "업스트림 HTTP Keep-Alive 커넥션 풀을 활성화해 연결을 재사용하고, 필요 시 임시 포트 범위 확장과 tcp_tw_reuse를 검토한다",
-      "방화벽에서 FIN 패킷을 차단해 연결이 종료되지 않게 막는다",
-      "TCP 대신 ARP 브로드캐스트로 HTTP 요청을 전송한다"
+      "모든 업스트림 소켓에 SO_LINGER(l_linger=0)를 걸어 FIN 대신 RST로 강제 종료해 TIME_WAIT를 건너뛴다",
+      "HTTP Keep-Alive 커넥션 풀로 연결을 재사용하고 임시 포트 범위 확장과 tcp_tw_reuse를 검토한다",
+      "방화벽에서 아웃바운드 FIN 세그먼트를 차단해 연결이 종료 상태 머신으로 진입하지 못하도록 영구 고정한다",
+      "커널 TCP Keepalive 탐침 주기를 1초로 줄여 유휴 소켓을 모두 CLOSE_WAIT 상태로 미리 전환해 둔다"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "SO_LINGER로 강제 RST 종료하면 전송 중인 마지막 응답 데이터가 유실되고 지연 세그먼트 혼입 방어(2MSL)가 무력화된다.",
+      "정답이다. L7 HTTP Keep-Alive 커넥션 풀로 TCP 연결을 재사용하면 능동 종료 빈도 자체가 급감해 포트 고갈을 안전하게 해소할 수 있다.",
+      "FIN을 차단하면 연결이 반개방 상태로 묶여 메모리와 소켓이 고갈되므로 정상 종료를 막아서는 안 된다.",
+      "TCP Keepalive는 유휴 연결 생존 확인용 L4 탐침이며, CLOSE_WAIT는 상대 FIN 수신 후 앱 close() 누락 상태여서 TIME_WAIT 해결책이 아니다."
+    ]
   }
 }

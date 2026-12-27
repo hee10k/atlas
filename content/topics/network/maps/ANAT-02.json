@@ -5,9 +5,10 @@
   "title": "IPv4/IPv6 · NAT · 오버레이 터널링(VXLAN/WireGuard) MTU 오버헤드 해부도",
   "order": 25,
   "question": "IPv4와 IPv6 헤더는 어떻게 다르며, NAT 주소 변환과 VXLAN·WireGuard·IPsec 캡슐화가 실효 MTU와 TCP MSS를 얼마나 줄이나요?",
-  "summary": "표준 이더넷 MTU 1500B 위에 IPv4(20B) 대신 IPv6(40B)를 쓰거나, VXLAN(+50B)·WireGuard(+60B/+80B)·IPsec ESP(+50~73B) 터널 헤더를 덧씌우면 내부 페이로드 한도가 1420~1450B로 줄어든다. 각 블록을 클릭해 헤더 차이, conntrack 5-튜플 변환, PMTUD와 MSS 클램핑 방어 원리를 확인하자.",
-  "analogy": "규격 화물 상자(이더넷 MTU 1500B) 안에 방수 내장재와 보안 이중 포장(VXLAN·WireGuard·IPsec 터널 헤더)을 두껍게 덧댈수록 정작 안에 담을 수 있는 상품 크기(실효 MTU와 TCP MSS)는 그만큼 줄어드는 원리와 같다.",
+  "summary": "표준 이더넷 MTU 1500B 위에 IPv4(20B) 대신 IPv6(40B)를 쓰거나, VXLAN(+50B)·WireGuard(+60B/+80B)·IPsec ESP(+62~65B AES-GCM+NAT-T) 터널 헤더를 덧씌우면 내부 페이로드 한도가 1420~1450B로 줄어든다. 각 블록을 클릭해 헤더 차이, conntrack 5-튜플 변환, PMTUD와 MSS 클램핑 방어 원리를 확인하자.",
+  "analogy": "규격 화물 상자 안에 방수 내장재와 이중 보안 포장을 두껍게 덧댈수록 정작 안에 담을 수 있는 상품 크기는 그만큼 줄어드는 원리와 같다.",
   "detail": "오버레이 CNI(Flannel/Calico VXLAN)나 VPN(WireGuard/IPsec) 환경에서 내부 인터페이스 MTU를 1500B 그대로 두면 작은 SYN은 통과하고 큰 TLS·HTTP 응답만 사라지는 MTU 블랙홀이 터진다. 터널별 바이트 오버헤드를 정확히 계산하고 PMTUD(ICMP 3/4, ICMPv6 PTB) 허용과 경계 MSS Clamping을 병행해야 한다.",
+  "deepNote": "RFC 8200은 IPv6 최소 링크 MTU를 1280B로 강제하고 중간 라우터 단편화를 폐지했으며, RFC 4890은 방화벽이 ICMPv6 Type 2(PTB)를 반드시 허용하도록 권고한다. UDP·QUIC처럼 TCP MSS Clamping이 통하지 않는 프로토콜은 RFC 8899 DPLPMTUD로 경로 MTU를 자체 탐색한다.",
   "diagram": {
     "kind": "anatomy",
     "layout": "packet",
@@ -26,7 +27,7 @@
             "tone": "teal",
             "span": 2,
             "summary": "표준 이더넷(IEEE 802.3) 프레임은 14B 헤더(Dst MAC 6 + Src MAC 6 + EtherType 2)와 4B FCS를 제외한 L3 페이로드 최대 크기(MTU)를 1500바이트로 제한한다.",
-            "analogy": "택배 컨베이어 벨트가 한 번에 실어 나를 수 있는 표준 상자 규격(1500B)이며, 송장(14B)과 바코드(4B)는 규격 외곽에 별도로 붙는다.",
+            "analogy": "택배 컨베이어 벨트가 한 번에 실어 나를 수 있는 표준 상자 규격이며, 겉송장과 바코드는 규격 바깥에 별도로 붙는다.",
             "detail": "데이터센터 내부나 클라우드 VPC 백본에서는 9000B 점보 프레임(Jumbo Frame)을 쓰기도 하지만, 공용 인터넷 경계를 넘는 순간 거의 모든 경로의 기준 MTU는 1500B로 수렴한다. 802.1Q VLAN 태그가 붙으면 L2 헤더만 18B로 늘고 MTU 1500B는 유지된다.",
             "example": "ip -o link show eth0 -> eth0: <BROADCAST,MULTICAST,UP> mtu 1500 qdisc mq state UP",
             "pitfall": "한쪽 서버만 MTU 9000 점보 프레임으로 올리고 스위치나 반대편 호스트가 1500B이면, 작은 ping은 성공하는데 대용량 파일 전송만 멈추는 비대칭 MTU 장애가 발생한다."
@@ -39,7 +40,7 @@
             "tone": "teal",
             "span": 2,
             "summary": "32비트 주소를 쓰는 IPv4 헤더는 기본 20B(옵션 시 최대 60B)이며, DF/MF 단편화 필드와 TTL, 그리고 홉마다 다시 계산해야 하는 16비트 Header Checksum을 포함한다.",
-            "analogy": "중간 물류 센터가 필요하면 상자를 쪼개거나(단편화) 매 정거장마다 송장 합계(체크섬)를 새로 검산해야 하는 구형 운송장과 같다.",
+            "analogy": "중간 물류 센터가 필요하면 상자를 쪼개거나 매 정거장마다 송장 합계를 새로 검산해야 하는 구형 운송장과 같다.",
             "detail": "DF(Don't Fragment) 비트가 0이면 중간 라우터가 작은 MTU 링크 앞에서 패킷을 쪼갤 수 있지만, CPU 부담과 조각 유실 시 전체 재전송 비용 때문에 현대 OS의 TCP는 거의 항상 DF=1로 보낸다. TTL이 1 줄거나 NAT가 주소를 바꾸면 Header Checksum을 반드시 갱신한다.",
             "example": "tcpdump -nn -v -> IP (ttl 64, id 4120, offset 0, flags [DF], proto TCP (6), length 1500)",
             "pitfall": "IPv4 단편화 조각이 방화벽을 지날 때 두 번째 조각부터는 L4 포트 번호가 헤더에 없어 상태 없는 필터(NACL 등)에서 정책 오판이나 드롭이 일어나기 쉽다."
@@ -52,7 +53,7 @@
             "tone": "teal",
             "span": 2,
             "summary": "128비트 주소를 담는 IPv6 기본 헤더는 정확히 40바이트 고정 길이이며, 라우터 고속 처리를 위해 Header Checksum과 중간 라우터 단편화 기능을 아예 제거했다.",
-            "analogy": "중간 경유지에서는 상자를 절대 개봉하거나 쪼개지 않고(단편화 금지) 표준 규격 서식(40B 고정)만 스캔해 초고속 통과시키는 신형 자동화 송장과 같다.",
+            "analogy": "중간 경유지에서는 상자를 절대 개봉하거나 쪼개지 않고 표준 규격 서식만 스캔해 초고속 통과시키는 신형 자동화 송장과 같다.",
             "detail": "IPv6 링크는 최소 MTU 1280B를 의무 보장해야 하며, 1500B 링크에서 IPv6(40B) + TCP(20B)를 빼면 기본 MSS는 IPv4(1460B)보다 20B 작은 1440B가 된다. 경로 MTU를 넘는 패킷은 중간 라우터가 무조건 폐기하고 발신자에게 ICMPv6 Packet Too Big(Type 2)을 보낸다.",
             "example": "ip -6 route get 2001:db8::1 -> 2001:db8::1 from :: via fe80::1 dev eth0 mtu 1500 (MSS 1440)",
             "pitfall": "IPv6 환경에서 보안 정책으로 ICMPv6를 일괄 차단하면 Neighbor Discovery(ARP 대체)와 Packet Too Big(PMTUD)까지 함께 마비되어 IPv6 통신 전체가 먹통이 된다."
@@ -73,10 +74,10 @@
             "tone": "sky",
             "span": 2,
             "summary": "내부 사설 단말(192.168.1.10)이 외부 인터넷으로 나갈 때, 경계 라우터가 출구 직전(POSTROUTING)에 출발지 IP를 라우터의 공인 IP(203.0.113.10)로 바꿔 쓰는 변환이다.",
-            "analogy": "회사 내선 직원이 외부로 우편을 보낼 때 발신인 주소를 사내 자리 번호 대신 회사 대표 주소로 바꿔 적어 답장이 회사로 돌아오게 하는 절차다.",
+            "analogy": "회사 내선 직원이 외부로 우편을 보낼 때 발신인 주소를 자리 번호 대신 회사 대표 주소로 바꿔 적어 답장이 회사로 돌아오게 하는 절차다.",
             "detail": "리눅스 netfilter에서는 라우팅 결정이 끝난 POSTROUTING 훅에서 SNAT(고정 공인 IP) 또는 MASQUERADE(유동 IP 인터페이스)를 적용한다. 출발지 IP가 바뀌므로 IPv4 헤더 체크섬과 TCP/UDP 의사 헤더 체크섬을 동시에 재계산한다.",
             "example": "iptables -t nat -A POSTROUTING -s 192.168.1.0/24 -o eth0 -j SNAT --to-source 203.0.113.10",
-            "pitfall": "외부로 나가는 동시 연결이 한 공인 IP의 임시 포트 한도(~60,000개)를 넘으면 SNAT 포트 고갈(Port Exhaustion)로 신규 연결이 무작위 드롭된다."
+            "pitfall": "SNAT 포트 풀(공인 IP 1개당 ~64,512개, 클라우드 NAT GW 약 55,000개)은 전체 연결 총합이 아니라 동일한 목적지 튜플 `(dst_ip, dst_port, proto)` 단위로 소모되므로, 단일 외부 API로 연결이 집중되면 SNAT 포트 고갈이 발생한다."
           },
           {
             "id": "nat_dnat",
@@ -85,9 +86,9 @@
             "sublabel": "공인 VIP:443 -> 사설 백엔드:8080",
             "tone": "sky",
             "span": 2,
-            "summary": "외부 클라이언트가 공인 VIP(203.0.113.20:443)로 보낸 요청을 라우팅 결정 전(PREROUTING)에 내부 사설 서버(10.10.20.11:8080)로 목적지 IP와 포트를 바꿔 전달하는 변환이다.",
+            "summary": "외부 클라이언트가 공인 VIP(203.0.113.20:443)로 보낸 요청을 라우팅 결정 전(PREROUTING)에 내부 사설 서버(10.10.20.11:8080)로 목적지 IP와 포트를 바꿔 전달하는 L3/L4 변환이다.",
             "analogy": "대표 안내 번호로 걸려 온 외부 전화를 실제 담당 부서 내선 번호로 자동 착신 전환해 주는 교환대와 같다.",
-            "detail": "PREROUTING 단계에서 목적지 IP를 먼저 사설 IP로 바꿔야 이어지는 LPM 라우팅 조회가 패킷을 내부 서브넷 인터페이스로 올바르게 보낼 수 있다. L4 NAT 로드밸런서와 Kubernetes ClusterIP kube-proxy가 대표적 DNAT 사용자다.",
+            "detail": "PREROUTING 단계에서 목적지 IP를 먼저 사설 IP로 바꿔야 이어지는 LPM 라우팅 조회가 패킷을 내부 서브넷 인터페이스로 올바르게 보낼 수 있다. L4 NAT 로드밸런서와 Kubernetes ClusterIP kube-proxy가 대표적 DNAT 사용자다(TCP 연결을 새로 여는 L7 리버스 프록시와는 구별된다).",
             "example": "iptables -t nat -A PREROUTING -d 203.0.113.20 -p tcp --dport 443 -j DNAT --to-destination 10.10.20.11:8080",
             "pitfall": "DNAT된 백엔드의 응답이 NAT 장비를 거치지 않고 기본 게이트웨이로 직행하면(비대칭 라우팅), 클라이언트는 VIP가 아닌 낯선 사설 IP에서 온 응답을 보고 즉시 폐기한다."
           },
@@ -99,10 +100,10 @@
             "tone": "sky",
             "span": 1,
             "summary": "IP 주소뿐 아니라 L4 출발지 포트까지 함께 치환해 하나의 공인 IP 뒤에 있는 수천 대 사설 호스트가 동시에 인터넷을 공유하게 만드는 방식이다.",
-            "analogy": "대표 전화번호 하나에 접수 번호표(포트 번호 52340, 52341...)를 각각 부여해 수백 명의 외부 통화가 서로 섞이지 않게 구분하는 원리다.",
+            "analogy": "대표 전화번호 하나에 접수 번호표를 각각 부여해 수백 명의 외부 통화가 서로 섞이지 않게 구분하는 원리다.",
             "detail": "두 사설 호스트(192.168.1.10:50000, 192.168.1.11:50000)가 같은 목적지로 동시 접속하면 NAT 라우터가 공인 출발지 포트를 각각 50000과 50001로 충돌 없이 재배정한다.",
             "example": "192.168.1.10:50000 -> 203.0.113.10:50000 | 192.168.1.11:50000 -> 203.0.113.10:50001",
-            "pitfall": "동일 목적지 IP:포트 조합에 대해서만 포트 충돌이 발생하므로, NAT GW 포트 고갈 시에는 공인 IP를 풀(Pool)로 늘리거나 대상 엔드포인트를 분산해야 한다."
+            "pitfall": "포트 충돌은 동일 목적지 `(dst_ip, dst_port, proto)` 조합에 대해서만 발생하므로, NAT GW 포트 고갈 시에는 공인 IP를 풀(Pool)로 늘리거나 대상 엔드포인트를 분산해야 한다."
           },
           {
             "id": "conntrack_hash",
@@ -112,7 +113,7 @@
             "tone": "sky",
             "span": 1,
             "summary": "커널이 모든 활성 연결의 정방향(Original)과 역방향(Reply) 5-튜플을 해시 테이블에 저장해, 응답 패킷이 돌아왔을 때 원래 사설 주소로 자동 역변환하게 하는 핵심 표다.",
-            "analogy": "안내 데스크에 적어 둔 '외부 번호 50001 -> 3층 김 대리 내선' 대조 장부이며, 장부가 꽉 차면 새 손님을 아예 받지 못한다.",
+            "analogy": "안내 데스크에 적어 둔 '외부 번호 50001 -> 3층 담당자 내선' 대조 장부이며, 장부가 꽉 차면 새 손님을 아예 받지 못한다.",
             "detail": "첫 SYN 패킷만 NAT 규칙 테이블을 훑고, conntrack 항목이 생성된 이후의 모든 후속 패킷은 O(1) 해시 조회만으로 고속 변환된다. TCP ESTABLISHED 기본 타임아웃은 432,000초(5일), UDP는 30~180초다.",
             "example": "conntrack -C && sysctl net.netfilter.nf_conntrack_max  # 현재 항목 수와 상한선 대조",
             "pitfall": "짧은 연결 폭주나 DDoS로 `nf_conntrack_count`가 `nf_conntrack_max`에 도달하면 커널 로그에 `nf_conntrack: table full, dropping packet`이 찍히며 신규 연결이 전부 버려진다."
@@ -133,7 +134,7 @@
             "tone": "violet",
             "span": 2,
             "summary": "L3 IP 망 위에 가상 L2 이더넷 세그먼트를 얹기 위해 원본 이더넷 프레임(14B 포함) 전체를 Outer IPv4(20B) + UDP(8B, 포트 4789) + VXLAN(8B, 24비트 VNI)으로 감싸 총 50바이트 오버헤드를 만든다.",
-            "analogy": "기존 택배 상자를 포장 채로 더 큰 전용 컨테이너 박스(+50B)에 한 번 더 넣어 다른 물류망 위로 실어 보내는 이중 포장과 같다.",
+            "analogy": "기존 택배 상자를 포장 채로 더 큰 전용 컨테이너 박스에 한 번 더 넣어 다른 물류망 위로 실어 보내는 이중 포장과 같다.",
             "detail": "Kubernetes CNI(Flannel, Calico VXLAN, Cilium VXLAN)와 클라우드 VPC 가상 네트워크가 노드 간 Pod 통신에 널리 쓴다. 언더레이 물리 MTU가 1500B라면 VXLAN 가상 인터페이스의 실효 MTU는 정확히 1450B(1500 - 50)로 낮춰야 한다.",
             "example": "ip -d link show flannel.1 -> mtu 1450 vxlan id 1 dstport 8472 (또는 표준 4789)",
             "pitfall": "물리 NIC MTU는 1500B인데 컨테이너 veth MTU를 1500B로 잘못 두면, 같은 노드 Pod 통신은 정상이지만 다른 노드로 가는 1451B 이상 패킷만 VXLAN 경계에서 조용히 깨진다."
@@ -146,7 +147,7 @@
             "tone": "violet",
             "span": 2,
             "summary": "원본 L3 IP 패킷을 암호화해 Outer IP(IPv4 20B 또는 IPv6 40B) + UDP(8B) + WireGuard 헤더(16B) + ChaCha20-Poly1305 인증 태그(16B)로 감싸 IPv4 기준 60B, IPv6 기준 80B를 추가한다.",
-            "analogy": "내용물(IP 패킷)을 경량 철제 금고(암호화+태그 32B)와 외곽 우편 봉투(IP+UDP 28B/48B)에 담아 보내는 고속 보안 터널이다.",
+            "analogy": "내용물을 경량 철제 금고와 외곽 우편 봉투에 담아 보내는 고속 보안 터널이다.",
             "detail": "VXLAN과 달리 L2 이더넷 헤더(14B)는 캡슐화하지 않고 L3 IP 패킷만 감싼다. IPv4와 IPv6 어느 언더레이에서도 안전하게 동작하도록 WireGuard 도구의 기본 권장 MTU는 IPv6 최악 조건(1500 - 80)을 반영한 1420B다.",
             "example": "ip link show wg0 -> wg0: <POINTOPOINT,NOARP,UP> mtu 1420 | wg show wg0",
             "pitfall": "PPPoE 인터넷 회선(언더레이 MTU 1492B)이나 모바일 LTE 망(MTU 1420B 이하) 위에서 WireGuard MTU를 1420B로 그대로 두면 외곽 UDP 패킷이 단편화되거나 버려져 VPN 속도가 급락한다."
@@ -154,13 +155,13 @@
           {
             "id": "ipsec_esp",
             "label": "IPsec ESP 오버헤드",
-            "badge": "+50~73B",
-            "sublabel": "Outer IP + NAT-T UDP(8) + ESP + IV + Pad + ICV",
+            "badge": "+62~65B (GCM)",
+            "sublabel": "Outer IP + NAT-T UDP + ESP + IV + Pad + ICV",
             "tone": "violet",
             "span": 1,
-            "summary": "사이트 간 VPN 표준인 IPsec ESP 터널 모드는 Outer IP(20B), NAT-T용 UDP 4500(8B), ESP 헤더·IV·패딩·무결성 태그(ICV)를 더해 암호화 알고리즘에 따라 50~73바이트가 늘어난다.",
-            "analogy": "이중 자물쇠와 완충재(패딩), 변조 봉인 씰(ICV)까지 겹겹이 채워 규격 여유를 크게 잡아먹는 보안 수송 상자와 같다.",
-            "detail": "AES-GCM과 NAT-T(UDP 4500) 조합 시 약 57~61B, AES-CBC+SHA256 조합 시 최대 73B까지 오버헤드가 커진다. AWS Site-to-Site VPN이 내부 권장 MTU 1436B, TCP MSS 1379~1396B를 지정하는 이유다.",
+            "summary": "사이트 간 VPN 표준인 IPsec ESP 터널 모드는 AES-GCM + NAT-T(UDP 4500) 기준 62~65B(Outer IPv4 20 + UDP 8 + ESP 8 + IV 8 + 트레일러·패딩 2~5 + ICV 16), AES-CBC+SHA256 조합 시 최대 73~85B가 늘어난다.",
+            "analogy": "이중 자물쇠와 완충재, 변조 봉인 씰까지 겹겹이 채워 규격 여유를 크게 잡아먹는 보안 수송 상자와 같다.",
+            "detail": "NAT-T가 없으면 8B가 줄어 54~57B(AES-GCM)가 된다. 이러한 암호화·패딩 오버헤드 때문에 AWS Site-to-Site VPN은 내부 권장 MTU 1436B 이하, TCP MSS 1379~1396B를 지정한다.",
             "example": "ip xfrm state | grep -E 'proto esp|aead|encap'  # ESP 암호화·NAT-T 오버헤드 확인",
             "pitfall": "클라우드 VPN 게이트웨이와 온프레미스 방화벽 양쪽의 MSS Clamping을 누락하면 SSH 로그인과 작은 API는 되는데 대용량 DB 복제나 TLS 핸드셰이크만 멈춘다."
           },
@@ -192,8 +193,8 @@
             "sublabel": "Fragmentation Needed + Next-Hop MTU 통보",
             "tone": "amber",
             "span": 2,
-            "summary": "DF=1 패킷이 출구 링크 MTU를 초과하면 라우터가 패킷을 폐기하는 대신, 발신자에게 'Next-Hop MTU가 몇 바이트인지' 담은 ICMP Type 3 Code 4 알림을 되돌려 보내 크기를 낮추게 하는 동적 탐색 기법이다.",
-            "analogy": "높이 제한 굴다리 앞에서 트럭이 막히면 안내원이 '여기는 1400mm 이하만 통과 가능합니다'라고 무전으로 알려 다음 짐을 작게 나눠 싣게 하는 체계다.",
+            "summary": "DF=1 패킷이 출구 링크 MTU를 초과하면 라우터가 패킷을 폐기하면서, 발신자에게 'Next-Hop MTU가 몇 바이트인지' 담은 ICMP Type 3 Code 4 알림을 되돌려 보내 크기를 낮추게 하는 동적 탐색 기법이다.",
+            "analogy": "높이 제한 굴다리 앞에서 트럭이 막히면 진입을 차단하면서 '여기는 1400mm 이하만 통과 가능합니다'라고 무전으로 알려 다음 짐을 작게 나눠 싣게 하는 체계다.",
             "detail": "알림을 받은 발신 커널은 해당 목적지 라우트 캐시에 줄어든 경로 MTU를 기록하고, 즉시 더 작은 크기로 세그먼트를 재전송한다. ICMP Type 3 Code 4만 방화벽에서 허용해도 대부분의 IPv4 PMTUD는 정상 동작한다.",
             "example": "tcpdump -nn 'icmp[icmptype] == 3 and icmp[icmpcode] == 4' -> need to frag (mtu 1420)",
             "pitfall": "보안 담당자가 핑(Echo)을 막으려다 ICMP 전체를 차단해 버리면 Type 3 Code 4까지 함께 드롭되어 PMTUD가 완전히 무력화된다."
@@ -219,8 +220,8 @@
             "tone": "amber",
             "span": 2,
             "summary": "ICMP 알림이 중간 방화벽에 막히더라도 블랙홀이 생기지 않도록, 터널 경계 라우터가 통과하는 TCP SYN/SYN-ACK 패킷의 MSS 옵션을 출구 MTU에 맞춰(예: 1360~1410B) 선제적으로 낮춰 써 주는 방어 기법이다.",
-            "analogy": "출발 전 계약서(TCP SYN)에 '앞으로 상자 크기는 무조건 1360B 이하로만 보냅시다'라고 도장을 미리 찍어 굴다리 충돌 자체를 원천 예방하는 방법이다.",
-            "detail": "리눅스 iptables의 `--clamp-mss-to-pmtu` 또는 nftables `tcp option maxseg size set rt mtu` 규칙 한 줄로 출구 인터페이스 MTU에서 40B(IPv4)를 뺀 값으로 자동 보정한다. TCP 트래픽의 MTU 블랙홀에 가장 확실한 실무 해법이다.",
+            "analogy": "출발 전 계약서에 '앞으로 상자 크기는 무조건 기준 이하로만 보냅시다'라고 도장을 미리 찍어 굴다리 충돌 자체를 원천 예방하는 방법이다.",
+            "detail": "리눅스 iptables의 `FORWARD` 체인에서 `--clamp-mss-to-pmtu` 또는 nftables `tcp option maxseg size set rt mtu` 규칙을 양방향에 적용해 출구 인터페이스 MTU에서 40B(IPv4)를 뺀 값으로 자동 보정한다.",
             "example": "iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu",
             "pitfall": "MSS Clamping은 TCP SYN에만 적용되므로 UDP 기반 QUIC(HTTP/3), DNSSEC, WireGuard 내부 패킷의 크기 문제는 별도로 인터페이스 MTU 조정이나 PMTUD 허용이 필요하다."
           },
@@ -232,7 +233,7 @@
             "tone": "amber",
             "span": 1,
             "summary": "DF 비트를 강제한 ICMP 페이로드 크기(`ping -M do -s <크기>`)를 조절해 응답이 끊기는 정확한 경계선을 찾아 경로 MTU를 실측하는 실전 진단법이다.",
-            "analogy": "서로 다른 높이의 막대(1472, 1422, 1392B)를 굴다리에 대어 보며 정확히 몇 cm에서 걸리는지 자로 재는 실험과 같다.",
+            "analogy": "서로 다른 높이의 막대를 굴다리에 대어 보며 정확히 몇 cm에서 걸리는지 자로 재는 실험과 같다.",
             "detail": "`-s`에 지정하는 값은 ICMP 페이로드 크기이므로 실제 IP 패킷 크기는 `페이로드 + 28B(IP 20 + ICMP 8)`다. 즉 1472 -> 1500B(표준), 1422 -> 1450B(VXLAN), 1392 -> 1420B(WireGuard)를 뜻한다.",
             "example": "ping -M do -s 1472 -c 2 <IP> (실패) -> ping -M do -s 1392 -c 2 <IP> (성공 -> MTU 1420)",
             "pitfall": "macOS에서는 리눅스의 `-M do` 대신 `-D` 옵션을 사용하며(`ping -D -s 1392`), ICMP Echo 자체가 막힌 대상이라면 `tracepath`나 `curl` 패킷 캡처로 MSS와 재전송 크기를 대조해야 한다."
@@ -242,6 +243,7 @@
     ]
   },
   "relatedViews": [
+    { "mapId": "C3-02", "label": "BGP RIB · LPM · conntrack 내부", "kind": "graph" },
     { "mapId": "DYN-02", "label": "SNAT·DNAT conntrack 왕복 시퀀스", "kind": "sequence" },
     { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단 시퀀스", "kind": "sequence" },
     { "mapId": "ANAT-01", "label": "L2~L7 패킷 캡슐화 해부도", "kind": "anatomy" }
@@ -263,14 +265,14 @@
     {
       "id": "net-anat-02-clamp",
       "label": "MSS Clamping으로 블랙홀 해소",
-      "summary": "ICMP 3/4가 막힌 WireGuard/IPsec 게이트웨이에서 TCP SYN MSS Clamping을 켜면 대용량 TLS/HTTP 응답 정체가 즉시 복구된다.",
-      "statusStrip": "방어: SYN MSS 1460 -> 1380 자동 보정 · MTU 블랙홀 해소",
-      "highlightNodes": ["df_icmp_3_4", "tcp_mss_clamp", "nat_snat", "conntrack_hash"],
+      "summary": "ICMP 3/4가 막힌 WireGuard/IPsec 게이트웨이에서 양방향 FORWARD 체인에 TCP SYN MSS Clamping을 적용하면 대용량 TLS/HTTP 응답 정체가 즉시 복구된다.",
+      "statusStrip": "방어: SYN/SYN-ACK MSS 1460 -> 1380 자동 보정 · MTU 블랙홀 해소",
+      "highlightNodes": ["tcp_mss_clamp", "nat_snat", "conntrack_hash"],
       "faultNodes": ["df_icmp_3_4"],
       "faultBadges": { "df_icmp_3_4": "ICMP 3/4 차단" },
-      "terminal": "$ iptables -t mangle -A FORWARD -o wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu\n$ tcpdump -nn -i wg0 'tcp[tcpflags] & tcp-syn != 0'\n15:02:11.001 IP 10.8.0.5.53120 > 10.10.20.11.443: Flags [S], options [mss 1380,sackOK,TS,wscale 7]\n$ curl -sS -o /dev/null -w \"%{http_code} %{size_download}B\\n\" https://internal.example.com/large.json\n200 1048576B",
+      "terminal": "$ iptables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu\n# 주의: -o wg0만 걸면 wg0로 나가는 패킷(SYN-ACK)만 보정되므로 양방향 FORWARD에 적용한다\n$ tcpdump -nn -i wg0 'tcp[tcpflags] & tcp-syn != 0'\n15:02:11.001 IP 10.8.0.5.53120 > 10.10.20.11.443: Flags [S], options [mss 1380,sackOK,TS,wscale 7]\n15:02:11.003 IP 10.10.20.11.443 > 10.8.0.5.53120: Flags [S.], options [mss 1380,sackOK,TS,wscale 7]\n$ curl -sS -o /dev/null -w \"%{http_code} %{size_download}B\\n\" https://internal.example.com/large.json\n200 1048576B",
       "diff": [
-        { "field": "TCP SYN MSS", "before": "1460B (1500B 패킷 -> 터널 폐기)", "after": "1380B (1420B 이하 -> 무손실 통과)", "changed": true },
+        { "field": "TCP SYN/SYN-ACK MSS", "before": "1460B (1500B 패킷 -> 터널 폐기)", "after": "1380B (1420B 이하 -> 무손실 통과)", "changed": true },
         { "field": "1MB HTTPS 응답", "before": "TLS ServerHello 이후 타임아웃", "after": "200 OK (1,048,576B 완료)", "changed": true }
       ],
       "nextCheck": "MTU 블랙홀 시퀀스(DYN-05)로 이동해 패킷 송출부터 ICMP 차단, MSS 복구까지 시간순으로 확인한다."
@@ -279,11 +281,17 @@
   "quiz": {
     "question": "언더레이 물리 이더넷 MTU가 1500B인 구간에 VXLAN(+50B) 오버레이 터널을 올렸을 때, 외곽 단편화나 MTU 블랙홀을 피하기 위한 실효 내부 MTU와 IPv4 기본 TCP MSS 조합으로 가장 정확한 것은 무엇인가요?",
     "choices": [
-      "실효 내부 MTU 1500B, TCP MSS 1460B",
-      "실효 내부 MTU 1450B, TCP MSS 1410B",
-      "실효 내부 MTU 1400B, TCP MSS 1400B",
-      "실효 내부 MTU 1550B, TCP MSS 1510B"
+      "실효 내부 MTU 1450B, IPv4 TCP MSS 1410B",
+      "실효 내부 MTU 1500B를 그대로 유지하고 IPv4 TCP MSS만 1460B에서 1440B로 낮춘다",
+      "실효 내부 MTU 1400B로 내린 뒤 IPv4 헤더를 포함해 TCP MSS를 1400B로 동일하게 맞춘다",
+      "실효 내부 MTU를 1550B 점보 프레임으로 올리고 TCP MSS를 1510B로 확장해 오버헤드를 흡수한다"
     ],
-    "answer": 1
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. VXLAN 외곽 헤더(+50B)를 빼면 실효 내부 MTU는 1450B이고, 여기서 IPv4(20B)와 TCP(20B)를 빼면 기본 MSS는 1410B다.",
+      "내부 MTU가 1500B 그대로면 VXLAN 캡슐화 후 1550B가 되어 물리 이더넷 MTU(1500B)를 초과한다.",
+      "MSS는 MTU에서 IP(20B)와 TCP(20B)를 뺀 값이므로 MTU와 MSS가 같을 수 없다.",
+      "언더레이 물리 링크가 1500B 고정일 때 내부 MTU를 1550B로 올리면 외곽 패킷이 1600B가 되어 모든 대용량 패킷이 폐기된다."
+    ]
   }
 }

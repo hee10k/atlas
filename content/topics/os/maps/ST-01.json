@@ -7,7 +7,7 @@
   "question": "프로세스는 어떤 상태를 오가며, 왜 D(Uninterruptible Sleep) 상태가 Load Average를 폭증시키나요?",
   "summary": "Linux 커널은 모든 프로세스와 스레드의 생명 주기를 NEW, R(실행/대기), S(인터럽트 가능 수면), D(인터럽트 불가 I/O 대기), T(정지), Z(좀비), X(완전 종료) 상태로 관리한다.",
   "analogy": "병원 진료실의 환자 상태판과 같다. 진료 중이거나 바로 들어갈 대기자(R), 밖에서 편히 쉬다 호출받는 대기자(S), MRI 기계 안에 들어가 끝날 때까지 나올 수 없는 환자(D), 퇴원 서류만 남은 환자(Z)가 명확히 구분된다.",
-  "detail": "실무 장애에서 가장 중요한 구분은 S와 D의 차이다. 소켓이나 Futex를 기다리는 S 상태는 Load Average에 포함되지 않고 kill -9에 즉시 응답하지만, 블록 I/O나 NFS 응답을 기다리는 D 상태는 시그널을 받지 못하고 Linux Load Average 계산(R + D)에 그대로 합산된다.",
+  "detail": "실무 장애에서 가장 중요한 구분은 S와 D의 차이다. 소켓이나 Futex를 기다리는 S 상태는 Load Average에 포함되지 않고 kill -9에 즉시 응답하지만, 블록 I/O나 저널 커밋을 기다리는 D 상태는 시그널을 받지 못하고 Linux Load Average 계산(R + D)에 그대로 합산된다. 커널은 이를 보완해 치명적 시그널(SIGKILL)에는 깨어날 수 있는 TASK_KILLABLE(표시 문자 역시 D, 예: NFS rpc_wait_bit_killable)을 제공하며, 유휴 커널 워커 스레드(kworker)는 Load에 합산하지 않는 I(Idle kernel thread) 상태로 분리한다.",
   "diagram": {
     "kind": "state",
     "states": [
@@ -59,8 +59,8 @@
         "y": 2,
         "summary": "블록 디스크, ext4 저널 커밋, NFS 응답 등 중단할 수 없는 커널 I/O 완료를 기다리는 수면 상태다.",
         "analogy": "수술실 마취 상태나 MRI 촬영 중인 환자다. 검사(하드웨어 I/O)가 끝날 때까지는 밖에서 아무리 불러도(kill -9) 나올 수 없다.",
-        "detail": "커널이 I/O 중간 상태에서 강제 종료되면 파일시스템이나 DMA 버퍼가 망가질 수 있어 TASK_UNINTERRUPTIBLE(D)에서는 시그널을 보류한다. Linux는 I/O 대기 부하도 시스템 압박으로 보기 때문에 Load Average에 R과 함께 D 상태 태스크를 그대로 합산한다.",
-        "example": "ps -eo pid,stat,wchan:24,comm | grep ' D' 로 io_schedule, jbd2_log_wait_commit, nfs_wait_bit_uninterruptible 대기를 확인한다.",
+        "detail": "커널이 I/O 중간 상태에서 강제 종료되면 파일시스템이나 DMA 버퍼가 망가질 수 있어 TASK_UNINTERRUPTIBLE(D)에서는 시그널을 보류한다. Linux는 I/O 대기 부하도 시스템 압박으로 보기 때문에 Load Average에 R과 함께 D 상태 태스크를 그대로 합산한다. 참고로 NFS 등 장시간 대기 경로에서는 SIGKILL에만 응답하는 TASK_KILLABLE이 쓰이며, 유휴 커널 스레드(kworker)는 Load 계산에서 빼기 위해 I(Idle) 상태로 표시된다.",
+        "example": "ps -eo pid,stat,wchan:24,comm | grep ' D' 로 io_schedule, jbd2_log_wait_commit, rpc_wait_bit_killable(TASK_KILLABLE) 대기를 확인한다.",
         "pitfall": "D 상태 프로세스에는 kill -9를 보내도 I/O가 반환되기 전까지 절대 죽지 않는다. Load Average가 20인데 %us가 5% 미만이라면 CPU 증설이 아니라 스토리지·NFS 병목을 해결해야 한다."
       },
       {
@@ -203,10 +203,10 @@
       "label": "D-상태 Load 폭증 & kill -9 무반응",
       "summary": "스토리지 지연으로 16개 스레드가 D 상태에 머물러 %us는 4%인데 Load Average가 17.2까지 치솟고 kill -9에도 즉시 종료되지 않는다.",
       "statusStrip": "상태: D-상태 정체 · Load 17.2 · %us 4% · %wa 76%",
-      "highlightNodes": ["sleep_d", "running"],
+      "highlightNodes": ["running"],
       "faultNodes": ["sleep_d"],
       "faultBadges": { "sleep_d": "Load +16" },
-      "terminal": "$ top -bn1 | head -n 4\nload average: 17.20, 14.80, 9.10\n%Cpu(s):  4.0 us,  2.0 sy,  0.0 ni, 18.0 id, 76.0 wa\n$ ps -eo pid,stat,wchan:22,comm | grep ' D '\n 2104 D    io_schedule            db-writer\n 2109 D    jbd2_log_wait_commit   jbd2/nvme0n1\n$ kill -9 2104   # I/O 완료 전까지 D 상태에서 보류됨",
+      "terminal": "$ top -bn1 | head -n 4\nload average: 17.20, 14.80, 9.10\n%Cpu(s):  4.0 us,  2.0 sy,  0.0 ni, 18.0 id, 76.0 wa\n$ ps -eo pid,stat,wchan:22,comm | grep ' D '\n 2104 D    jbd2_log_wait_commit   db-writer\n  418 D    io_schedule            jbd2/nvme0n1p2\n$ kill -9 2104   # I/O 완료 전까지 D 상태에서 보류됨",
       "diff": [
         { "field": "Load Average (1m)", "before": "1.0", "after": "17.2 (R=1 + D=16)", "changed": true },
         { "field": "kill -9 즉시 종료", "before": "가능 (S 상태)", "after": "보류 (D 상태 I/O 완료 대기)", "changed": true }
@@ -218,7 +218,7 @@
       "label": "Zombie(Z) 누적 진단",
       "summary": "자식 프로세스가 종료되었는데 부모(PPID 1200)가 waitpid()를 호출하지 않아 <defunct> Z 상태가 누적된다.",
       "statusStrip": "상태: 경고 · Z(Zombie) 프로세스 누적 · 부모 wait() 누락",
-      "highlightNodes": ["zombie"],
+      "highlightNodes": [],
       "faultNodes": ["zombie"],
       "faultBadges": { "zombie": "wait 누락" },
       "terminal": "$ ps -eo pid,ppid,stat,comm | grep ' Z'\n 4911  1200 Z    worker <defunct>\n 4912  1200 Z    worker <defunct>\n$ ps -p 1200 -o pid,comm\n  PID COMMAND\n 1200 custom-launcher",
@@ -232,11 +232,17 @@
   "quiz": {
     "question": "4코어 Linux 서버에서 Load Average가 16.5인데 top의 %us는 5%, %wa는 74%이다. 어떤 상태의 프로세스가 급증했을 가능성이 가장 높나요?",
     "choices": [
-      "S (Interruptible Sleep) 상태의 유휴 워커 스레드",
-      "D (Uninterruptible I/O Wait) 상태의 디스크·저널 대기 프로세스",
-      "Z (Zombie) 상태의 종료 대기 프로세스",
-      "T (Stopped) 상태의 디버거 정지 프로세스"
+      "S (Interruptible Sleep) 상태의 소켓·epoll 대기 유휴 스레드",
+      "Z (Zombie) 상태의 종료 완료 후 부모 wait() 대기 프로세스 항목",
+      "D (Uninterruptible) 상태의 디스크·저널 대기 태스크",
+      "T (Stopped) 상태의 SIGSTOP 및 디버거 일시 정지 프로세스"
     ],
-    "answer": 1
+    "answer": 2,
+    "choiceExplanations": [
+      "오답: S 상태는 Linux Load Average 계산에 포함되지 않으므로 %wa와 Load가 함께 치솟는 원인이 아니다.",
+      "오답: Z 상태는 이미 종료되어 PID 슬롯만 남긴 상태이며 CPU I/O 대기(%wa)나 Load Average를 올리지 않는다.",
+      "정답: Linux Load Average는 R과 D 상태를 함께 합산하므로, %us가 낮고 %wa와 Load가 동시에 높으면 디스크·저널 대기 중인 D 상태 급증이 유력하다.",
+      "오답: T 상태는 SIGSTOP이나 디버거로 일시 정지된 상태로 런큐나 I/O 대기에 속하지 않아 Load를 올리지 않는다."
+    ]
   }
 }

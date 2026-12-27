@@ -18,8 +18,8 @@
       {
         "from": "ingress",
         "to": "nw_ep",
-        "label": "Endpoints 감시",
-        "explanation": "Ingress 컨트롤러는 백엔드 Service와 그 Endpoints를 함께 감시하여 Pod IP 목록을 미리 받아 둔다. 여기서는 ingress-nginx를 기준으로 한다."
+        "label": "EndpointSlice 감시",
+        "explanation": "Ingress 컨트롤러는 백엔드 Service와 그 EndpointSlice를 API 서버에서 함께 감시해 Ready Pod IP 목록을 미리 받아 둔다."
       },
       {
         "from": "user",
@@ -36,7 +36,7 @@
         "from": "ingress",
         "to": "pod",
         "label": "Pod IP로 직접 전달",
-        "explanation": "컨트롤러는 고른 Service의 Endpoints에서 Pod 하나를 골라 요청을 Pod IP로 보낸다. 목적지 주소를 바꾸는 kube-proxy의 전달 규칙은 쓰지 않는다."
+        "explanation": "컨트롤러는 고른 Service의 EndpointSlice에서 Ready Pod IP를 선택해 요청을 직접 보낸다. kube-proxy의 ClusterIP DNAT을 거치지 않는다."
       },
       {
         "from": "pod",
@@ -90,9 +90,9 @@
       "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 503\nserver: nginx",
       "diff": [
         {
-          "field": "Endpoints",
+          "field": "EndpointSlice",
           "before": "2개",
-          "after": "<none>",
+          "after": "0개 (<unset>)",
           "changed": true
         },
         {
@@ -105,18 +105,34 @@
       "nextCheck": "C2-06 사례로 이동해 Service selector와 Pod 라벨 불일치를 확인한다."
     }
   ],
+  "analogy": "건물 로비 안내 데스크가 각 부서의 실시간 근무자 내선 명부를 미리 받아 두고, 외부 방문객의 목적지를 확인한 뒤 대표 교환기를 거치지 않고 담당자 자리로 직통 안내하는 흐름과 같다.",
+  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 Service 객체에서 백엔드 이름과 포트만 참조하고, 실제 라우팅 대상 IP는 EndpointSlice에서 직접 읽어 업스트림 풀을 구성한다. 따라서 외부 HTTPS 요청은 TLS 종단 후 kube-proxy의 추가 DNAT 홉 없이 Pod IP로 곧장 전달되어 지연과 conntrack 부담을 줄인다.",
   "relatedViews": [
-    {
-      "mapId": "C4-01",
-      "label": "kube-proxy DNAT · EndpointSlice 상세",
-      "kind": "graph"
-    },
     {
       "mapId": "C3-07",
       "label": "Ingress 컨트롤러의 내부 구성",
       "kind": "graph"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
+      "kind": "graph"
     }
   ],
-  "analogy": "건물 로비 안내 데스크(Ingress)가 각 부서의 실시간 근무자 내선 명부(EndpointSlice)를 미리 받아 두고, 외부 방문객의 신분과 목적지를 확인한 뒤 대표 교환기(kube-proxy)를 거치지 않고 담당자 자리(Pod IP)로 직통 안내하는 흐름과 같다.",
-  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 Service 객체에서 백엔드 이름과 포트만 참조하고, 실제 라우팅 대상 IP는 EndpointSlice에서 직접 읽어 업스트림 풀을 구성한다. 따라서 외부 HTTPS 요청은 TLS 종단 후 kube-proxy의 추가 DNAT 홉 없이 Pod IP로 곧장 전달되어 지연과 conntrack 부담을 줄인다."
+  "quiz": {
+    "question": "DYN-05(외부 요청이 Pod에 도달하는 순서)에서 TLS를 종단한 Ingress 컨트롤러가 호스트와 경로에 맞는 백엔드 Service를 찾은 직후, 요청 패킷을 실제로 전달하는 방식은 무엇인가?",
+    "choices": [
+      "Service의 ClusterIP로 패킷을 보내 kube-proxy의 DNAT 규칙을 한 번 더 거치게 한다.",
+      "사용자 브라우저에 Pod IP를 302 리다이렉트로 돌려주어 사용자가 직접 Pod에 접속하게 한다.",
+      "감시한 EndpointSlice의 Ready Pod IP를 골라 Pod으로 직접 전달한다.",
+      "API 서버의 프록시 엔드포인트로 요청을 넘겨 etcd에서 대상 워커 노드 주소를 조회하게 한다."
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "오답이다. DYN-05 흐름에서 Service는 백엔드 Pod 목록을 찾는 실마리로만 쓰이며 트래픽은 ClusterIP를 거치지 않는다.",
+      "오답이다. Pod IP는 클러스터 내부 주소이므로 외부 사용자에게 리다이렉트하는 방식은 보안과 연결성 모두 불가능하다.",
+      "정답이다. Ingress 컨트롤러는 감시해 둔 EndpointSlice에서 Ready Pod IP를 선택해 kube-proxy DNAT 없이 직접 전달한다.",
+      "오답이다. 외부 사용자 HTTP 요청의 데이터 경로는 API 서버나 etcd를 절대 경유하지 않는다."
+    ]
+  }
 }

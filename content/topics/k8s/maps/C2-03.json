@@ -32,7 +32,7 @@
         "y": 0
       },
       {
-        "id": "wk_cni",
+        "id": "nw_cni",
         "x": 0,
         "y": 1
       },
@@ -79,10 +79,10 @@
       },
       {
         "from": "cri",
-        "to": "wk_cni"
+        "to": "nw_cni"
       },
       {
-        "from": "wk_cni",
+        "from": "nw_cni",
         "to": "pod"
       },
       {
@@ -115,7 +115,7 @@
       }
     ]
   },
-  "analogy": "같은 건물 골조(리눅스 커널) 안에 방 칸막이(네임스페이스), 전기 차단기(cgroup), 사내 랜선(CNI)을 조합해 독립된 사무실(Pod)을 꾸미는 구조와 같다.",
+  "analogy": "같은 건물 골조 안에 방 칸막이, 전기 차단기, 사내 랜선을 조합해 서로 간섭 없는 독립된 사무실을 꾸미는 구조와 같다.",
   "detail": "컨테이너가 별도의 가상 머신 없이 가볍게 격리되는 이유는 호스트 리눅스 커널의 네임스페이스(시야 격리)와 cgroup(CPU·메모리 상한) 덕분이다. 런타임이 이를 조합해 프로세스를 띄우고 CNI 플러그인이 Pod IP와 가상 네트워크 인터페이스를 연결한다.",
   "question": "컨테이너 런타임은 리눅스 커널의 CNI, 네임스페이스, cgroup을 어떻게 조합해 가벼운 Pod 실행 경계를 만드나요?",
   "evidence": [
@@ -127,7 +127,7 @@
       "highlightNodes": [
         "kubelet",
         "cri",
-        "wk_cni",
+        "nw_cni",
         "wk_ns",
         "wk_cgroup",
         "wk_kernel",
@@ -135,15 +135,15 @@
       ],
       "highlightEdges": [
         "kubelet--cri",
-        "cri--wk_cni",
-        "wk_cni--pod",
+        "cri--nw_cni",
+        "nw_cni--pod",
         "cri--wk_ns",
         "wk_ns--pod",
         "cri--wk_cgroup",
         "wk_cgroup--wk_kernel"
       ],
       "terminal": "$ kubectl get pod api-1 -o wide\nNAME    READY   STATUS    IP            NODE\napi-1   1/1     Running   10.244.1.18   worker-1\n\n$ kubectl exec api-1 -- cat /sys/fs/cgroup/memory.max\n536870912",
-      "nextCheck": "컨테이너 런타임(cri)을 열어 containerd 스냅샷터와 runc 호출 구조를 살펴본다."
+      "nextCheck": "컨테이너 런타임 노드를 열어 containerd 스냅샷터와 runc 호출 구조를 살펴본다."
     },
     {
       "id": "c2-03-cni-fail",
@@ -157,15 +157,15 @@
       ],
       "highlightEdges": [
         "kubelet--cri",
-        "cri--wk_cni",
-        "wk_cni--pod"
+        "cri--nw_cni",
+        "nw_cni--pod"
       ],
       "faultNodes": [
-        "wk_cni",
+        "nw_cni",
         "pod"
       ],
       "faultBadges": {
-        "wk_cni": "IP 고갈",
+        "nw_cni": "IP 고갈",
         "pod": "네트워크 실패"
       },
       "terminal": "$ kubectl describe pod api-9\nEvents:\n  Warning  FailedCreatePodSandBox  kubelet  Failed to create pod sandbox: networkPlugin cni failed to set up pod \"api-9\" network: no IP addresses available in range set: 10.244.1.0/24",
@@ -187,13 +187,19 @@
     }
   ],
   "quiz": {
-    "question": "Pod 안의 컨테이너가 CPU limits(예: 500m)를 초과해 연산을 시도할 때와 Memory limits(예: 256Mi)를 초과해 메모리를 할당할 때 리눅스 커널 cgroup의 반응 차이로 옳은 것은?",
+    "question": "Pod 안의 컨테이너가 CPU limits(500m)를 초과해 연산을 시도할 때와 Memory limits(256Mi)를 초과해 메모리를 할당할 때 리눅스 커널 cgroup의 반응 차이로 옳은 것은 무엇인가?",
     "choices": [
-      "CPU와 메모리 모두 초과 즉시 커널 OOM Killer가 프로세스를 SIGKILL로 종료한다.",
-      "CPU는 압축 가능 자원이므로 CFS 스로틀링으로 실행 속도만 제한되고, 메모리는 비압축 자원이므로 OOM Killer가 프로세스를 강제 종료(OOMKilled, Exit 137)한다.",
-      "메모리는 자동으로 스왑으로 스로틀링되고, CPU 초과 시에만 컨테이너가 재시작된다.",
-      "limits 설정은 스케줄러의 노드 배치 판단에만 쓰이며 리눅스 커널은 관여하지 않는다."
+      "CPU와 메모리 모두 상한을 초과하는 즉시 커널 OOM Killer가 프로세스를 SIGKILL로 종료한다.",
+      "메모리는 초과 시 디스크 스왑으로 자동 조절되고, CPU를 초과했을 때만 컨테이너가 재시작된다.",
+      "limits 설정값은 스케줄러의 노드 배치 판단에만 쓰이고 실행 중 리눅스 커널은 이를 강제하지 않는다.",
+      "CPU는 실행 속도만 제한(스로틀링)되고, 메모리는 커널이 프로세스를 종료(OOMKilled)한다."
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "오답이다. CPU는 압축 가능한 자원이므로 상한을 넘겨도 OOM Killer에 의해 강제 종료되지 않고 할당 시간이 제한된다.",
+      "오답이다. Kubernetes 기본 설정에서 메모리는 스왑 대신 비압축 자원으로 다뤄지며, 상한 초과 시 CPU가 아니라 메모리가 종료를 유발한다.",
+      "오답이다. 스케줄러의 노드 배치 판단에는 requests가 주로 쓰이며, limits는 호스트 리눅스 커널 cgroup이 실행 중에 직접 강제한다.",
+      "정답이다. CPU 초과 시에는 CFS 스로틀링으로 속도만 제한되지만, 메모리 상한 초과 시에는 OOM Killer가 SIGKILL(Exit 137)로 종료한다."
+    ]
   }
 }

@@ -71,10 +71,6 @@
         "to": "ingress"
       },
       {
-        "from": "ingress",
-        "to": "nw_clusterip"
-      },
-      {
         "from": "nw_clusterip",
         "to": "kproxy"
       },
@@ -100,27 +96,36 @@
       },
       {
         "from": "kproxy",
-        "to": "nw_ep",
-        "kind": "data"
+        "to": "nw_ep"
       },
       {
         "from": "kproxy",
-        "to": "apiserver",
-        "kind": "admin"
+        "to": "apiserver"
       },
       {
         "from": "cm",
-        "to": "nw_ep",
-        "kind": "admin"
+        "to": "nw_ep"
+      },
+      {
+        "from": "ingress",
+        "to": "nw_ep"
+      },
+      {
+        "from": "ingress",
+        "to": "pod"
+      },
+      {
+        "from": "pod",
+        "to": "nw_clusterip"
       }
     ]
   },
-  "question": "Pod가 Ready인데 Service 접속이 실패하면 어디부터 확인해야 하나요?",
+  "question": "Pod이 Ready인데 Service 접속이 실패하면 어디부터 확인해야 하나요?",
   "evidence": [
     {
       "id": "svc-01-normal",
       "label": "정상",
-      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 Endpoints 3개가 채워지고 요청이 정상 전달된다.",
+      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 EndpointSlice 3개가 채워지고, 내부 ClusterIP 호출과 외부 Ingress 직결 요청이 모두 정상 전달된다.",
       "statusStrip": "상태: 정상 · Ready 3/3 · Endpoints 3 · HTTP 200",
       "highlightNodes": [
         "user",
@@ -132,12 +137,14 @@
       ],
       "highlightEdges": [
         "user--ingress",
-        "ingress--nw_clusterip",
+        "ingress--nw_ep",
+        "ingress--pod",
+        "pod--nw_clusterip",
         "nw_clusterip--kproxy",
         "kproxy--nw_ep",
         "kproxy--pod"
       ],
-      "terminal": "$ kubectl get pods --show-labels\nNAME    READY   STATUS    IP            LABELS\napi-1   1/1     Running   10.244.1.11   app=api\napi-2   1/1     Running   10.244.2.12   app=api\napi-3   1/1     Running   10.244.1.13   app=api\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ENDPOINTS\napi-8f2k9   10.244.1.11:8080,10.244.2.12:8080,10.244.1.13:8080",
+      "terminal": "$ kubectl get pods --show-labels\nNAME    READY   STATUS    IP            LABELS\napi-1   1/1     Running   10.244.1.11   app=api\napi-2   1/1     Running   10.244.2.12   app=api\napi-3   1/1     Running   10.244.1.13   app=api\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ADDRESSTYPE   PORTS   ENDPOINTS                               AGE\napi-8f2k9   IPv4          8080    10.244.1.11,10.244.2.12,10.244.1.13     12m",
       "diff": [
         {
           "field": "Service selector",
@@ -152,18 +159,18 @@
           "changed": false
         },
         {
-          "field": "Ready / Endpoints",
+          "field": "Ready / EndpointSlice",
           "before": "3/3 · 3개",
           "after": "3/3 · 3개",
           "changed": false
         }
       ],
-      "nextCheck": "02 라벨 변경 사례에서 Pod는 Ready인데 Endpoints만 비어 버리는 상황을 확인한다."
+      "nextCheck": "02 라벨 변경 사례에서 Pod은 Ready인데 Endpoints만 비어 버리는 상황을 확인한다."
     },
     {
       "id": "svc-02-label-changed",
       "label": "라벨 변경",
-      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 Endpoints가 0개가 된다.",
+      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 EndpointSlice가 0개가 된다.",
       "statusStrip": "상태: 단절 · Ready 3/3 · Endpoints 0 · 연결 실패",
       "highlightNodes": [
         "user",
@@ -175,7 +182,7 @@
       ],
       "highlightEdges": [
         "user--ingress",
-        "ingress--nw_clusterip",
+        "ingress--nw_ep",
         "nw_clusterip--kproxy",
         "kproxy--nw_ep",
         "cm--nw_ep"
@@ -188,7 +195,7 @@
         "nw_ep": "0개",
         "pod": "라벨 불일치"
       },
-      "terminal": "$ kubectl get pods --show-labels\nNAME    READY   STATUS    IP            LABELS\napi-1   1/1     Running   10.244.1.11   app=backend\napi-2   1/1     Running   10.244.2.12   app=backend\napi-3   1/1     Running   10.244.1.13   app=backend\n\n$ kubectl get endpoints api\nNAME   ENDPOINTS   AGE\napi    <none>      12m\n\n$ curl -i http://10.96.0.10:80/healthz\ncurl: (7) Failed to connect to 10.96.0.10 port 80: Connection refused",
+      "terminal": "$ kubectl get pods --show-labels\nNAME    READY   STATUS    IP            LABELS\napi-1   1/1     Running   10.244.1.11   app=backend\napi-2   1/1     Running   10.244.2.12   app=backend\napi-3   1/1     Running   10.244.1.13   app=backend\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ADDRESSTYPE   PORTS   ENDPOINTS   AGE\napi-8f2k9   IPv4          <unset> <unset>     12m\n\n$ curl -i http://10.96.42.15:80/healthz\ncurl: (7) Failed to connect to 10.96.42.15 port 80: Connection refused",
       "diff": [
         {
           "field": "Service selector",
@@ -203,9 +210,9 @@
           "changed": true
         },
         {
-          "field": "Endpoints",
+          "field": "EndpointSlice",
           "before": "3개",
-          "after": "0개 (<none>)",
+          "after": "0개 (<unset>)",
           "changed": true
         },
         {
@@ -235,7 +242,7 @@
         "kproxy--nw_ep",
         "kproxy--pod"
       ],
-      "terminal": "$ kubectl patch svc api -p '{\"spec\":{\"selector\":{\"app\":\"backend\"}}}'\nservice/api patched\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ENDPOINTS\napi-8f2k9   10.244.1.11:8080,10.244.2.12:8080,10.244.1.13:8080",
+      "terminal": "$ kubectl patch svc api -p '{\"spec\":{\"selector\":{\"app\":\"backend\"}}}'\nservice/api patched\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ADDRESSTYPE   PORTS   ENDPOINTS                               AGE\napi-8f2k9   IPv4          8080    10.244.1.11,10.244.2.12,10.244.1.13     13m",
       "diff": [
         {
           "field": "Service selector",
@@ -244,8 +251,8 @@
           "changed": true
         },
         {
-          "field": "Endpoints",
-          "before": "0개 (<none>)",
+          "field": "EndpointSlice",
+          "before": "0개 (<unset>)",
           "after": "3개",
           "changed": true
         },
@@ -261,7 +268,7 @@
     {
       "id": "svc-04-verified",
       "label": "응답 검증",
-      "summary": "ClusterIP로 보낸 요청이 kube-proxy DNAT 규칙을 거쳐 Ready Pod에 도달해 HTTP 200 OK를 반환한다.",
+      "summary": "ClusterIP(10.96.42.15)로 보낸 내부 요청이 kube-proxy DNAT 규칙을 거쳐 Ready Pod에 도달해 HTTP 200 OK를 반환하고, Ingress도 새 EndpointSlice로 직접 전달한다.",
       "statusStrip": "상태: 복구 완료 · Endpoints 3 · HTTP 200 OK",
       "highlightNodes": [
         "user",
@@ -273,15 +280,17 @@
       ],
       "highlightEdges": [
         "user--ingress",
-        "ingress--nw_clusterip",
+        "ingress--nw_ep",
+        "ingress--pod",
+        "pod--nw_clusterip",
         "nw_clusterip--kproxy",
         "kproxy--nw_ep",
         "kproxy--pod"
       ],
-      "terminal": "$ curl -i http://10.96.0.10:80/healthz\nHTTP/1.1 200 OK\nContent-Type: application/json\n{\"status\":\"ok\",\"backend\":\"api-2\"}",
+      "terminal": "$ curl -i http://10.96.42.15:80/healthz\nHTTP/1.1 200 OK\nContent-Type: application/json\n{\"status\":\"ok\",\"backend\":\"api-2\"}",
       "diff": [
         {
-          "field": "Ready / Endpoints",
+          "field": "Ready / EndpointSlice",
           "before": "3/3 · 0개",
           "after": "3/3 · 3개",
           "changed": true
@@ -293,31 +302,37 @@
           "changed": true
         }
       ],
-      "nextCheck": "상단 보기 모드에서 시뮬레이터를 열어 라벨 불일치·복구 루프를 직접 조작해 본다."
+      "nextCheck": "EndpointSlice 노드를 열어 kube-proxy(iptables·IPVS DNAT)와 conntrack 패킷 전달 구조(C4-01)를 확인한다."
     }
   ],
-  "analogy": "사내 내선 대표 번호(ClusterIP), 건물 모든 출입구의 공통 호출벨(NodePort), 외부 도로 진입 관제소(LoadBalancer) 순으로 접근 범위를 단계적으로 넓히는 구조와 같다.",
+  "analogy": "사내 내선 대표 번호, 건물 모든 출입구의 공통 호출벨, 외부 도로 진입 관제소 순으로 접근 범위를 단계적으로 넓히는 구조와 같다.",
   "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조다. 어느 경로로 들어오든 결국 EndpointSlice에 등록된 Ready Pod 목록과 kube-proxy의 DNAT 규칙이 살아 있어야 트래픽이 정상 도달한다.",
+  "quiz": {
+    "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생한다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은 무엇인가?",
+    "choices": [
+      "kubectl delete pod로 모든 Pod을 삭제한다. 컨테이너 프로세스가 이미 죽어 응답하지 않기 때문이다.",
+      "CoreDNS Deployment를 재시작한다. ClusterIP로 직접 curl을 보낼 때도 DNS 풀이가 필수이기 때문이다.",
+      "kubectl get endpointslices로 selector와 Pod 라벨 및 targetPort를 점검한다.",
+      "컨트롤 플레인의 etcd 스냅샷을 복원한다. Service 객체의 가상 IP 대역 정보가 손상되었기 때문이다."
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "오답이다. Pod이 이미 Ready 1/1로 정상 동작 중이므로 컨테이너 자체 장애가 아니며 무작정 재시작해도 연결 문제는 해결되지 않는다.",
+      "오답이다. DNS는 이름을 IP로 바꿀 때만 쓰이며 ClusterIP 숫자로 직접 curl 요청을 보낼 때는 CoreDNS를 거치지 않는다.",
+      "정답이다. Ready Pod이 있는데 ClusterIP 접속만 거부되면 selector 불일치나 포트 설정 오류로 EndpointSlice가 비어 있을 가능성이 높다.",
+      "오답이다. 단일 Service의 연결 실패 때문에 클러스터 전체 상태를 되돌리는 etcd 스냅샷 복원을 실행하는 것은 매우 위험하고 부적절하다."
+    ]
+  },
   "relatedViews": [
     {
-      "mapId": "C4-01",
-      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "mapId": "C2-05",
+      "label": "클러스터 네트워킹 구성",
       "kind": "graph"
     },
     {
-      "mapId": "DYN-05",
-      "label": "외부 요청이 Pod에 도달하는 순서",
-      "kind": "sequence"
+      "mapId": "C4-01",
+      "label": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
+      "kind": "graph"
     }
-  ],
-  "quiz": {
-    "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생한다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은?",
-    "choices": [
-      "kubectl delete pod로 모든 Pod을 재시작한다. 컨테이너 프로세스가 죽었기 때문이다.",
-      "kubectl get endpointslices(또는 endpoints)를 확인한다. Service의 selector와 Pod 라벨이 일치하지 않거나 targetPort가 틀렸을 가능성이 가장 높다.",
-      "CoreDNS Deployment를 재시작한다. ClusterIP로 직접 curl할 때도 DNS가 필수이기 때문이다.",
-      "컨트롤 플레인의 etcd 스냅샷을 복원한다."
-    ],
-    "answer": 1
-  }
+  ]
 }

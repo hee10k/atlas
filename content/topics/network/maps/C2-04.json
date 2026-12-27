@@ -6,7 +6,7 @@
   "order": 5,
   "question": "TCP는 어떻게 신뢰성을 보장하고, 지연이나 패킷 손실이 생길 때 전송 속도를 조절하나요?",
   "summary": "애플리케이션 소켓은 짧은 비연결 질의(UDP)와 신뢰성 스트림(TCP) 중 하나를 고르며, TCP는 rwnd와 cwnd로 전송량을 조절하고 중복 ACK 3회로 빠른 재전송을 수행한다.",
-  "analogy": "수신 확인이 꼭 필요한 등기 택배(TCP)와 빠르지만 확인 없는 엽서(UDP) 중 용도에 맞게 고르고, 등기 택배는 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 출하 속도를 실시간 조절한다.",
+  "analogy": "수신 확인이 꼭 필요한 등기 택배와 빠르지만 확인 없는 엽서 중 용도에 맞게 고르고, 등기 택배는 창고 여유와 도로 정체에 맞춰 출하 속도를 실시간 조절한다.",
   "detail": "L4 전송 계층은 16비트 포트 번호로 호스트 내 프로세스를 식별하며, 비연결·초저지연 데이터그램(UDP)과 순서·신뢰성을 보장하는 바이트 스트림(TCP)을 제공한다. TCP는 수신 측 버퍼 여유(rwnd)와 망 혼잡 추정치(cwnd) 중 작은 값으로 전송량을 제한하고, 중복 ACK 3회 수신 시 타임아웃을 기다리지 않고 즉시 재전송한다.",
   "diagram": {
     "kind": "graph",
@@ -37,12 +37,12 @@
       "highlightNodes": ["app_socket", "tcp_core", "cc_engine", "nic_queue"],
       "highlightEdges": ["app_socket--tcp_core", "tcp_core--cc_engine", "cc_engine--nic_queue"],
       "terminal": "$ ss -ti dst 203.0.113.20:443\nState  Recv-Q Send-Q Local:Port          Peer:Port\nESTAB  0      0      192.168.1.10:52340  203.0.113.20:443\n  cubic wscale:7,7 rto:212 rtt:11.4/2.1 mss:1448 cwnd:18 bytes_acked:48210",
-      "nextCheck": "흐름·혼잡 제어 노드를 더블클릭해 3-Way Handshake와 Fast Retransmit 시퀀스를 본다."
+      "nextCheck": "흐름·혼잡 제어 노드를 더블클릭해 3-Way Handshake와 Fast Retransmit 시퀀스(DYN-03)를 본다."
     },
     {
       "id": "net-c2-04-retrans",
-      "label": "패킷 손실 · cwnd 축소",
-      "summary": "중간 세그먼트 유실로 Fast Retransmit이 연속 발생해 cwnd가 18에서 4로 급감하고 속도가 떨어졌다.",
+      "label": "세그먼트 손실 · cwnd 축소",
+      "summary": "중간 세그먼트 유실로 재전송이 연속 발생해 CUBIC 혼잡 제어가 cwnd를 18에서 4로 줄이며 송신 속도가 떨어졌다.",
       "statusStrip": "경고: 손실 감지 · retrans:0/14 · cwnd:4",
       "highlightNodes": ["app_socket", "tcp_core"],
       "highlightEdges": ["app_socket--tcp_core", "tcp_core--cc_engine"],
@@ -59,11 +59,17 @@
   "quiz": {
     "question": "`ss -ti` 출력에서 `retrans`가 계속 늘고 `cwnd`가 18에서 4로 급감했다면, TCP 전송 계층에서 어떤 일이 벌어지고 있는 건가요?",
     "choices": [
-      "DNS 캐시가 만료되어 도메인을 다시 조회하는 중이다",
-      "중간 네트워크 패킷 손실을 감지해 재전송을 수행하고 혼잡 붕괴를 막기 위해 송신 한도(cwnd)를 줄인 상태다",
-      "TLS 인증서가 만료되어 암호화 속도를 낮춘 상태다",
-      "UDP로 자동 전환되어 핸드셰이크를 생략한 상태다"
+      "로컬 스텁 리졸버의 DNS 캐시 TTL이 만료되어 권한 네임서버에 도메인 IP를 다시 조회하는 중이다",
+      "TLS 1.3 세션키가 만료되어 리버스 프록시와 암호화 스위트를 재협상하느라 전송 속도를 낮춘 상태다",
+      "중간 망 손실을 감지해 재전송하면서 혼잡 붕괴를 막으려 cwnd를 줄인 상태다",
+      "커널이 TCP 지연이 크다고 판단해 기존 소켓을 UDP 데이터그램 모드로 자동 전환한 상태다"
     ],
-    "answer": 1
+    "answer": 2,
+    "choiceExplanations": [
+      "DNS 캐시 만료는 연결 수립 전 도메인 조회 단계이며 이미 ESTABLISHED된 TCP 소켓의 `retrans`/`cwnd`와 무관하다.",
+      "TLS 키 갱신은 L7/보안 계층 동작이며 L4 TCP 재전송 횟수(`retrans`)를 증가시키지 않는다.",
+      "정답이다. 손실 기반 혼잡 제어(CUBIC 등)는 세그먼트 손실을 망 혼잡 신호로 보고 재전송과 함께 `cwnd`를 축소한다.",
+      "커널은 활성 TCP 연결을 UDP로 자동 전환하지 않는다."
+    ]
   }
 }

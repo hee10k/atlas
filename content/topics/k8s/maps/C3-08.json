@@ -40,7 +40,7 @@
         "id": "nw_dns",
         "x": 2,
         "y": 1,
-        "portal": "DYN-05"
+        "portal": "C2-05"
       },
       {
         "id": "apiserver",
@@ -68,13 +68,11 @@
     "edges": [
       {
         "from": "kubelet",
-        "to": "nw_resolv",
-        "kind": "admin"
+        "to": "nw_resolv"
       },
       {
         "from": "nw_resolv",
-        "to": "pod",
-        "kind": "admin"
+        "to": "pod"
       },
       {
         "from": "pod",
@@ -90,8 +88,7 @@
       },
       {
         "from": "nw_dns",
-        "to": "apiserver",
-        "kind": "data"
+        "to": "apiserver"
       },
       {
         "from": "nw_dns",
@@ -99,30 +96,16 @@
       },
       {
         "from": "nw_dnszone",
-        "to": "nw_dnsrecord",
-        "kind": "data"
+        "to": "nw_dnsrecord"
       },
       {
         "from": "nw_dnsrecord",
-        "to": "nw_dns",
-        "kind": "data"
+        "to": "nw_dns"
       }
     ]
   },
-  "analogy": "직원 전화기의 단축 번호 설정(/etc/resolv.conf)이 사내 안내 대표 번호(kube-dns Service)를 가리키고, 안내 센터(CoreDNS)가 사내 번호는 직접 답하고 외부 번호는 114(업스트림 DNS)에 묻는 구조와 같다.",
+  "analogy": "직원 전화기의 단축 번호 설정이 사내 안내 대표 번호를 가리키고, 안내 센터가 사내 번호는 직접 답하고 외부 번호는 외부 안내 기관에 묻는 구조와 같다.",
   "detail": "Pod이 짧은 Service 이름으로 호출하면 /etc/resolv.conf의 search 도메인과 ndots 설정에 따라 FQDN이 완성되어 kube-dns Service ClusterIP로 질의된다. CoreDNS는 API 서버에서 Watch한 Service·EndpointSlice 레코드로 즉시 응답하고 외부 도메인은 업스트림 DNS로 포워딩한다.",
-  "relatedViews": [
-    {
-      "mapId": "DYN-05",
-      "label": "외부 요청이 Pod에 도달하는 순서",
-      "kind": "sequence"
-    },
-    {
-      "mapId": "C4-01",
-      "label": "kube-proxy DNAT · EndpointSlice 상세",
-      "kind": "graph"
-    }
-  ],
   "question": "Pod이 짧은 Service 이름으로 호출할 때 /etc/resolv.conf, kube-dns Service, CoreDNS는 어떻게 도메인을 완성하고 풀이하나요?",
   "evidence": [
     {
@@ -196,13 +179,26 @@
     }
   ],
   "quiz": {
-    "question": "Pod 내부 /etc/resolv.conf의 기본 설정인 'options ndots:5' 때문에 외부 도메인(예: api.example.com) 호출 시 불필요한 DNS 질의가 늘어나는 이유와 해결책은?",
+    "question": "Pod 내부 /etc/resolv.conf의 기본 설정인 'options ndots:5' 때문에 외부 도메인(api.example.com) 호출 시 불필요한 DNS 질의가 늘어나는 이유와 해결책으로 옳은 것은 무엇인가?",
     "choices": [
-      "점이 5개 미만인 이름은 search 도메인(svc.cluster.local 등)을 차례로 붙여 먼저 조회하므로, 외부 도메인 끝에 점(.)을 붙인 FQDN(api.example.com.)을 쓰거나 dnsConfig에서 ndots 값을 낮춘다.",
-      "ndots:5는 CoreDNS가 최대 5개의 Service만 캐시한다는 뜻이므로 CoreDNS replicas를 늘려야 한다.",
-      "ndots:5는 TCP DNS를 강제하므로 UDP 53 포트를 차단해야 해결된다.",
-      "ndots:5는 IPv6 주소만 반환하므로 IPv4를 비활성화해야 한다."
+      "CoreDNS가 캐시하는 내부 Service 개수가 5개로 제한되므로 CoreDNS replicas를 늘려 해결한다.",
+      "점이 5개 미만이면 search 도메인을 먼저 붙여 조회하므로 끝 점(.)을 쓰거나 ndots 값을 낮춘다.",
+      "ndots:5는 UDP 대신 TCP DNS 질의만 강제하므로 CoreDNS의 UDP 53번 포트를 열어 해결한다.",
+      "ndots:5는 IPv6 주소 질의를 먼저 시도해 지연되므로 dnsConfig에서 IPv4 전용 모드를 켠다."
     ],
-    "answer": 0
-  }
+    "answer": 1,
+    "choiceExplanations": [
+      "오답이다. ndots는 캐시할 Service 개수 제한이 아니라 도메인 이름 안의 점(.) 개수 기준을 뜻하는 리졸버 옵션이다.",
+      "정답이다. 점이 5개 미만이면 search 접미사를 차례로 붙여 먼저 조회하므로, 외부 FQDN 끝에 점을 찍거나 ndots를 낮춰 질의를 줄인다.",
+      "오답이다. ndots 설정은 전송 프로토콜(UDP·TCP) 선택과 무관하며 search 도메인 결합 순서를 결정한다.",
+      "오답이다. ndots는 IPv4·IPv6 주소 패밀리 우선순위를 바꾸는 옵션이 아니다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-05",
+      "label": "클러스터 네트워킹 구성",
+      "kind": "graph"
+    }
+  ]
 }

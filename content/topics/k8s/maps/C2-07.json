@@ -73,67 +73,55 @@
     "edges": [
       {
         "from": "operator",
-        "to": "st_pvc",
-        "kind": "admin"
+        "to": "st_pvc"
       },
       {
         "from": "apiserver",
-        "to": "st_pvc",
-        "kind": "data"
+        "to": "st_pvc"
       },
       {
         "from": "st_pvc",
-        "to": "st_pv",
-        "kind": "request"
+        "to": "st_pv"
       },
       {
         "from": "st_pv",
-        "to": "st_backend",
-        "kind": "data"
+        "to": "st_backend"
       },
       {
         "from": "st_pvc",
-        "to": "st_sc",
-        "kind": "request"
+        "to": "st_sc"
       },
       {
         "from": "st_sc",
-        "to": "st_csi",
-        "kind": "admin"
+        "to": "st_csi"
       },
       {
         "from": "st_csi",
-        "to": "st_backend",
-        "kind": "admin"
+        "to": "st_backend"
       },
       {
         "from": "st_csi",
-        "to": "st_pv",
-        "kind": "admin"
+        "to": "st_pv"
       },
       {
         "from": "st_vol",
-        "to": "st_pvc",
-        "kind": "request"
+        "to": "st_pvc"
       },
       {
         "from": "pod",
-        "to": "st_vol",
-        "kind": "request"
+        "to": "st_vol"
       },
       {
         "from": "kubelet",
-        "to": "st_vol",
-        "kind": "admin"
+        "to": "st_vol"
       },
       {
         "from": "scheduler",
-        "to": "pod",
-        "kind": "admin"
+        "to": "pod"
       }
     ]
   },
-  "question": "Pod가 다시 만들어져도 데이터가 사라지지 않게 하려면 PVC·PV·CSI가 어떻게 연결되나요?",
+  "question": "Pod이 다시 만들어져도 데이터가 사라지지 않게 하려면 PVC·PV·CSI가 어떻게 연결되나요?",
   "evidence": [
     {
       "id": "st-bound",
@@ -171,11 +159,14 @@
       "highlightNodes": [
         "operator",
         "st_pvc",
+        "st_vol",
         "pod"
       ],
       "highlightEdges": [
         "operator--st_pvc",
-        "pod--st_vol"
+        "st_pvc--st_sc",
+        "pod--st_vol",
+        "st_vol--st_pvc"
       ],
       "faultNodes": [
         "st_sc"
@@ -201,16 +192,29 @@
       "nextCheck": "kubectl get sc로 클러스터에 등록된 StorageClass 이름을 대조한다."
     }
   ],
-  "analogy": "부서가 필요한 면적만 신청서(PVC)에 적으면, 표준 카탈로그(StorageClass)에 따라 물류 대행사(CSI)가 외부 창고(스토리지 시스템)를 계약해 대장(PV)에 등록하고 사무실에 연결해 주는 구조와 같다.",
+  "analogy": "부서가 필요한 면적만 신청서에 적으면, 표준 카탈로그에 따라 물류 대행사가 외부 창고를 계약해 자산 대장에 등록하고 사무실에 연결해 주는 구조와 같다.",
   "detail": "앱 개발자는 스토리지 벤더 구현을 몰라도 PVC로 용량과 접근 모드만 선언하면 된다. StorageClass와 CSI 드라이버가 동적 프로비저닝과 노드 연결·마운트를 자동화하며, volumeBindingMode: WaitForFirstConsumer를 쓰면 Pod의 가용 영역(AZ)에 맞춰 안전하게 볼륨이 생성된다.",
   "quiz": {
-    "question": "멀티 AZ 클러스터에서 새 PVC와 Pod을 함께 배포했는데, 볼륨은 zone-a에 생성되고 Pod은 zone-b에 스케줄되면서 마운트에 실패했다. 이를 근본적으로 예방하는 StorageClass 설정은?",
+    "question": "멀티 AZ 클러스터에서 새 PVC와 Pod을 함께 배포했는데, 볼륨은 zone-a에 생성되고 Pod은 zone-b에 스케줄되면서 마운트에 실패했다. 이를 근본적으로 예방하는 StorageClass 설정은 무엇인가?",
     "choices": [
-      "reclaimPolicy를 Retain으로 변경한다.",
-      "allowVolumeExpansion을 false로 설정한다.",
-      "volumeBindingMode를 WaitForFirstConsumer로 설정해 Pod이 배치될 노드의 AZ가 확정된 뒤 볼륨을 프로비저닝한다.",
-      "PVC의 accessModes를 ReadOnlyMany로 바꾼다."
+      "reclaimPolicy 필드를 Retain으로 변경해 볼륨이 다른 AZ에서 삭제되지 않게 보호한다.",
+      "allowVolumeExpansion 필드를 false로 설정해 동적 볼륨 크기 변경을 사전에 차단한다.",
+      "PVC의 accessModes를 ReadOnlyMany로 바꿔 여러 AZ의 노드가 동시에 쓰도록 허용한다.",
+      "volumeBindingMode를 WaitForFirstConsumer로 바꿔 Pod 배정 후 생성한다."
     ],
-    "answer": 2
-  }
+    "answer": 3,
+    "choiceExplanations": [
+      "오답이다. reclaimPolicy는 PVC 삭제 이후 PV를 보존할지 삭제할지 결정하는 옵션이며 생성 시점의 AZ 일치와는 무관하다.",
+      "오답이다. allowVolumeExpansion은 볼륨 용량 확장 허용 여부를 제어하므로 프로비저닝 위치 불일치를 해결하지 못한다.",
+      "오답이다. ReadOnlyMany는 읽기 전용 다중 접근 모드이므로 쓰기가 필요한 일반 볼륨의 AZ 불일치 해결책이 아니다.",
+      "정답이다. WaitForFirstConsumer를 지정하면 스케줄러가 Pod의 노드를 확정한 뒤 그 노드와 같은 AZ에 볼륨을 생성해 마운트 실패를 막는다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-09",
+      "label": "CSI 드라이버의 내부 구성",
+      "kind": "graph"
+    }
+  ]
 }

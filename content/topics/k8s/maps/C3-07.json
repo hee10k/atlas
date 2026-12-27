@@ -76,48 +76,39 @@
       },
       {
         "from": "nw_ingress",
-        "to": "nw_ingctl",
-        "kind": "data"
+        "to": "nw_ingctl"
       },
       {
         "from": "nw_ingclass",
-        "to": "nw_ingctl",
-        "kind": "admin"
+        "to": "nw_ingctl"
       },
       {
         "from": "nw_tlssecret",
-        "to": "nw_ingctl",
-        "kind": "data"
+        "to": "nw_ingctl"
       },
       {
         "from": "nw_ingctl",
-        "to": "apiserver",
-        "kind": "admin"
+        "to": "apiserver"
       },
       {
         "from": "nw_ingctl",
-        "to": "nw_ingconf",
-        "kind": "admin"
+        "to": "nw_ingconf"
       },
       {
         "from": "nw_ingconf",
-        "to": "nw_proxy",
-        "kind": "admin"
+        "to": "nw_proxy"
       },
       {
         "from": "nw_ingctl",
-        "to": "nw_svc",
-        "kind": "data"
+        "to": "nw_svc"
       },
       {
         "from": "nw_svc",
-        "to": "nw_ep",
-        "kind": "data"
+        "to": "nw_ep"
       },
       {
         "from": "nw_ep",
-        "to": "pod",
-        "kind": "data"
+        "to": "pod"
       },
       {
         "from": "nw_proxy",
@@ -166,7 +157,9 @@
       ],
       "highlightEdges": [
         "user--nw_proxy",
-        "nw_svc--nw_ep"
+        "nw_proxy--pod",
+        "nw_svc--nw_ep",
+        "nw_ep--pod"
       ],
       "faultNodes": [
         "nw_ep",
@@ -194,8 +187,24 @@
       "nextCheck": "C2-06 지도에서 Service selector와 Pod 라벨 불일치 여부를 대조한다."
     }
   ],
-  "analogy": "안내 규칙표(Ingress)와 인증서(TLS Secret)를 읽어 매뉴얼(라우팅 설정)을 갱신하는 지원팀(컨트롤러 코어)과, 그 매뉴얼대로 손님을 부서로 직접 안내하는 로비 직원(리버스 프록시)의 분업과 같다.",
+  "analogy": "안내 규칙표와 보안 문서를 읽어 매뉴얼을 갱신하는 지원팀과, 그 매뉴얼대로 손님을 담당 부서 자리로 직접 안내하는 로비 직원의 분업과 같다.",
   "detail": "ingress-nginx 같은 Ingress 컨트롤러는 제어부(컨트롤러 코어)와 데이터부(NGINX/Envoy 프록시)로 나뉜다. 제어부가 API 서버에서 Ingress·Service·EndpointSlice·TLS Secret을 감시해 업스트림 Pod IP 목록을 갱신하면, 프록시가 HTTPS를 종단하고 kube-proxy를 생략해 Pod IP로 직접 전달한다.",
+  "quiz": {
+    "question": "Ingress 리소스를 새로 생성했는데도 ingress-nginx 컨트롤러가 라우팅 규칙에 전혀 반영하지 않고 404만 반환한다. 가장 먼저 점검해야 할 필드는 무엇인가?",
+    "choices": [
+      "Ingress의 spec.ingressClassName이 설치된 컨트롤러의 클래스 이름과 일치하는지 여부",
+      "백엔드 앱 Pod 명세에 선언된 terminationGracePeriodSeconds 종료 유예 시간 값",
+      "클러스터 기본 StorageClass에 지정된 reclaimPolicy 볼륨 회수 정책 설정 값",
+      "앱 ServiceAccount의 automountServiceAccountToken 자동 토큰 마운트 여부"
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "정답이다. ingressClassName이 컨트롤러가 감시하는 IngressClass와 다르면 규칙이 무시되므로 가장 먼저 확인해야 한다.",
+      "오답이다. terminationGracePeriodSeconds는 Pod 종료 시 유예 시간을 정하는 필드이며 Ingress 라우팅 반영과는 무관하다.",
+      "오답이다. StorageClass의 reclaimPolicy는 영구 볼륨 삭제 정책으로 HTTP 라우팅 규칙 등록 여부와 아무 관련이 없다.",
+      "오답이다. automountServiceAccountToken은 Pod 내부에 API 토큰을 넣을지 정하는 보안 설정이며 Ingress 감시와 무관하다."
+    ]
+  },
   "relatedViews": [
     {
       "mapId": "DYN-05",
@@ -204,18 +213,8 @@
     },
     {
       "mapId": "C4-01",
-      "label": "kube-proxy DNAT · EndpointSlice 상세",
+      "label": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
       "kind": "graph"
     }
-  ],
-  "quiz": {
-    "question": "Ingress 리소스를 새로 생성했는데도 ingress-nginx 컨트롤러가 라우팅 규칙에 전혀 반영하지 않고 404만 반환한다. 가장 먼저 점검해야 할 필드는?",
-    "choices": [
-      "Pod의 terminationGracePeriodSeconds",
-      "Ingress의 spec.ingressClassName이 클러스터에 설치된 Ingress 컨트롤러의 IngressClass 이름과 일치하는지 여부",
-      "StorageClass의 reclaimPolicy",
-      "ServiceAccount의 automountServiceAccountToken"
-    ],
-    "answer": 1
-  }
+  ]
 }

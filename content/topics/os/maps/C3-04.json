@@ -6,8 +6,9 @@
   "order": 11,
   "question": "프로세스가 정수 FD 3번을 읽을 때 커널 안에서는 어떤 객체 사슬을 타나요?",
   "summary": "프로세스의 정수 FD는 열린 세션(struct file)의 현재 오프셋을 가리키고, 경로 캐시(dentry)와 메타데이터(inode)를 거쳐 XArray 페이지 캐시와 bio/blk-mq 블록 요청으로 이어진다.",
-  "analogy": "외투 보관 번호표(FD) -> 보관 전표(struct file) -> 위치 안내표(dentry) -> 물건 원부(inode) -> 임시 선반(페이지 캐시) -> 출고 트럭(bio · blk-mq)으로 이어지는 6단계 사슬이다.",
-  "detail": "파일 이름은 dentry에만 존재하고 실제 데이터 블록 위치는 inode에 있다. 같은 파일을 두 프로세스가 열면 struct file은 따로 생기지만 dentry, inode, XArray 페이지 캐시는 공유되어 읽기 캐시 효율이 극대화된다.",
+  "analogy": "외투 보관 번호표 -> 보관 전표 -> 위치 안내표 -> 물건 원부 -> 임시 선반 -> 출고 트럭으로 이어지는 6단계 사슬이다.",
+  "detail": "파일 이름은 dentry에만 존재하고 실제 데이터 블록 위치는 inode에 있다. 같은 파일을 두 프로세스가 open()하면 struct file은 따로 생기지만 dentry, inode, XArray 페이지 캐시는 공유되어 읽기 캐시 효율이 극대화된다.",
+  "deepNote": "fork()나 dup2()는 새 struct file을 만들지 않고 기존 struct file의 참조 카운트(f_count)만 늘려 파일 오프셋(f_pos)을 공유하며, execve 시 자동 닫힘은 FD 테이블의 O_CLOEXEC 플래그가 제어한다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -38,21 +39,21 @@
       "statusStrip": "상태: 정상 · FD 4 -> pos 4096 -> inode 8124",
       "highlightNodes": ["fd_table", "open_file", "dentry_cache", "inode_obj", "pc_radix"],
       "highlightEdges": ["fd_table--open_file", "open_file--dentry_cache", "dentry_cache--inode_obj", "inode_obj--pc_radix"],
-      "terminal": "$ ls -l /proc/1920/fd/4\nlrwx------ 1 root root 64 Dec 26 14:10 /proc/1920/fd/4 -> /var/log/app.log\n$ cat /proc/1920/fdinfo/4 | head -n 3\npos:\t4096\nflags:\t0102001\nmnt_id:\t28\n$ stat -c 'inode=%i links=%h size=%s' /var/log/app.log\ninode=8124 links=1 size=4096",
+      "terminal": "$ ls -l /proc/1920/fd/4\nlrwx------ 1 root root 64 Dec 26 14:10 /proc/1920/fd/4 -> /var/log/app.log\n$ cat /proc/1920/fdinfo/4 | head -n 3\npos:\t4096\nflags:\t0102002\nmnt_id:\t28\n$ stat -c 'inode=%i links=%h size=%s' /var/log/app.log\ninode=8124 links=1 size=4096",
       "nextCheck": "bio · blk-mq 노드를 더블클릭해 NVMe 다중 큐와 DMA 완료 경로(C4-02)를 확인한다."
     },
     {
       "id": "os-c3-04-dirty-throttle",
       "label": "Dirty 한도 초과 writeback 스로틀",
-      "summary": "XArray 페이지 캐시에 Dirty 페이지가 vm.dirty_ratio(20%)까지 쌓여 쓰기 호출 스레드가 balance_dirty_pages에서 강제 감속된다.",
-      "statusStrip": "상태: 쓰기 스로틀 · Dirty 3.1Gi · balance_dirty_pages 대기",
-      "highlightNodes": ["inode_obj", "pc_radix", "bio_req"],
+      "summary": "XArray 페이지 캐시에 Dirty 페이지가 3.05GiB(3194880kB, vm.dirty_ratio 20%)까지 쌓여 쓰기 호출 스레드가 balance_dirty_pages에서 강제 감속된다.",
+      "statusStrip": "상태: 쓰기 스로틀 · Dirty 3.05GiB · balance_dirty_pages 대기",
+      "highlightNodes": ["inode_obj"],
       "highlightEdges": ["inode_obj--pc_radix", "pc_radix--bio_req"],
       "faultNodes": ["pc_radix", "bio_req"],
-      "faultBadges": { "pc_radix": "Dirty 3.1Gi", "bio_req": "플러시 적체" },
-      "terminal": "$ grep -E 'Dirty|Writeback' /proc/meminfo\nDirty:           3194880 kB\nWriteback:        262144 kB\n$ ps -eo pid,stat,wchan:24,comm | grep balance\n 2410 D    balance_dirty_pages      bulk-loader",
+      "faultBadges": { "pc_radix": "Dirty 3.05GiB", "bio_req": "플러시 적체" },
+      "terminal": "$ grep -E 'Dirty|Writeback' /proc/meminfo\nDirty:           3194880 kB\nWriteback:        262144 kB\n$ ps -eLo pid,tid,stat,wchan:24,comm | grep balance\n 2410  2410 D    balance_dirty_pages      bulk-loader",
       "diff": [
-        { "field": "Dirty 페이지", "before": "96Mi", "after": "3.1Gi (dirty_ratio 도달)", "changed": true }
+        { "field": "Dirty 페이지", "before": "96MiB", "after": "3.05GiB (dirty_ratio 도달)", "changed": true }
       ],
       "nextCheck": "XArray 페이지 캐시 노드를 더블클릭해 write -> Dirty -> fsync 시퀀스(DYN-05)를 확인한다."
     }
@@ -60,11 +61,17 @@
   "quiz": {
     "question": "두 프로세스가 같은 경로의 파일을 각각 open()으로 열었을 때, 커널 내부 VFS 객체 중 프로세스마다 따로 생성되어 독립적인 읽기/쓰기 오프셋을 관리하는 구조체는 무엇인가요?",
     "choices": [
-      "inode (파일 크기와 데이터 블록 위치 메타데이터)",
-      "struct file (열린 파일 세션과 현재 파일 오프셋 pos)",
-      "XArray 페이지 캐시 (파일 내용 RAM 캐시)",
-      "dentry (경로 이름과 inode 매핑 캐시)"
+      "파일 크기·소유자 권한과 디스크 데이터 블록 위치를 보관하는 inode 메타데이터 객체",
+      "열린 파일 세션과 현재 파일 오프셋(pos)을 기록하는 struct file",
+      "파일 오프셋별 4KiB 데이터 블록과 Dirty 태그를 색인하는 XArray 페이지 캐시",
+      "문자열 디렉터리 경로 이름과 inode 번호의 매핑을 캐싱하는 dentry 객체"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "오답: inode는 파일 본체 하나당 커널에 한 개만 존재하며 두 프로세스가 공유한다.",
+      "정답: open() 호출마다 새 struct file(Open File Description)이 생성되어 각 프로세스의 독립적인 f_pos 오프셋과 열기 플래그를 유지한다.",
+      "오답: XArray 페이지 캐시는 inode에 매달려 있으므로 같은 파일을 연 여러 프로세스가 동일한 RAM 캐시를 공유한다.",
+      "오답: dentry는 디렉터리 경로 탐색 결과를 전역 캐시하는 객체이며 개별 프로세스의 오프셋을 저장하지 않는다."
+    ]
   }
 }

@@ -14,7 +14,7 @@
       {
         "id": "healthy",
         "label": "정상 여유",
-        "sublabel": "available > high",
+        "sublabel": "free > high",
         "tone": "initial",
         "x": 0,
         "y": 0,
@@ -182,6 +182,16 @@
         "example": "free -h (Swap free=0, Mem available 바닥)"
       },
       {
+        "id": "tr-direct-swap",
+        "from": "direct_reclaim",
+        "to": "swap_thrash",
+        "label": "익명 페이지 강제 스왑",
+        "tone": "fault",
+        "curve": 0.12,
+        "explanation": "Direct Reclaim에서도 클린 파일 캐시만으로 부족하고 스왑 장치가 활성화되어 있으면, 요청 스레드가 익명 페이지를 스왑 아웃해 공간 확보를 시도하다 스왑 스래싱으로 번진다.",
+        "example": "grep -E 'pgsteal_direct|pswpout' /proc/vmstat && vmstat 1 3"
+      },
+      {
         "id": "tr-direct-oom",
         "from": "direct_reclaim",
         "to": "oom_killer",
@@ -199,6 +209,16 @@
         "tone": "recovery",
         "explanation": "커널이 oom_score가 가장 높은 프로세스에 SIGKILL을 보내고 oom_reaper로 익명 메모리를 즉시 회수해 나머지 서비스와 커널을 생존시킨다.",
         "example": "dmesg -T | grep -E 'Killed process|oom_reaper'"
+      },
+      {
+        "id": "tr-reaped-healthy",
+        "from": "sigkill_reaped",
+        "to": "healthy",
+        "label": "대량 회수 · high 복귀",
+        "tone": "recovery",
+        "curve": 0.35,
+        "explanation": "oom_reaper가 희생 프로세스의 익명 물리 프레임을 Buddy 자유 리스트로 반환하면 Zone의 여유 메모리가 high 워터마크 위로 단숨에 회복되어 정상 여유 상태로 복귀한다.",
+        "example": "free -h && grep -A 5 'zone   Normal' /proc/zoneinfo"
       }
     ]
   },
@@ -225,14 +245,14 @@
     {
       "id": "os-st-02-direct-oom",
       "label": "Direct Reclaim · 스래싱 · OOM(137) 연쇄",
-      "summary": "익명 힙 누수로 available이 420Mi까지 붕괴하면서 Direct Reclaim과 스왑 스래싱이 발생하고, 결국 OOM Killer가 worker 프로세스를 SIGKILL(137)로 종료한다.",
+      "summary": "익명 힙 누수로 available이 120Mi까지 붕괴하면서 Direct Reclaim과 스왑 스래싱이 발생하고, 결국 OOM Killer가 worker 프로세스를 SIGKILL(137)로 종료한다.",
       "statusStrip": "상태: OOM Kill(137) · pgsteal_direct 64,120 · Swap 고갈 · SIGKILL",
-      "highlightNodes": ["direct_reclaim", "swap_thrash", "oom_killer", "sigkill_reaped"],
+      "highlightNodes": ["swap_thrash", "sigkill_reaped"],
       "faultNodes": ["direct_reclaim", "oom_killer"],
       "faultBadges": { "direct_reclaim": "p99 급등", "oom_killer": "Exit 137" },
-      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.4Gi        74Mi        24Mi       512Mi       420Mi\nSwap:         2.0Gi       2.0Gi          0B\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 3  8 2097148  75776  12288 512000 1840 2420    14 26  8 52\n$ dmesg -T | grep -i -E 'oom|killed process' | tail -n 3\n[16:40:12] worker invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0\n[16:40:12] Out of memory: Killed process 6420 (worker) total-vm:16824100kB, anon-rss:15082400kB, file-rss:1280kB\n[16:40:12] oom_reaper: reaped process 6420 (worker), now anon-rss:0kB, file-rss:0kB",
+      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.7Gi        64Mi        24Mi       240Mi       120Mi\nSwap:         2.0Gi       2.0Gi          0B\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 3  8 2097148  65536   8192 237568 1840 2420    14 26  8 52\n$ dmesg -T | grep -i -E 'oom|killed process' | tail -n 3\n[16:40:12] worker invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0\n[16:40:12] Out of memory: Killed process 6420 (worker) total-vm:16824100kB, anon-rss:15410200kB, file-rss:1280kB\n[16:40:12] oom_reaper: reaped process 6420 (worker), now anon-rss:0kB, file-rss:0kB",
       "diff": [
-        { "field": "MemAvailable / Swap free", "before": "9.4Gi / 2.0Gi", "after": "420Mi / 0B (고갈)", "changed": true },
+        { "field": "MemAvailable / Swap free", "before": "9.4Gi / 2.0Gi", "after": "120Mi / 0B (고갈)", "changed": true },
         { "field": "pgsteal_direct", "before": "0", "after": "64,120 (앱 직접 회수 정체)", "changed": true },
         { "field": "프로세스 종료", "before": "Running", "after": "SIGKILL (Exit 137 · oom_reaper 회수)", "changed": true }
       ],
@@ -242,11 +262,17 @@
   "quiz": {
     "question": "운영 Linux 서버에서 아직 OOM Kill은 발생하지 않았지만 API p99 지연이 갑자기 수 초로 튀었다. /proc/vmstat에서 pgsteal_direct가 급격히 증가하고 /proc/pressure/memory의 full 값이 올라갔다면 현재 어느 상태에 진입한 것인가요?",
     "choices": [
-      "페이지 캐시가 정상적으로 워밍업되는 cache_grow 상태",
-      "kswapd가 여유 페이지를 백그라운드에서 회수하는 kswapd_active 상태",
-      "여유 메모리가 min 워터마크 아래로 내려가 앱 스레드가 직접 회수에 말려든 Direct Reclaim 상태",
-      "oom_reaper가 이미 프로세스 페이지를 모두 반환한 SIGKILL 회수 완료 상태"
+      "남는 RAM에 클린 파일 캐시가 정상적으로 채워지는 페이지 캐시 활용 상태",
+      "free가 low 아래로 내려가 kswapd가 뒤에서 정리하는 백그라운드 회수 상태",
+      "min 미만으로 떨어져 앱이 직접 회수하는 Direct Reclaim 상태",
+      "oom_reaper가 희생 프로세스 메모리를 반환한 SIGKILL 회수 완료 상태"
     ],
-    "answer": 2
+    "answer": 2,
+    "choiceExplanations": [
+      "오답: 페이지 캐시 활용 단계에서는 available이 충분해 회수 정체(pgsteal_direct)나 메모리 PSI full이 올라가지 않는다.",
+      "오답: kswapd 백그라운드 회수는 비동기로 진행되므로 pgsteal_kswapd만 늘어나고 앱 지연과 pgsteal_direct는 0에 가깝다.",
+      "정답: 여유 메모리가 min 워터마크 아래로 내려가면 할당을 요청한 앱 스레드가 동기적으로 직접 회수에 진입해 pgsteal_direct와 PSI full이 치솟고 p99 지연이 급등한다.",
+      "오답: 아직 OOM Kill이 발생하지 않았다고 명시했으므로 SIGKILL 회수 완료 단계는 해당하지 않는다."
+    ]
   }
 }

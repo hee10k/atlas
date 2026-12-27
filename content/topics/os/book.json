@@ -4,14 +4,26 @@
     "part": "1장",
     "title": "권한 경계와 Linux 커널 5대 서브시스템",
     "question": "사용자 프로그램이 하드웨어 자원을 안전하게 나누어 쓰는 보호 경계는 어디에서 성립하며, 커널 내부는 어떤 축으로 나뉘는가?",
+    "learningObjectives": [
+      "Ring 3와 Ring 0 권한 분리 및 시스템 콜 게이트의 보호 원리를 설명할 수 있다.",
+      "Linux 커널 5대 서브시스템이 서로 어떻게 연결되어 장애가 전파되는지 지도로 파악할 수 있다.",
+      "높은 Load Average를 %us, %wa, r, b 네 지표로 분해해 CPU 병목과 I/O 정체를 구분할 수 있다."
+    ],
+    "prerequisites": [
+      "CPU, RAM, 디스크 등 컴퓨터 하드웨어 기본 구성 이해",
+      "Linux 셸에서 ps, top 같은 기본 명령을 실행해 본 경험"
+    ],
+    "durationMin": 15,
     "sections": [
       {
         "id": "sec-os-c1-01",
         "title": "Ring 3와 Ring 0의 권한 분리와 시스템 콜 경계",
-        "body": "운영체제를 이해하는 첫 출발점은 하드웨어가 강제하는 권한 경계입니다. 사용자 애플리케이션은 권한이 제한된 Ring 3에서 실행되므로 디스크 컨트롤러나 물리 메모리를 직접 건드릴 수 없으며, 커널 주소를 무단 참조하면 MMU가 즉시 SIGSEGV 예외로 차단합니다. 파일 읽기, 소켓 전송, 메모리 확장이 필요할 때에는 표준 라이브러리(glibc)를 거쳐 syscall 명령으로 Ring 0의 Linux 커널에 정식 요청을 보냅니다. 이제 권한 경계 안쪽으로 들어가 커널을 이루는 다섯 핵심 서브시스템을 살펴봅니다.",
+        "body": "운영체제를 이해하는 첫 출발점은 하드웨어가 강제하는 권한 경계입니다. 사용자 애플리케이션은 권한이 제한된 Ring 3에서 실행되므로 디스크 컨트롤러나 물리 메모리를 직접 건드릴 수 없으며, 커널 주소를 무단 참조하면 하드웨어 MMU가 페이지 폴트(#PF) 예외를 일으키고 커널이 이를 받아 SIGSEGV로 차단합니다. 파일 읽기, 소켓 전송, 메모리 확장이 필요할 때에는 표준 라이브러리(glibc)를 거쳐 syscall 명령으로 Ring 0의 Linux 커널에 정식 요청을 보냅니다. 이제 권한 경계 안쪽으로 들어가 커널을 이루는 다섯 핵심 서브시스템을 살펴봅니다.",
         "mapId": "C1-01",
         "focusNode": "linux_kernel",
-        "callout": "사용자 앱은 하드웨어를 직접 만지지 않으며, 파일 읽기나 소켓 전송 같은 모든 특권 요청은 시스템 콜 경계를 통과해 커널의 권한 검사를 거쳐야만 실행됩니다."
+        "callout": "사용자 앱은 하드웨어를 직접 만지지 않으며, 파일 읽기나 소켓 전송 같은 모든 특권 요청은 시스템 콜 경계를 통과해 커널의 권한 검사를 거쳐야만 실행됩니다.",
+        "predictQuestion": "일반 사용자 프로그램이 포인터로 커널 가상 주소(0xffff8880...)를 직접 읽으려 하면 하드웨어와 커널은 어떤 순서로 이를 막을까요?",
+        "predictHint": "PTE의 U/S=0 비트를 검사하는 주체(하드웨어 MMU)와, 그 예외를 받아 프로세스에 종료 신호를 보내는 주체(커널)를 분리해 생각해 보세요."
       },
       {
         "id": "sec-os-c2-01",
@@ -27,7 +39,9 @@
         "body": "실무 장애에서 가장 흔한 오진 중 하나는 Load Average가 코어 수의 몇 배로 치솟자마자 CPU가 모자란다고 단정하고 증설하는 것입니다. Linux의 Load Average는 실행 대기(R) 태스크뿐 아니라 디스크나 NFS 완료를 기다리며 잠든 인터럽트 불가 대기(D-상태) 태스크까지 함께 합산합니다. 따라서 %us는 낮은데 %wa가 치솟고 D-상태가 수십 개 쌓여 있다면 근본 병목은 CPU가 아니라 스토리지입니다. 이제 2장으로 넘어가 프로세스와 CPU 스케줄러의 내부 동작을 깊이 파고듭니다.",
         "mapId": "C2-01",
         "caseId": "os-c2-01-dstate",
-        "callout": "높은 Load Average를 마주했을 때는 반드시 top과 vmstat 1에서 %us, %wa, 실행 대기 r, D-상태 b 네 지표를 한 세트로 대조해 CPU와 I/O 병목을 먼저 가릅니다."
+        "callout": "높은 Load Average를 마주했을 때는 반드시 top과 vmstat 1에서 %us, %wa, 실행 대기 r, D-상태 b 네 지표를 한 세트로 대조해 CPU와 I/O 병목을 먼저 가릅니다.",
+        "predictQuestion": "4코어 서버의 Load Average가 20인데 CPU 사용률(%us)은 4%에 불과하다면, CPU를 증설해야 할까요?",
+        "predictHint": "Linux Load Average가 R(실행/대기) 외에 어떤 수면 상태를 추가로 합산하는지 떠올려 보세요."
       }
     ]
   },
@@ -36,6 +50,15 @@
     "part": "2장",
     "title": "프로세스·스레드 스케줄링과 상태 머신",
     "question": "수백 개의 프로세스와 스레드가 적은 CPU 코어를 공평하게 나누고, 상태 전이와 시스템 콜 왕복은 어떻게 이루어지는가?",
+    "learningObjectives": [
+      "Linux가 프로세스와 스레드를 task_struct와 mm_struct 공유 여부로 구분하는 원리를 설명할 수 있다.",
+      "S, D, TASK_KILLABLE, I, Z 상태의 차이와 Load Average·kill -9 반응 여부를 판별할 수 있다.",
+      "소량 read()/write() 반복 호출이 Ring 3 <-> Ring 0 왕복 비용으로 %sy를 키우는 이유를 설명할 수 있다."
+    ],
+    "prerequisites": [
+      "1장의 Ring 3 / Ring 0 권한 경계와 Load Average 기본 지표(r, b, %us, %wa)"
+    ],
+    "durationMin": 20,
     "sections": [
       {
         "id": "sec-os-c2-02",
@@ -51,7 +74,7 @@
         "body": "CPU 스케줄링의 개요에서 커널 내부 자료구조로 한 단계 내려가면, Linux는 프로세스와 스레드를 구분하지 않고 모두 동일한 task_struct 하나로 관리한다는 사실이 드러납니다. 각 task_struct는 주소 공간(mm_struct), 열린 파일(files_struct), 권한 자격(cred), 스케줄링 정보(sched_entity)를 포인터로 가리킵니다. 같은 프로세스의 스레드들은 mm_struct를 공유하므로 전환 시 CR3 페이지 테이블을 바꾸지 않아 훨씬 가볍습니다. 스케줄러는 EEVDF/CFS RB 트리에서 가상 실행 시간과 데드라인이 가장 앞선 태스크를 O(log N)에 뽑아 올립니다. 이제 태스크가 거치는 전체 상태 전이를 봅니다.",
         "mapId": "C3-01",
         "caseId": "os-c3-01-threads",
-        "callout": "ps -eLf나 /proc/<pid>/status의 Tgid와 Pid를 비교하면 스레드 공유 관계를 확인할 수 있고, 비자발적 전환(nonvoluntary_ctxt_switches) 급증으로 CPU 경합을 포착합니다."
+        "callout": "ps -eLf나 /proc/<pid>/task/<tid>/status의 Tgid와 Pid를 비교하면 스레드 공유 관계를 확인할 수 있고, 비자발적 전환(nonvoluntary_ctxt_switches) 급증으로 CPU 경합을 포착합니다."
       },
       {
         "id": "sec-os-st-01",
@@ -59,7 +82,9 @@
         "body": "task_struct 내부의 상태 필드는 NEW에서 출발해 R(실행/대기), S(인터럽트 가능 수면), D(인터럽트 불가 대기), T(정지), Z(좀비), X(완전 종료) 사이를 오갑니다. 운영 현장에서 가장 중요한 구분은 S와 D의 차이입니다. 소켓이나 락을 기다리는 S 상태는 Load Average에 포함되지 않고 kill -9에 즉시 응답하지만, 블록 I/O나 NFS 응답을 기다리는 D 상태는 시그널을 받지 못하며 Load 계산(R + D)에 합산됩니다. 한편 자식이 종료했는데 부모가 wait()로 회수하지 않으면 PID를 점유한 채 Z(좀비) 상태로 남습니다. 다음 절에서는 실행 중인 태스크가 커널로 진입하는 시스템 콜 왕복을 추적합니다.",
         "mapId": "ST-01",
         "caseId": "os-st-01-dstate",
-        "callout": "D-상태 프로세스는 kill -9로도 죽지 않으므로 무리하게 재시도하지 말고 ps -eo pid,stat,wchan과 iostat -xz 1로 하위 디스크나 NFS 정체 원인을 먼저 해결해야 합니다."
+        "callout": "D-상태 프로세스는 kill -9로도 죽지 않으므로 무리하게 재시도하지 말고 ps -eo pid,stat,wchan과 iostat -xz 1로 하위 디스크나 NFS 정체 원인을 먼저 해결해야 합니다.",
+        "predictQuestion": "좀비(Z) 프로세스 수백 개가 쌓여 있을 때 좀비 PID 자체에 kill -9를 보내면 정리될까요?",
+        "predictHint": "Z 상태는 이미 실행을 마친 상태입니다. 종료 코드를 수거(wait)할 책임이 누구에게 있는지 생각해 보세요."
       },
       {
         "id": "sec-os-dyn-01",
@@ -67,7 +92,9 @@
         "body": "프로세스 실행과 상태 전이를 이해했다면, 이제 사용자 공간의 read() 호출 한 번이 실제로 권한 경계를 넘나드는 시간순 시퀀스를 확인해 봅니다. 앱이 glibc 함수를 호출하면 라이브러리가 레지스터에 시스템 콜 번호와 인자를 채우고 syscall 명령을 실행합니다. CPU는 즉시 Ring 0으로 전환하고 커널의 시스템 콜 게이트가 sys_read를 호출해 VFS 읽기를 마친 뒤, 데이터를 사용자 버퍼로 복사하고 sysret으로 복귀합니다. 아주 짧은 바이트를 수백만 번 나눠 호출하면 이 왕복과 KPTI 전환 비용이 CPU의 %sy를 급격히 키웁니다. 이제 3장에서 멀티스레드 병행성과 동기화로 넘어갑니다.",
         "mapId": "DYN-01",
         "caseId": "os-dyn-01-ok",
-        "callout": "strace -c -T -p <PID>로 시스템 콜별 호출 횟수와 소요 시간을 집계하면, 과도한 소량 read/write로 %sy가 높아진 지점이나 EACCES 권한 오류를 즉시 잡아낼 수 있습니다."
+        "callout": "strace -c -T -p <PID>로 시스템 콜별 호출 횟수와 소요 시간을 집계하면, 과도한 소량 read/write로 %sy가 높아진 지점이나 EACCES 권한 오류를 즉시 잡아낼 수 있습니다.",
+        "predictQuestion": "1MiB 파일을 1바이트씩 100만 번 read()하는 것과 64KiB 버퍼로 16번 읽는 것은 총 데이터 크기가 같은데 왜 %sy가 크게 차이 날까요?",
+        "predictHint": "실제 바이트 복사 시간 외에 매 호출마다 반복되는 권한 전환과 레지스터·CR3 비용을 계산해 보세요."
       }
     ]
   },
@@ -76,6 +103,15 @@
     "part": "3장",
     "title": "병행성, 락과 Futex 동기화",
     "question": "멀티스레드가 공유 데이터를 안전하게 지키면서도 시스템 콜 오버헤드를 줄이는 원리와 교착 상태(Hang)의 발생 경로는 무엇인가?",
+    "learningObjectives": [
+      "Spinlock과 Futex의 선택 기준을 임계 구역 길이와 CPU 코어 수 관점에서 설명할 수 있다.",
+      "Futex의 비경합 빠른 경로(사용자 공간 CAS)와 경합 느린 경로(FUTEX_WAIT/WAKE)를 구분할 수 있다.",
+      "CPU가 0%에 가까운 Hang 상황에서 wchan, gdb, ThreadSanitizer, perf trace -e futex로 교착 원인을 추적할 수 있다."
+    ],
+    "prerequisites": [
+      "2장의 스레드 mm_struct 공유와 S/R 상태 전이 개념"
+    ],
+    "durationMin": 20,
     "sections": [
       {
         "id": "sec-os-c2-03",
@@ -99,7 +135,9 @@
         "body": "앞 절의 Futex가 왜 압도적으로 빠른지 내부 32비트 락 워드(0=해제, 1=점유, 2=경합)의 동작으로 확인해 봅니다. 비경합 상태라면 스레드는 사용자 공간에서 0을 1로 바꾸는 CAS 한 번만으로 임계 구역에 들어가므로 시스템 콜 비용이 0번입니다. 오직 락이 이미 점유 중일 때에만 값을 2로 바꾸고 FUTEX_WAIT 시스템 콜을 호출해 커널 해시 버킷과 futex_wait_queue에 들어가 수면합니다. 이때 커널은 잠재우기 직전 락 워드가 여전히 2인지 원자적으로 재검증해 깨움 유실(Lost Wakeup)을 원천 차단합니다. 다음 절에서 경합과 교착의 시간순 흐름을 추적합니다.",
         "mapId": "C4-01",
         "caseId": "os-c4-01-contended",
-        "callout": "perf trace -e futex -p <PID>에서 FUTEX_WAIT 호출과 대기 시간이 폭증한다면 락 경합이 심하다는 신호이므로, 임계 구역을 쪼개거나 샤딩 락(Striped Lock)으로 분산합니다."
+        "callout": "perf trace -e futex -p <PID>에서 FUTEX_WAIT 호출과 대기 시간이 폭증한다면 락 경합이 심하다는 신호이므로, 임계 구역을 쪼개거나 샤딩 락(Striped Lock)으로 분산합니다.",
+        "predictQuestion": "스레드 경합이 전혀 없는 상태에서 pthread_mutex_lock()을 100만 번 호출하면 시스템 콜은 대략 몇 번 발생할까요?",
+        "predictHint": "Futex의 32비트 락 워드가 0에서 1로 바뀌는 빠른 경로가 어느 권한 공간(Ring 3 vs Ring 0)에서 처리되는지 떠올려 보세요."
       },
       {
         "id": "sec-os-dyn-02",
@@ -107,7 +145,9 @@
         "body": "Futex 내부 구조를 실제 시간 흐름으로 이어 보면 정상 경합과 치명적 교착의 차이가 한눈에 드러납니다. 정상 경합에서는 후발 스레드가 CAS 실패 뒤 FUTEX_WAIT로 수면하더라도, 소유 스레드가 임계 구역을 마치고 FUTEX_WAKE를 호출하면 수십 마이크로초 만에 런큐로 복귀해 작업을 이어 갑니다. 반면 두 스레드가 서로 역순으로 두 락을 요청하면 어느 쪽도 FUTEX_WAKE를 부르지 못해 둘 다 영원히 S(futex_wait_queue) 상태에 고착됩니다. 모든 스레드가 전역 락 획득 순서(A -> B)를 지키면 순환 고리가 구조적으로 사라집니다. 이제 4장에서 가상 메모리 계층으로 이동합니다.",
         "mapId": "DYN-02",
         "caseId": "os-dyn-02-hang",
-        "callout": "ps -eo pid,tid,stat,wchan 출력에 여러 워커 스레드가 장시간 futex_wait_queue에 묶여 있다면 교착 상태 가능성이 높으므로, 전역 락 순서 규약이나 lockdep 검증을 적용합니다."
+        "callout": "ps -eo pid,tid,stat,wchan 출력에 여러 워커 스레드가 장시간 futex_wait_queue에 묶여 있다면 교착 상태 가능성이 높으므로, 전역 락 순서 규약과 사용자 공간 ThreadSanitizer(-fsanitize=thread)나 perf trace -e futex 검증을 적용합니다.",
+        "predictQuestion": "두 스레드가 뮤텍스 교착 상태에 빠져 서비스가 완전히 멈췄을 때, 커널의 lockdep을 켜면 사용자 공간 pthread 교착을 잡아낼 수 있을까요?",
+        "predictHint": "lockdep이 추적하는 락 대상이 커널 내부 락인지, 사용자 공간 메모리 위의 락인지 구분해 보세요."
       }
     ]
   },
@@ -116,6 +156,15 @@
     "part": "4장",
     "title": "가상 메모리, 4단계 페이지 테이블과 OOM 회수",
     "question": "프로세스마다 독립된 주소 공간은 어떻게 물리 RAM으로 변환되며, 메모리가 고갈될 때 커널은 어떤 순서로 대응하는가?",
+    "learningObjectives": [
+      "가상 주소 공간 세그먼트와 CR3 -> PGD -> PUD -> PMD -> PTE 4단계 변환 및 TLB 역할을 설명할 수 있다.",
+      "Minor/Major 페이지 폴트와 Copy-on-Write(CoW)가 RSS와 응답 지연에 미치는 차이를 구분할 수 있다.",
+      "free와 available의 차이를 이해하고, kswapd -> Direct Reclaim -> 스왑 스래싱 -> OOM Killer(137) 전이를 진단할 수 있다."
+    ],
+    "prerequisites": [
+      "1장의 MMU 보호 경계와 2장의 fork/clone 프로세스 생성 개념"
+    ],
+    "durationMin": 30,
     "sections": [
       {
         "id": "sec-os-c2-04",
@@ -123,7 +172,9 @@
         "body": "3장에서 스레드가 공유하는 주소 공간의 동기화를 다루었다면, 이제 그 주소 공간 자체가 물리 RAM과 어떻게 매핑되는지 살펴볼 차례입니다. 모든 프로세스는 독립된 가상 주소 공간을 가지며 페이지 테이블을 통해 실제 물리 프레임에 연결됩니다. Linux는 놀고 있는 물리 RAM을 디스크 읽기 속도를 높이는 파일 페이지 캐시(buff/cache)로 적극 활용합니다. 따라서 free -h에서 free 값이 240Mi로 줄어 보여도 available이 11.8Gi로 넉넉하다면 건강한 상태이며, 회수 불가능한 익명 RSS가 불어나 available이 바닥날 때만 진짜 메모리 위기가 시작됩니다. 다음 절에서 주소 변환과 커널 할당자 내부를 봅니다.",
         "mapId": "C2-04",
         "caseId": "os-c2-04-cache-ok",
-        "callout": "free -h를 볼 때 free 수치만 보고 놀라지 말고, 캐시 회수 가능량을 반영한 available과 /proc/meminfo의 AnonPages, MemAvailable을 일차 판단 지표로 삼아야 합니다."
+        "callout": "free -h를 볼 때 free 수치만 보고 놀라지 말고, 캐시 회수 가능량을 반영한 available과 /proc/meminfo의 AnonPages, MemAvailable을 일차 판단 지표로 삼아야 합니다.",
+        "predictQuestion": "16GiB RAM 서버에서 free가 240Mi인데 buff/cache가 10Gi, available이 9.8Gi입니다. 메모리 부족 경보를 울려야 할까요?",
+        "predictHint": "클린 파일 페이지 캐시는 새 익명 힙 메모리가 필요할 때 커널이 즉시 비울 수 있는 영역인지 생각해 보세요."
       },
       {
         "id": "sec-os-c3-03",
@@ -163,7 +214,9 @@
         "body": "앞 절의 회수 시퀀스를 워터마크 기준의 상태 머신으로 펼쳐 보면 메모리 장애가 어느 지점에서 악화되는지 정확히 짚어낼 수 있습니다. 정상 여유와 페이지 캐시 활용 구간에서는 free가 줄어도 available이 충분하므로 앱 지연이 전혀 없으며, 여유 프레임이 low 워터마크 아래로 내려가도 kswapd가 백그라운드에서 클린 캐시를 정리해 high 수위를 복구합니다. 그러나 할당 속도가 회수를 압도해 min 워터마크가 무너지면 앱 스레드가 직접 회수에 멈춰 서는 Direct Reclaim과 익명 페이지를 디스크로 밀고 당기는 Swap/IO 스래싱으로 번지고, 끝내 스왑까지 고갈되면 OOM Killer가 SIGKILL(137)과 oom_reaper로 페이지를 되찾아 시스템을 살립니다. 이제 5장에서 VFS와 NVMe 스토리지 계층으로 내려갑니다.",
         "mapId": "ST-02",
         "caseId": "os-st-02-direct-oom",
-        "callout": "free -h의 available, /proc/zoneinfo의 high·low·min 워터마크, vmstat의 si/so, /proc/vmstat의 pgsteal_direct를 함께 보면 OOM(137) 직전의 Direct Reclaim과 스래싱 징후를 조기에 잡을 수 있습니다."
+        "callout": "free -h의 available, /proc/zoneinfo의 high·low·min 워터마크, vmstat의 si/so, /proc/vmstat의 pgsteal_direct를 함께 보면 OOM(137) 직전의 Direct Reclaim과 스래싱 징후를 조기에 잡을 수 있습니다.",
+        "predictQuestion": "아직 OOM Kill이 발생하지 않았는데도 API p99 지연이 갑자기 수 초로 튀었습니다. /proc/vmstat의 어떤 카운터가 0에서 올라가기 시작했을까요?",
+        "predictHint": "kswapd가 감당 못 해 앱 스레드가 직접 회수에 투입되는 단계의 카운터 이름을 떠올려 보세요."
       }
     ]
   },
@@ -172,6 +225,15 @@
     "part": "5장",
     "title": "VFS, 페이지 캐시와 NVMe 블록 I/O 계층",
     "question": "파일 읽기·쓰기 요청은 VFS와 페이지 캐시를 거쳐 어떻게 NVMe 다중 큐와 디스크 저널에 안전하게 안착하는가?",
+    "learningObjectives": [
+      "FD 테이블 -> struct file -> dentry -> inode -> XArray 페이지 캐시 연결 사슬을 설명할 수 있다.",
+      "rm으로 삭제한 파일이 열려 있을 때 df와 du가 불일치하는 원인을 참조 카운트로 설명하고 lsof +L1으로 찾을 수 있다.",
+      "일반 버퍼드 write()와 fsync() 저널 커밋의 차이 및 blk-mq · NVMe SQ/CQ 병목 지표를 해석할 수 있다."
+    ],
+    "prerequisites": [
+      "4장의 RAM 페이지 캐시 개념과 2장의 D-상태(io_schedule, jbd2_log_wait_commit)"
+    ],
+    "durationMin": 20,
     "sections": [
       {
         "id": "sec-os-c2-05",
@@ -179,7 +241,9 @@
         "body": "4장에서 RAM 페이지 캐시가 메모리 여유와 직결된다는 점을 보았습니다. 이제 이 페이지 캐시가 실제 파일시스템과 디스크 사이에서 어떤 다리 역할을 하는지 살펴봅니다. 앱의 파일 요청은 먼저 가상 파일시스템(VFS)을 거쳐 ext4나 XFS 같은 구체적 파일시스템으로 연결됩니다. 일반 write()는 곧장 디스크에 쓰지 않고 페이지 캐시에 Dirty 표시만 남긴 채 빠르게 반환하며, 내구성이 필요할 때만 fsync()로 저널 커밋을 마칩니다. 한편 파일을 rm으로 지워도 프로세스가 FD를 계속 열어 두고 있으면 디스크 공간이 회수되지 않는 함정이 자주 발생합니다. 다음 절에서 VFS 내부 객체 사슬을 따라갑니다.",
         "mapId": "C2-05",
         "caseId": "os-c2-05-unlinked",
-        "callout": "df -h는 디스크 사용률이 100%인데 du -sh 합계는 한참 작다면, 즉시 lsof +L1으로 삭제된 뒤에도 FD가 열려 있는 프로세스를 찾아 재기동하거나 파일 핸들을 닫아야 합니다."
+        "callout": "df -h는 디스크 사용률이 100%인데 du -sh 합계는 한참 작다면, 즉시 lsof +L1으로 삭제된 뒤에도 FD가 열려 있는 프로세스를 찾아 재기동하거나 파일 핸들을 닫아야 합니다.",
+        "predictQuestion": "100GiB짜리 로그 파일을 rm으로 삭제했는데도 df -h 사용률이 전혀 줄어들지 않는 가장 흔한 이유는 무엇일까요?",
+        "predictHint": "디렉터리 엔트리(dentry)에서 이름을 지워도 커널이 inode와 데이터 블록 해제를 보류하는 조건을 생각해 보세요."
       },
       {
         "id": "sec-os-c3-04",
@@ -203,7 +267,9 @@
         "body": "VFS와 NVMe 블록 계층을 하나로 묶어 시간순 시퀀스로 보면 write()와 fsync()의 극명한 속도 차이가 이해됩니다. 일반 write()는 사용자 버퍼의 데이터를 RAM 페이지 캐시에 복사하고 Dirty 표시만 남긴 채 수 마이크로초 만에 반환하므로 처리량이 매우 높지만, 정전이 나면 아직 내려가지 않은 Dirty 데이터가 유실될 수 있습니다. 데이터베이스처럼 영속성이 필수인 워크로드는 fsync()를 호출해 Dirty 데이터 블록과 ext4 jbd2 저널 트랜잭션이 NVMe까지 완전히 커밋될 때까지 대기합니다. Dirty 페이지가 과도하게 쌓인 상태에서 fsync()가 겹치면 수백 밀리초 정체가 생깁니다. 이제 마지막 6장으로 넘어갑니다.",
         "mapId": "DYN-05",
         "caseId": "os-dyn-05-fsync-stall",
-        "callout": "데이터베이스 트랜잭션 지연이 간헐적으로 튄다면 vm.dirty_background_ratio와 vm.dirty_ratio를 낮춰 Dirty 페이지가 한꺼번에 밀리지 않고 부드럽게 플러시되도록 조정합니다."
+        "callout": "데이터베이스 트랜잭션 지연이 간헐적으로 튄다면 vm.dirty_background_ratio와 vm.dirty_ratio를 낮춰 Dirty 페이지가 한꺼번에 밀리지 않고 부드럽게 플러시되도록 조정합니다.",
+        "predictQuestion": "일반 write()는 수 마이크로초 만에 반환되는데, 정전 직후에 데이터가 사라질 수 있는 이유는 무엇일까요?",
+        "predictHint": "write()가 반환되는 시점에 데이터가 RAM 페이지 캐시에 있는지, NVMe 플래시 미디어까지 커밋되었는지 비교해 보세요."
       }
     ]
   },
@@ -212,6 +278,15 @@
     "part": "6장",
     "title": "I/O 다중화 epoll, 컨테이너 격리와 실전 장애 진단",
     "question": "현대 리눅스 서버는 수만 개의 동시 연결과 컨테이너 자원 격리를 어떻게 처리하며, 복합 장애는 어떤 순서로 추적하는가?",
+    "learningObjectives": [
+      "epoll의 RB 트리 등록 O(log N) 및 epoll_wait() 수거 O(k) 동작과 DMA 링·NET_RX softirq 분산을 설명할 수 있다.",
+      "Linux 컨테이너가 공유 호스트 커널 위의 Namespace, cgroup v2, OverlayFS, seccomp 조합임을 설명할 수 있다.",
+      "Load, D-상태, 메모리 누수, CPU 유휴 Hang 네 가지 장애를 4단계 표준 트리아지 순서로 진단할 수 있다."
+    ],
+    "prerequisites": [
+      "1장~5장의 프로세스, Futex, 가상 메모리, VFS·블록 I/O 핵심 개념"
+    ],
+    "durationMin": 25,
     "sections": [
       {
         "id": "sec-os-c2-06",
@@ -224,10 +299,12 @@
       {
         "id": "sec-os-c3-05",
         "title": "epoll Ready 리스트, DMA 링 버퍼, cgroup v2와 eBPF 프로브",
-        "body": "이벤트 I/O와 관측 허브 안쪽으로 들어가면 고성능 서버의 핵심 엔진이 보입니다. NIC가 패킷을 DMA 링 버퍼에 올리면 커널 인터럽트 콜백이 실제로 데이터가 준비된 소켓 FD만 골라 epoll의 Ready 리스트에 올려 줍니다. epoll은 감시 대상을 RB 트리로 관리해 수십만 연결이 등록되어도 이벤트 수거를 O(1)에 끝냅니다. 이 워커 프로세스는 namespace와 cgroup v2의 CPU, 메모리, I/O 경계 안에서 실행되며, eBPF 프로브가 커널 tracepoint와 kprobe에 안전하게 붙어 링 버퍼 드롭이나 스케줄링 지연을 실시간 집계합니다. 이제 컨테이너 격리 구성 요소를 집중적으로 살펴봅니다.",
+        "body": "이벤트 I/O와 관측 허브 안쪽으로 들어가면 고성능 서버의 핵심 엔진이 보입니다. NIC가 패킷을 DMA 링 버퍼에 올리면 커널 인터럽트 콜백이 실제로 데이터가 준비된 소켓 FD만 골라 epoll의 Ready 리스트에 올려 줍니다. epoll은 감시 대상을 RB 트리로 관리해 연결 등록·삭제가 O(log N)이며, 수십만 연결이 등록되어도 epoll_wait()은 준비된 k개 이벤트만 Ready 리스트에서 수거해 O(k)에 끝냅니다. 이 워커 프로세스는 namespace와 cgroup v2의 CPU, 메모리, I/O 경계 안에서 실행되며, eBPF 프로브가 커널 tracepoint와 kprobe에 안전하게 붙어 링 버퍼 드롭이나 스케줄링 지연을 실시간 집계합니다. 이제 컨테이너 격리 구성 요소를 집중적으로 살펴봅니다.",
         "mapId": "C3-05",
         "caseId": "os-c3-05-epoll-dma",
-        "callout": "네트워크 패킷 손실이 의심될 때에는 ethtool -S로 DMA 링 드롭을 확인하고, /proc/softirqs의 NET_RX 분포를 보며 RSS/RPS로 코어별 수신 처리를 고르게 분산합니다."
+        "callout": "네트워크 패킷 손실이 의심될 때에는 ethtool -S로 DMA 링 드롭을 확인하고, /proc/softirqs의 NET_RX 분포를 보며 RSS/RPS로 코어별 수신 처리를 고르게 분산합니다.",
+        "predictQuestion": "epoll에 10만 개의 소켓을 감시 등록해 두었을 때 3개 소켓에만 데이터가 도착했습니다. epoll_wait()의 시간 복잡도는 감시 수 N에 비례할까요?",
+        "predictHint": "epoll이 Ready 리스트(rdllist)에서 꺼내 오는 원소 개수가 N인지 k(준비된 이벤트 수)인지 확인해 보세요."
       },
       {
         "id": "sec-os-c3-06",
@@ -235,7 +312,9 @@
         "body": "앞 절에서 보았던 격리 계층을 컨테이너 관점으로 확대해 보면, Linux 컨테이너는 별도의 OS 커널을 띄우는 가상 머신이 아니라는 사실이 분명해집니다. 런타임(containerd와 runc)은 호스트 커널 위에서 clone()으로 PID, Net, Mount, UTS, IPC namespace를 새로 만들어 시야를 분리하고, OverlayFS로 읽기 전용 이미지 계층 위에 쓰기 계층을 겹쳐 마운트합니다. 이어 프로세스를 cgroup v2 계층에 편입해 CPU와 메모리 상한을 강제하고, seccomp와 Capabilities로 위험한 시스템 콜을 차단합니다. 다음 절에서 이 격리 계층을 위아래로 쌓아 해부도로 확인합니다.",
         "mapId": "C3-06",
         "caseId": "os-c3-06-oom",
-        "callout": "호스트 RAM이 수십 GiB 남아 있어도 컨테이너가 cgroup v2의 memory.max를 초과하면 단독 OOM Kill이 발생하므로, 앱 런타임의 힙 상한은 반드시 컨테이너 한도에 맞춰야 합니다."
+        "callout": "호스트 RAM이 수십 GiB 남아 있어도 컨테이너가 cgroup v2의 memory.max를 초과하면 단독 OOM Kill이 발생하므로, 앱 런타임의 힙 상한은 반드시 컨테이너 한도에 맞춰야 합니다.",
+        "predictQuestion": "호스트 서버에 여유 RAM이 11GiB나 남아 있는데 컨테이너가 ExitCode 137(OOMKilled)로 죽었습니다. 어떤 파일에서 원인을 확인해야 할까요?",
+        "predictHint": "호스트 전체 free가 아니라 해당 컨테이너를 감싸는 cgroup v2의 메모리 이벤트 기록 파일을 떠올려 보세요."
       },
       {
         "id": "sec-os-anat-02",

@@ -6,7 +6,7 @@
   "order": 36,
   "question": "클러스터에 들어온 API 요청과 Pod 트래픽, 컨테이너 프로세스는 인증·RBAC·어드미션·NetworkPolicy·커널 보안 경계를 어떤 층으로 통과하나요?",
   "summary": "API 인증(X.509·OIDC·SA 토큰)과 RBAC 인가부터 Admission 제어 파이프라인(Mutating·Validating·PSA), CNI 기반 NetworkPolicy 격리, 컨테이너 실행 경계(securityContext·Capabilities·Seccomp·Secret KMS 암호화)까지 Kubernetes의 심층 방어(Defense-in-Depth) 보안 구조를 4개 층으로 해부한다.",
-  "analogy": "외부 출입구 신분증과 권한 검사(인증·RBAC), 반입 물품 규정 심사대(Admission), 건물 층별 보안 출입문과 방화벽(NetworkPolicy), 개인 작업실의 안전 잠금장치와 금고 암호화(securityContext·Seccomp·KMS)가 겹겹이 보호하는 4중 보안 청사와 같다.",
+  "analogy": "정문 신분증과 권한 검사, 반입 물품 규정 심사대, 층별 보안 출입문과 방화벽, 개인 작업실 잠금장치와 금고 이중 밀봉이 겹겹이 보호하는 4중 보안 청사와 같다.",
   "detail": "Kubernetes 보안은 어느 한 계층의 설정만으로 완성되지 않는다. API 서버 입구에서 신원(AuthN)과 권한(RBAC)을 걸러내고, 쓰기 직전 Admission 파이프라인(Mutating·Validating·Pod Security Admission)으로 위험한 워크로드 정의를 차단하며, 실행 중에는 CNI가 강제하는 NetworkPolicy로 불필요한 동서(East-West)·외부 통신을 끊고, 리눅스 커널 수준에서 비루트 실행·Capabilities 제거·Seccomp·etcd KMS 암호화로 침해 피해를 최소화한다.",
   "diagram": {
     "kind": "anatomy",
@@ -215,28 +215,6 @@
       }
     ]
   },
-  "relatedViews": [
-    {
-      "mapId": "C3-11",
-      "label": "어드미션 컨트롤러의 내부 구성",
-      "kind": "graph"
-    },
-    {
-      "mapId": "DYN-09",
-      "label": "API 요청이 거치는 인증, 인가, 어드미션",
-      "kind": "sequence"
-    },
-    {
-      "mapId": "C2-09",
-      "label": "인증과 권한 부여 구성",
-      "kind": "graph"
-    },
-    {
-      "mapId": "ANAT-01",
-      "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
-      "kind": "anatomy"
-    }
-  ],
   "evidence": [
     {
       "id": "anat02-defense-ok",
@@ -281,15 +259,15 @@
       "terminal": "$ kubectl apply -n prod -f legacy-pod.yaml\nError from server (Forbidden): error when creating \"legacy-pod.yaml\": pods \"legacy\" is forbidden: violates PodSecurity \"restricted:latest\": allowPrivilegeEscalation != false, unrestricted capabilities, runAsNonRoot != true, seccompProfile\n\n$ kubectl exec -n prod api-1 -- nslookup db.prod.svc.cluster.local\n;; connection timed out; no servers could be reached",
       "diff": [
         {
-          "field": "securityContext",
-          "before": "runAsNonRoot 미지정 · drop ALL 누락",
-          "after": "runAsNonRoot: true · drop: [ALL] · RuntimeDefault",
+          "field": "securityContext (PSA 4요건)",
+          "before": "runAsNonRoot: true · allowPrivilegeEscalation: false · drop: [ALL] · RuntimeDefault",
+          "after": "필수 4요건 누락 (PSA restricted 거부)",
           "changed": true
         },
         {
           "field": "NetworkPolicy Egress",
-          "before": "Egress 전체 차단 (DNS 53 누락)",
-          "after": "kube-system UDP/TCP 53 명시 허용",
+          "before": "kube-system UDP/TCP 53 명시 허용",
+          "after": "Egress 전체 차단 (DNS 53 누락 · 타임아웃)",
           "changed": true
         }
       ],
@@ -297,13 +275,42 @@
     }
   ],
   "quiz": {
-    "question": "prod 네임스페이스에 기본 송신 차단(default-deny-egress) NetworkPolicy를 적용한 직후, 모든 앱 Pod에서 내부 Service 이름(예: db.prod.svc.cluster.local) 접속이 타임아웃되고 있다. 가장 먼저 점검해야 할 원인은?",
+    "question": "prod 네임스페이스에 기본 송신 차단(default-deny-egress) NetworkPolicy를 적용한 직후, 모든 앱 Pod에서 내부 Service 이름(db.prod.svc.cluster.local) 접속이 타임아웃되고 있다. 가장 먼저 점검해야 할 원인은 무엇인가?",
     "choices": [
-      "API 서버의 KMS Secret 암호화가 활성화되어 DNS 패킷이 복호화되지 않았기 때문이다.",
-      "Egress NetworkPolicy에 CoreDNS(kube-system 네임스페이스 UDP/TCP 53 포트)로 나가는 송신 허용 규칙을 추가하지 않았기 때문이다.",
-      "Pod Security Admission의 restricted 정책이 UDP 트래픽을 자동 차단했기 때문이다.",
-      "RoleBinding에 Service 조회 권한(get services)이 빠져서 커널이 패킷을 드롭했기 때문이다."
+      "API 서버의 KMS Secret 암호화 설정이 활성화되어 내부 DNS 질의 패킷이 노드에서 복호화되지 못했기 때문이다.",
+      "Pod Security Admission의 restricted 정책이 컨테이너 내부에서 출발하는 UDP 패킷을 자동으로 차단했기 때문이다.",
+      "Egress 정책에 kube-system 네임스페이스의 CoreDNS(UDP·TCP 53번 포트)로 향하는 송신 허용 규칙이 빠졌기 때문이다.",
+      "앱 ServiceAccount의 RoleBinding에 Service 조회 권한이 누락되어 리눅스 커널이 DNS 패킷을 드롭했기 때문이다."
     ],
-    "answer": 1
-  }
+    "answer": 2,
+    "choiceExplanations": [
+      "오답이다. KMS 암호화는 etcd에 저장되는 Secret 데이터에만 적용되며 Pod의 DNS 질의 패킷 암호화와는 무관하다.",
+      "오답이다. Pod Security Admission은 API 쓰기 시점의 컨테이너 보안 속성을 검증하며 실행 중 UDP 트래픽을 차단하지 않는다.",
+      "정답이다. 송신을 기본 차단하면 이름 풀이에 필요한 CoreDNS(UDP·TCP 53) 통신까지 함께 막히므로 반드시 명시적으로 허용해야 한다.",
+      "오답이다. RBAC 권한은 API 서버 요청을 통제하는 수단이며, Pod 간 DNS 패킷 전달을 커널 수준에서 막는 원인이 아니다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-09",
+      "label": "인증과 권한 부여 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-11",
+      "label": "어드미션 컨트롤러의 내부 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "DYN-09",
+      "label": "API 요청이 거치는 인증, 인가, 어드미션",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
+      "kind": "anatomy"
+    }
+  ],
+  "deepNote": "Kubernetes 다층 보안은 API 경계(AuthN/RBAC/PSA Restricted 4요건)와 네트워크 경계(CNI NetworkPolicy Default Deny + DNS 53 허용), 커널 실행 경계(Non-root/Capabilities ALL drop/Seccomp RuntimeDefault/KMS v2)가 겹쳐 단일 계층 침해의 수평 확산을 차단한다."
 }

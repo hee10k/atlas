@@ -5,9 +5,9 @@
   "title": "방화벽 443 차단 vs DNS 실패 vs L7 502 장애 추적",
   "order": 18,
   "question": "서비스 접속 불가 장애가 들어왔을 때 DNS 실패, 방화벽 443 차단, 프록시 502를 어떻게 단번에 가르나요?",
-  "summary": "dig로 DNS 해석 여부(NXDOMAIN)를 먼저 확인하고, tcpdump/curl -v로 TCP 443 SYN 드롭(타임아웃)인지, TLS 통과 후 업스트림 502인지 계층별로 원인을 확정한다.",
+  "summary": "dig로 DNS 해석 여부(NXDOMAIN)를 먼저 확인하고, tcpdump/curl -v로 TCP 443 SYN 무응답 DROP(타임아웃)인지, TLS 통과 후 업스트림 RST로 인한 프록시 502인지 계층별로 원인을 확정한다.",
   "analogy": "집에 물이 안 나올 때 감으로 배관을 뜯지 않고, 수도 주소 확인(DNS) -> 외부 밸브 개방 여부(방화벽 443) -> 건물 펌프와 보일러 작동(리버스 프록시와 앱 서버) 순서로 밸브를 하나씩 점검하는 트리아지와 같다.",
-  "detail": "실전 네트워크 장애 대응의 황금 원칙은 낮은 계층부터가 아니라 실패 신호가 멈춘 경계에서 이진 탐색하는 것이다. `curl (6)`은 DNS 해석 실패, `curl (28)` 타임아웃은 방화벽/NACL DROP, `Connection refused`는 대상 포트 미오픈(RST), `curl (60)`은 TLS 인증서 체인·SNI 오류, `HTTP 502`는 프록시 뒤 업스트림 앱 장애로 단번에 갈라진다.",
+  "detail": "실전 네트워크 장애 대응의 황금 원칙은 실패 신호가 멈춘 경계에서 이진 탐색하는 것이다. `curl (6)`은 DNS 해석 실패, `curl (28)` 타임아웃은 방화벽/NACL DROP(응답 패킷 없음), `Connection refused`는 대상 포트 미오픈(RST), `curl (60)`은 TLS 인증서 체인·SNI 오류, `HTTP 502`는 프록시 뒤 업스트림 앱 서버의 RST/다운으로 단번에 갈라진다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "dns_resolver", "firewall", "l7_proxy", "app_server"],
@@ -15,10 +15,11 @@
       { "from": "client", "to": "dns_resolver", "label": "1. DNS 질의 확인", "explanation": "가장 먼저 도메인이 A 레코드로 풀리는지 dig로 점검한다." },
       { "from": "dns_resolver", "to": "client", "label": "IP 또는 NXDOMAIN", "explanation": "NXDOMAIN이면 방화벽/서버를 보기 전에 DNS 존을 고친다." },
       { "from": "client", "to": "firewall", "label": "2. TCP 443 SYN", "explanation": "IP를 얻었으면 포트 443 연결이 방화벽을 지나는지 확인한다." },
-      { "from": "firewall", "to": "client", "label": "DROP(타임아웃) 판별", "explanation": "SYN 재전송 후 무응답이면 방화벽/SG/NACL 차단이다." },
-      { "from": "client", "to": "l7_proxy", "label": "3. TLS·HTTP 요청", "explanation": "TCP가 열리면 TLS 핸드셰이크와 HTTP 응답 코드를 확인한다." },
-      { "from": "l7_proxy", "to": "app_server", "label": "4. 업스트림 전달", "explanation": "프록시가 사설 백엔드 8080 포트로 연결을 시도한다." },
-      { "from": "app_server", "to": "l7_proxy", "label": "502 또는 200 OK", "explanation": "포트가 내려가면 502, 정상이면 200 OK로 계층을 확정한다." }
+      { "from": "firewall", "to": "client", "label": "DROP (무응답)", "explanation": "방화벽 DROP은 응답 패킷을 전혀 돌려보내지 않아 클라이언트가 SYN 재전송 끝에 타임아웃된다." },
+      { "from": "client", "to": "l7_proxy", "label": "3. TLS·HTTP 요청", "explanation": "TCP가 열리면 TLS 핸드셰이크와 HTTP 요청을 보낸다." },
+      { "from": "l7_proxy", "to": "app_server", "label": "4. 업스트림 전달", "explanation": "프록시가 사설 백엔드 8080 포트로 새 TCP 연결을 시도한다." },
+      { "from": "app_server", "to": "l7_proxy", "label": "RST (포트 다운)", "explanation": "앱 서버 8080 포트가 내려가 있으면 커널이 즉시 RST를 반환한다." },
+      { "from": "l7_proxy", "to": "client", "label": "502 Bad Gateway", "explanation": "업스트림 RST를 받은 프록시가 클라이언트에 HTTP 502 응답으로 계층을 알린다." }
     ]
   },
   "relatedViews": [
@@ -30,13 +31,13 @@
     {
       "id": "net-dyn-06-fw",
       "label": "방화벽 443 차단",
-      "summary": "DNS는 정상(203.0.113.20)이지만 TCP 443 SYN이 방화벽에서 DROP되어 타임아웃된다.",
-      "statusStrip": "진단 완료: DNS OK · firewall TCP 443 DROP",
+      "summary": "DNS는 정상(203.0.113.20)이지만 TCP 443 SYN이 방화벽에서 무응답 DROP되어 타임아웃된다.",
+      "statusStrip": "진단 완료: DNS OK · firewall TCP 443 DROP (무응답)",
       "highlightNodes": ["client", "dns_resolver"],
       "faultNodes": ["firewall"],
       "faultBadges": { "firewall": "TCP 443 차단" },
       "terminal": "$ dig +short api.example.com\n203.0.113.20\n$ curl -v --max-time 4 https://api.example.com/health\n* Trying 203.0.113.20:443...\ncurl: (28) Connection timed out after 4001 milliseconds",
-      "nextCheck": "상단 시뮬레이터에서 '방화벽 TCP 443 차단'을 눌러 패킷 캡처를 내려받는다."
+      "nextCheck": "`dig`, `curl -v --max-time 4`, `tcpdump -nn 'tcp port 443'` 순서로 SYN 송신 여부와 방화벽/NACL 규칙을 직접 점검한다."
     },
     {
       "id": "net-dyn-06-dns",
@@ -53,10 +54,10 @@
       "id": "net-dyn-06-502",
       "label": "L7 프록시 502",
       "summary": "DNS·방화벽·TLS는 모두 통과했으나 사설 앱 서버 8080이 RST를 반환해 프록시가 502를 응답한다.",
-      "statusStrip": "진단 완료: L3/L4/TLS 정상 · app_server 502 다운",
+      "statusStrip": "진단 완료: L3/L4/TLS 정상 · app_server RST -> 502",
       "highlightNodes": ["client", "dns_resolver", "firewall", "l7_proxy"],
       "faultNodes": ["app_server"],
-      "faultBadges": { "app_server": "502 다운" },
+      "faultBadges": { "app_server": "RST -> 502" },
       "terminal": "$ curl -sS -o /dev/null -w \"%{http_code}\\n\" https://api.example.com/health\n502\n$ ss -lntp | grep 8080\n(no listener on 10.10.20.11:8080)",
       "diff": [
         { "field": "실패 계층", "before": "방화벽/DNS 의심", "after": "L7 업스트림 (app_server:8080)", "changed": true },
@@ -64,5 +65,21 @@
       ],
       "nextCheck": "백엔드 앱 프로세스 기동 상태와 헬스 체크 로그를 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "`curl -v --max-time 4 https://api.example.com/health`를 실행해 장애 계층을 가를 때, 오류 코드와 원인의 짝으로 가장 정확한 것은 무엇인가요?",
+    "choices": [
+      "curl (6)은 경계 방화벽 443 DROP 타임아웃을 의미한다",
+      "curl (28)은 권한 DNS 존의 NXDOMAIN 실패를 의미한다",
+      "curl (28)은 무응답 DROP, curl (6)은 DNS 실패다",
+      "HTTP 502는 클라이언트의 ARP 캐시 누락을 의미한다"
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "`curl (6)`은 도메인을 IP로 해석하지 못한 DNS 실패(`Could not resolve host`)이며 방화벽 DROP과 다르다.",
+      "`curl (28)`은 연결 또는 응답 타임아웃으로, 주로 중간 방화벽/NACL의 무응답 DROP에서 발생한다.",
+      "정답이다. `curl (28)`은 SYN 재전송 끝에 응답이 없는 DROP 타임아웃을, `curl (6)`은 DNS 해석 실패를 가리켜 첫 명령만으로 실패 계층을 단번에 가를 수 있다.",
+      "HTTP 502는 DNS/방화벽/TLS가 모두 통과한 뒤 프록시 업스트림 앱이 RST 또는 오류를 반환했을 때 발생한다."
+    ]
+  }
 }

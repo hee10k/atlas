@@ -93,3 +93,26 @@ test("책 읽기 딥링크가 Service 라벨 불일치 사례(C2-06)로 직접 �
   await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
   expect(page.url()).toContain("#/k8s/book/ch4-service-debug/sec-c2-06-02");
 });
+
+test("책 읽기 모드 교육학 기능: 장 선행 조직자, 예측 질문, 반복 노드 참조 칩, 숙달도 체크 및 복습 필터가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C1-01");
+  await page.locator("#mode-switch button[data-mode='book']").click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+
+  await expect(page.locator("#book-pane .book-organizer").first()).toBeVisible();
+  await expect(page.locator("#book-pane .book-predict").first()).toBeVisible();
+  await expect(page.locator("#book-pane .book-ref-chip").first()).toBeVisible();
+
+  const firstSec = page.locator("#book-pane section.book-sec").first();
+  const doneBtn = firstSec.locator(".book-mastery-btn").first();
+  await doneBtn.click();
+  await expect(doneBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#book-pane .book-mastery-text")).toContainText("1");
+
+  const reviewFilter = page.locator('#book-pane button[data-book-review-filter="true"]');
+  await reviewFilter.click();
+  await expect(reviewFilter).toHaveAttribute("aria-pressed", "true");
+  await reviewFilter.click();
+  await expect(reviewFilter).toHaveAttribute("aria-pressed", "false");
+});

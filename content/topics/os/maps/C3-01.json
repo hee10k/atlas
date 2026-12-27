@@ -6,8 +6,9 @@
   "order": 8,
   "question": "스레드와 프로세스는 커널 자료구조에서 무엇을 공유하고 무엇을 따로 갖나요?",
   "summary": "Linux 커널은 프로세스와 스레드를 모두 task_struct 하나로 표현한다. 같은 프로세스의 스레드들은 주소 공간(mm_struct)과 열린 파일(files_struct) 포인터를 공유하면서 각자의 sched_entity로 EEVDF/CFS RB 트리 런큐에 올라 CPU를 배분받는다.",
-  "analogy": "같은 사무실(mm_struct)과 공용 서류함(files_struct)을 함께 쓰는 팀원들(스레드)이 각자 개인 인사카드(task_struct)와 작업 순번표(sched_entity)를 들고 교대로 회의실(CPU)을 쓰는 모습이다.",
-  "detail": "프로세스 간 문맥 전환은 mm_struct와 CR3 페이지 테이블을 교체해야 해 TLB 손실이 크지만, 같은 프로세스 내 스레드 전환은 mm_struct 포인터가 동일해 훨씬 가볍다. task_struct의 상태 필드(__state)가 R·S·D·T·Z·X 전이를 추적한다.",
+  "analogy": "같은 사무실과 공용 서류함을 함께 쓰는 팀원들이 각자 개인 인사카드와 작업 순번표를 들고 교대로 회의실을 쓰는 모습이다.",
+  "detail": "프로세스 간 문맥 전환은 mm_struct와 CR3 페이지 테이블을 교체해야 해 TLB 손실이 크지만, 같은 프로세스 내 스레드 전환은 mm_struct 포인터가 동일해 훨씬 가볍다. task_struct의 실행 상태(__state)는 R·S·D·T·I를, 별도 종료 상태(exit_state)는 Z(EXIT_ZOMBIE)·X(EXIT_DEAD)를 추적한다.",
+  "deepNote": "EEVDF 스케줄러는 각 sched_entity의 적격 시점(ve)과 가상 데드라인(vd = ve + slice/weight)을 증강 RB 트리(cfs_rq)에 유지해 적격 태스크 중 최소 데드라인 노드를 O(log N)에 선출한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -19,7 +20,7 @@
       { "id": "files_ptr", "group": "pcb_group", "x": 1, "y": 1 },
       { "id": "cred_ptr", "group": "pcb_group", "x": 1, "y": 2 },
       { "id": "sched_entity", "group": "pcb_group", "x": 1, "y": 3 },
-      { "id": "rb_runqueue", "drill": "DYN-01", "x": 2, "y": 3 }
+      { "id": "rb_runqueue", "x": 2, "y": 3 }
     ],
     "edges": [
       { "from": "task_pcb", "to": "mm_ptr" },
@@ -37,7 +38,7 @@
     {
       "id": "os-c3-01-threads",
       "label": "스레드의 TGID·자원 공유",
-      "summary": "ps -eLf로 보면 같은 PID(TGID) 아래 여러 LWP가 독립 task_struct로 스케줄링되면서 mm_struct와 FD를 공유한다.",
+      "summary": "ps -L로 보면 같은 PID(TGID) 아래 여러 LWP가 독립 task_struct로 스케줄링되면서 mm_struct와 FD를 공유한다.",
       "statusStrip": "상태: 정상 · TGID 3301 공유 · LWP 3개 독립 스케줄링",
       "highlightNodes": ["task_pcb", "mm_ptr", "files_ptr", "sched_entity"],
       "highlightEdges": ["task_pcb--mm_ptr", "task_pcb--files_ptr", "task_pcb--sched_entity"],
@@ -49,7 +50,7 @@
       "label": "런큐 지연 · 비자발적 전환 급증",
       "summary": "코어 수보다 많은 연산 스레드가 RB 트리 런큐에 몰려 비자발적 문맥 전환(nvcswch)과 vruntime 대기가 급증한다.",
       "statusStrip": "상태: 지연 · nonvoluntary_ctxt_switches 급증 · RB 런큐 포화",
-      "highlightNodes": ["task_pcb", "sched_entity", "rb_runqueue"],
+      "highlightNodes": ["task_pcb", "sched_entity"],
       "highlightEdges": ["task_pcb--sched_entity", "sched_entity--rb_runqueue"],
       "faultNodes": ["rb_runqueue"],
       "faultBadges": { "rb_runqueue": "대기 급증" },
@@ -57,17 +58,23 @@
       "diff": [
         { "field": "nvcswch/s (비자발적 전환)", "before": "45/s", "after": "8,450/s", "changed": true }
       ],
-      "nextCheck": "EEVDF/CFS 런큐 노드를 더블클릭해 시스템 콜 왕복 시퀀스(DYN-01)도 확인한다."
+      "nextCheck": "연관 보기의 프로세스 상태 머신(ST-01)이나 시스템 콜 트랩 시퀀스(DYN-01)로 이동해 상태 전이와 왕복 비용을 함께 확인한다."
     }
   ],
   "quiz": {
     "question": "같은 프로세스 안의 두 스레드가 서로 문맥 전환할 때, 서로 다른 두 프로세스 간 전환보다 가벼운 가장 큰 이유는 무엇인가요?",
     "choices": [
-      "스레드는 task_struct를 갖지 않고 사용자 공간에만 존재하기 때문이다",
-      "두 스레드가 같은 mm_struct(가상 주소 공간과 페이지 테이블)를 공유해 CR3 교체와 TLB 플러시를 피할 수 있기 때문이다",
-      "스레드는 커널 스케줄러 런큐를 거치지 않기 때문이다",
-      "스레드는 레지스터와 스택을 모두 공유해 저장할 문맥이 없기 때문이다"
+      "스레드는 커널의 task_struct 제어 블록을 생성하지 않고 오직 사용자 공간 라이브러리에서만 스케줄링되기 때문이다",
+      "같은 mm_struct를 공유해 CR3 페이지 테이블 교체와 TLB 플러시를 피할 수 있기 때문이다",
+      "스레드는 EEVDF/CFS 런큐의 RB 트리를 거치지 않고 타이머 인터럽트마다 고정 코어에 바로 할당되기 때문이다",
+      "스레드는 CPU 범용 레지스터와 사용자 스택 메모리까지 모두 공유하므로 저장·복원할 문맥 자체가 없기 때문이다"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "오답: Linux는 프로세스와 스레드 모두 개별 task_struct로 표현하며 커널 스케줄러가 직접 스케줄링한다.",
+      "정답: 동일 프로세스 내 스레드는 mm_struct(가상 주소 공간과 페이지 테이블)를 공유하므로 CR3 교체와 TLB 무효화 비용이 들지 않는다.",
+      "오답: 각 스레드는 고유한 sched_entity를 가지고 코어의 EEVDF/CFS RB 트리 런큐에 올라 공정하게 스케줄링된다.",
+      "오답: 스레드는 힙·코드·FD는 공유하지만 각자의 스택과 CPU 레지스터 문맥은 독립적으로 저장·복원해야 한다."
+    ]
   }
 }

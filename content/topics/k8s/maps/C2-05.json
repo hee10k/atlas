@@ -64,6 +64,12 @@
         "x": 2,
         "y": 2,
         "portal": "C2-04"
+      },
+      {
+        "id": "cri",
+        "portal": "C3-06",
+        "x": 0,
+        "y": 1
       }
     ],
     "edges": [
@@ -93,49 +99,32 @@
       },
       {
         "from": "kproxy",
-        "to": "apiserver",
-        "kind": "admin"
+        "to": "apiserver"
       },
       {
         "from": "nw_dns",
-        "to": "apiserver",
-        "kind": "data"
-      },
-      {
-        "from": "pod",
-        "to": "nw_dns"
+        "to": "apiserver"
       },
       {
         "from": "nw_cni",
-        "to": "pod",
-        "kind": "admin"
+        "to": "pod"
+      },
+      {
+        "from": "nw_cni",
+        "to": "nw_podnet"
       },
       {
         "from": "kubelet",
-        "to": "nw_cni",
-        "kind": "admin"
+        "to": "cri"
       },
       {
-        "from": "nw_cni",
-        "to": "nw_podnet",
-        "kind": "admin"
+        "from": "cri",
+        "to": "nw_cni"
       }
     ]
   },
-  "analogy": "사내 전화번호부(CoreDNS), 대표 번호(Service), 자동 교환 규칙(kube-proxy), 사내 랜망(CNI), 로비 안내 데스크(Ingress)가 맞물린 회사 통신망 전체도와 같다.",
+  "analogy": "사내 전화번호부, 대표 번호, 자동 교환 규칙, 사내 랜망, 로비 안내 데스크가 맞물려 돌아가는 회사 통신망 전체도와 같다.",
   "detail": "Pod IP는 언제든 교체되므로 클러스터 내부 호출은 CoreDNS로 Service 이름을 ClusterIP로 풀고 kube-proxy가 커널 DNAT으로 Ready Pod에 전달한다. 반면 외부 HTTP/HTTPS 요청은 Ingress 컨트롤러가 EndpointSlice를 직접 읽어 Pod IP로 바로 전달한다.",
-  "relatedViews": [
-    {
-      "mapId": "C4-01",
-      "label": "kube-proxy DNAT · EndpointSlice 상세",
-      "kind": "graph"
-    },
-    {
-      "mapId": "DYN-05",
-      "label": "외부 요청이 Pod에 도달하는 순서",
-      "kind": "sequence"
-    }
-  ],
   "question": "외부 요청과 클러스터 내부 Service 호출은 Ingress, CoreDNS, kube-proxy, CNI 사이를 어떻게 다르게 지나가나요?",
   "evidence": [
     {
@@ -164,7 +153,7 @@
         "nw_cni--nw_podnet"
       ],
       "terminal": "$ kubectl exec client-1 -- nslookup api.default.svc.cluster.local\nServer:    10.96.0.10\nAddress:   10.96.0.10:53\nName:      api.default.svc.cluster.local\nAddress:   10.96.42.15\n\n$ kubectl exec client-1 -- curl -s -o /dev/null -w '%{http_code}\\n' http://api/healthz\n200",
-      "nextCheck": "Service(nw_svc), Ingress(ingress), CoreDNS(nw_dns) 노드를 열어 각 계층 내부를 확인한다."
+      "nextCheck": "Service, Ingress 컨트롤러, CoreDNS 노드를 열어 각 계층 내부를 확인한다."
     },
     {
       "id": "c2-05-dns-outage",
@@ -174,7 +163,8 @@
       "highlightNodes": [
         "pod",
         "nw_svc",
-        "kproxy"
+        "kproxy",
+        "apiserver"
       ],
       "highlightEdges": [
         "pod--nw_dns",
@@ -205,13 +195,31 @@
     }
   ],
   "quiz": {
-    "question": "클러스터 내부의 한 Pod에서 다른 네임스페이스(payments)에 있는 Service(billing)를 DNS로 호출할 때, 어느 네임스페이스에서나 모호함 없이 가장 정확하게 통하는 DNS 이름은?",
+    "question": "클러스터 내부의 한 Pod에서 다른 네임스페이스(payments)에 있는 Service(billing)를 DNS로 호출할 때, 어느 네임스페이스에서나 모호함 없이 정확하게 통하는 DNS 이름은 무엇인가?",
     "choices": [
-      "billing",
-      "billing.default",
+      "billing (네임스페이스 생략으로 현재 기본 공간만 먼저 조회됨)",
       "billing.payments.svc.cluster.local",
+      "billing.default.svc.cluster.local",
       "payments.billing.pod.cluster.local"
     ],
-    "answer": 2
-  }
+    "answer": 1,
+    "choiceExplanations": [
+      "오답이다. 짧은 이름만 쓰면 호출한 Pod이 속한 네임스페이스의 Service를 먼저 찾으므로 다른 네임스페이스 대상이 연결되지 않는다.",
+      "정답이다. <서비스명>.<네임스페이스>.svc.cluster.local 형식의 FQDN은 어느 네임스페이스에서 호출해도 동일한 Service로 풀린다.",
+      "오답이다. 해당 Service는 default가 아니라 payments 네임스페이스에 있으므로 잘못된 네임스페이스를 가리킨다.",
+      "오답이다. Kubernetes Service DNS는 pod가 아니라 svc 도메인을 사용하며 순서도 서비스명 다음에 네임스페이스 이름이 온다."
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-06",
+      "label": "Service의 종류와 트래픽 경로",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-08",
+      "label": "CoreDNS의 내부 구성",
+      "kind": "graph"
+    }
+  ]
 }

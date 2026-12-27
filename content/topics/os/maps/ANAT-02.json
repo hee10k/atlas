@@ -84,7 +84,7 @@
             "summary": "호스트명(UTS), 공유 메모리·세마포어(IPC), 그리고 컨테이너 내부 UID 0을 호스트 일반 UID로 매핑(User NS)해 격리를 완성한다.",
             "analogy": "각 사무실 문패(UTS), 전용 사내 게시판(IPC), 건물 밖에서는 일반 방문객으로 취급되는 출입 권한 매핑(User NS)이다.",
             "detail": "User Namespace를 활성화하면 컨테이너 안에서는 root(UID 0)처럼 패키지를 설치해도 호스트 커널에서는 비특권 UID(예: 100000)로 실행되어 탈출 피해를 크게 줄인다.",
-            "example": "cat /proc/18420/uid_map 과 cat /proc/18420/uts_ns 로 UID 매핑과 호스트명 격리 상태를 확인한다.",
+            "example": "cat /proc/18420/uid_map 과 readlink /proc/18420/ns/uts 로 UID 매핑과 호스트명 격리 상태를 확인한다.",
             "pitfall": "User Namespace 없이 컨테이너를 기본 root(UID 0)로 돌리면 호스트 볼륨을 마운트했을 때 호스트 파일의 실제 root 권한을 그대로 행사할 수 있어 위험하다."
           }
         ]
@@ -170,6 +170,7 @@
   },
   "relatedViews": [
     { "mapId": "DYN-06", "label": "Linux 장애 진단 시퀀스", "kind": "sequence" },
+    { "mapId": "C3-05", "label": "epoll · DMA · cgroup v2 · eBPF", "kind": "graph" },
     { "mapId": "C3-06", "label": "Namespace · cgroup v2 · OverlayFS", "kind": "graph" }
   ],
   "evidence": [
@@ -187,7 +188,7 @@
       "label": "memory.max 초과 컨테이너 OOM",
       "summary": "컨테이너의 memory.max 제한에 도달해 호스트는 정상인데 해당 컨테이너만 OOM Kill(ExitCode 137)을 맞는다.",
       "statusStrip": "상태: 컨테이너 OOM · memory.max 도달 · 호스트 커널 정상",
-      "highlightNodes": ["ct_app", "ct_cg_mem", "ct_host_kern"],
+      "highlightNodes": ["ct_app", "ct_host_kern"],
       "faultNodes": ["ct_cg_mem"],
       "faultBadges": { "ct_cg_mem": "OOM 137" },
       "terminal": "$ cat /sys/fs/cgroup/.../memory.events\nhigh 84\nmax 12\noom 1\noom_kill 1\n$ free -h   # 호스트 전체는 여전히 여유로움\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
@@ -201,11 +202,17 @@
   "quiz": {
     "question": "Linux 컨테이너와 KVM 가상 머신(VM)의 아키텍처상 가장 결정적인 차이는 무엇인가요?",
     "choices": [
-      "컨테이너는 별도 게스트 커널을 부팅하고, KVM VM은 호스트 커널을 공유한다",
-      "컨테이너는 호스트 Linux 커널을 공유하면서 Namespace·cgroup v2로 격리하고, KVM VM은 하드웨어 가상화 위에서 독립 게스트 커널을 실행한다",
-      "컨테이너는 CPU와 메모리 제한을 걸 수 없고, KVM VM만 제한할 수 있다",
-      "컨테이너 프로세스는 호스트의 task_struct로 존재하지 않는다"
+      "컨테이너는 별도 게스트 커널을 부팅하고, KVM VM은 단일 호스트 커널을 직접 공유한다",
+      "컨테이너는 CPU·메모리 상한을 걸 수 없고, 오직 KVM VM만 cgroup으로 제한한다",
+      "컨테이너는 하이퍼바이저가 필요하지만 호스트 task_struct로는 아예 존재하지 않는다",
+      "컨테이너는 호스트 커널을 공유·격리하고, KVM VM은 독립 게스트 커널을 실행한다"
     ],
-    "answer": 1
+    "answer": 3,
+    "choiceExplanations": [
+      "오답: 설명이 반대로 되어 있다. 별도 게스트 커널을 부팅하는 쪽은 KVM VM이고, 호스트 커널을 공유하는 쪽은 컨테이너다.",
+      "오답: 컨테이너도 cgroup v2의 cpu.max, memory.max, io.max 제어기로 자원을 정밀하게 제한할 수 있다.",
+      "오답: 컨테이너는 하이퍼바이저 없이 호스트 커널 위에서 실행되는 일반 task_struct 프로세스다.",
+      "정답: 컨테이너는 호스트 Linux 커널을 공유한 채 Namespace와 cgroup v2로 격리하고, KVM VM은 하드웨어 가상화 위에서 독립 게스트 커널을 띄운다."
+    ]
   }
 }

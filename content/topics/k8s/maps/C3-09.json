@@ -77,72 +77,67 @@
     "edges": [
       {
         "from": "st_provisioner",
-        "to": "apiserver",
-        "kind": "admin"
+        "to": "apiserver"
       },
       {
         "from": "st_provisioner",
-        "to": "st_csi_controller",
-        "kind": "request"
+        "to": "st_csi_controller"
       },
       {
         "from": "st_snapshotter",
-        "to": "st_csi_controller",
-        "kind": "request"
+        "to": "st_csi_controller"
       },
       {
         "from": "st_csi_controller",
-        "to": "st_backend",
-        "kind": "admin"
+        "to": "st_backend"
       },
       {
         "from": "cm",
-        "to": "apiserver",
-        "kind": "admin"
+        "to": "apiserver"
       },
       {
         "from": "cm",
-        "to": "st_va",
-        "kind": "admin"
+        "to": "st_va"
       },
       {
         "from": "st_attacher",
-        "to": "st_csi_controller",
-        "kind": "request"
+        "to": "st_csi_controller"
       },
       {
         "from": "st_attacher",
-        "to": "st_va",
-        "kind": "admin"
+        "to": "st_va"
       },
       {
         "from": "kubelet",
-        "to": "st_va",
-        "kind": "request"
+        "to": "st_va"
       },
       {
         "from": "st_resizer",
-        "to": "st_csi_controller",
-        "kind": "request"
+        "to": "st_csi_controller"
       },
       {
         "from": "kubelet",
-        "to": "st_csi_node",
-        "kind": "request"
+        "to": "st_csi_node"
       },
       {
         "from": "st_registrar",
-        "to": "kubelet",
-        "kind": "request"
+        "to": "kubelet"
       },
       {
         "from": "st_registrar",
-        "to": "st_csi_node",
-        "kind": "request"
+        "to": "st_csi_node"
+      },
+      {
+        "from": "st_snapshotter",
+        "to": "apiserver"
+      },
+      {
+        "from": "st_resizer",
+        "to": "apiserver"
       }
     ]
   },
-  "analogy": "API 신청서를 감시하는 여러 전문 접수원(provisioner·attacher·resizer·snapshotter)이 중앙 물류 조정관(CSI 컨트롤러)과 각 현장 설치 기사(CSI 노드)에게 작업을 나누어 맡기는 구조와 같다.",
+  "analogy": "신청서를 감시하는 여러 전문 접수원이 중앙 물류 조정관과 각 현장 설치 기사에게 작업을 나누어 맡기는 구조와 같다.",
   "detail": "CSI 드라이버는 표준 사이드카 컨테이너들이 Kubernetes API 객체(PVC, VolumeAttachment, VolumeSnapshot)를 감시하고, 벤더별 핵심 플러그인은 오직 표준 CSI gRPC 인터페이스만 구현하도록 책임을 깔끔히 분리한다.",
   "question": "CSI 드라이버는 왜 컨트롤러 플러그인과 노드 플러그인으로 나뉘며, 프로비저너·어태처 사이드카는 어떤 API 객체를 감시하나요?",
   "evidence": [
@@ -218,25 +213,32 @@
     }
   ],
   "quiz": {
-    "question": "ReadWriteOnce(RWO) 영구 볼륨을 마운트한 StatefulSet Pod이 장애 난 노드에서 다른 노드로 옮겨질 때 'Multi-Attach error for volume'이 발생했다. 이 오류가 일어나는 단계와 담당 컴포넌트는?",
+    "question": "ReadWriteOnce(RWO) 영구 볼륨을 마운트한 Pod이 장애 난 노드에서 다른 노드로 옮겨질 때 'Multi-Attach error for volume'이 발생했다. 이 오류가 일어나는 단계와 관련 컴포넌트는 무엇인가?",
     "choices": [
-      "CSI 노드 플러그인의 파일 시스템 포맷 단계",
-      "기존 노드의 VolumeAttachment가 아직 분리(Detach)되지 않아 새 노드에 ControllerPublishVolume을 수행할 수 없는 Attach 단계(attachdetach-controller · external-attacher)",
-      "CoreDNS의 Headless Service SRV 레코드 생성 단계",
-      "kube-proxy의 iptables DNAT 규칙 동기화 단계"
+      "external-provisioner가 CreateVolume으로 새 스토리지 볼륨을 동적 생성하는 프로비저닝 단계",
+      "kubelet과 CSI 노드 플러그인이 staging 경로를 컨테이너에 붙이는 NodeStage·NodePublish 단계",
+      "기존 노드의 VolumeAttachment 미해제로 막힌 Attach(external-attacher) 단계",
+      "external-resizer가 ControllerExpandVolume을 호출해 사용 중인 디스크 용량을 늘리는 확장 단계"
     ],
-    "answer": 1
+    "answer": 2,
+    "choiceExplanations": [
+      "오답이다. CreateVolume은 PVC 생성 시 새 볼륨을 만드는 단계이며, 이미 생성된 RWO 볼륨을 다른 노드에 옮길 때의 충돌이 아니다.",
+      "오답이다. NodeStage·NodePublish는 볼륨이 노드에 연결된 뒤 파일 시스템을 마운트하는 단계이며 Multi-Attach는 그 이전 단계 오류다.",
+      "정답이다. RWO 볼륨은 한 노드에만 연결되므로 이전 노드의 VolumeAttachment가 해제되기 전에 새 노드로 Attach할 때 오류가 난다.",
+      "오답이다. external-resizer는 기존 볼륨의 크기를 확장하는 사이드카이며 노드 간 연결 충돌(Multi-Attach)의 원인이 아니다."
+    ]
   },
   "relatedViews": [
-    {
-      "mapId": "DYN-06",
-      "label": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
-      "kind": "sequence"
-    },
     {
       "mapId": "C2-07",
       "label": "스토리지 구성",
       "kind": "graph"
+    },
+    {
+      "mapId": "DYN-06",
+      "label": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
+      "kind": "sequence"
     }
-  ]
+  ],
+  "deepNote": "CSI 규격은 클러스터 제어(Controller Service: Create/Delete/ControllerPublishVolume)와 노드 마운트(Node Service: NodeStageVolume 전역 포맷·마운트 -> NodePublishVolume Pod별 바인드 마운트)를 엄격히 분리해 멀티 어태치 경합과 파일 시스템 손상을 방지한다."
 }

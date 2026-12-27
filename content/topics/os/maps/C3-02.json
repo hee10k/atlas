@@ -6,8 +6,9 @@
   "order": 9,
   "question": "Linux 뮤텍스가 비경합일 때 빠른 이유와 경합·교착 시 커널 대기 구조는 무엇인가요?",
   "summary": "Futex는 경합이 없을 때 사용자 공간 원자적 CAS 한 번으로 끝나 시스템 콜이 없다. 경합이 생길 때만 커널 해시 버킷과 대기 큐로 수면시키며, 아래쪽 순환 화살표는 역순 잠금이 만드는 교착 고리를 보여 준다.",
-  "analogy": "비어 있으면 노크 없이 바로 들어가는 문(CAS 빠른 경로)과, 차 있을 때만 대기실에 등록해 잠드는 절차(Futex 느린 경로), 그리고 두 열쇠를 엇갈려 쥔 채 멈춘 교착 고리를 한눈에 대비한 도면이다.",
+  "analogy": "비어 있으면 노크 없이 바로 들어가는 문, 차 있을 때만 대기실에 이름을 적어 두고 쉬는 절차, 그리고 두 열쇠를 엇갈려 쥔 채 멈춘 교착 고리를 한눈에 대비한 도면이다.",
   "detail": "커널 내부 초단기 임계 구역은 수면 비용을 아끼기 위해 Spinlock으로 바쁜 대기를 하지만, 사용자 공간 뮤텍스는 오래 기다릴 수 있으므로 Futex를 통해 CPU를 다른 태스크에 양보한다.",
+  "deepNote": "커널 qspinlock은 코어별 MCS 큐 노드를 폴링해 캐시 바운싱을 억제하고, 사용자 공간 Futex는 32비트 락 워드(0/1/2)와 커널 해시 버킷 재검증으로 경합 시에만 시스템 콜을 발생시킨다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -42,7 +43,7 @@
       "statusStrip": "상태: 진단 · Spinlock=%sy 상승 vs Futex=S 수면",
       "highlightNodes": ["atomic_cas", "spin_lock", "futex_uaddr", "wait_queue"],
       "highlightEdges": ["atomic_cas--spin_lock", "atomic_cas--futex_uaddr", "futex_uaddr--wait_queue"],
-      "terminal": "$ perf top -n -d 1 | head -n 4\n 38.40%  [kernel]  [k] _raw_spin_lock\n  9.12%  [kernel]  [k] futex_wait_setup\n$ ps -eo pid,tid,stat,wchan:22,comm | grep futex | head -n 2\n 3301 3302 Sl   futex_wait_queue       worker-A",
+      "terminal": "$ perf top --stdio -n -d 1 | grep -E '_raw_spin_lock|futex_wait_setup'\n 38.40%  [kernel]  [k] _raw_spin_lock\n  9.12%  [kernel]  [k] futex_wait_setup\n$ ps -eLo pid,tid,stat,wchan:22,comm | grep futex | head -n 2\n 3301  3302 Sl   futex_wait_queue       worker-A",
       "nextCheck": "Futex 해시 노드를 더블클릭해 빠른 경로/느린 경로 세부 구조(C4-01)를 확인한다."
     },
     {
@@ -51,7 +52,7 @@
       "summary": "두 스레드가 서로의 뮤텍스를 점유한 채 상대 락을 요청하면서 futex_wait_queue에 영구 정지한다.",
       "statusStrip": "상태: 교착 · Mutex A <-> Mutex B 순환 대기",
       "highlightNodes": ["futex_uaddr", "wait_queue"],
-      "highlightEdges": ["lock_a--lock_b", "lock_b--lock_a"],
+      "highlightEdges": ["futex_uaddr--wait_queue", "lock_a--lock_b", "lock_b--lock_a"],
       "faultNodes": ["lock_a", "lock_b"],
       "faultBadges": { "lock_a": "점유 A", "lock_b": "점유 B" },
       "terminal": "$ gdb -batch -ex 'thread apply all bt 4' -p 3301\nThread 2 (worker-A): __lll_lock_wait (mutex_b) <- holding mutex_a\nThread 3 (worker-B): __lll_lock_wait (mutex_a) <- holding mutex_b",
@@ -64,11 +65,17 @@
   "quiz": {
     "question": "커널 내부의 아주 짧은 임계 구역에서 Spinlock을 쓰고, 사용자 공간 뮤텍스에서는 Futex를 사용하는 가장 큰 이유는 무엇인가요?",
     "choices": [
-      "Spinlock은 멀티코어에서 문맥 전환 비용보다 짧은 대기에 유리하고, Futex는 긴 대기 시 스레드를 수면시켜 CPU를 다른 작업에 양보하기 때문이다",
-      "Spinlock은 사용자 공간에서만 실행할 수 있고, Futex는 단일 코어 커널 전용이기 때문이다",
-      "Futex는 매 락 획득마다 반드시 두 번의 시스템 콜을 호출해 안전성을 보장하기 때문이다",
-      "Spinlock은 순환 대기 교착 상태를 자동으로 감지해 풀어 주기 때문이다"
+      "Spinlock은 짧은 대기에 문맥 전환을 아끼고, Futex는 긴 대기 시 수면으로 CPU를 양보하기 때문이다",
+      "Spinlock은 사용자 공간 스레드 전용으로 설계되었고, Futex는 단일 코어 커널 인터럽트 문맥에서만 동작하기 때문이다",
+      "Futex는 경합 여부와 상관없이 매 락 획득마다 시스템 콜을 두 번 호출해 하드웨어 캐시 일관성을 강제하기 때문이다",
+      "Spinlock은 두 스레드가 서로 역순으로 락을 잡는 순환 대기 교착 상태를 런타임에 자동 감지해 해제하기 때문이다"
     ],
-    "answer": 0
+    "answer": 0,
+    "choiceExplanations": [
+      "정답: Spinlock은 수십 나노초짜리 극초단기 대기에서 문맥 전환 오버헤드를 피하고, Futex는 긴 대기 시 S 상태로 CPU를 양보한다.",
+      "오답: 정반대다. Spinlock은 커널 내부(인터럽트·선점 금지 구간)용이고, Futex는 사용자 공간 뮤텍스의 고속 기반이다.",
+      "오답: Futex는 비경합 시 사용자 공간 CAS 한 번으로 0 syscall에 끝나며, 경합할 때만 커널로 진입한다.",
+      "오답: Spinlock은 순환 대기를 자동 해제하지 못하며, 역순 점유 시 CPU를 100% 태우며 영구 정지(하드 락업)에 빠진다."
+    ]
   }
 }

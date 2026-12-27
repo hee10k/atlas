@@ -34,11 +34,11 @@
     {
       "id": "net-c3-02-ok",
       "label": "정상 LPM 포워딩 · conntrack 여유",
-      "summary": "BGP에서 설치된 /24 경로가 LPM에 적중하고, conntrack 사용률 12% 상태에서 정상 SNAT과 재캡슐화가 완료된다.",
+      "summary": "BGP에서 설치된 /24 경로가 LPM에 적중하고, conntrack 사용률 12%(31,420/262,144) 상태에서 정상 SNAT과 재캡슐화가 완료된다.",
       "statusStrip": "상태: 정상 · LPM FIB 매칭 · conntrack 12% · drop=0",
       "highlightNodes": ["bgp_rib", "lpm_trie", "conntrack_tbl", "egress_encap"],
       "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl", "conntrack_tbl--egress_encap"],
-      "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 198.51.100.1 dev eth0 src 203.0.113.10 uid 0\n    cache mtu 1500\n$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 31420\nnet.netfilter.nf_conntrack_max = 262144\n$ conntrack -S | head -n 1\ncpu=0  found=981420 invalid=0 insert_failed=0 drop=0",
+      "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 198.51.100.1 dev eth0 src 192.0.2.10 uid 0\n    cache mtu 1500\n$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 31420\nnet.netfilter.nf_conntrack_max = 262144\n$ conntrack -S | head -n 1\ncpu=0  found=981420 invalid=0 insert_failed=0 drop=0",
       "diff": [
         { "field": "LPM 경로 선택", "before": "0.0.0.0/0 기본 경로", "after": "203.0.113.0/24 (BGP proto)", "changed": true },
         { "field": "conntrack drop", "before": "0", "after": "0 (사용률 12%)", "changed": false }
@@ -48,28 +48,34 @@
     {
       "id": "net-c3-02-ctfull",
       "label": "conntrack 테이블 포화 · 신규 연결 드롭",
-      "summary": "짧은 연결 폭주로 conntrack 테이블이 최대치(65,536)에 도달해 새 SYN 패킷이 커널에서 즉시 폐기된다.",
+      "summary": "짧은 연결 폭주로 conntrack 테이블이 설정 상한(262,144)에 도달해 새 SYN 패킷이 커널에서 즉시 폐기된다.",
       "statusStrip": "장애: nf_conntrack table full · insert_failed=4,892 · 신규 연결 실패",
       "highlightNodes": ["bgp_rib", "lpm_trie"],
       "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl"],
       "faultNodes": ["conntrack_tbl"],
       "faultBadges": { "conntrack_tbl": "테이블 포화" },
-      "terminal": "$ dmesg | grep nf_conntrack | tail -n 2\n[94120.411] nf_conntrack: nf_conntrack: table full, dropping packet\n[94121.008] nf_conntrack: nf_conntrack: table full, dropping packet\n$ conntrack -S | head -n 1\ncpu=0  found=412090 invalid=12 insert_failed=4892 drop=4892\n$ sysctl -w net.netfilter.nf_conntrack_max=524288  # 상한 및 해시 버킷 증설",
+      "terminal": "$ dmesg | grep nf_conntrack | tail -n 2\n[94120.411] nf_conntrack: nf_conntrack: table full, dropping packet\n[94121.008] nf_conntrack: nf_conntrack: table full, dropping packet\n$ conntrack -S | head -n 1\ncpu=0  found=412090 invalid=12 insert_failed=4892 drop=4892\n$ sysctl -w net.netfilter.nf_conntrack_max=524288  # 상한 및 해시 버킷(hashsize) 동시 증설",
       "diff": [
-        { "field": "conntrack 사용량", "before": "31,420 / 262,144 (12%)", "after": "65,536 / 65,536 (100% 포화)", "changed": true },
+        { "field": "conntrack 사용량", "before": "31,420 / 262,144 (12%)", "after": "262,144 / 262,144 (100% 포화)", "changed": true },
         { "field": "insert_failed / drop", "before": "0 / 0", "after": "4,892 / 4,892 (신규 SYN 드롭)", "changed": true }
       ],
-      "nextCheck": "conntrack_tbl 노드를 더블클릭해 SNAT/DNAT 응답 역변환 시퀀스(DYN-02)와 세션 수명을 확인한다."
+      "nextCheck": "conntrack 테이블 노드를 더블클릭해 SNAT/DNAT 응답 역변환 시퀀스(DYN-02)와 세션 수명을 확인한다."
     }
   ],
   "quiz": {
     "question": "리눅스 NAT 게이트웨이에서 CPU와 대역폭 여유가 충분한데도 갑자기 신규 연결이 무작위로 타임아웃되고 `dmesg`에 `nf_conntrack: table full, dropping packet`이 찍힙니다. 가장 직접적인 원인과 조치는 무엇인가요?",
     "choices": [
-      "L2 스위치의 MAC 학습 테이블이 가득 찼으므로 VLAN ID를 변경한다",
-      "활성 NAT 세션 추적을 담는 conntrack 테이블이 상한에 도달했으므로 nf_conntrack_max와 해시 버킷을 증설하고 유휴 타임아웃을 조정한다",
-      "BGP RIB가 비어 있으므로 기본 게이트웨이를 삭제한다",
-      "IPv4 헤더 체크섬이 잘못되었으므로 ICMP Echo를 차단한다"
+      "L2 스위치 MAC 테이블이 포화되어 VLAN ID를 분리해야 한다",
+      "conntrack 상한에 도달해 상한·해시 버킷 증설이 필요하다",
+      "BGP RIB가 비어 기본 게이트웨이를 삭제하고 재부팅해야 한다",
+      "IPv4 헤더 체크섬 오류이므로 ICMP Echo 응답을 차단해야 한다"
     ],
-    "answer": 1
+    "answer": 1,
+    "choiceExplanations": [
+      "MAC 테이블(FDB) 포화는 스위치 플러딩을 일으키지, 리눅스 커널 netfilter의 `nf_conntrack: table full` 로그를 만들지 않는다.",
+      "정답이다. 활성 NAT·상태 추적 세션이 `nf_conntrack_max`에 도달하면 커널이 새 연결을 즉시 드롭하므로, 상한과 해시 버킷(hashsize)을 증설하고 과도한 유휴 타임아웃을 점검해야 한다.",
+      "BGP RIB 경로 누락은 라우팅 블랙홀이나 Network Unreachable을 일으키며 conntrack 테이블 포화 오류와는 무관하다.",
+      "IPv4 헤더 체크섬 오류는 패킷을 무음 폐기하며, ICMP Echo 차단으로도 conntrack 엔트리 포화는 해소되지 않는다."
+    ]
   }
 }
