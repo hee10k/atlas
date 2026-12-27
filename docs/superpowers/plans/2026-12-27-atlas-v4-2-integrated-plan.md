@@ -260,6 +260,23 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - [ ] **단원 승인**: §4의 주제별 비교를 빠짐없이 적용한다. 집필과 분리된 검수 실행에서 지도와 선을 이용해 정상·장애 경로를 재구성하고, 해설을 가린 상태에서 단서를 바꾸면 정답이나 다음 판단이 달라지는지 확인한다. §5의 독자 시험은 대표 수업·통합 경로에 적용한다.
 - [ ] **핵심 지도 별도 기준**: 대표 수업 3개와 §7.1의 13개 허브, 그리고 각 주제의 시작 지도(`C1-01`)를 **핵심 지도 18개**로 지정한다. 핵심 지도는 평균과 관계없이 다음을 모두 충족해야 한다. 정상·장애·복구 사례, 장애 차이표, 입문·실무·심화 설명, 본문의 네 요소, 추론형 대표 퀴즈, 지도 단계 강조, 선수·후속 연결, 기술 검수 완료. 핵심 지도 하나가 미달이면 §12의 해당 항목과 별개로 출시를 보류한다.
 
+#### 첫 편집분 기술 검수 기록 · 2026-12-28
+
+집필본 `889c266d5a`에서 세 주제의 AI 기술 검수자가 수정할 점 다섯 가지를 찾았다. 아래 판정은 수정본 `7f476f1837`의 기술적 정확성에 한한다. 공식 구현과 설명용 출력을 대조했으며, 실제 클러스터나 커널에서 장애를 재현한 결과가 아니다. **독자 시험과 사용자 승인은 미검증**이다. 다음 출처 ID의 URL·문서 절·버전·확인일은 주제별 원장에 기록했다.
+
+- [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C3-05` · `sec-c3-05` · Kubernetes v1.34.0 · KubeletProof **재검수 통과**. 정상 조회가 시작된 지 정확히 3분이면 통과하고, 3분을 넘기면 실패한다. 이벤트 스트림 오류가 5회 누적돼 일반 조회로 복귀하면 기준이 10분에서 3분으로 돌아온다.
+  - PLEG 조회·복귀와 `c3-05-pleg`: `k8s-pleg`, `k8s-kubelet`, `k8s-evented-pleg`.
+  - 정상·복구 사례와 퀴즈 ③: `k8s-runtime-health`, `k8s-node-conditions`, `k8s-node-monitor`, `k8s-node-print`. Lease도 끊기고 Ready가 Unknown이라면 통신과 상태 보고부터 확인한다.
+  - Pod별 조율·마운트·프로브·보고: `k8s-pod-workers`, `k8s-volumes`, `k8s-probes`, `k8s-probe-worker`, `k8s-container-actions`, `k8s-pod-status`. 디스크 압박과 `c3-05-eviction`: `k8s-eviction`, `k8s-eviction-signals`.
+- [네트워크 출처](../../../content/topics/network/sources.json) · `network/C2-04` · Linux 6.12, iproute2 6.12.0 · TransportProof **재검수 통과**. 마지막 세그먼트를 탐색용으로 다시 보낸 경우 확인 응답이 오기 전에도 `retrans`의 앞 숫자가 0일 수 있다.
+  - `sec-net-c2-04`와 `net-c2-04-boundary`에서 비교한 메시지 경계 및 스트림: `tcp.stream`, `udp.datagram`, `quic.streams`. 소켓 포트와 장치 큐: `linux.ports`, `linux.xps`.
+  - `sec-net-c2-04-window`의 일반 전송 한도: `tcp.windows`, `linux.tcp-output`. 수신 윈도가 4,000바이트라면 미확인분 3,000바이트를 빼고 1,000바이트가 남는다.
+  - `net-c2-04-ss`, `net-c2-04-retrans`, `net-c2-04-recovered`와 지도 퀴즈 ③: `linux.tcp-info`, `linux.tcp-retrans`, `iproute2.ss`. 누적값이 그대로여도 확인받은 바이트가 늘면 전송이 진행된 것이다.
+- [운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-04` · `sec-os-c2-04`부터 네 절 · Linux 6.12, procps-ng 4.0.6 · MemoryProof **재검수 통과**. `vmstat b`의 집계 단위와 `ps`의 열 이름을 고치고, OOM 최초 후보와 주소 공간을 공유해 함께 종료될 수 있는 프로세스를 구분했다.
+  - 01·02절 주소 변환과 예외: `linux-page-tables`, `linux-mm-concepts`, `linux-mmap`, `linux-mm-fault`, `linux-filemap-fault`, `linux-proc-vmstat`.
+  - 03절 `os-c2-04-minor`, `os-c2-04-major`와 퀴즈 ②: `linux-proc-stat`, `procps-ps`, `procps-ps-output`, `procps-vmstat`, `procps-vmstat-output`, `linux-iowait`, `linux-psi`, `linux-proc-io`. 호스트 대기 지표만으로는 지연된 스레드를 특정할 수 없다.
+  - 04절 `os-c2-04-cache-ok`, `os-c2-04-oom`: `linux-mem-available`, `linux-proc-meminfo`, `procps-free`, `linux-oom-kill`, `linux-cgroup-memory`. 파일 페이지 1,000개와 하한 워터마크 합 100개를 가정하면 가용량에 반영하는 파일 페이지는 900개다.
+
 ### 7.4 대표 수업 실습
 
 - [ ] 세 대표 수업마다 독자가 직접 실행해 보는 실습을 하나 둔다. 실습은 그 수업의 정상 상태를 만들고, 장애를 일으키고, 확인 명령으로 원인을 좁히고, 복구하는 순서로 구성한다.
