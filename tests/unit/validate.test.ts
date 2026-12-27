@@ -463,3 +463,56 @@ test("서사형 책 필드(spotlightNodes/Edges, introduceNodes, newTerms, secti
   assert.ok(errs.some((e) => e.includes("내부 지도 ID")));
   assert.ok(errs.some((e) => e.includes("중복 접두어")));
 });
+
+function source(id: string, url = "https://kubernetes.io/docs/concepts/", checkedAt = "2026-12-01") {
+  return { id, title: id, url, checkedAt };
+}
+
+test("올바른 sources는 통과한다", () => {
+  const errs = validate({ ...input(), sources: [source("k8s.concepts"), source("nginx.ingress", undefined, "2025-01-31")] });
+  assert.deepEqual(errs, []);
+});
+
+test("sources의 id가 중복되면 오류다", () => {
+  const errs = validate({ ...input(), sources: [source("a"), source("a")] });
+  assert.ok(errs.some((e) => e.includes("sources")));
+  assert.ok(errs.some((e) => e.includes("중복")));
+});
+
+test("sources의 url이 https가 아니면 오류다", () => {
+  const errs = validate({ ...input(), sources: [source("a", "http://kubernetes.io/docs/")] });
+  assert.ok(errs.some((e) => e.includes("sources[0]") && e.includes("https")));
+});
+
+test("sources의 checkedAt이 YYYY-MM-DD가 아니면 오류다", () => {
+  for (const checkedAt of ["2026-12-1", "2026/12/01", "20261201", "2026-13-01", "2026-02-30"]) {
+    const errs = validate({ ...input(), sources: [source("a", undefined, checkedAt)] });
+    assert.ok(errs.some((e) => e.includes("sources[0]") && e.includes("checkedAt")), checkedAt);
+  }
+});
+
+test("readTopic은 sources.json이 있으면 읽어 검증하고 반환한다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-topic-"));
+  try {
+    const i = validInput();
+    mkdirSync(join(dir, "maps"));
+    writeFileSync(join(dir, "topic.json"), JSON.stringify(i.topic));
+    writeFileSync(join(dir, "elements.json"), JSON.stringify(i.elements));
+    for (const m of i.maps) {
+      writeFileSync(join(dir, "maps", `${m.id}.json`), JSON.stringify(m));
+    }
+    assert.equal(readTopic(dir).sources, undefined);
+
+    const sources = [
+      { id: "k8s.concepts", title: "개념", url: "https://kubernetes.io/docs/concepts/", section: "Overview", productVersion: "v1.31", checkedAt: "2026-12-01" },
+      { id: "rfc.9110", title: "HTTP Semantics", url: "https://www.rfc-editor.org/rfc/rfc9110", checkedAt: "2025-06-15" },
+    ];
+    writeFileSync(join(dir, "sources.json"), JSON.stringify(sources));
+    assert.deepEqual(readTopic(dir).sources, sources);
+
+    writeFileSync(join(dir, "sources.json"), JSON.stringify([sources[0], sources[0]]));
+    assert.throws(() => readTopic(dir), /sources\[1\]: 중복 id다/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

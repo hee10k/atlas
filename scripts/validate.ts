@@ -2,12 +2,13 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   DEFAULT_EDGE_KINDS, edgeId, stepId,
-  type BookChapter, type Elements, type EvidenceCase, type Level, type Map, type NodeInfo, type Topic, type TopicBundle,
+  type BookChapter, type Elements, type EvidenceCase, type Level, type Map, type NodeInfo, type Source, type Topic, type TopicBundle,
 } from "../src/types.ts";
 import { MAP_ID_RE, parsePortalTarget } from "../src/route.ts";
 
 // `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
 const BuiltInMap = globalThis.Map;
+const BuiltInSet = globalThis.Set;
 
 const NODE_ID = /^[a-z0-9_-]+$/;
 const LEVEL_PREFIXES: Record<Level, readonly string[]> = {
@@ -23,6 +24,41 @@ export interface TopicInput {
   elements: Elements;
   maps: Map[];
   chapters?: BookChapter[];
+  sources?: Source[];
+}
+
+const SOURCE_ID_RE = /^[a-z0-9._-]+$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// YYYY-MM-DD 이면서 실제 달력에 있는 날짜인지 검사한다. `Date.parse`는 2월 30일을 3월 2일로 굴려 유효하다고 본다.
+function isCalendarDate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const date = new Date(value);
+  return date.getUTCFullYear() === Number(value.slice(0, 4))
+    && date.getUTCMonth() === Number(value.slice(5, 7)) - 1
+    && date.getUTCDate() === Number(value.slice(8, 10));
+}
+
+function validateSources(sources: Source[], errors: string[]): void {
+  const seen = new BuiltInSet<string>();
+  sources.forEach((source, i) => {
+    const at = `sources[${i}]`;
+    if (!SOURCE_ID_RE.test(source.id)) {
+      errors.push(`${at}: id 형식이 잘못되었다: ${source.id}`);
+    } else if (seen.has(source.id)) {
+      errors.push(`${at}: 중복 id다: ${source.id}`);
+    }
+    seen.add(source.id);
+    if (!source.url.startsWith("https://")) {
+      errors.push(`${at}: url은 https로 시작해야 한다: ${source.url}`);
+    }
+    if (!isCalendarDate(source.checkedAt)) {
+      errors.push(`${at}: checkedAt은 YYYY-MM-DD 형식이어야 한다: ${source.checkedAt}`);
+    }
+    if (!source.title) {
+      errors.push(`${at}: title이 비어 있다`);
+    }
+  });
 }
 
 function reachable(topic: Topic, maps: Map[]): Set<string> {
@@ -251,7 +287,7 @@ function validateChapters(
 }
 
 export function validate(input: TopicInput): string[] {
-  const { topic, elements, maps, chapters } = input;
+  const { topic, elements, maps, chapters, sources } = input;
   const errors: string[] = [];
   const kinds: Record<string, unknown> = { ...DEFAULT_EDGE_KINDS, ...topic.edgeKinds };
   const byId = new Set(maps.map((m) => m.id));
@@ -459,6 +495,8 @@ export function validate(input: TopicInput): string[] {
     validateChapters(chapters, mapNodes, mapEdges, mapEvidenceIds, errors);
   }
 
+  if (sources !== undefined) validateSources(sources, errors);
+
   if (!byId.has(topic.root)) {
     errors.push(`topic.root: 지도가 없다: ${topic.root}`);
   } else {
@@ -486,7 +524,11 @@ export function readTopic(dir: string): TopicBundle {
     .sort()
     .map((f) => read<Map>(join("maps", f)));
   const chapters = existsSync(join(dir, "book.json")) ? read<BookChapter[]>("book.json") : undefined;
-  const errors = validate(chapters !== undefined ? { topic, elements, maps, chapters } : { topic, elements, maps });
+  const sources = existsSync(join(dir, "sources.json")) ? read<Source[]>("sources.json") : undefined;
+  const bundle: TopicBundle =
+    chapters !== undefined ? { topic, elements, maps, chapters } : { topic, elements, maps };
+  if (sources !== undefined) bundle.sources = sources;
+  const errors = validate(bundle);
   if (errors.length) throw new Error(`콘텐츠 오류 ${errors.length}건:\n  - ${errors.join("\n  - ")}`);
-  return chapters !== undefined ? { topic, elements, maps, chapters } : { topic, elements, maps };
+  return bundle;
 }

@@ -260,11 +260,26 @@ export interface Topic {
   glossary: Record<string, string>;
 }
 
+/** 문서 절·제품 버전까지 특정해 등록한 공식 출처 한 건. */
+export interface Source {
+  id: string;
+  title: string;
+  /** 공식 문서의 https URL. */
+  url: string;
+  /** 문서 내 절(앵커·제목). */
+  section?: string;
+  /** 출처가 적용되는 제품 버전. */
+  productVersion?: string;
+  /** 사람이 마지막으로 확인한 날(YYYY-MM-DD). */
+  checkedAt: string;
+}
+
 export interface TopicBundle {
   topic: Topic;
   elements: Elements;
   maps: Map[];
   chapters?: BookChapter[];
+  sources?: Source[];
 }
 
 export interface AtlasData {
