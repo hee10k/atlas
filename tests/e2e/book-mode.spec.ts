@@ -153,3 +153,77 @@ test("네트워크 책 모드(Nand2Tetris 서사): 1장 쉬운 진입, 점진적
   await expect(page.locator('#world .node[data-id="network_fabric"]')).toHaveClass(/ev-active/);
   await expect(page.locator('#world .node[data-id="edge_gateway"]')).toHaveClass(/ev-dim/);
 });
+
+test("운영체제 책 모드(Nand2Tetris 서사): 1장 쉬운 진입, 점진적 왼쪽 지도 조명, 절 단위 퀴즈가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/os/C1-01");
+  await page.locator("#mode-switch button[data-mode='book']").click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+
+  const sec1 = page.locator('#book-pane section.book-sec[data-section="sec-os-01-alone"]');
+  await expect(sec1).toBeVisible();
+  await expect(sec1.locator(".book-problem")).toBeVisible();
+  await expect(sec1.locator(".book-terms")).toBeVisible();
+  await expect(sec1.locator(".book-limit")).toBeVisible();
+  const sec1Text = await sec1.innerText();
+  expect(sec1Text).toContain("하드웨어");
+  for (const term of ["Ring 3", "Ring 0", "MMU", "glibc", "syscall", "futex", "epoll", "cgroup"]) {
+    expect(sec1Text, `OS Ch1 Sec1 should not leak ${term}`).not.toContain(term);
+  }
+
+  // 왼쪽 C1-01 지도에서 user_app, hw_baremetal만 강조되고 libc_abi, linux_kernel은 흐려진다.
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="user_app"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="hw_baremetal"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="libc_abi"]')).toHaveClass(/ev-dim/);
+  await expect(page.locator('#world .node[data-id="linux_kernel"]')).toHaveClass(/ev-dim/);
+
+  // 절 단위 퀴즈 확인 (중복 접두어 없음)
+  await sec1.locator(".book-quiz .quiz-choice").nth(1).click();
+  const fb = await sec1.locator(".book-quiz .quiz-feedback").innerText();
+  expect(fb).toContain("정답입니다.");
+  expect(fb).not.toMatch(/정답입니다\.\s*정답/);
+
+  // 다음 절(sec-os-02-kernel-gate) 이동 시 같은 C1-01 지도 위에서 libc_abi, linux_kernel이 새로 켜진다.
+  await sec1.locator(".book-nav-btn.next").click();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="libc_abi"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="linux_kernel"]')).toHaveClass(/ev-active/);
+});
+
+test("Kubernetes 책 모드(Nand2Tetris 서사): 1장 쉬운 진입, 점진적 왼쪽 지도 조명, 절 단위 퀴즈가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C1-01");
+  await page.locator("#mode-switch button[data-mode='book']").click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+
+  const sec1 = page.locator('#book-pane section.book-sec[data-section="sec-k8s-01-why-cluster"]');
+  await expect(sec1).toBeVisible();
+  await expect(sec1.locator(".book-problem")).toBeVisible();
+  await expect(sec1.locator(".book-terms")).toBeVisible();
+  await expect(sec1.locator(".book-limit")).toBeVisible();
+  const sec1Text = await sec1.innerText();
+  expect(sec1Text).toContain("클러스터");
+  for (const term of ["kubectl", "GitOps", "etcd", "Ingress", "kubelet", "Pod", "ReplicaSet", "RBAC", "Helm"]) {
+    expect(sec1Text, `K8s Ch1 Sec1 should not leak ${term}`).not.toContain(term);
+  }
+
+  // 왼쪽 C1-01 지도에서 user, cluster만 강조되고 operator, registry는 흐려진다.
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="user"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="cluster"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="operator"]')).toHaveClass(/ev-dim/);
+  await expect(page.locator('#world .node[data-id="registry"]')).toHaveClass(/ev-dim/);
+
+  // 절 단위 퀴즈 확인 (중복 접두어 없음)
+  await sec1.locator(".book-quiz .quiz-choice").nth(1).click();
+  const fb = await sec1.locator(".book-quiz .quiz-feedback").innerText();
+  expect(fb).toContain("정답입니다.");
+  expect(fb).not.toMatch(/정답입니다\.\s*정답/);
+
+  // 다음 절(sec-k8s-02-declarative) 이동 시 같은 C1-01 지도 위에서 operator, registry가 새로 켜진다.
+  await sec1.locator(".book-nav-btn.next").click();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="operator"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="registry"]')).toHaveClass(/ev-active/);
+});
