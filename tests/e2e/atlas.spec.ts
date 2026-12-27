@@ -201,9 +201,9 @@ test("진단 사례 전환, 관찰 증거 터미널·Diff 표, 확인·실습 �
   await page.goto("/#/k8s/C2-06");
   await expect(page.locator("#casebar")).toBeVisible();
 
-  const caseBtn = page.locator("#casebar button", { hasText: "라벨 변경" });
+  const caseBtn = page.locator("#casebar button", { hasText: "selector 변경" });
   await caseBtn.click();
-  await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0");
+  await expect(page.locator("#casebar .status-strip")).toContainText("주소 0개");
   await expect(page.locator("#sidebar")).toBeVisible();
   await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("실무 사례");
   await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("kubectl get endpoints");

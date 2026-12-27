@@ -84,12 +84,12 @@ test("책 읽기 모드에서 4개 뷰포트 모두 가로 넘침이 없고 모�
   }
 });
 
-test("책 읽기 딥링크가 Service 라벨 불일치 사례(C2-06)로 직접 열리고 주소를 유지한다", async ({ page }) => {
+test("책 읽기 딥링크가 Service selector 불일치 사례(C2-06)로 직접 열리고 주소를 유지한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/k8s/book/ch4-service-debug/sec-c2-06-02");
   await expect(page.locator("#book-pane")).toBeVisible();
   await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-06");
-  await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0");
+  await expect(page.locator("#casebar .status-strip")).toContainText("주소 0개");
   await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
   expect(page.url()).toContain("#/k8s/book/ch4-service-debug/sec-c2-06-02");
 });

@@ -692,10 +692,11 @@
     "id": "ch4-service-debug",
     "part": "4장",
     "title": "서비스 연결과 트래픽 장애 추적",
-    "question": "Pod IP가 수시로 바뀌는 환경에서 트래픽은 어떻게 전달되며, Ready 3/3인데 접속이 실패하는 원인은 무엇인가요?",
+    "question": "Pod IP가 수시로 바뀌는 환경에서 트래픽은 어떻게 전달되며, Pod이 모두 Ready인데도 Service 접속이 실패하는 원인은 무엇일까요?",
     "learningObjectives": [
       "CNI, CoreDNS, Service, kube-proxy가 바뀌는 Pod IP를 고정된 이름과 주소로 감싸는 구조를 설명합니다.",
-      "Pod이 모두 Ready인데도 접속이 거부될 때 selector와 EndpointSlice 불일치를 진단하고 선언형으로 복구합니다.",
+      "Service selector가 Pod 라벨과 어긋날 때 EndpointSlice 주소가 어떻게 비는지 kubectl 출력으로 읽고 selector를 고쳐 선언형으로 복구합니다.",
+      "selector 불일치와 Readiness 실패가 같은 연결 거부를 내면서도 EndpointSlice 출력이 어떻게 다른지 구분합니다.",
       "kube-proxy의 DNAT·conntrack 전달 경로와 Ingress의 Pod IP 직접 전달 경로 차이를 비교합니다."
     ],
     "prerequisites": [
@@ -730,98 +731,141 @@
           "앱 컨테이너는 개별 Pod IP 대신 고정된 Service 이름으로 요청합니다. CoreDNS가 이름을 ClusterIP로 풀어 주면 각 노드의 kube-proxy가 실제 Ready Pod IP로 패킷을 전달합니다.",
           "Service는 트래픽을 받아 중계하는 별도 서버 프로세스가 아니라, DNS 이름·가상 IP·EndpointSlice·커널 전달 규칙을 묶은 논리적 약속입니다."
         ],
-        "limit": "전체 연결 그림은 잡혔습니다. 이제 Service가 외부 노출 범위를 어떻게 넓히고, 실제 백엔드 Pod과 어떤 라벨 조건으로 이어지는지 네 단계로 직접 추적해 봅니다.",
+        "limit": "전체 연결 그림은 잡혔습니다. 이제 Service가 실제 백엔드 Pod과 어떤 selector 조건으로 이어지고, 그 조건이 어긋났을 때 무엇이 달라지는지 다섯 단계로 직접 추적해 봅니다.",
         "callout": "내부 호출 장애가 나면 CoreDNS 이름 풀이, Service와 EndpointSlice 연결, kube-proxy 커널 규칙 세 층으로 나누어 확인합니다."
       },
       {
         "id": "sec-c2-06-01",
-        "title": "01 정상: Service 유형과 selector·Pod 라벨 일치",
+        "title": "01 Service는 접속 주소와 대상 목록을 분리한다",
         "mapId": "C2-06",
         "caseId": "svc-01-normal",
         "showEvidence": true,
-        "problem": "Service가 내부 전용인지 외부 공개인지 어떻게 나누고, 어떤 Pod들이 자기 백엔드라는 사실을 자동으로 알아낼까요?",
+        "problem": "Pod은 배포나 복구 때마다 지워지고 새 IP를 받습니다. 호출자가 매번 바뀐 IP 목록을 직접 관리하지 않고도 안정적으로 호출하려면 무엇이 필요할까요?",
         "newTerms": [
           {
-            "term": "ClusterIP·NodePort·LoadBalancer",
-            "plain": "내부 전용(ClusterIP), 노드 포트 개방(NodePort), 외부 로드밸런서 연동(LoadBalancer) 순으로 노출 범위를 넓히는 유형입니다."
+            "term": "Service selector",
+            "plain": "어떤 Pod이 이 Service의 대상인지 고르는 라벨 조건입니다. Pod이 아니라 Service 쪽에 적습니다."
           },
           {
             "term": "EndpointSlice",
-            "plain": "Service selector 조건과 일치하고 Ready인 실제 Pod IP·포트 목록을 자동 저장하는 객체입니다."
+            "plain": "selector와 일치하는 Pod IP와 포트를 컨트롤러가 자동으로 적어 두는 목록입니다. 각 주소에 ready 여부가 표시됩니다."
           }
         ],
-        "body": "Service의 selector(app=api)와 Pod 라벨이 일치하면 EndpointSlice가 Ready Pod 3개의 IP를 자동으로 채웁니다.",
+        "body": "Service는 고정된 접속 주소(ClusterIP)와 실제 대상 목록(EndpointSlice)을 나눕니다. 호출자는 주소만 알고, 컨트롤러가 selector로 대상을 골라 목록을 갱신합니다.",
         "paragraphs": [
-          "정상 상태에서는 Service api의 selector와 실행 중인 세 Pod의 라벨이 정확히 일치합니다. EndpointSlice 컨트롤러가 이를 감지해 3개의 IP와 포트를 기록하고 kube-proxy가 전달 규칙을 동기화합니다.",
-          "유형은 내부 호출용 ClusterIP에서 시작해 필요에 따라 NodePort, LoadBalancer로 바깥 접점을 확장합니다."
+          "Pod은 일회성이어서 재시작이나 재배포 때마다 IP가 바뀝니다. 호출자가 Pod IP를 직접 저장하면 Pod이 하나 바뀔 때마다 모든 호출자의 설정을 고쳐야 합니다. 가장 단순한 해법은 Pod을 다시 만들지 않는 것이지만, 노드 장애나 롤링 배포 앞에서는 유지할 수 없습니다.",
+          "Kubernetes는 호출자가 기억할 주소와 실제 대상 목록을 분리했습니다. Service는 고정된 ClusterIP를 제공하고, spec.selector에 라벨 조건을 적어 어떤 Pod이 대상인지 선언합니다. EndpointSlice 컨트롤러는 이 selector와 일치하는 Pod을 찾아 IP와 포트를 목록에 자동으로 기록합니다.",
+          "이 구조에서 Pod이 교체되면 컨트롤러와 kube-proxy가 목록과 전달 규칙을 갱신하고 호출자는 같은 주소로 계속 요청합니다. 정상 상태의 증거는 selector와 Pod 라벨이 일치하고 EndpointSlice에 ready: true 주소가 3개 있다는 점입니다. 각 주소에는 ready 조건이 표시되어 ready인 주소만 트래픽을 받습니다.",
+          "헷갈리기 쉬운 것은 selector가 Pod이 아니라 Service 쪽에 있다는 점입니다. Service 유형(ClusterIP·NodePort·LoadBalancer)은 어디서 접근할 수 있는지를 정하고, selector는 누가 대상인지를 정합니다. 두 역할이 다르므로 접근 범위를 바꾼다고 대상이 바뀌지 않습니다."
         ],
-        "limit": "지금은 selector와 라벨이 딱 맞아서 평온합니다. 그런데 배포 중 누군가 Pod의 라벨 이름 하나만 바꾸면 어떤 일이 벌어질까요?",
-        "callout": "EndpointSlice에 Pod IP가 자동 등록되려면 Pod의 Readiness가 True이고 selector와 라벨이 정확히 일치해야 합니다."
+        "limit": "접속 주소와 대상 목록이 분리되어 있으면 둘 사이의 연결, 즉 selector 조건이 어긋날 때 문제가 생깁니다. Pod은 그대로인데 Service 쪽 조건만 바뀌면 어떻게 될까요?",
+        "callout": "Service의 selector와 Pod 라벨이 일치해야 EndpointSlice에 주소가 등록됩니다. kubectl get endpointslices의 ENDPOINTS 열이 그 결과를 보여 줍니다.",
+        "predictQuestion": "Pod을 재배포해 IP가 10.244.1.11에서 10.244.1.15로 바뀌었습니다. ClusterIP로 호출하던 Pod의 설정을 고쳐야 할까요?",
+        "predictHint": "호출자가 기억하는 주소와 컨트롤러가 갱신하는 목록이 분리되어 있는지를 생각해 보세요."
       },
       {
         "id": "sec-c2-06-02",
-        "title": "02 라벨 변경: Ready 3/3인데 Endpoints 0개인 함정",
+        "title": "02 selector 불일치: Ready 3/3인데 주소가 0개",
         "mapId": "C2-06",
         "caseId": "svc-02-label-changed",
         "showEvidence": true,
-        "problem": "kubectl get pods를 쳐 보면 Pod 3개가 모두 멀쩡히 Running 1/1 Ready입니다. 그런데 왜 Service로 보내는 호출만 Connection refused로 실패할까요?",
+        "problem": "kubectl get pods를 보면 Pod 3개가 모두 Running 1/1 Ready입니다. 그런데 Service로 보내는 호출만 Connection refused로 실패합니다. Pod이 멀쩡한데 왜 연결이 거부될까요?",
         "newTerms": [
           {
-            "term": "라벨 불일치",
-            "plain": "Pod 자체는 건강하지만 Service가 찾는 selector 이름과 달라 연결 목록에서 통째로 빠지는 상태입니다."
+            "term": "selector 불일치",
+            "plain": "Pod은 건강하지만 Service selector가 Pod 라벨과 달라 대상 목록에 주소가 하나도 남지 않는 상태입니다."
+          },
+          {
+            "term": "placeholder EndpointSlice",
+            "plain": "selector와 일치하는 Pod이 없을 때 컨트롤러가 남기는 빈 목록입니다. 주소와 포트가 비어 있습니다."
           }
         ],
-        "body": "Pod 라벨이 app=backend로 바뀌었지만 Service selector가 app=api에 남아 있어 EndpointSlice에 등록된 주소가 0개가 됩니다.",
+        "body": "Service selector만 app=backend로 바뀌면 컨트롤러는 일치하는 Pod이 없다고 계산해 주소를 비운 빈 목록을 남깁니다. Pod은 Ready이지만 kube-proxy가 보낼 대상이 없어 요청을 거부합니다.",
         "paragraphs": [
-          "앱 프로세스가 죽은 게 아니기 때문에 Pod 상태만 보면 완벽해 보입니다. 하지만 selector 조건이 어긋난 순간 EndpointSlice 목록은 텅 비어 버립니다.",
-          "kube-proxy는 전달할 백엔드 IP를 하나도 찾지 못해 요청을 거부(Connection refused)합니다. 실무에서 가장 흔하면서도 찾기 쉬운 연결 함정입니다."
+          "장애의 출발점은 Pod이 아니라 Service입니다. 누군가 Service의 selector를 app=api에서 app=backend로 바꿨습니다. Pod 세 개는 라벨 app=api 그대로 Running 1/1 Ready입니다. Pod을 건드리지 않았으므로 ReplicaSet이 개입할 일도 없고 Pod 상태만 보면 이상이 없습니다.",
+          "EndpointSlice 컨트롤러는 selector를 다시 평가합니다. app=backend와 일치하는 Pod이 없으므로 기존 주소를 지우고 주소와 포트가 비어 있는 빈 목록(placeholder)을 남깁니다. kube-proxy는 ready인 주소가 하나도 없으므로 DNAT 대신 요청을 거부하는 규칙을 설치하고, 호출자는 Connection refused를 받습니다.",
+          "kubectl 출력에서는 세 가지가 함께 보입니다. kubectl get svc api -o jsonpath로 selector를 확인하고, kubectl get endpointslices를 보면 ENDPOINTS 열이 <unset>입니다. kubectl describe svc api의 Endpoints는 <none>으로 표시됩니다. Pod이 Ready 3/3인데도 주소가 비어 있으면 selector 불일치를 먼저 의심합니다.",
+          "혼동하기 쉬운 개념은 Readiness 실패입니다. Readiness 실패 때는 주소가 사라지지 않고 ready: false로 남습니다. 주소 열이 비어 있느냐, 주소는 있는데 ready가 false냐가 두 장애를 가르는 기준입니다. selector 불일치는 Pod이 아니라 Service 조건을 고쳐야 하므로 Pod을 재시작해도 아무 효과가 없습니다."
         ],
-        "limit": "원인은 명확히 찾아냈습니다. 이때 조급한 마음에 EndpointSlice에 IP를 손으로 직접 적어 넣으면 다음 제어 루프 때 다시 덮어써집니다.",
-        "callout":           "Pod이 모두 건강한데 Service 호출만 실패하면 앱 로그보다 kubectl get endpointslices의 ENDPOINTS 열에 주소가 남아 있는지부터 봅니다.",
-        "predictQuestion": "kubectl get pods에서 3개 Pod이 모두 Running 1/1 Ready인데 ClusterIP 호출만 Connection refused가 납니다. 가장 먼저 확인해야 할 리소스는 무엇인가요?",
-        "predictHint": "Service와 Pod을 묶어 주는 라벨 조건과 그 결과 IP 목록이 저장되는 객체를 떠올려 보세요."
+        "limit": "원인은 selector 조건임을 확인했습니다. 이때 EndpointSlice에 IP를 손으로 직접 적으면 컨트롤러가 다음 조정 때 덮어씁니다. 조건 자체를 고쳐야 합니다.",
+        "callout": "Pod이 모두 Ready인데 ClusterIP 호출이 Connection refused면 kubectl get endpointslices부터 봅니다. ENDPOINTS가 <unset>이면 selector와 Pod 라벨을 비교합니다.",
+        "predictQuestion": "kubectl get endpointslices의 ENDPOINTS 열이 <unset>이고 Pod은 3/3 Ready입니다. selector(app=api)와 Pod 라벨(app=api)이 같다고 할 때, 가장 먼저 의심할 것은 무엇인가요?",
+        "predictHint": "빈 목록은 Pod이 죽었다는 뜻이 아니라 selector가 고른 대상이 없다는 뜻입니다. Pod 라벨이 아니라 Service 쪽 조건을 확인해 보세요."
       },
       {
         "id": "sec-c2-06-03",
-        "title": "03 조건 수정: selector 정렬과 제어 루프 재계산",
+        "title": "03 selector 복구: 조건을 고치면 제어 루프가 계산한다",
         "mapId": "C2-06",
         "caseId": "svc-03-selector-fixed",
         "showEvidence": true,
-        "problem": "텅 빈 EndpointSlice를 선언형 원칙에 맞게 고치려면 어떤 객체를 수정해야 제어 루프가 영구적으로 정상 상태를 유지할까요?",
+        "problem": "주소가 0개인 빈 EndpointSlice을 선언형 원칙에 맞게 고치려면 어떤 객체를 수정해야 컨트롤러가 다시 정상 상태를 유지할까요?",
         "newTerms": [
           {
             "term": "선언형 복구",
-            "plain": "파생 결과물(EndpointSlice·커널 규칙)을 직접 건드리지 않고 원본 조건(selector·라벨)을 바로잡아 자동 수렴시키는 복구 방식입니다."
+            "plain": "파생 결과물(EndpointSlice, kube-proxy 규칙)을 직접 고치지 않고 원본 조건(selector)을 바로잡아 컨트롤러가 알아서 수렴하게 하는 방식입니다."
           }
         ],
-        "body": "Service의 selector를 app=backend로 맞추면 EndpointSlice 컨트롤러가 3개 Ready Pod IP를 자동으로 다시 채웁니다.",
+        "body": "Service selector를 app=api로 되돌리면 API 서버에 변경이 기록되고, EndpointSlice 컨트롤러가 일치하는 Pod 세 개를 다시 계산해 주소를 ready: true로 채웁니다.",
         "paragraphs": [
-          "운영자가 Service의 selector를 Pod 라벨과 일치시키면 API 서버에 변경이 기록됩니다. 곧바로 EndpointSlice 컨트롤러가 목록을 재계산해 3개 IP를 채웁니다.",
-          "동시에 각 워커 노드의 kube-proxy가 최신 EndpointSlice를 감시해 커널 전달 규칙을 자동으로 갱신합니다."
+          "빈 목록은 컨트롤러가 selector를 평가한 결과이므로 결과물을 손으로 고쳐서는 안 됩니다. EndpointSlice은 컨트롤러가 관리하는 객체라서 직접 주소를 넣어도 다음 조정 때 다시 계산되어 지워집니다. 고쳐야 할 것은 컨트롤러가 읽는 원본 조건, 즉 Service의 spec.selector입니다.",
+          "kubectl patch svc api로 selector를 app=api로 되돌리면 API 서버에 변경이 기록되고 컨트롤러는 이를 감시하다가 일치하는 Pod 세 개를 다시 찾아 주소를 채웁니다. kube-proxy는 갱신된 목록을 보고 거부 규칙을 내리고 DNAT 규칙을 되살립니다. 운영자는 Pod을 재시작하거나 IP를 적을 필요가 없습니다.",
+          "이 방식이 동작하는 조건은 selector가 Pod 라벨과 정확히 일치해야 한다는 점입니다. 여기에 다른 조건(예: tier=frontend)을 더하면 일치하는 Pod 수가 줄어들고, 조건이 너무 좁으면 다시 주소가 비게 됩니다. kubectl get pods -l <selector>로 일치하는 Pod 수를 먼저 세어 보면 수정 전에 결과를 예측할 수 있습니다.",
+          "선언형 복구와 반대되는 것은 결과물을 직접 편집하는 방식입니다. 목록이나 전달 규칙을 직접 고치면 컨트롤러가 다시 덮어쓰고, 어떤 설정이 정답인지 남아 있지 않아 같은 장애가 반복됩니다. 조건을 고치면 클러스터에 정답이 남으므로 재부팅이나 재배포 뒤에도 같은 결과가 유지됩니다."
         ],
-        "limit": "선언은 고쳤고 목록도 채워졌습니다. 하지만 설정 파일이 맞았다는 사실만으로 복구가 끝난 것은 아닙니다. 실제 요청이 끝까지 통과하는지 확인해야 합니다.",
-        "callout": "선언형 시스템에서는 결과물인 EndpointSlice나 iptables 규칙을 수동 편집하지 않고 원인 선언을 고쳐 제어 루프에 맡깁니다."
+        "limit": "selector를 고쳤고 주소도 다시 채워졌습니다. 그러나 설정이 맞았다는 사실만으로 복구가 끝난 것은 아닙니다. 실제 요청이 끝까지 통과하는지 확인해야 합니다.",
+        "callout": "EndpointSlice이나 kube-proxy 규칙을 직접 편집하지 않고 Service selector를 고쳐 제어 루프에 맡깁니다. 수정 전에 kubectl get pods -l로 일치하는 Pod 수를 세어 보세요.",
+        "predictQuestion": "selector를 app=backend에서 app=api로 되돌린 직후 kubectl get endpointslices를 실행하면 ENDPOINTS 열에 무엇이 표시될까요? 주소 개수와 함께 이유를 말해 보세요.",
+        "predictHint": "selector를 고친 뒤 컨트롤러가 다시 계산하는 대상은 Pod 라벨입니다. 라벨 app=api를 가진 Ready Pod이 몇 개인지 세어 보세요."
       },
       {
         "id": "sec-c2-06-04",
-        "title": "04 응답 검증: ClusterIP HTTP 200 회복 확인",
+        "title": "04 응답 검증: 실제 요청으로 복구를 확정한다",
         "mapId": "C2-06",
         "caseId": "svc-04-verified",
         "showEvidence": true,
-        "problem": "selector와 EndpointSlice 목록이 돌아온 직후, 실제로 트래픽이 정상 Pod까지 도달해 응답하는지 어떻게 확정할 수 있을까요?",
+        "problem": "selector와 주소 목록이 돌아온 직후, 실제 요청이 정상 Pod까지 도달하는지 어떻게 확정할까요?",
         "newTerms": [
           {
             "term": "종단 응답 검증",
             "plain": "리소스 목록만 보지 않고 실제 ClusterIP로 요청을 보내 HTTP 200 응답으로 복구를 확정하는 마무리 단계입니다."
           }
         ],
-        "body": "클러스터 내부에서 ClusterIP로 HTTP 요청을 보내 200 OK 응답을 확인하면 네 단계 진단과 복구가 마무리됩니다.",
+        "body": "클러스터 내부에서 ClusterIP로 HTTP 요청을 보내 200 OK 응답을 확인하면 selector 복구가 끝까지 전달되었음을 확정할 수 있습니다.",
         "paragraphs": [
-          "Pod Ready 상태 확인, EndpointSlice IP 개수 확인, 그리고 실제 ClusterIP 대상 HTTP 200 응답 확인까지 세 단계를 모두 마쳐야 복구가 확실해집니다.",
-          "이제 바깥 연결 흐름을 확인했으니, 가상 주소에 불과한 ClusterIP가 리눅스 커널 안에서 실제로 어떤 원리로 Pod IP로 바뀌는지 한 층 더 내려가 봅니다."
+          "selector를 고친 뒤 kubectl get endpointslices에서 주소 3개를 확인했다면 설정과 목록이 일치합니다. 하지만 목록이 채워졌다는 사실만으로 요청이 Pod에 닿는다고 단정할 수는 없습니다. kube-proxy가 아직 새 목록을 반영하지 않았거나 NetworkPolicy가 경로를 막을 수 있기 때문입니다.",
+          "복구를 확정하려면 호출자와 같은 위치에서 실제 요청을 보내 봅니다. 클러스터 내부 Pod에서 curl로 ClusterIP와 Service 포트로 /healthz를 호출합니다. 200 OK와 함께 어느 Pod이 응답했는지 알려 주는 본문이 돌아오면 전달 경로가 살아 있다는 뜻입니다.",
+          "요청이 여전히 거부되면 목록과 실제 전달이 어긋나 있는 상태입니다. 주소가 3개인데도 거부되면 NetworkPolicy나 kube-proxy의 전달 규칙을 다음으로 확인합니다. 응답이 200이 아니라 503이면 목록은 살아 있지만 Ingress 입구 쪽 문제이므로 Ingress와 Service의 연결을 봅니다.",
+          "검증은 한 번의 요청으로 끝내지 않습니다. 몇 번 반복해 Pod 세 개에서 골고루 응답이 오는지 확인하면 전달 규칙이 주소 3개를 모두 반영했는지도 알 수 있습니다. 여러 번 보냈는데 특정 Pod만 응답하지 않는다면 그 Pod의 readinessProbe를 개별적으로 확인합니다."
         ],
-        "limit": "ClusterIP는 어떤 랜카드에도 실제로 묶여 있지 않은 가상 주소입니다. 이 가상 주소로 날아간 패킷이 어떻게 진짜 Pod IP로 바뀌어 돌아오는지 아직 블랙박스입니다.",
-        "callout": "설정 수정 뒤에는 Pod Ready, EndpointSlice 목록, 실제 ClusterIP HTTP 200 응답 세 가지를 순서대로 확정합니다."
+        "limit": "ClusterIP는 어떤 네트워크 인터페이스에도 실제로 묶여 있지 않은 가상 주소입니다. 이 주소로 보낸 패킷이 어떻게 Pod IP로 바뀌는지는 다음 지도에서 내려가 봅니다.",
+        "callout": "설정 수정 뒤에는 Pod Ready, EndpointSlice 주소, 실제 ClusterIP HTTP 200 응답 세 가지를 순서대로 확정합니다.",
+        "predictQuestion": "kubectl get endpointslices에 주소 3개가 보이는데 ClusterIP 호출이 여전히 Connection refused입니다. 목록이 맞으니 Pod을 재시작해야 할까요, 아니면 다른 곳을 봐야 할까요?",
+        "predictHint": "목록이 채워졌다고 전달 규칙까지 반영된 것은 아닙니다. 목록을 읽어 규칙을 만드는 구성 요소와 경로를 막는 정책을 생각해 보세요."
+      },
+      {
+        "id": "sec-c2-06-05",
+        "title": "05 대표 비교: Readiness 실패는 주소를 지우지 않는다",
+        "mapId": "C2-06",
+        "caseId": "svc-05-readiness-failed",
+        "showEvidence": true,
+        "problem": "같은 ClusterIP로 보낸 요청이 또 거부되었습니다. 이번에는 selector와 Pod 라벨이 app=api로 같습니다. 무엇이 다를까요?",
+        "newTerms": [
+          {
+            "term": "readinessProbe 실패",
+            "plain": "Pod이 Running이어도 스스로 준비되지 않았다고 보고하는 상태입니다. EndpointSlice 주소는 남고 ready: false로 표시됩니다."
+          }
+        ],
+        "body": "selector가 일치해도 readinessProbe가 실패하면 Pod은 Ready가 아닙니다. 컨트롤러는 주소를 지우지 않고 ready: false로 남겨 두고, kube-proxy는 ready인 주소가 없어 요청을 거부합니다.",
+        "paragraphs": [
+          "이번 장애는 selector가 아니라 Pod의 준비 상태에서 시작합니다. Service selector와 Pod 라벨은 모두 app=api로 같습니다. 그런데 readinessProbe가 실패해 Pod 세 개가 모두 0/1 Ready입니다. Pod은 Running이지만 트래픽을 받을 준비가 되지 않았다고 보고하는 상태입니다.",
+          "EndpointSlice 컨트롤러는 selector와 일치하는 Pod을 찾습니다. 일치하지만 Ready가 아닌 Pod은 목록에서 빼지 않고 ready: false로 표시합니다. 그래서 kubectl get endpointslices의 ENDPOINTS 열에는 IP 세 개가 그대로 보입니다. kubectl describe svc api는 ready인 주소만 보여 주므로 Endpoints: <none>이 됩니다. kube-proxy는 ready인 주소가 없어 Connection refused를 냅니다.",
+          "두 장애의 차이는 한 가지 질문으로 좁혀집니다. EndpointSlice에 주소가 있습니까? 주소가 없으면 selector 불일치이고, 주소가 있는데 ready: false이면 Readiness 실패입니다. 전자는 Service selector를 고쳐야 하고, 후자는 Pod의 readinessProbe와 앱 상태를 해결해야 합니다. 어느 쪽이든 kube-proxy의 거부 규칙은 같은 Connection refused를 만들므로 curl 출력만으로는 구분할 수 없습니다.",
+          "주소가 ready: false로 남는 것은 의미가 있습니다. 트래픽 대상이 아닌 주소가 목록에 남아 있으면 준비가 끝나는 순간 ready로 바뀌어 다시 대상이 됩니다. 그래서 Readiness 실패는 Pod이 준비되면 저절로 풀리지만, selector 불일치는 누군가 selector를 고칠 때까지 유지됩니다. 이 차이가 있어 두 장애는 복구 방법도 다릅니다."
+        ],
+        "limit": "selector 불일치와 Readiness 실패를 구분했습니다. 이제 ClusterIP로 보낸 패킷이 어떻게 Pod IP로 바뀌는지 kube-proxy의 전달 원리로 내려가 봅니다.",
+        "callout": "주소가 있으면 Readiness 실패, 주소가 없으면 selector 불일치입니다. 같은 Connection refused라도 고쳐야 할 객체가 다릅니다.",
+        "predictQuestion": "kubectl get endpointslices에 IP 3개가 보이고 Pod이 0/3 Ready입니다. ClusterIP 요청이 거부될 때 고쳐야 할 것은 Service selector일까요, 아니면 Pod의 readinessProbe일까요?",
+        "predictHint": "주소가 목록에 남아 있다는 것은 selector가 일치했다는 뜻입니다. 그렇다면 트래픽이 안 가는 이유는 주소의 어떤 조건 때문일까요?"
       },
       {
         "id": "sec-c4-01",

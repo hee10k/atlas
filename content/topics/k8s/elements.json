@@ -828,11 +828,11 @@
       "name": "EndpointSlice",
       "kind": "컴포넌트",
       "roleLine": "준비된 Pod IP·포트 목록",
-      "summary": "Service의 selector와 일치하고 Ready 조건이 True인 백엔드 Pod IP와 포트 목록을 샤딩해 관리하는 객체입니다.",
-      "analogy": "대표 번호 뒤에 실제로 전화를 받을 수 있는 상담원들의 현재 내선 번호만 적어 둔 실시간 연결 명부와 같습니다.",
+      "summary": "Service의 selector와 일치하는 백엔드 Pod IP와 포트 목록을 조각 단위로 나눠 관리하는 객체입니다. 각 주소에는 ready 조건이 따로 표시되어 kube-proxy와 Ingress 컨트롤러는 ready인 주소로만 트래픽을 보냅니다.",
+      "analogy": "대표 번호 뒤에 상담원들의 현재 내선 번호를 적어 둔 연결 명부와 같습니다. 통화 가능한 상담원에게만 표시를 해 두면 교환대는 표시된 내선 번호로만 연결합니다.",
       "detail": "과거 단일 Endpoints 객체는 대규모 Service에서 Pod 하나만 바뀌어도 전체 목록을 모든 노드에 재전송하는 병목이 있었습니다(v1.33 deprecated). 현재 표준인 EndpointSlice는 엔드포인트를 최대 100개 단위 조각으로 나누어 컨트롤 플레인과 kube-proxy의 네트워크 부하를 크게 줄입니다.",
       "example": "kubectl get endpointslices -l kubernetes.io/service-name=api",
-      "pitfall": "Pod이 3/3 Running인데 Service 접속이 안 된다면 가장 먼저 kubectl get endpointslices를 확인해야 합니다. selector 오타나 Readiness 실패로 목록이 비어 있는 경우가 실무 장애의 1순위입니다.",
+      "pitfall": "Pod이 3/3 Ready인데 Service 접속이 안 된다면 kubectl get endpointslices부터 확인합니다. ENDPOINTS 열이 <unset>이면 selector와 일치하는 Pod이 없다는 뜻입니다. 주소는 보이는데 ready: false라면 Readiness 실패이므로 selector가 아니라 Pod의 readinessProbe를 봐야 합니다.",
       "related": [
         "nw_svc",
         "kproxy",
@@ -3387,14 +3387,14 @@
       "to": "nw_ep",
       "label": "대상 목록 읽기",
       "kind": "data",
-      "explanation": "kube-proxy는 Endpoints(최근 버전은 EndpointSlice)에서 Pod IP와 포트 목록을 읽어 전달 규칙을 만듭니다. Pod이 추가되거나 제거되면 목록이 바뀌고 규칙도 따라 바뀝니다."
+      "explanation": "kube-proxy는 EndpointSlice에서 ready인 Pod IP와 포트 목록을 읽어 전달 규칙을 만듭니다. Pod이 추가되거나 제거되면 목록이 바뀌고 규칙도 따라 바뀝니다. ready인 주소가 하나도 없으면 전달 규칙 대신 요청을 거부하는 규칙이 남습니다."
     },
     "cm--nw_ep": {
       "from": "cm",
       "to": "nw_ep",
       "label": "Endpoints 갱신",
       "kind": "admin",
-      "explanation": "컨트롤러 매니저의 엔드포인트 컨트롤러가 Service의 선택자와 일치하는 Pod을 모아 Endpoints를 만듭니다. 이 목록에는 준비된 Pod과 준비되지 않은 Pod이 함께 적히고 Pod의 준비 여부가 조건으로 표시됩니다. kube-proxy는 그중 준비된 Pod으로만 요청을 보냅니다."
+      "explanation": "컨트롤러 매니저의 EndpointSlice 컨트롤러가 Service의 selector와 일치하는 Pod을 모아 주소 목록을 만듭니다. 일치하는 Pod이 하나도 없으면 주소와 포트가 비어 있는 빈 목록을 남깁니다. 일치하지만 Ready가 아닌 Pod은 주소를 지우지 않고 ready: false로 표시하며, kube-proxy는 ready인 주소로만 요청을 보냅니다."
     },
     "nw_ingctl--apiserver": {
       "from": "nw_ingctl",
@@ -3562,7 +3562,7 @@
       "to": "pod",
       "label": "Pod IP로 직접 전달",
       "kind": "request",
-      "explanation": "Ingress 컨트롤러는 Service의 Endpoints에서 Pod 하나를 골라 요청을 Pod IP로 직접 보냅니다. Service의 ClusterIP나 kube-proxy의 전달 규칙을 거치지 않습니다."
+      "explanation": "Ingress 컨트롤러는 Service의 EndpointSlice에서 ready인 Pod IP를 골라 요청을 직접 보냅니다. Service의 ClusterIP나 kube-proxy의 전달 규칙을 거치지 않습니다. ingress-nginx는 기본 설정에서 이 경로를 쓰지만, 구현이나 설정에 따라 ClusterIP로 보내는 경우도 있습니다."
     },
     "pod--nw_svc": {
       "from": "pod",
