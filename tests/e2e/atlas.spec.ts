@@ -166,6 +166,17 @@ test("선 선택, 경로 브레드크럼, 검색, 다크 모드, 순서 다이�
   await page.locator("#crumb a", { hasText: "클러스터 전체 구성" }).click();
   await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
 
+  // Service 지도: 목록을 관찰하는 선과 패킷을 전달하는 선이 서로 다른 설명을 보인다
+  for (const [eid, must] of [
+    ["kproxy--nw_ep", "거부하는 규칙"],
+    ["kproxy--pod", "Pod에 닿"],
+  ] as const) {
+    await page.goto(`/#/k8s/C2-06/edge/${eid}`);
+    await expect(page.locator("#world .edge.lit")).toHaveCount(1);
+    await expect(page.locator("#world .node.lit")).toHaveCount(2);
+    await expect(page.locator("#sidebar")).toContainText(must);
+  }
+
   // 통합 검색(/ 단축키): 노드뿐 아니라 상태 머신 상태(CrashLoopBackOff)까지 키보드로 검색 이동
   await page.keyboard.press("/");
   await expect(page.locator("#search")).toBeVisible();
