@@ -267,6 +267,10 @@ export class BookReader {
     );
 
     const renderedMaps = new Set<string>();
+    const lastSectionForMap = new BuiltInMap<string, string>();
+    for (const ch of chapters) {
+      for (const sec of ch.sections) lastSectionForMap.set(sec.mapId, sec.id);
+    }
     const introducedNodes = new BuiltInMap<string, { part: string; chapterId: string; sectionId: string }>();
 
     const chapterEls = chapters.map((chapter) => {
@@ -285,11 +289,13 @@ export class BookReader {
         ...chapter.sections.map((section) => {
           const isPrimaryForMap = !renderedMaps.has(section.mapId);
           renderedMaps.add(section.mapId);
+          const isLastForMap = lastSectionForMap.get(section.mapId) === section.id;
           const flatIdx = entries.findIndex((e) => e.chapter.id === chapter.id && e.section.id === section.id);
           return this.renderSection(
             chapter,
             section,
             isPrimaryForMap,
+            isLastForMap,
             introducedNodes,
             entries[flatIdx - 1] ?? null,
             entries[flatIdx + 1] ?? null,
@@ -405,23 +411,31 @@ export class BookReader {
     chapter: BookChapter,
     section: BookSection,
     isPrimaryForMap: boolean,
+    isLastForMap: boolean,
     introducedNodes: globalThis.Map<string, { part: string; chapterId: string; sectionId: string }>,
     prevEntry: ActiveBookEntry | null,
     nextEntry: ActiveBookEntry | null,
   ): HTMLElement {
     const map = this.tryMap(section.mapId);
     const depth = map ? this.model.depthOf(map) : 0;
-    const layerCode = map ? this.model.layerCode(map) : section.mapId;
+    const layerCode = map ? this.model.layerCode(map) : "";
     const layerName = map ? this.model.layerName(map) : "";
     const crumbs = map ? this.model.crumbs(map.id) : [];
     const trail = crumbs.length > 1 ? crumbs.slice(0, -1).map((m) => m.title).join(" › ") : "";
     const secKey = this.sectionKey(chapter.id, section.id);
+    const isNarrative = Boolean(
+      section.paragraphs?.length ||
+      section.problem ||
+      section.newTerms?.length ||
+      section.spotlightNodes?.length ||
+      section.introduceNodes !== undefined,
+    );
 
     const metaRow = html(
       "span",
       { class: "book-sec-meta-row" },
-      html("span", { class: `tree-lvl lvl-d${Math.min(depth, 5)}` }, layerCode),
-      html("span", { class: "book-sec-meta" }, section.caseId ? `${section.mapId} · ${layerName} · 사례` : `${section.mapId} · ${layerName}`),
+      ...(layerCode ? [html("span", { class: `tree-lvl lvl-d${Math.min(depth, 5)}` }, layerCode)] : []),
+      html("span", { class: "book-sec-meta" }, section.caseId ? `${layerName} · 사례` : layerName),
     );
 
     const secEl = html(
@@ -448,7 +462,17 @@ export class BookReader {
       ),
     );
 
-    // 10초 예측 질문 (POE 교수법)
+    if (section.problem) {
+      secEl.append(
+        html(
+          "div",
+          { class: "book-problem" },
+          html("strong", { class: "book-problem-label" }, "왜 필요할까요?"),
+          html("p", {}, section.problem),
+        ),
+      );
+    }
+
     if (section.predictQuestion) {
       secEl.append(
         html(
@@ -458,35 +482,64 @@ export class BookReader {
           html("p", {}, section.predictHint ?? "아래 설명과 왼쪽 지도에서 답을 확인해 보세요."),
         ),
       );
-    } else if (map?.question && isPrimaryForMap) {
+    } else if (map?.question && isPrimaryForMap && !isNarrative) {
       secEl.append(html("p", { class: "book-map-question" }, `Q. ${map.question}`));
     }
 
-    if (this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
+    if (section.newTerms?.length) {
+      secEl.append(
+        html(
+          "div",
+          { class: "book-terms" },
+          html("strong", { class: "book-terms-label" }, "이 절에서 처음 나오는 말"),
+          html(
+            "dl",
+            { class: "book-terms-list" },
+            ...section.newTerms.flatMap((t) => [
+              html("dt", { class: "book-term-key" }, t.term),
+              html("dd", { class: "book-term-val" }, t.plain),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    if (!isNarrative && this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
         html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, map.analogy)),
       );
     }
 
-    secEl.append(html("p", { class: "book-sec-body" }, section.body));
+    if (section.paragraphs?.length) {
+      for (const p of section.paragraphs) {
+        secEl.append(html("p", { class: "book-sec-body" }, p));
+      }
+    } else {
+      secEl.append(html("p", { class: "book-sec-body" }, section.body));
+    }
 
-    if (this.depthLens === "practitioner" && map?.analogy && isPrimaryForMap) {
+    if (!isNarrative && this.depthLens === "practitioner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
         html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, map.analogy)),
       );
     }
 
-    if (map?.detail && isPrimaryForMap && map.detail.trim() !== section.body.trim() && this.depthLens !== "beginner") {
+    if (!isNarrative && map?.detail && isPrimaryForMap && map.detail.trim() !== section.body.trim() && this.depthLens !== "beginner") {
       secEl.append(html("p", { class: "book-sec-detail" }, map.detail));
     }
 
-    if (map?.deepNote && isPrimaryForMap && this.depthLens === "expert") {
+    if (map?.deepNote && this.depthLens === "expert" && (isNarrative ? isLastForMap : isPrimaryForMap)) {
       secEl.append(
         html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 원리와 설계 배경"), html("p", {}, map.deepNote)),
       );
     }
 
-    if (map && isPrimaryForMap) {
+    if (section.introduceNodes !== undefined) {
+      if (section.introduceNodes.length > 0 && map?.diagram.kind === "graph") {
+        const subsetBlock = this.renderNodeSubset(map, chapter, section, section.introduceNodes, introducedNodes);
+        if (subsetBlock) secEl.append(subsetBlock);
+      }
+    } else if (map && isPrimaryForMap) {
       const atlasBlock = this.renderMapElements(map, chapter, section, introducedNodes);
       if (atlasBlock) secEl.append(atlasBlock);
     } else if (map && section.focusNode && map.diagram.kind === "graph") {
@@ -496,8 +549,27 @@ export class BookReader {
       }
     }
 
-    if (map?.evidence?.length && (isPrimaryForMap || section.caseId) && this.depthLens !== "beginner") {
+    const showEv =
+      section.showEvidence === false
+        ? false
+        : Boolean(
+            map?.evidence?.length &&
+            (section.showEvidence === true || section.caseId || (isPrimaryForMap && !isNarrative)) &&
+            (this.depthLens !== "beginner" || section.showEvidence === true),
+          );
+    if (showEv && map) {
       secEl.append(this.renderEvidenceBlock(map, section.caseId));
+    }
+
+    if (section.limit) {
+      secEl.append(
+        html(
+          "div",
+          { class: "book-limit" },
+          html("strong", { class: "book-limit-label" }, "여기서 생기는 다음 한계"),
+          html("p", {}, section.limit),
+        ),
+      );
     }
 
     if (section.callout) {
@@ -511,7 +583,9 @@ export class BookReader {
       );
     }
 
-    if (map?.quiz && isPrimaryForMap) {
+    if (section.quiz) {
+      secEl.append(this.renderInlineQuiz(`${section.mapId}:${section.id}`, section.quiz));
+    } else if (map?.quiz && (isNarrative ? isLastForMap : isPrimaryForMap)) {
       secEl.append(this.renderInlineQuiz(map.id, map.quiz));
     }
 
@@ -565,7 +639,58 @@ export class BookReader {
     return secEl;
   }
 
-  /** 지도에 등장하는 구성 요소를 도감 카드로 렌더링한다. 이미 앞 장에서 학습한 노드는 1줄 참조 칩으로 압축해 인지 부하를 줄인다. */
+  private renderNodeSubset(
+    map: AtlasMap,
+    chapter: BookChapter,
+    section: BookSection,
+    nodeIds: string[],
+    introducedNodes: globalThis.Map<string, { part: string; chapterId: string; sectionId: string }>,
+  ): HTMLElement | null {
+    const bundle = this.model.bundle;
+    const freshCards: HTMLElement[] = [];
+    const refChips: HTMLElement[] = [];
+    for (const id of nodeIds) {
+      const info = bundle.elements.nodes[id];
+      if (!info) continue;
+      const firstSeen = introducedNodes.get(id);
+      if (firstSeen) {
+        refChips.push(
+          html(
+            "button",
+            {
+              type: "button",
+              class: "book-ref-chip",
+              "data-book-ref-id": id,
+              title: `${info.name} (${firstSeen.part}에서 설명) · 클릭하면 지도에서 강조합니다`,
+              onclick: () => {
+                this.suppressObserverUntil = performance.now() + 300;
+                this.onFocusItem(map.id, { type: "node", id });
+              },
+            },
+            html("span", { class: "book-ref-name" }, info.name),
+            html("span", { class: "book-ref-src" }, `${firstSeen.part} 참고`),
+          ),
+        );
+      } else {
+        introducedNodes.set(id, { part: chapter.part, chapterId: chapter.id, sectionId: section.id });
+        freshCards.push(this.renderGuideCard(map.id, info.kind, info.name, info, { type: "node", id }, info.roleLine));
+      }
+    }
+    if (!freshCards.length && !refChips.length) return null;
+    const wrap = html("div", { class: "book-elements", "data-book-elements": map.id });
+    if (freshCards.length) {
+      wrap.append(html("p", { class: "book-subhead" }, `이 절의 핵심 구성 요소 (${freshCards.length}개)`), ...freshCards);
+    }
+    if (refChips.length) {
+      wrap.append(
+        html("p", { class: "book-subhead subtle" }, `앞서 살펴본 구성 요소 (${refChips.length}개 · 클릭하면 지도에서 강조)`),
+        html("div", { class: "book-ref-list" }, ...refChips),
+      );
+    }
+    return wrap;
+  }
+
+  /** 지도에 등장하는 구성 요소를 도감 카드로 렌더링한다. 이미 앞 장에서 학습한 노드는 1줄 접힘 항목으로 표시한다. */
   private renderMapElements(
     map: AtlasMap,
     chapter: BookChapter,

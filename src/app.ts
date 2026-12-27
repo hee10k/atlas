@@ -76,7 +76,13 @@ let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
 let isBookSync = false;
-let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
+let bookSectionOverlay: {
+  mapId: string;
+  focusNode?: string;
+  caseId?: string;
+  spotlightNodes?: string[];
+  spotlightEdges?: string[];
+} | null = null;
 let pendingEntrance: "in" | "out" | null = null;
 let pendingPulseNodeId: string | null = null;
 /** 실제 드릴다운 이동 이력 스택. 상위 이동 시 BFS 추정 부모 대신 직전에 내려온 지도로 정확히 복귀한다. */
@@ -578,20 +584,34 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
 
 function applyBookSection(
   chapterId: string,
-  section: { id: string; mapId: string; focusNode?: string; caseId?: string },
+  section: {
+    id: string;
+    mapId: string;
+    focusNode?: string;
+    caseId?: string;
+    spotlightNodes?: string[];
+    spotlightEdges?: string[];
+  },
 ): void {
   if (viewMode !== "book") return;
   isBookSync = true;
   try {
-    bookSectionOverlay = { mapId: section.mapId, focusNode: section.focusNode, caseId: section.caseId };
-    const nextSel: Selection | null = !section.caseId && section.focusNode
+    bookSectionOverlay = {
+      mapId: section.mapId,
+      focusNode: section.focusNode,
+      caseId: section.caseId,
+      spotlightNodes: section.spotlightNodes,
+      spotlightEdges: section.spotlightEdges,
+    };
+    const hasSpotlight = Boolean(section.spotlightNodes?.length);
+    const nextSel: Selection | null = !section.caseId && !hasSpotlight && section.focusNode
       ? { type: "node", id: section.focusNode }
       : null;
     if (section.caseId) activeCaseId = section.caseId;
     history.replaceState(null, "", formatBookHash(model.bundle.topic.id, chapterId, section.id));
     renderRoute({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel });
     if (graph && camera) {
-      const box = section.focusNode && !section.caseId ? graph.nodeBox(section.focusNode) : null;
+      const box = section.focusNode && !section.caseId && !hasSpotlight ? graph.nodeBox(section.focusNode) : null;
       if (box) camera.animateTo(box, 280);
       else camera.animateTo("fit", 280);
     } else if (sequence) {
@@ -685,9 +705,30 @@ function currentEvidenceCase(map: Map): EvidenceCase | null {
 function syncGraphOverlay(): void {
   if (!graph || !currentMap) return;
   const ev = currentEvidenceCase(currentMap);
+  const spotlight =
+    selection === null &&
+    !ev &&
+    viewMode === "book" &&
+    !bookReader.isExploring() &&
+    bookSectionOverlay?.mapId === currentMap.id &&
+    bookSectionOverlay.spotlightNodes?.length
+      ? ({
+          id: "__book_spotlight__",
+          label: "",
+          summary: "",
+          terminal: "",
+          nextCheck: "",
+          highlightNodes: bookSectionOverlay.spotlightNodes,
+          highlightEdges: bookSectionOverlay.spotlightEdges,
+        } satisfies EvidenceCase)
+      : null;
+
   if (selection !== null) {
     graph.applyEvidence(null);
     graph.select(selection);
+  } else if (spotlight) {
+    graph.select(null);
+    graph.applyEvidence(spotlight);
   } else {
     graph.select(null);
     graph.applyEvidence(ev);
@@ -697,6 +738,8 @@ function syncGraphOverlay(): void {
   } else if (selection?.type === "node") {
     const touching = new Set(model.touchingEdges(currentMap.id, selection.id).map((e) => e.id));
     motion.focus(touching);
+  } else if (spotlight?.highlightEdges?.length) {
+    motion.focus(new Set(spotlight.highlightEdges));
   } else if (ev?.highlightEdges?.length) {
     motion.focus(new Set(ev.highlightEdges));
   } else {
@@ -744,7 +787,13 @@ function setMode(next: ViewMode): void {
     syncInspectorLayout(false);
     const entry = bookReader.activate(model.bundle.chapters ?? [], { mapId: currentMap?.id });
     if (entry && currentMap && entry.section.mapId === currentMap.id && selection === null) {
-      bookSectionOverlay = { mapId: entry.section.mapId, focusNode: entry.section.focusNode, caseId: entry.section.caseId };
+      bookSectionOverlay = {
+        mapId: entry.section.mapId,
+        focusNode: entry.section.focusNode,
+        caseId: entry.section.caseId,
+        spotlightNodes: entry.section.spotlightNodes,
+        spotlightEdges: entry.section.spotlightEdges,
+      };
       if (entry.section.caseId) activeCaseId = entry.section.caseId;
     }
     syncCasebar();

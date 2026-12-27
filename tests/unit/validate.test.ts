@@ -399,3 +399,67 @@ test("문체·메타 용어 게이트: 금지 메타 표현, 중복 퀴즈 접�
   assert.ok(errors.some((e) => e.includes("중복 접두어")));
   assert.ok(errors.some((e) => e.includes("인지 부하")));
 });
+
+test("서사형 책 필드(spotlightNodes/Edges, introduceNodes, newTerms, section.quiz)를 검증한다", () => {
+  const ok = validInput();
+  ok.chapters = [{
+    id: "ch-1",
+    part: "1장",
+    title: "처음 시작",
+    question: "두 대상은 어떻게 통신하나요?",
+    sections: [{
+      id: "s1",
+      title: "첫 만남",
+      problem: "컴퓨터가 서로 대화할 수 없습니다.",
+      newTerms: [{ term: "주소", plain: "대상을 구분하는 고유 번호입니다." }],
+      body: "요약입니다.",
+      paragraphs: ["먼저 주소를 정합니다."],
+      limit: "대상이 많아지면 선이 복잡해집니다.",
+      mapId: "C1-01",
+      spotlightNodes: ["a", "b"],
+      spotlightEdges: ["a--b"],
+      introduceNodes: ["a"],
+      showEvidence: false,
+      quiz: {
+        question: "주소가 필요한 이유는 무엇인가요?",
+        choices: ["상대를 구분하기 위해", "속도를 줄이기 위해", "전원을 끄기 위해", "화면을 밝히기 위해"],
+        answer: 0,
+        choiceExplanations: [
+          "통신할 정확한 상대를 식별해야 합니다.",
+          "주소는 속도 제한과 무관합니다.",
+          "전원 제어 기능은 없습니다.",
+          "화면 밝기와는 관계없습니다.",
+        ],
+      },
+    }],
+  }];
+  assert.deepEqual(validate(ok), []);
+
+  const bad = validInput();
+  bad.chapters = [{
+    id: "ch-1",
+    part: "1장",
+    title: "오류 사례",
+    question: "어떻게 검증하나요?",
+    sections: [{
+      id: "s1",
+      title: "오류 절",
+      body: "요약입니다.",
+      mapId: "C1-01",
+      spotlightNodes: ["a"],
+      spotlightEdges: ["a--b"],
+      introduceNodes: ["ghost"],
+      quiz: {
+        question: "C1-01에서 무엇을 확인하나요?",
+        choices: ["보기1", "보기2"],
+        answer: 0,
+        choiceExplanations: ["정답입니다. 맞습니다.", "틀립니다."],
+      },
+    }],
+  }];
+  const errs = validate(bad);
+  assert.ok(errs.some((e) => e.includes("introduceNode")));
+  assert.ok(errs.some((e) => e.includes("spotlightEdge")));
+  assert.ok(errs.some((e) => e.includes("내부 지도 ID")));
+  assert.ok(errs.some((e) => e.includes("중복 접두어")));
+});

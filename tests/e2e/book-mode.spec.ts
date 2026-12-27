@@ -116,3 +116,40 @@ test("책 읽기 모드 교육학 기능: 장 선행 조직자, 예측 질문, �
   await reviewFilter.click();
   await expect(reviewFilter).toHaveAttribute("aria-pressed", "false");
 });
+
+test("네트워크 책 모드(Nand2Tetris 서사): 1장 쉬운 진입, 점진적 왼쪽 지도 조명, 절 단위 퀴즈가 동작한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/network/C1-01");
+  await page.locator("#mode-switch button[data-mode='book']").click();
+  await expect(page.locator("#book-pane")).toBeVisible();
+
+  const sec1 = page.locator('#book-pane section.book-sec[data-section="sec-net-01-hello"]');
+  await expect(sec1).toBeVisible();
+  await expect(sec1.locator(".book-problem")).toBeVisible();
+  await expect(sec1.locator(".book-terms")).toBeVisible();
+  await expect(sec1.locator(".book-limit")).toBeVisible();
+  const sec1Text = await sec1.innerText();
+  expect(sec1Text).toContain("IP 주소");
+  expect(sec1Text).toContain("포트 번호");
+  expect(sec1Text).not.toContain("BGP");
+  expect(sec1Text).not.toContain("NAT");
+
+  // 왼쪽 C1-01 지도에서 browser_client, backend_service만 강조되고 network_fabric, edge_gateway는 흐려진다.
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="browser_client"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="backend_service"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="network_fabric"]')).toHaveClass(/ev-dim/);
+  await expect(page.locator('#world .node[data-id="edge_gateway"]')).toHaveClass(/ev-dim/);
+
+  // 절 단위 퀴즈 확인 (중복 접두어 없음)
+  await sec1.locator(".book-quiz .quiz-choice").nth(1).click();
+  const fb = await sec1.locator(".book-quiz .quiz-feedback").innerText();
+  expect(fb).toContain("정답입니다.");
+  expect(fb).not.toMatch(/정답입니다\.\s*정답/);
+
+  // 다음 절(sec-net-02-packets) 이동 시 같은 C1-01 지도 위에서 network_fabric이 새로 켜진다.
+  await sec1.locator(".book-nav-btn.next").click();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator('#world .node[data-id="network_fabric"]')).toHaveClass(/ev-active/);
+  await expect(page.locator('#world .node[data-id="edge_gateway"]')).toHaveClass(/ev-dim/);
+});

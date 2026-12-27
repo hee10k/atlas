@@ -151,9 +151,36 @@ function validateEvidence(
   }
 }
 
+function validateQuiz(id: string, q: { question: string; choices: string[]; answer: number; choiceExplanations?: string[] }, errors: string[]): void {
+  if (!Array.isArray(q.choices) || q.choices.length < 2) {
+    errors.push(`${id}: quiz.choices는 2개 이상이어야 한다`);
+  } else if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.choices.length) {
+    errors.push(`${id}: quiz.answer(${q.answer})가 선택지 범위를 벗어났다`);
+  }
+  checkPoliteAndMeta(q.question, `${id}.quiz.question`, errors, true);
+  for (let i = 0; i < (q.choices?.length ?? 0); i++) {
+    if (INTERNAL_MAP_ID_RE.test(q.choices[i]!)) {
+      errors.push(`${id}.quiz.choices[${i}]: 내부 지도 ID(${q.choices[i]!.match(INTERNAL_MAP_ID_RE)![0]})가 노출되어 있다`);
+    }
+  }
+  if (q.choiceExplanations) {
+    if (q.choiceExplanations.length !== q.choices.length) {
+      errors.push(`${id}: quiz.choiceExplanations 길이(${q.choiceExplanations.length})가 choices 길이(${q.choices.length})와 다르다`);
+    }
+    for (let i = 0; i < q.choiceExplanations.length; i++) {
+      const ce = q.choiceExplanations[i]!;
+      if (QUIZ_REDUNDANT_PREFIX_RE.test(ce)) {
+        errors.push(`${id}.quiz.choiceExplanations[${i}]: 중복 접두어(정답이다/오답이다 등)가 남아 있다`);
+      }
+      checkPoliteAndMeta(ce, `${id}.quiz.choiceExplanations[${i}]`, errors, true);
+    }
+  }
+}
+
 function validateChapters(
   chapters: BookChapter[],
   mapNodes: globalThis.Map<string, Set<string>>,
+  mapEdges: globalThis.Map<string, globalThis.Map<string, { from: string; to: string }>>,
   mapEvidenceIds: globalThis.Map<string, Set<string>>,
   errors: string[],
 ): void {
@@ -170,6 +197,7 @@ function validateChapters(
       if (sectionIds.has(section.id)) errors.push(`book(${chapter.id}): 절 ID가 중복된다: ${section.id}`);
       sectionIds.add(section.id);
       const nodesOnMap = mapNodes.get(section.mapId);
+      const edgesOnMap = mapEdges.get(section.mapId);
       if (!nodesOnMap) {
         errors.push(`book(${chapter.id}/${section.id}): 없는 지도를 참조한다: ${section.mapId}`);
         continue;
@@ -180,10 +208,40 @@ function validateChapters(
       if (section.caseId && !mapEvidenceIds.get(section.mapId)?.has(section.caseId)) {
         errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 caseId다: ${section.caseId}`);
       }
+      const spotSet = new Set(section.spotlightNodes ?? []);
+      for (const nid of spotSet) {
+        if (!nodesOnMap.has(nid)) {
+          errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 spotlightNode다: ${nid}`);
+        }
+      }
+      for (const nid of section.introduceNodes ?? []) {
+        if (!nodesOnMap.has(nid)) {
+          errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 introduceNode다: ${nid}`);
+        }
+      }
+      for (const eid of section.spotlightEdges ?? []) {
+        const ends = edgesOnMap?.get(eid);
+        if (!ends) {
+          errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 spotlightEdge다: ${eid}`);
+        } else if (!spotSet.has(ends.from) || !spotSet.has(ends.to)) {
+          errors.push(`book(${chapter.id}/${section.id}): spotlightEdge ${eid}의 끝점이 spotlightNodes에 없다`);
+        }
+      }
       checkPoliteAndMeta(section.body, `book(${chapter.id}/${section.id}).body`, errors, true);
+      checkPoliteAndMeta(section.problem, `book(${chapter.id}/${section.id}).problem`, errors, true);
+      checkPoliteAndMeta(section.limit, `book(${chapter.id}/${section.id}).limit`, errors, true);
       checkPoliteAndMeta(section.callout, `book(${chapter.id}/${section.id}).callout`, errors, true);
       checkPoliteAndMeta(section.predictQuestion, `book(${chapter.id}/${section.id}).predictQuestion`, errors, true);
       checkPoliteAndMeta(section.predictHint, `book(${chapter.id}/${section.id}).predictHint`, errors, true);
+      for (let i = 0; i < (section.paragraphs?.length ?? 0); i++) {
+        checkPoliteAndMeta(section.paragraphs![i], `book(${chapter.id}/${section.id}).paragraphs[${i}]`, errors, true);
+      }
+      for (let i = 0; i < (section.newTerms?.length ?? 0); i++) {
+        checkPoliteAndMeta(section.newTerms![i]!.plain, `book(${chapter.id}/${section.id}).newTerms[${i}].plain`, errors, true);
+      }
+      if (section.quiz) {
+        validateQuiz(`book(${chapter.id}/${section.id})`, section.quiz, errors);
+      }
     }
     checkPoliteAndMeta(chapter.question, `book(${chapter.id}).question`, errors, true);
     for (let i = 0; i < (chapter.learningObjectives?.length ?? 0); i++) {
@@ -202,6 +260,7 @@ export function validate(input: TopicInput): string[] {
   const drillParentByTarget = new BuiltInMap<string, string>();
   const orders = new Set<number>();
   const mapNodes = new BuiltInMap<string, Set<string>>();
+  const mapEdges = new BuiltInMap<string, globalThis.Map<string, { from: string; to: string }>>();
   const mapEvidenceIds = new BuiltInMap<string, Set<string>>();
 
   for (const [term, def] of Object.entries(topic.glossary)) {
@@ -272,30 +331,7 @@ export function validate(input: TopicInput): string[] {
       }
     }
     if (map.quiz) {
-      const q = map.quiz;
-      if (!Array.isArray(q.choices) || q.choices.length < 2) {
-        errors.push(`${id}: quiz.choices는 2개 이상이어야 한다`);
-      } else if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.choices.length) {
-        errors.push(`${id}: quiz.answer(${q.answer})가 선택지 범위를 벗어났다`);
-      }
-      checkPoliteAndMeta(q.question, `${id}.quiz.question`, errors, true);
-      for (let i = 0; i < (q.choices?.length ?? 0); i++) {
-        if (INTERNAL_MAP_ID_RE.test(q.choices[i]!)) {
-          errors.push(`${id}.quiz.choices[${i}]: 내부 지도 ID(${q.choices[i]!.match(INTERNAL_MAP_ID_RE)![0]})가 노출되어 있다`);
-        }
-      }
-      if (q.choiceExplanations) {
-        if (q.choiceExplanations.length !== q.choices.length) {
-          errors.push(`${id}: quiz.choiceExplanations 길이(${q.choiceExplanations.length})가 choices 길이(${q.choices.length})와 다르다`);
-        }
-        for (let i = 0; i < q.choiceExplanations.length; i++) {
-          const ce = q.choiceExplanations[i]!;
-          if (QUIZ_REDUNDANT_PREFIX_RE.test(ce)) {
-            errors.push(`${id}.quiz.choiceExplanations[${i}]: 중복 접두어(정답이다/오답이다 등)가 남아 있다`);
-          }
-          checkPoliteAndMeta(ce, `${id}.quiz.choiceExplanations[${i}]`, errors, true);
-        }
-      }
+      validateQuiz(id, map.quiz, errors);
     }
 
     let present: Set<string>;
@@ -412,6 +448,7 @@ export function validate(input: TopicInput): string[] {
     }
 
     mapNodes.set(id, present);
+    if (presentEdges) mapEdges.set(id, presentEdges);
     mapEvidenceIds.set(id, new Set((map.evidence ?? []).map((e) => e.id)));
     if (map.evidence) {
       validateEvidence(id, map.evidence, present, presentEdges, errors);
@@ -419,7 +456,7 @@ export function validate(input: TopicInput): string[] {
   }
 
   if (chapters !== undefined) {
-    validateChapters(chapters, mapNodes, mapEvidenceIds, errors);
+    validateChapters(chapters, mapNodes, mapEdges, mapEvidenceIds, errors);
   }
 
   if (!byId.has(topic.root)) {

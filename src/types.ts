@@ -151,6 +151,11 @@ export interface EvidenceCase {
   nextCheck: string;
 }
 
+export interface BookNewTerm {
+  term: string;
+  plain: string;
+}
+
 export interface BookSection {
   id: string;
   title: string;
@@ -159,9 +164,19 @@ export interface BookSection {
   focusNode?: string;
   caseId?: string;
   callout?: string;
-  /** 10초 예측 질문 (POE 교수법, 선택). */
+  /** 먼저 생각해 보기 질문 (선택). */
   predictQuestion?: string;
   predictHint?: string;
+  /** 점진적 서사 필드 (선택, 기존 book.json과 하위 호환). */
+  problem?: string;
+  newTerms?: BookNewTerm[];
+  paragraphs?: string[];
+  limit?: string;
+  spotlightNodes?: string[];
+  spotlightEdges?: string[];
+  introduceNodes?: string[];
+  showEvidence?: boolean;
+  quiz?: Quiz;
 }
 
 export interface BookChapter {
