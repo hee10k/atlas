@@ -772,7 +772,7 @@
         "tcp_fsm",
         "dup_ack_det"
       ],
-      "deepNote": "리눅스 기본 CUBIC(RFC 9438)은 손실 시 직전 창의 약 0.7배를 `ssthresh`로 으로 삼고, 회복 구간이 끝나면 삼차 함수 곡선을 따라 직전 최대 창(`W_max`) 위로 다시 키웁니다. 반면 BBR은 손실 대신 추정 대역폭(BtlBw)과 최소 RTT(RTprop) 모델로 전송 속도를 직접 제어해 큐 블로트를 억제합니다."
+      "deepNote": "리눅스 기본 CUBIC(RFC 9438)은 손실 시 직전 창의 약 0.7배를 `ssthresh`로 삼고, 회복 구간이 끝나면 삼차 함수 곡선을 따라 직전 최대 창(`W_max`) 위로 다시 키웁니다. 반면 BBR은 손실 대신 추정 대역폭(BtlBw)과 최소 RTT(RTprop) 모델로 전송 속도를 직접 제어해 큐 블로트를 억제합니다."
     },
     "dup_ack_det": {
       "name": "Fast Retransmit",
@@ -1568,7 +1568,7 @@
       "to": "local_peer",
       "label": "LAN 직접 전달",
       "kind": "l2",
-      "explanation": "목적지 IP가 같은 서브넷(192.168.1.0/24)에 속하면 라우터·NAT·인터넷 백본을 전혀 거치지 않고 L2 스위치의 MAC 학습 테이블만으로 로컬 피어에 직접 배달됩니다."
+      "explanation": "목적지 IP가 같은 서브넷(192.168.1.0/24)에 속하면 라우터·NAT·인터넷 백본을 전혀 거치지 않고 L2 스위치의 MAC 학습 테이블만으로컬 피어에 직접 배달됩니다."
     },
     "switch--nat_router": {
       "from": "switch",
