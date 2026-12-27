@@ -17,7 +17,8 @@
         "id": "ingress",
         "x": 1,
         "y": 0,
-        "portal": "C3-07"
+        "portal": "C3-07",
+        "drill": "C2-10"
       },
       {
         "id": "nw_clusterip",
@@ -334,5 +335,6 @@
       "label": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
       "kind": "graph"
     }
-  ]
+  ],
+  "deepNote": "Service는 실제 프로세스나 소켓이 아니라 kube-proxy와 EndpointSlice로 구현되는 가상 추상화이며, ClusterIP·NodePort·LoadBalancer는 서로 독립되지 않고 계층적으로 중첩됩니다."
 }

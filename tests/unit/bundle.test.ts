@@ -37,7 +37,7 @@ test("통합 단일 번들은 2MB 예산 이내이며 외부 CDN 없이 3개 주
     }>;
   };
   const mapCounts = Object.fromEntries(parsed.topics.map((t) => [t.topic.id, t.maps.length]));
-  assert.deepEqual(mapCounts, { k8s: 36, network: 25, os: 25 });
+  assert.deepEqual(mapCounts, { k8s: 41, network: 25, os: 25 });
 
   for (const t of parsed.topics) {
     const covered = new Set((t.chapters ?? []).flatMap((c) => c.sections.map((s) => s.mapId)));

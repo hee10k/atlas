@@ -1,0 +1,167 @@
+{
+  "id": "C2-11",
+  "level": "container",
+  "depth": 3,
+  "order": 38,
+  "title": "자동 확장 및 고가용성 무중단 운영",
+  "summary": "Metrics Server 지표를 바탕으로 HPA·VPA·Cluster Autoscaler가 용량을 조정하고, PDB와 preStop 훅이 노드 점검과 종료 경합에서 서비스를 지킵니다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "as_metrics",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "as_hpa",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "as_vpa",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "as_ca",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "as_drain",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "as_pdb",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "as_prestop",
+        "x": 1,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "as_metrics",
+        "to": "as_hpa"
+      },
+      {
+        "from": "as_metrics",
+        "to": "as_vpa"
+      },
+      {
+        "from": "as_hpa",
+        "to": "as_ca"
+      },
+      {
+        "from": "as_hpa",
+        "to": "as_pdb"
+      },
+      {
+        "from": "as_ca",
+        "to": "as_drain"
+      },
+      {
+        "from": "as_drain",
+        "to": "as_pdb"
+      },
+      {
+        "from": "as_pdb",
+        "to": "as_prestop"
+      }
+    ]
+  },
+  "analogy": "손님이 몰리면 직원을 더 부르고(HPA) 책상을 늘리며(CA), 청소 시간에도 최소 근무 인원을 유지하고(PDB) 영업 종료 팻말을 먼저 거는(preStop) 매장 운영 체계와 같습니다.",
+  "detail": "자동 확장(HPA/VPA/CA)은 급증하는 트래픽을 흡수하고, PDB와 preStop은 노드 교체·배포 같은 계획된 중단 동안 502 오류나 동시 중단을 막아 줍니다.",
+  "deepNote": "Pod 종료 시 EndpointSlice 제거와 kube-proxy iptables/IPVS 갱신은 컨테이너 SIGTERM과 병렬로 진행됩니다. 따라서 preStop sleep(보통 5~10초) 없이 즉시 종료하면 이미 제거 중인 Pod으로 들어온 마지막 요청들이 Connection Refused 또는 502로 실패합니다.",
+  "question": "트래픽 급증과 노드 업그레이드라는 두 상황에서 서비스가 끊기지 않게 지키는 장치는 각각 무엇인가요?",
+  "relatedViews": [
+    {
+      "mapId": "ST-01",
+      "label": "Pod 수명주기와 장애 상태 머신",
+      "kind": "state"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "as-01-healthy",
+      "label": "HPA 증설 및 무중단 drain 성공",
+      "summary": "부하 상승에 따라 HPA가 Pod을 늘리고 노드 drain 중에는 PDB 허용 수만큼만 preStop 대기를 거쳐 차례대로 퇴거합니다.",
+      "statusStrip": "상태: 정상 · HPA 4/6 · PDB Allowed Disruptions 1 · 502 오류 0건",
+      "highlightNodes": [
+        "as_metrics",
+        "as_hpa",
+        "as_ca",
+        "as_drain",
+        "as_pdb",
+        "as_prestop"
+      ],
+      "highlightEdges": [
+        "as_metrics--as_hpa",
+        "as_hpa--as_ca",
+        "as_hpa--as_pdb",
+        "as_drain--as_pdb",
+        "as_pdb--as_prestop"
+      ],
+      "terminal": "$ kubectl get hpa,pdb -l app=api\nNAME                                  REFERENCE        TARGETS   MINPODS   MAXPODS   REPLICAS\nhorizontalpodautoscaler.autoscaling/api   Deploy/api   74%/60%   2         10        4\n\nNAME                               MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS\npoddisruptionbudget.policy/api     3               N/A               1",
+      "nextCheck": "terminationGracePeriodSeconds가 preStop 대기 시간과 앱 자체 종료 시간을 합친 값보다 큰지 확인합니다."
+    },
+    {
+      "id": "as-02-pdb-block",
+      "label": "PDB 과도 설정 · drain 차단 및 502 경합",
+      "summary": "Allowed Disruptions가 0으로 잡혀 노드 drain이 계속 막히며, preStop이 없는 앱은 강제 축출 시 종료 경합으로 502를 유발합니다.",
+      "statusStrip": "상태: 지연/경고 · PDB 허용 0 · Eviction 차단 · preStop 미설정",
+      "highlightNodes": [
+        "as_drain"
+      ],
+      "highlightEdges": [
+        "as_drain--as_pdb",
+        "as_pdb--as_prestop"
+      ],
+      "faultNodes": [
+        "as_pdb",
+        "as_prestop"
+      ],
+      "faultBadges": {
+        "as_pdb": "허용 0 차단",
+        "as_prestop": "502 경합"
+      },
+      "terminal": "$ kubectl drain worker-2 --ignore-daemonsets\nnode/worker-2 cordoned\nevicting pod default/api-7d4b8c9f-x2k9p\nerror when evicting pods/\"api-7d4b8c9f-x2k9p\" -n \"default\" (will retry after 5s):\n  Cannot evict pod as it would violate the pod's disruption budget.\n\n$ kubectl get pdb api\nNAME   MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS\napi    2               N/A               0",
+      "diff": [
+        {
+          "field": "PDB 허용 중단 수",
+          "before": "1 (순차 퇴거 가능)",
+          "after": "0 (drain 영구 차단)",
+          "changed": true
+        },
+        {
+          "field": "종료 직전 요청 응답",
+          "before": "preStop 대기 후 200",
+          "after": "규칙 제거 전 종료로 502",
+          "changed": true
+        }
+      ],
+      "nextCheck": "복제 수를 2 이상으로 늘리거나 minAvailable/maxUnavailable 비율을 조정하고, preStop sleep을 추가합니다."
+    }
+  ],
+  "quiz": {
+    "question": "노드 점검 중 kubectl drain이 'would violate the pod's disruption budget' 메시지로 멈출 때 가장 먼저 점검해야 할 설정은 무엇인가요?",
+    "choices": [
+      "대상 Pod에 연결된 Service의 ClusterIP 주소",
+      "PDB의 minAvailable·maxUnavailable과 현재 정상 복제 수",
+      "컨테이너 이미지 태그의 해시 길이와 저장소 지역",
+      "노드 커널의 hostname 도메인 접미사 설정"
+    ],
+    "answer": 1,
+    "choiceExplanations": [
+      "Service IP는 자발적 축출 허용 여부를 판단하는 Eviction API와 무관합니다.",
+      "현재 정상 Pod 수가 minAvailable 이하이면 허용 중단 수가 0이 되어 drain이 안전을 위해 멈춥니다.",
+      "이미지 태그는 PDB 계산에 쓰이지 않으며 이미 실행 중인 Pod을 보호하는 조건입니다.",
+      "노드 이름 형식은 PDB 중단 예산과 아무 관계가 없습니다."
+    ]
+  }
+}

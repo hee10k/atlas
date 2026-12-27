@@ -1,0 +1,169 @@
+{
+  "id": "C3-14",
+  "level": "component",
+  "depth": 3,
+  "order": 40,
+  "title": "NetworkPolicy 격리 규칙과 실무 함정",
+  "summary": "CNI 정책 엔진이 집행하는 Default Deny 화이트리스트 기준, YAML 대시(AND/OR) 함정, Egress 차단 시 CoreDNS 53 예외 누락 장애를 다룹니다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "np_policy",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "np_cni_enf",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "np_default_deny",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "np_ingress_rule",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "np_egress_rule",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "np_selector_trap",
+        "x": 4,
+        "y": 0
+      },
+      {
+        "id": "np_dns53",
+        "x": 4,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "np_policy",
+        "to": "np_cni_enf"
+      },
+      {
+        "from": "np_cni_enf",
+        "to": "np_default_deny"
+      },
+      {
+        "from": "np_default_deny",
+        "to": "np_ingress_rule"
+      },
+      {
+        "from": "np_default_deny",
+        "to": "np_egress_rule"
+      },
+      {
+        "from": "np_ingress_rule",
+        "to": "np_selector_trap"
+      },
+      {
+        "from": "np_egress_rule",
+        "to": "np_dns53"
+      }
+    ]
+  },
+  "analogy": "모든 방 문을 일단 잠그고(Default Deny) 꼭 필요한 손님만 출입 명단에 적되, 사내 전화번호부 안내 데스크(DNS 53)까지 잠그지 않도록 챙기는 보안 수칙과 같습니다.",
+  "detail": "NetworkPolicy는 모든 규칙을 합집합(OR)으로 평가하는 허용 목록 방식입니다. YAML에서 namespaceSelector와 podSelector를 한 블록에 묶으면 AND, 대시(-)로 나누면 OR로 해석되므로 오타 하나가 넓은 허용으로 이어질 수 있습니다.",
+  "deepNote": "Egress 정책이 활성화되면 DNS 질의도 차단 대상이 됩니다. CoreDNS Service의 ClusterIP가 아니라 DNAT 이후 실제 CoreDNS Pod IP/라벨(k8s-app: kube-dns)을 기준으로 UDP와 TCP 53번을 모두 열어야 합니다.",
+  "question": "Default Deny 기반의 격리를 적용할 때 실무에서 가장 자주 겪는 보안 구멍과 이름 해석 장애는 무엇인가요?",
+  "relatedViews": [
+    {
+      "mapId": "ANAT-02",
+      "label": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+      "kind": "anatomy"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "np-01-isolated",
+      "label": "3계층 최소 허용 및 DNS 53 정상",
+      "summary": "Default Deny 위에서 필요한 Ingress·Egress만 AND 조건으로 정확히 열고 CoreDNS UDP/TCP 53을 허용해 정상 통신합니다.",
+      "statusStrip": "상태: 정상 · Default Deny 활성 · AND 선택자 검증 · DNS 53 허용",
+      "highlightNodes": [
+        "np_policy",
+        "np_cni_enf",
+        "np_default_deny",
+        "np_ingress_rule",
+        "np_egress_rule",
+        "np_selector_trap",
+        "np_dns53"
+      ],
+      "highlightEdges": [
+        "np_policy--np_cni_enf",
+        "np_cni_enf--np_default_deny",
+        "np_default_deny--np_ingress_rule",
+        "np_default_deny--np_egress_rule",
+        "np_ingress_rule--np_selector_trap",
+        "np_egress_rule--np_dns53"
+      ],
+      "terminal": "$ kubectl exec -it api-pod -- nslookup db.data.svc.cluster.local\nServer:    10.96.0.10\nAddress:   10.96.0.10#53\nName:      db.data.svc.cluster.local\nAddress:   10.96.18.44\n\n$ kubectl get netpol -n app\nNAME                 POD-SELECTOR   AGE\ndefault-deny-all     <none>         7d\napi-allow-web-dns    app=api        7d",
+      "nextCheck": "비인가 네임스페이스 임시 Pod에서 api 8080 포트로 curl을 보내 실제로 차단되는지 확인합니다."
+    },
+    {
+      "id": "np-02-dns-blocked",
+      "label": "Egress 차단 후 CoreDNS 53 누락 장애",
+      "summary": "Egress Default Deny를 켠 뒤 앱의 HTTPS 443만 열고 53번 DNS 예외를 빼먹어 모든 도메인 조회가 타임아웃됩니다.",
+      "statusStrip": "상태: 장애 · Egress 차단 · CoreDNS 53 드롭 · 이름 해석 실패",
+      "highlightNodes": [
+        "np_policy",
+        "np_cni_enf",
+        "np_default_deny"
+      ],
+      "highlightEdges": [
+        "np_policy--np_cni_enf",
+        "np_cni_enf--np_default_deny",
+        "np_default_deny--np_egress_rule",
+        "np_egress_rule--np_dns53"
+      ],
+      "faultNodes": [
+        "np_egress_rule",
+        "np_dns53"
+      ],
+      "faultBadges": {
+        "np_egress_rule": "53 누락",
+        "np_dns53": "조회 타임아웃"
+      },
+      "terminal": "$ kubectl exec -it api-pod -- nslookup pay.example.com\n;; connection timed out; no servers could be reached\n\n$ kubectl get netpol api-egress -o jsonpath='{.spec.egress[*].ports}'\n[{\"port\":443,\"protocol\":\"TCP\"}]",
+      "diff": [
+        {
+          "field": "외부 HTTPS 443 허용",
+          "before": "허용",
+          "after": "허용 (그러나 IP를 못 찾음)",
+          "changed": false
+        },
+        {
+          "field": "CoreDNS UDP/TCP 53",
+          "before": "허용 (정상 응답)",
+          "after": "규칙 누락 (타임아웃)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kube-system의 k8s-app=kube-dns 라벨로 UDP 53과 TCP 53 Egress 허용 규칙을 추가합니다."
+    }
+  ],
+  "quiz": {
+    "question": "Egress Default Deny 정책을 적용한 뒤 애플리케이션이 443 포트는 열려 있는데도 외부 API 도메인에 전혀 접속하지 못합니다. 가장 먼저 추가해야 할 규칙은 무엇인가요?",
+    "choices": [
+      "같은 네임스페이스의 모든 Pod으로 가는 Ingress 80 허용",
+      "외부 인터넷 0.0.0.0/0으로 나가는 ICMP Echo 허용",
+      "CoreDNS의 ClusterIP가 아닌 API 서버 6443 포트 허용",
+      "kube-system의 CoreDNS로 나가는 UDP/TCP 53 허용"
+    ],
+    "answer": 3,
+    "choiceExplanations": [
+      "유입 80번 포트는 유출 방향의 도메인 이름 해석 실패와 무관합니다.",
+      "ICMP 허용으로는 DNS 질의 응답을 받을 수 없습니다.",
+      "앱의 이름 해석 요청은 API 서버가 아니라 CoreDNS Pod으로 전달됩니다.",
+      "Egress가 제한되면 DNS 질의도 차단되므로 CoreDNS UDP·TCP 53 예외가 반드시 필요합니다."
+    ]
+  }
+}

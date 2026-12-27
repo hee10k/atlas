@@ -400,6 +400,11 @@
       "mapId": "DYN-04",
       "label": "컨테이너 시작과 헬스 검사 통과",
       "kind": "sequence"
+    },
+    {
+      "mapId": "C2-11",
+      "label": "자동 확장 및 고가용성 무중단 운영",
+      "kind": "graph"
     }
   ],
   "deepNote": "Pod Phase(Pending/Running/Succeeded/Failed/Unknown)는 거친 요약일 뿐이며, 실제 운영 진단은 containerStatuses[].state/lastState의 Reason(OOMKilled, CreateContainerConfigError, CrashLoopBackOff)과 initContainerStatuses, deletionTimestamp·finalizers를 함께 판독해야 정확합니다."

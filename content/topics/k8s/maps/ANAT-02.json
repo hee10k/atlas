@@ -310,6 +310,11 @@
       "mapId": "ANAT-01",
       "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
       "kind": "anatomy"
+    },
+    {
+      "mapId": "C3-14",
+      "label": "NetworkPolicy 격리 규칙과 실무 함정",
+      "kind": "graph"
     }
   ],
   "deepNote": "Kubernetes 다층 보안은 API 경계(AuthN/RBAC/PSA Restricted 4요건)와 네트워크 경계(CNI NetworkPolicy Default Deny + DNS 53 허용), 커널 실행 경계(Non-root/Capabilities ALL drop/Seccomp RuntimeDefault/KMS v2)가 겹쳐 단일 계층 침해의 수평 확산을 차단합니다."

@@ -1,0 +1,191 @@
+{
+  "id": "C3-13",
+  "level": "component",
+  "depth": 4,
+  "order": 39,
+  "title": "CRD · Operator 및 Informer/WorkQueue 내부",
+  "summary": "커스텀 리소스(CRD/CR)를 감시하는 Operator 내부의 Reflector, DeltaFIFO, Indexer, WorkQueue 파이프라인과 SSA·Finalizer 동작을 다룹니다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "op_crd",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "op_cr",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "op_reflector",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "op_deltafifo",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "op_indexer",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "op_workqueue",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "op_reconcile",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "op_ssa",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "op_finalizer",
+        "x": 3,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "op_crd",
+        "to": "op_cr"
+      },
+      {
+        "from": "op_cr",
+        "to": "op_reflector"
+      },
+      {
+        "from": "op_reflector",
+        "to": "op_deltafifo"
+      },
+      {
+        "from": "op_deltafifo",
+        "to": "op_indexer"
+      },
+      {
+        "from": "op_deltafifo",
+        "to": "op_workqueue"
+      },
+      {
+        "from": "op_indexer",
+        "to": "op_reconcile"
+      },
+      {
+        "from": "op_workqueue",
+        "to": "op_reconcile"
+      },
+      {
+        "from": "op_reconcile",
+        "to": "op_ssa"
+      },
+      {
+        "from": "op_reconcile",
+        "to": "op_finalizer"
+      }
+    ]
+  },
+  "analogy": "새 접수 양식(CRD)으로 들어온 신청서(CR)를 무전으로 받아(Reflector) 대기함에 정리하고(DeltaFIFO), 색인 서랍(Indexer)과 배차판(WorkQueue)을 거쳐 담당자(Reconcile)가 처리·정산(Finalizer)하는 자동 사무실입니다.",
+  "detail": "내장 컨트롤러와 같은 client-go 파이프라인을 재사용해 도메인 전용 자동화(DB 백업, 인증서 갱신, 장애 전환)를 구현합니다. Server-Side Apply로 필드 소유권을 안전하게 나누고, Finalizer로 외부 자원 삭제 순서를 지킵니다.",
+  "deepNote": "WorkQueue는 이벤트 본문이 아닌 키만 보관해 중복 변경을 하나로 접으며, Reconcile 함수가 실패할 때마다 지수 백오프로 재시도합니다. 핸들러가 블로킹 작업을 직접 하면 DeltaFIFO가 밀려 캐시 지연이 전파됩니다.",
+  "question": "Operator는 수많은 변경 이벤트를 API 서버 과부하 없이 어떻게 안전하게 재시도하고 외부 자원을 정리하나요?",
+  "relatedViews": [
+    {
+      "mapId": "C3-03",
+      "label": "컨트롤러 매니저의 제어 루프",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "op-01-reconcile",
+      "label": "SSA 병합 및 Reconcile 수렴 정상",
+      "summary": "CR 변경이 Reflector → DeltaFIFO → WorkQueue로 전달되어 Reconcile가 Server-Side Apply로 소유 필드만 안전하게 반영합니다.",
+      "statusStrip": "상태: 정상 · 캐시 동기화 완료 · managedFields 기록 · Finalizer 활성",
+      "highlightNodes": [
+        "op_crd",
+        "op_cr",
+        "op_reflector",
+        "op_deltafifo",
+        "op_indexer",
+        "op_workqueue",
+        "op_reconcile",
+        "op_ssa"
+      ],
+      "highlightEdges": [
+        "op_crd--op_cr",
+        "op_cr--op_reflector",
+        "op_reflector--op_deltafifo",
+        "op_deltafifo--op_indexer",
+        "op_deltafifo--op_workqueue",
+        "op_indexer--op_reconcile",
+        "op_workqueue--op_reconcile",
+        "op_reconcile--op_ssa"
+      ],
+      "terminal": "$ kubectl get crd | grep -i postgres\npostgresclusters.db.example.io   2026-01-10T09:00:00Z\n\n$ kubectl get postgrescluster app-db -o jsonpath='{.metadata.finalizers}{\"\\n\"}'\n[\"db.example.io/cleanup\"]",
+      "nextCheck": "status.conditions에서 Ready와 마지막 observedGeneration이 metadata.generation과 같은지 확인합니다."
+    },
+    {
+      "id": "op-02-finalizer-stuck",
+      "label": "Operator 중단 · Finalizer Terminating 고착",
+      "summary": "CR 삭제를 요청했지만 Finalizer를 해제해 줄 Operator가 멈춰 있어 객체가 Terminating 상태에서 빠져나오지 못합니다.",
+      "statusStrip": "상태: 고착 · deletionTimestamp 기록 · Finalizer 미해제",
+      "highlightNodes": [
+        "op_cr",
+        "op_reflector"
+      ],
+      "highlightEdges": [
+        "op_cr--op_reflector",
+        "op_reconcile--op_finalizer"
+      ],
+      "faultNodes": [
+        "op_reconcile",
+        "op_finalizer"
+      ],
+      "faultBadges": {
+        "op_reconcile": "컨트롤러 중단",
+        "op_finalizer": "삭제 고착"
+      },
+      "terminal": "$ kubectl get postgrescluster app-db -o yaml | grep -E 'deletionTimestamp|finalizers' -A 2\n  deletionTimestamp: \"2026-12-27T11:00:00Z\"\n  finalizers:\n  - db.example.io/cleanup\n\n$ kubectl get deploy db-operator -n db-system\nNAME          READY   UP-TO-DATE   AVAILABLE\ndb-operator   0/1     1            0",
+      "diff": [
+        {
+          "field": "CR 삭제 진행",
+          "before": "정리 후 Finalizer 제거",
+          "after": "Operator 0/1로 영구 대기",
+          "changed": true
+        },
+        {
+          "field": "네임스페이스 정리",
+          "before": "정상 삭제 완료",
+          "after": "Terminating 상태 고착",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Operator를 먼저 복구하는 것이 원칙이며, 불가피하면 외부 자원을 직접 정리한 뒤에만 finalizers를 제거합니다."
+    }
+  ],
+  "quiz": {
+    "question": "CustomResource에 삭제 명령을 내렸는데도 사라지지 않고 Terminating 상태에 계속 머무르는 가장 흔한 원인은 무엇인가요?",
+    "choices": [
+      "CRD의 OpenAPI 스키마 버전이 v1이 아닌 v1beta1이기 때문이다.",
+      "Indexer 메모리 캐시가 한 번 저장한 삭제 이벤트를 복구하기 때문이다.",
+      "Finalizer를 해제해야 할 Operator가 멈추어 정리를 끝내지 못했기 때문이다.",
+      "Server-Side Apply가 모든 삭제 요청을 자동으로 차단하기 때문이다."
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "API 버전과 객체 삭제 고착은 직접적인 인과 관계가 없습니다.",
+      "Indexer는 조회용 캐시이며 API 서버의 삭제 절차를 임의로 취소하지 않습니다.",
+      "metadata.finalizers 항목이 모두 제거되기 전까지 etcd에서 객체가 최종 삭제되지 않습니다.",
+      "Server-Side Apply는 필드 병합 기법이지 삭제 차단 장치가 아닙니다."
+    ]
+  }
+}

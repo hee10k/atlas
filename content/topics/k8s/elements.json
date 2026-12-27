@@ -2013,6 +2013,581 @@
         "cp_watch",
         "apiserver"
       ]
+    },
+    "gw_class": {
+      "name": "GatewayClass",
+      "kind": "컴포넌트",
+      "roleLine": "인프라 제공자 규격 정의",
+      "summary": "클러스터에 설치된 어떤 컨트롤러가 게이트웨이 리소스를 구현하는지 선언하는 클러스터 범위 객체입니다.",
+      "analogy": "공항 전체의 건축 설계 표준을 정해 두고, 어떤 시공사가 터미널을 운영할지 지정하는 기준서와 같습니다.",
+      "detail": "인프라 제공자나 클라우드 팀이 controllerName과 parametersRef로 Envoy, Cilium, ALB 같은 구현체를 등록합니다. IngressClass보다 역할 분리가 엄격해 플랫폼 팀과 앱 팀이 각자 권한 범위 안에서만 설정을 바꿉니다.",
+      "example": "kubectl get gatewayclass",
+      "pitfall": "spec.controllerName 오타나 해당 컨트롤러 미설치 상태면 Accepted 조건이 False로 남아 하위 Gateway가 주소를 받지 못합니다.",
+      "deepNote": "Gateway API는 인프라 제공자(GatewayClass), 클러스터 운영자(Gateway), 서비스 개발자(HTTPRoute) 세 역할로 RBAC 권한 경계를 분리합니다.",
+      "related": [
+        "gw_gateway",
+        "gw_httproute"
+      ]
+    },
+    "gw_gateway": {
+      "name": "Gateway 리소스",
+      "kind": "컴포넌트",
+      "roleLine": "리스너·TLS·포트 선언",
+      "summary": "외부 트래픽이 들어오는 실제 포트, 프로토콜, 호스트 이름, TLS 인증서와 연결 허용 네임스페이스를 정의합니다.",
+      "analogy": "터미널 건물에서 몇 번 탑승구를 열고 어떤 보안 검색 절차를 거칠지 관리하는 출입구 설계도와 같습니다.",
+      "detail": "플랫폼 팀이 listeners 배열에 HTTP/HTTPS 포트와 tls.certificateRefs를 지정하고 allowedRoutes.namespaces로 어느 팀의 HTTPRoute가 붙을 수 있는지 통제합니다. 컨트롤러가 이 리소스를 보고 로드밸런서나 프록시 설정을 생성합니다.",
+      "example": "kubectl get gateway -A",
+      "pitfall": "allowedRoutes.namespaces.from을 Same으로 두면 다른 네임스페이스의 HTTPRoute가 조용히 거부되므로 Programmed와 AttachedRoutes 상태를 반드시 확인해야 합니다.",
+      "deepNote": "여러 HTTPRoute가 하나의 Gateway를 공유하므로, 각 앱 팀이 서로의 TLS 인증서나 전역 프록시 옵션을 실수로 덮어쓰지 않도록 경계를 격리합니다.",
+      "related": [
+        "gw_class",
+        "gw_httproute"
+      ]
+    },
+    "gw_httproute": {
+      "name": "HTTPRoute",
+      "kind": "컴포넌트",
+      "roleLine": "경로·헤더·가중치 라우팅",
+      "summary": "URL 경로, HTTP 헤더, 쿼리 파라미터, 트래픽 가중치에 따라 요청을 백엔드 Service로 나누어 보내는 규칙 객체입니다.",
+      "analogy": "출입구를 통과한 손님을 행선지와 티켓 등급에 따라 90%는 본관, 10%는 신관으로 안내하는 안내 데스크와 같습니다.",
+      "detail": "앱 개발 팀이 자기 네임스페이스 안에서 parentRefs로 Gateway에 연결하고 rules[].matches와 backendRefs[].weight로 카나리 배포나 헤더 기반 테스트를 어노테이션 없이 표준 필드로 선언합니다.",
+      "example": "kubectl get httproute -A",
+      "pitfall": "parentRefs 네임스페이스를 빼먹으면 다른 네임스페이스에 있는 Gateway를 찾지 못해 Accepted 상태가 갱신되지 않습니다.",
+      "deepNote": "Ingress는 벤더별 비표준 어노테이션에 의존했지만, HTTPRoute는 헤더 매칭, 요청/응답 필터, 가중치 분할, 미러링을 API 스펙 자체에 내장합니다.",
+      "related": [
+        "gw_gateway",
+        "gw_refgrant",
+        "gw_topo"
+      ]
+    },
+    "gw_refgrant": {
+      "name": "ReferenceGrant",
+      "kind": "보안 정책",
+      "roleLine": "교차 네임스페이스 허용",
+      "summary": "다른 네임스페이스에 있는 HTTPRoute나 Gateway가 내 네임스페이스의 Service나 Secret을 참조해도 좋다고 명시하는 허용 객체입니다.",
+      "analogy": "다른 부서 직원이 우리 부서 창고의 물건을 가져가도 된다고 작성해 두는 공식 출입 허가증과 같습니다.",
+      "detail": "ReferenceGrant는 항상 참조를 당하는 대상(Service 또는 Secret)의 네임스페이스에 생성합니다. from에 요청자 종류와 네임스페이스를, to에 허용할 대상 종류와 이름을 적습니다.",
+      "example": "kubectl get referencegrant -A",
+      "pitfall": "요청하는 HTTPRoute가 있는 네임스페이스에 ReferenceGrant를 만들면 권한이 열리지 않으며 ResolvedRefs=False(RefNotPermitted) 오류가 발생합니다.",
+      "deepNote": "기본 거부(default-deny) 철학을 교차 네임스페이스 참조에 적용해, 권한 없는 앱 팀이 공용 인증서 Secret이나 다른 팀의 내부 Service를 무단 연결하지 못하게 막습니다.",
+      "related": [
+        "gw_httproute",
+        "gw_gateway"
+      ]
+    },
+    "gw_topo": {
+      "name": "토폴로지 분산 라우팅",
+      "kind": "컴포넌트",
+      "roleLine": "PreferClose 근접 전달",
+      "summary": "Service의 trafficDistribution: PreferClose 설정으로 같은 가용 영역(AZ)에 있는 정상 Pod으로 트래픽을 우선 보냅니다.",
+      "analogy": "택배를 전국 중앙 물류센터로 돌리지 않고 같은 동네 지점에서 바로 배송해 시간과 비용을 아끼는 방식과 같습니다.",
+      "detail": "EndpointSlice의 hints.forZones 정보를 활용해 kube-proxy와 게이트웨이 프록시가 같은 영역의 엔드포인트를 우선 선택합니다. 같은 영역의 Pod이 모두 장애 나면 자동으로 다른 영역으로 우회합니다.",
+      "example": "kubectl get service api -o jsonpath='{.spec.trafficDistribution}'",
+      "pitfall": "영역 간 Pod 수가 크게 치우친 상태에서 근접 라우팅을 켜면 특정 영역 Pod에만 부하가 몰려 지연이 오히려 커질 수 있습니다.",
+      "deepNote": "구버전 Topology Aware Hints보다 직관적인 trafficDistribution 필드로 표준화되었으며, 클라우드 AZ 간 데이터 전송 비용과 왕복 지연을 동시에 줄입니다.",
+      "related": [
+        "gw_httproute",
+        "nw_ep"
+      ]
+    },
+    "gw_backend": {
+      "name": "가중치 백엔드 v1/v2",
+      "kind": "워크로드",
+      "roleLine": "카나리 비율 수신 대상",
+      "summary": "HTTPRoute의 weight 설정에 따라 90%와 10% 같은 비율로 요청을 나누어 받는 서로 다른 버전의 Service 및 Pod 묶음입니다.",
+      "analogy": "신메뉴 반응을 보기 위해 손님 열 명 중 아홉 명은 기존 조리대, 한 명은 시범 조리대로 안내하는 운영과 같습니다.",
+      "detail": "backendRefs에 두 Service를 나열하고 weight를 지정하면 프록시가 합산 비율대로 요청을 분산합니다. 오류율이 낮으면 가중치만 점진적으로 옮겨 위험을 줄이고 이상 시 즉시 0으로 되돌립니다.",
+      "example": "kubectl get httproute api -o jsonpath='{.spec.rules[0].backendRefs}'",
+      "pitfall": "가중치 비율은 연결 개수가 아니라 요청 단위로 계산되므로, HTTP/2 장기 연결이나 Keep-Alive 환경에서는 테스트 요청 수가 적을 때 비율이 치우쳐 보일 수 있습니다.",
+      "deepNote": "가중치는 합이 꼭 100일 필요는 없으며 비율로 정규화됩니다. weight: 0을 지정하면 트래픽을 완전히 차단하면서 구성만 남겨 둘 수 있습니다.",
+      "related": [
+        "gw_httproute",
+        "gw_topo"
+      ]
+    },
+    "as_metrics": {
+      "name": "Metrics Server",
+      "kind": "컴포넌트",
+      "roleLine": "CPU·메모리 실시간 수집",
+      "summary": "각 노드의 kubelet에서 짧은 주기로 CPU와 메모리 사용량을 수집해 metrics.k8s.io API로 제공하는 경량 집계기입니다.",
+      "analogy": "공장 각 작업대의 전기 사용량을 1분마다 읽어 전광판에 숫자로 올려 주는 중앙 계기판과 같습니다.",
+      "detail": "HPA와 kubectl top 명령이 현재 부하를 판단하는 유일한 기본 지표 창구입니다. 장기 시계열 저장소는 아니며 메모리에 최근 값만 유지하므로 장애 분석용 기록에는 Prometheus 같은 도구가 따로 필요합니다.",
+      "example": "kubectl top pods -A && kubectl top nodes",
+      "pitfall": "사설 인증서 검증 오류(--kubelet-insecure-tls 미설정 등)로 Metrics Server가 기동에 실패하면 모든 HPA의 현재 지표가 <unknown>으로 멈춥니다.",
+      "deepNote": "Aggregated API Server 구조로 등록되어 API 서버가 metrics.k8s.io 요청을 Metrics Server로 프록시하며, 수초 단위의 kubelet /metrics/resource 스크랩을 사용합니다.",
+      "related": [
+        "as_hpa",
+        "as_vpa"
+      ]
+    },
+    "as_hpa": {
+      "name": "HPA 자동 확장",
+      "kind": "컨트롤러",
+      "roleLine": "Pod 복제 수 수평 증감",
+      "summary": "CPU, 메모리 또는 사용자 지정 지표가 목표치를 넘으면 Deployment나 StatefulSet의 Pod 개수를 자동으로 늘리거나 줄입니다.",
+      "analogy": "계산대 줄이 길어지면 안내 직원이 대기 중인 직원을 호출해 계산대를 하나 더 여는 방식과 같습니다.",
+      "detail": "desiredReplicas = ceil(currentReplicas * (currentMetric / targetMetric)) 공식으로 목표 복제 수를 계산합니다. scaleDown stabilizationWindowSeconds(기본 300초)로 급격한 축소와 플래핑을 막습니다.",
+      "example": "kubectl get hpa -A",
+      "pitfall": "대상 컨테이너에 resources.requests.cpu가 지정되어 있지 않으면 사용률(%)을 계산할 분모가 없어 HPA가 동작하지 않습니다.",
+      "deepNote": "tolerance(기본 0.1, 즉 10%) 구간 안의 미세한 변동은 무시해 불필요한 스케일 요청을 줄이고, behavior 필드로 증설과 축소 속도를 세밀하게 제어합니다.",
+      "related": [
+        "as_metrics",
+        "as_ca",
+        "as_vpa"
+      ]
+    },
+    "as_vpa": {
+      "name": "VPA 자원 조정",
+      "kind": "컨트롤러",
+      "roleLine": "요청 CPU·메모리 최적화",
+      "summary": "실제 사용량 이력을 바탕으로 각 Pod의 적절한 CPU·메모리 requests 값을 추천하거나 자동으로 갱신합니다.",
+      "analogy": "직원 수가 아니라 책상 크기와 도구 용량을 실제 업무량에 맞게 키우거나 줄여 주는 공간 컨설턴트와 같습니다.",
+      "detail": "Off(추천만), Initial(새로 만들 때만 적용), Auto(기존 Pod을 재시작해 반영) 모드를 지원합니다. 과대 할당된 클러스터 비용을 줄이거나 OOMKilled가 잦은 앱의 기준선을 잡는 데 유용합니다.",
+      "example": "kubectl get vpa -A",
+      "pitfall": "CPU나 메모리 지표를 기준으로 HPA와 VPA(Auto 모드)를 같은 워크로드에 동시에 켜면 서로 기준을 바꾸며 충돌합니다. VPA는 Off 추천 모드로 쓰거나 지표를 분리해야 합니다.",
+      "deepNote": "VPA는 in-place resize 알파/베타 기능이 꺼진 일반 환경에서 갱신이 필요할 때 Pod을 축출해 재생성하므로 반드시 PDB와 함께 운영해야 합니다.",
+      "related": [
+        "as_metrics",
+        "as_hpa"
+      ]
+    },
+    "as_ca": {
+      "name": "Cluster Autoscaler",
+      "kind": "컨트롤러",
+      "roleLine": "Pending 시 노드 증감",
+      "summary": "자원 부족으로 배치되지 못한 Pending Pod이 생기면 클라우드 노드 그룹을 자동으로 늘리고, 한산한 노드는 비워서 줄입니다.",
+      "analogy": "새 직원을 뽑았는데 앉을 책상이 없을 때 옆 방에 책상을 추가 설치해 주고, 빈 방이 오래 유지되면 정리하는 시설 관리팀과 같습니다.",
+      "detail": "스케줄러와 같은 조건으로 가상의 배치를 시뮬레이션해 어떤 노드 그룹을 추가해야 Pending Pod이 들어가는지 판단합니다. 축소 전에는 유휴 조건과 PDB 제약을 확인한 뒤 노드를 안전하게 비웁니다.",
+      "example": "kubectl get events -A --field-selector reason=TriggeredScaleUp",
+      "pitfall": "Pod에 local-path/emptyDir 외 로컬 의존성이나 과도한 PDB가 걸려 있으면 Cluster Autoscaler가 유휴 노드를 영원히 줄이지 못해 클라우드 비용이 누적됩니다.",
+      "deepNote": "Karpenter 같은 차세대 프로비저너는 노드 그룹 단위 제약 없이 Pending Pod의 실제 스펙을 보고 최적 인스턴스 타입을 직접 즉시 생성해 기동 지연을 줄입니다.",
+      "related": [
+        "as_hpa",
+        "as_pdb",
+        "as_drain"
+      ]
+    },
+    "as_pdb": {
+      "name": "PodDisruptionBudget",
+      "kind": "보안 정책",
+      "roleLine": "최소 가용 Pod 수 보장",
+      "summary": "노드 점검, 업그레이드, drain 같은 자발적 중단 중에 동시에 내려가도 되는 Pod 수를 제한해 서비스 가용성을 지킵니다.",
+      "analogy": "팀원들이 휴가를 갈 때에도 최소 두 명은 항상 사무실에 남아 전화 응대가 끊기지 않게 하는 근무 규정과 같습니다.",
+      "detail": "minAvailable 또는 maxUnavailable 중 하나를 지정합니다. Eviction API를 통해 요청된 축출만 차단하며, 노드 전원 장애 같은 비자발적 중단에는 관여하지 않습니다.",
+      "example": "kubectl get pdb -A",
+      "pitfall": "복제 수가 1개인 워크로드에 minAvailable: 1 또는 maxUnavailable: 0을 설정하면 Allowed Disruptions가 0이 되어 kubectl drain과 노드 업그레이드가 영구 차단됩니다.",
+      "deepNote": "spec.unhealthyPodEvictionPolicy를 AlwaysAllow로 두면 Ready가 아닌 비정상 Pod이 drain을 붙잡고 놓지 않는 교착 상황을 예방할 수 있습니다.",
+      "related": [
+        "as_drain",
+        "as_prestop"
+      ]
+    },
+    "as_drain": {
+      "name": "Drain 축출 요청",
+      "kind": "컴포넌트",
+      "roleLine": "노드 비우기 및 유지보수",
+      "summary": "노드에 새 Pod 배치를 막는 cordon을 건 뒤, 기존 Pod에 Eviction API로 안전한 퇴거를 요청하는 운영 절차입니다.",
+      "analogy": "건물 리모델링 전에 새 손님 입장을 막고, 안에 있는 손님이 차례대로 퇴장할 때까지 기다리는 절차와 같습니다.",
+      "detail": "kubectl drain 실행 시 PDB 허용 수를 확인해 조건이 맞으면 각 Pod에 SIGTERM을 보내고 종료 유예 시간 동안 대기합니다. DaemonSet은 --ignore-daemonsets 옵션으로 보통 유지합니다.",
+      "example": "kubectl drain worker-2 --ignore-daemonsets --delete-emptydir-data",
+      "pitfall": "PDB에 막혔다고 습관적으로 --force를 붙이면 Eviction API와 PDB 보호를 우회해 서비스 동시 중단이 발생합니다.",
+      "deepNote": "관리형 클러스터의 노드 그룹 롤링 업그레이드도 내부적으로 cordon → Eviction(PDB 검사) → 종료 대기 → 노드 교체 순서를 그대로 따릅니다.",
+      "related": [
+        "as_pdb",
+        "as_prestop",
+        "as_ca"
+      ]
+    },
+    "as_prestop": {
+      "name": "preStop 종료 훅",
+      "kind": "프로브",
+      "roleLine": "비동기 제거 경합 방지",
+      "summary": "SIGTERM을 보내기 직전에 잠시 대기(sleep)하거나 연결 드레인을 수행해, 트래픽 규칙이 먼저 지워질 시간을 벌어 줍니다.",
+      "analogy": "가게 문을 닫기 전에 먼저 '영업 종료' 팻말을 바깥에 걸고 몇 초 기다린 뒤 안에 있던 손님을 배웅하는 절차와 같습니다.",
+      "detail": "Pod이 Terminating으로 바뀌면 EndpointSlice 제거·kube-proxy 규칙 갱신과 컨테이너 SIGTERM 종료가 동시에 병렬로 진행됩니다. preStop 5~10초 대기를 넣으면 새 요청 유입이 끊긴 뒤 앱이 안전하게 종료됩니다.",
+      "example": "kubectl get pod -l app=api -o jsonpath='{.items[0].spec.containers[0].lifecycle.preStop}'",
+      "pitfall": "preStop 대기 시간과 앱 자체 종료 시간이 합쳐서 terminationGracePeriodSeconds(기본 30초)를 넘기면 SIGKILL로 강제 종료되어 처리 중 요청이 502로 끊깁니다.",
+      "deepNote": "종료 경합을 완전히 줄이려면 앱이 SIGTERM 수신 시 신규 연결 수락을 멈추되 기존 keep-alive 요청만 처리 완료하고, terminationGracePeriodSeconds를 preStop 시간보다 넉넉히 잡아야 합니다.",
+      "related": [
+        "as_drain",
+        "as_pdb",
+        "nw_ep"
+      ]
+    },
+    "op_crd": {
+      "name": "CRD 스키마",
+      "kind": "컴포넌트",
+      "roleLine": "새 리소스 API 등록",
+      "summary": "사용자가 정의한 새 객체 종류의 이름, 버전, OpenAPI v3 검증 규칙을 API 서버에 등록하는 확장 명세입니다.",
+      "analogy": "기존 도서관 분류표에 '로봇 대여증'이라는 새 양식 칸을 공식 추가해 누구나 똑같은 규격으로 접수할 수 있게 만드는 일과 같습니다.",
+      "detail": "CRD를 등록하면 API 서버가 해당 경로(/apis/group/version/kind)의 저장·검증·RBAC·Watch·kubectl 조회를 기본 내장 객체와 똑같이 제공합니다.",
+      "example": "kubectl get crd",
+      "pitfall": "status 서브 리소스(/status)를 켜지 않으면 컨트롤러의 상태 업데이트와 사용자의 spec 수정이 서로 덮어쓰여 충돌과 무한 루프를 유발할 수 있습니다.",
+      "deepNote": "CEL(Common Expression Language) 기반 x-kubernetes-validations 규칙을 CRD에 넣으면 별도 검증 Webhook 없이도 API 서버 내부에서 복합 불변식을 검사합니다.",
+      "related": [
+        "op_cr",
+        "op_reflector"
+      ]
+    },
+    "op_cr": {
+      "name": "CR 커스텀 리소스",
+      "kind": "워크로드",
+      "roleLine": "도메인 목표 상태 선언",
+      "summary": "CRD로 정의된 양식에 맞춰 운영자가 '이 데이터베이스를 복제 3개로 유지하세요'처럼 원하는 상태를 적은 실제 객체입니다.",
+      "analogy": "도서관에 새로 추가된 '로봇 대여증' 양식에 이름과 대여 기간을 직접 적어 접수 창구에 제출한 신청서와 같습니다.",
+      "detail": "CR 자체는 etcd에 저장되는 단순 JSON/YAML 데이터일 뿐이며, 이 선언을 실제 인프라 변경으로 이어 주려면 이를 감시하는 Operator 컨트롤러가 함께 동작해야 합니다.",
+      "example": "kubectl api-resources --verbs=list | head -n 20",
+      "pitfall": "CRD만 삭제해도 모든 CR이 연쇄 삭제되므로, 운영 중 CRD 업그레이드나 정리 전에는 반드시 저장된 CR 백업과 버전 변환 전략을 확인해야 합니다.",
+      "deepNote": "여러 버전(v1alpha1, v1)을 동시에 제공할 때는 storage: true 버전을 하나만 지정하고, 스키마 변화가 큰 경우 Conversion Webhook으로 무손실 변환합니다.",
+      "related": [
+        "op_crd",
+        "op_reconcile",
+        "op_finalizer"
+      ]
+    },
+    "op_reflector": {
+      "name": "Reflector",
+      "kind": "컴포넌트",
+      "roleLine": "List·Watch 이벤트 수집",
+      "summary": "client-go Informer의 맨 앞에서 최초 List로 전체 상태를 받은 뒤 resourceVersion 기준으로 Watch 스트림을 이어 갑니다.",
+      "analogy": "아침에 출근해 전체 장부를 한 번 복사한 뒤, 이후에는 바뀌는 항목만 실시간 무전으로 받아 적는 현장 감시원과 같습니다.",
+      "detail": "네트워크가 끊기면 마지막 resourceVersion부터 Watch를 재연결하고, 오래된 버전(410 Gone)이면 자동으로 전체 List를 다시 수행해 정합성을 회복합니다.",
+      "example": "kubectl get --raw '/apis/apps/v1/deployments?watch=true&timeoutSeconds=5' | head -n 5",
+      "pitfall": "Watch 이벤트 누락이나 잦은 410 Relist가 발생하면 API 서버와 etcd 읽기 부하가 급증하므로 bookmark 옵션과 적절한 resync 주기를 점검해야 합니다.",
+      "deepNote": "Reflector는 실제 처리 로직을 절대 직접 실행하지 않고 수신된 변경(Added/Updated/Deleted)을 곧바로 DeltaFIFO 큐에 적재해 수신과 처리를 분리합니다.",
+      "related": [
+        "op_deltafifo",
+        "op_cr"
+      ]
+    },
+    "op_deltafifo": {
+      "name": "DeltaFIFO",
+      "kind": "저장소",
+      "roleLine": "객체별 변경 이력 버퍼",
+      "summary": "Reflector가 수집한 변경 이벤트를 객체 키별로 묶어 순서대로 임시 보관하는 생산자-소비자 큐입니다.",
+      "analogy": "접수된 변경 전표를 서류함 칸별로 모아 두었다가, 처리 담당자가 순서대로 꺼내 반영하도록 정리하는 대기 트레이와 같습니다.",
+      "detail": "빠르게 들어오는 여러 변경을 잃어버리지 않고 쌓아 두며, 주기적인 Relist나 Resync 때도 기존 로컬 상태와 비교해 삭제된 객체를 DeletedFinalStateUnknown으로 정확히 탐지합니다.",
+      "example": "kubectl get events -A --sort-by=.lastTimestamp | tail -n 10",
+      "pitfall": "소비자 핸들러(Add/Update/Delete)가 느린 네트워크 작업을 직접 수행하면 DeltaFIFO가 밀려 캐시 지연과 메모리 증가로 이어집니다.",
+      "deepNote": "client-go 표준 패턴에서는 DeltaFIFO 소비자 콜백이 객체 키(namespace/name)만 WorkQueue에 즉시 넣고 끝내도록 설계해 지연 전파를 차단합니다.",
+      "related": [
+        "op_reflector",
+        "op_indexer",
+        "op_workqueue"
+      ]
+    },
+    "op_indexer": {
+      "name": "Indexer 로컬 캐시",
+      "kind": "저장소",
+      "roleLine": "인메모리 색인 조회",
+      "summary": "DeltaFIFO에서 꺼낸 최신 객체 상태를 메모리에 저장하고, 네임스페이스나 사용자 지정 인덱스로 즉시 조회하게 해 줍니다.",
+      "analogy": "도서관 직원이 창고까지 매번 걸어가지 않도록 자기 책상 옆에 주제별 색인 카드를 정리해 두는 서랍과 같습니다.",
+      "detail": "Reconcile 함수가 매번 API 서버에 GET을 날리지 않고 메모리 캐시에서 O(1)에 가깝게 객체를 읽도록 돕습니다. 단, 캐시는 최종 일관성(eventual consistency)을 따릅니다.",
+      "example": "kubectl get pods -A --chunk-size=500",
+      "pitfall": "캐시에서 읽은 객체를 복사(DeepCopy)하지 않고 직접 수정하면 같은 프로세스의 다른 컨트롤러까지 메모리 상태가 오염됩니다.",
+      "deepNote": "controller-runtime은 FieldIndex를 지원해 특정 스펙 필드나 ownerReference로 관련 객체를 빠르게 역조회할 수 있지만, 캐시 범위가 넓으면 Operator 메모리 사용량이 커집니다.",
+      "related": [
+        "op_deltafifo",
+        "op_workqueue",
+        "op_reconcile"
+      ]
+    },
+    "op_workqueue": {
+      "name": "WorkQueue",
+      "kind": "컴포넌트",
+      "roleLine": "키 중복 제거·백오프",
+      "summary": "처리할 객체 키(namespace/name)를 중복 없이 모으고, 실패한 항목을 지수 백오프로 자동 재시도하는 작업 큐입니다.",
+      "analogy": "같은 집에서 수리 요청이 다섯 번 들어와도 기사 일정표에는 주소 하나만 올려 한 번에 최신 상태로 고치는 배차판과 같습니다.",
+      "detail": "처리 중 같은 키가 다시 들어오면 dirty 집합에 표시해 현재 작업이 끝난 뒤 한 번 더 실행하게 합니다. 여러 워커 고루틴이 동시에 꺼내되 같은 키는 절대 병렬 처리하지 않습니다.",
+      "example": "kubectl get pods -n kube-system -l control-plane=controller-manager",
+      "pitfall": "재시도 시 에러만 반환하고 적절한 백오프 상한이나 영구 오류 분류를 두지 않으면 잘못된 CR 하나가 큐와 로그를 계속 채우며 핫 루프에 빠집니다.",
+      "deepNote": "WorkQueue는 오래된 이벤트 스냅샷 대신 키만 보관하므로 Reconcile가 항상 Indexer의 최신 상태를 기준으로 멱등적(idempotent) 수렴을 수행합니다.",
+      "related": [
+        "op_deltafifo",
+        "op_indexer",
+        "op_reconcile"
+      ]
+    },
+    "op_reconcile": {
+      "name": "Operator Reconcile",
+      "kind": "컨트롤러",
+      "roleLine": "커스텀 제어 루프 실행",
+      "summary": "WorkQueue에서 키를 꺼내 Indexer의 현재 상태와 CR의 목표 상태를 비교하고, 부족한 리소스를 생성하거나 수정합니다.",
+      "analogy": "신청서 내용과 실제 현장 상태를 대조해 빠진 장비를 채워 넣고 결과를 기록지에 업데이트하는 전담 관리자입니다.",
+      "detail": "성공하면 정상 종료하고, 외부 의존성 대기가 필요하면 RequeueAfter로 재방문 시간을 예약합니다. 외부 자원 정리 로직이 필요할 때는 Finalizer를 먼저 등록해 둡니다.",
+      "example": "kubectl describe deploy -l app.kubernetes.io/managed-by=helm",
+      "pitfall": "Reconcile가 실패 없이 매번 annotation 타임스탬프를 바꾸면 자기 자신의 Watch 이벤트를 다시 유발하는 무한 루프가 생깁니다.",
+      "deepNote": "operator-sdk나 Kubebuilder로 만든 대부분의 Operator는 controller-runtime 위에서 이 Reflector → DeltaFIFO → Indexer → WorkQueue → Reconcile 파이프라인을 그대로 사용합니다.",
+      "related": [
+        "op_workqueue",
+        "op_ssa",
+        "op_finalizer"
+      ]
+    },
+    "op_ssa": {
+      "name": "Server-Side Apply",
+      "kind": "컴포넌트",
+      "roleLine": "필드 소유권 병합 관리",
+      "summary": "API 서버가 metadata.managedFields에 각 필드의 주인을 기록해, 여러 컨트롤러와 운영자가 같은 객체를 안전하게 나누어 수정하게 합니다.",
+      "analogy": "공용 문서의 각 문단 옆에 작성자 이름을 적어 두고, 다른 사람이 이미 고친 문단을 건드릴 때만 충돌 알림을 주는 협업 편집기와 같습니다.",
+      "detail": "PATCH 요청 시 fieldManager를 명시하면 각 주체가 자기가 소유한 필드만 병합하거나 삭제합니다. 기존 클라이언트 측 last-applied-configuration 어노테이션의 크기 한계와 충돌 문제를 해결합니다.",
+      "example": "kubectl get deploy api --show-managed-fields -o yaml | head -n 45",
+      "pitfall": "두 주체가 같은 필드를 다른 값으로 수정하면 409 Conflict가 반환되므로, 의도적으로 소유권을 가져올 때만 --force-conflicts를 신중히 써야 합니다.",
+      "deepNote": "Operator가 SSA(application/apply-patch+yaml)로 하위 리소스를 관리하면 사용자가 추가한 어노테이션을 보존하면서 자기가 선언한 필드만 선언형으로 유지할 수 있습니다.",
+      "related": [
+        "op_reconcile",
+        "op_cr"
+      ]
+    },
+    "op_finalizer": {
+      "name": "Finalizer 안전 정리",
+      "kind": "보안 정책",
+      "roleLine": "외부 자원 삭제 후 해제",
+      "summary": "객체가 삭제 요청을 받아도 곧바로 지우지 않고 Terminating 상태로 붙잡아 두어, Operator가 외부 자원을 먼저 정리할 시간을 보장합니다.",
+      "analogy": "임대 계약을 해지할 때 공과금 정산과 열쇠 반납이 끝난 것을 확인한 뒤에야 최종 해지 도장을 찍는 절차와 같습니다.",
+      "detail": "삭제 요청 시 API 서버는 metadata.deletionTimestamp를 기록합니다. Operator가 클라우드 디스크나 외부 DB 계정을 지운 뒤 metadata.finalizers 배열에서 자기 이름을 빼면 비로소 객체가 완전히 삭제됩니다.",
+      "example": "kubectl get ns,pvc -A -o jsonpath='{range .items[?(@.metadata.finalizers)]}{.kind}/{.metadata.name}: {.metadata.finalizers}{\"\\n\"}{end}'",
+      "pitfall": "Finalizer를 지워 줘야 할 Operator가 멈추거나 이미 삭제되면 객체와 네임스페이스가 Terminating 상태에 영구히 갇힙니다.",
+      "deepNote": "장애로 Operator를 복구할 수 없을 때 외부 자원이 실제로 정리되었는지 확인한 뒤에만 finalizers 배열을 패치해 강제 해제해야 합니다.",
+      "related": [
+        "op_reconcile",
+        "op_cr"
+      ]
+    },
+    "np_policy": {
+      "name": "NetworkPolicy 규칙",
+      "kind": "보안 정책",
+      "roleLine": "L3·L4 허용 목록 선언",
+      "summary": "podSelector로 대상 Pod을 고르고 policyTypes(Ingress/Egress)에서 허용할 출발지와 목적지, 포트만 명시하는 화이트리스트 객체입니다.",
+      "analogy": "건물 각 사무실 문에 어떤 부서 방문객이 어떤 통로로 들어오고 나갈 수 있는지 적어 두는 출입 명단과 같습니다.",
+      "detail": "Kubernetes 기본 상태는 모든 Pod 간 통신을 허용합니다. 어떤 방향(Ingress 또는 Egress)으로든 하나 이상의 NetworkPolicy가 Pod을 선택하면, 그때부터 그 방향은 허용 목록에 없는 트래픽을 모두 차단합니다.",
+      "example": "kubectl get networkpolicy -A",
+      "pitfall": "NetworkPolicy는 허용(Allow) 규칙만 작성할 수 있으며 모든 정책의 합집합(OR)으로 평가됩니다. 명시적 거부(Deny)나 규칙 우선순위는 기본 API에 없습니다.",
+      "deepNote": "policyTypes에 Egress를 명시하지 않고 ingress 필드만 적으면 Ingress만 격리되며 Egress는 그대로 열린 상태가 됩니다.",
+      "related": [
+        "np_default_deny",
+        "np_ingress_rule",
+        "np_egress_rule"
+      ]
+    },
+    "np_cni_enf": {
+      "name": "CNI 정책 엔진",
+      "kind": "컴포넌트",
+      "roleLine": "eBPF·iptables 규칙 집행",
+      "summary": "Calico, Cilium, kube-router 같은 CNI가 NetworkPolicy 객체를 Watch해 각 노드의 커널 패킷 필터 규칙으로 변환·적용합니다.",
+      "analogy": "출입 규정을 실제로 읽어 각 출입구 차단기에 입력하고 지나가는 사람마다 검사하는 보안 요원과 같습니다.",
+      "detail": "API 서버는 NetworkPolicy 객체를 저장만 할 뿐 직접 패킷을 막지 않습니다. 정책 기능을 지원하지 않는 단순 CNI(예: 기본 Flannel)에서는 정책을 만들어도 모든 통신이 그대로 통과합니다.",
+      "example": "kubectl get pods -n kube-system | grep -E 'calico|cilium|kube-router'",
+      "pitfall": "CNI가 정책을 지원하는지 확인하지 않고 NetworkPolicy를 배포하면 격리가 적용되었다고 착각한 채 내부 망이 전부 열린 상태로 운영됩니다.",
+      "deepNote": "Cilium은 eBPF 맵에서 엔드포인트 ID로 정책을 O(1) 조회해 대규모 클러스터에서 iptables 선형 체인보다 낮은 지연과 높은 처리량을 냅니다.",
+      "related": [
+        "np_policy",
+        "nw_cni"
+      ]
+    },
+    "np_default_deny": {
+      "name": "Default Deny 기준",
+      "kind": "보안 정책",
+      "roleLine": "전체 차단 후 최소 허용",
+      "summary": "빈 podSelector({})로 네임스페이스의 모든 Pod을 선택하고 허용 규칙을 비워 두어, 모든 유입 또는 유출 트래픽을 기본 차단합니다.",
+      "analogy": "창고 문을 일단 모두 잠근 뒤 꼭 필요한 담당자에게만 개별 열쇠를 나누어 주는 보안 원칙과 같습니다.",
+      "detail": "먼저 default-deny-ingress와 default-deny-egress 정책을 적용해 기본 차단을 세운 다음, 각 서비스가 실제로 필요한 포트와 상대만 별도 NetworkPolicy로 조금씩 열어 줍니다.",
+      "example": "kubectl describe networkpolicy -l policy=default-deny",
+      "pitfall": "Egress Default Deny를 적용할 때 CoreDNS(UDP/TCP 53) 허용 규칙을 같이 열지 않으면 모든 서비스 이름 해석이 한꺼번에 실패합니다.",
+      "deepNote": "운영 전환 시에는 기존 서비스의 실제 통신 흐름(Hubble, Calico Flow Logs 등)을 먼저 관찰해 누락된 의존 포트가 없는지 확인한 뒤 적용하는 것이 안전합니다.",
+      "related": [
+        "np_policy",
+        "np_egress_rule",
+        "np_dns53"
+      ]
+    },
+    "np_ingress_rule": {
+      "name": "Ingress 허용 규칙",
+      "kind": "보안 정책",
+      "roleLine": "유입 출발지·포트 필터",
+      "summary": "특정 Pod으로 들어오는(from) 출발지 IP, 네임스페이스, Pod 라벨과 허용 포트를 지정하는 유입 방향 화이트리스트입니다.",
+      "analogy": "우리 방 문을 두드릴 수 있는 방문객 명단과 허용된 상담 시간대를 적어 둔 표지판과 같습니다.",
+      "detail": "예시로 API Pod이 같은 네임스페이스의 web 라벨 Pod에서 오는 TCP 8080 요청만 허용하도록 제한합니다. kubelet의 HTTP/TCP 헬스 검사는 보통 노드 호스트 IP에서 오므로 CNI 예외 동작을 함께 확인해야 합니다.",
+      "example": "kubectl get netpol -o yaml",
+      "pitfall": "from 목록에서 namespaceSelector만 적으면 그 네임스페이스의 모든 Pod이 허용되므로, 특정 앱만 열려면 podSelector와 결합해야 합니다.",
+      "deepNote": "Ingress와 Egress 정책은 서로 독립적이므로, 응답 패킷은 커널 conntrack의 ESTABLISHED/RELATED 추적으로 별도 역방향 규칙 없이 되돌아갑니다.",
+      "related": [
+        "np_policy",
+        "np_selector_trap"
+      ]
+    },
+    "np_egress_rule": {
+      "name": "Egress 허용 규칙",
+      "kind": "보안 정책",
+      "roleLine": "유출 목적지·포트 필터",
+      "summary": "Pod에서 바깥으로 나가는(to) 목적지 Pod, 네임스페이스, CIDR 대역과 포트를 제한하는 유출 방향 화이트리스트입니다.",
+      "analogy": "직원이 외부로 발송할 수 있는 우편물 수신처와 허용된 발송 창구를 제한하는 보안 규정과 같습니다.",
+      "detail": "침해된 컨테이너가 내부 다른 DB나 외부 명령제어 서버로 자유롭게 접속하지 못하게 차단합니다. ipBlock에 except를 조합해 사내 사설 대역을 빼는 패턴도 자주 쓰입니다.",
+      "example": "kubectl get netpol -A -o jsonpath='{range .items[*]}{.metadata.name}: {.spec.policyTypes}{\"\\n\"}{end}'",
+      "pitfall": "외부 API로 나가는 443번 포트만 열고 53번 DNS 포트를 빠뜨리면 도메인 주소를 IP로 바꾸지 못해 연결 시도조차 못 하고 타임아웃됩니다.",
+      "deepNote": "표준 NetworkPolicy는 L3/L4 IP·포트 기준만 지원하므로, FQDN 도메인 기반이나 HTTP 메서드·경로 기반 제어는 CiliumNetworkPolicy 같은 확장 CRD가 필요합니다.",
+      "related": [
+        "np_policy",
+        "np_dns53",
+        "np_default_deny"
+      ]
+    },
+    "np_selector_trap": {
+      "name": "AND/OR 대시 함정",
+      "kind": "보안 정책",
+      "roleLine": "YAML 하이픈 의미 차이",
+      "summary": "같은 배열 항목 안에 namespaceSelector와 podSelector를 묶으면 AND, 앞에 대시(-)를 붙여 나누면 OR로 평가되는 실무 최다 실수입니다.",
+      "analogy": "'서울시에 살면서 개발자인 사람'과 '서울시에 살거나 개발자인 모든 사람'이 한 글자 차이로 완전히 달라지는 것과 같습니다.",
+      "detail": "단일 항목(- namespaceSelector + podSelector)은 조건을 둘 다 만족하는 특정 네임스페이스의 특정 Pod만 허용합니다. 반면 대시를 각각 붙이면 해당 네임스페이스 전체 또는 모든 네임스페이스의 해당 Pod이 모두 열려 보안 구멍이 생깁니다.",
+      "example": "kubectl get netpol api-allow -o jsonpath='{.spec.ingress[0].from}'",
+      "pitfall": "YAML 작성 시 의도치 않은 대시(-) 하나가 들어가도 스키마 검증을 그대로 통과하므로, 적용 뒤 반드시 의도한 Pod 조합만 통신되는지 테스트해야 합니다.",
+      "deepNote": "복수 조건을 점검할 때는 JSONPath나 dry-run으로 파싱된 from/to 배열 길이가 1개(AND)인지 2개(OR)인지 직접 확인하는 습관이 확실합니다.",
+      "related": [
+        "np_ingress_rule",
+        "np_egress_rule"
+      ]
+    },
+    "np_dns53": {
+      "name": "CoreDNS 53 예외",
+      "kind": "보안 정책",
+      "roleLine": "이름 해석 포트 허용",
+      "summary": "Egress가 제한된 Pod이 클러스터 내부 및 외부 도메인을 조회할 수 있도록 kube-system의 CoreDNS TCP/UDP 53 포트를 여는 필수 예외입니다.",
+      "analogy": "외부 통화를 막은 보안실에서도 사내 전화번호부 안내 데스크 번호만큼은 연결해 두는 것과 같습니다.",
+      "detail": "to에 namespaceSelector(kubernetes.io/metadata.name: kube-system)와 podSelector(k8s-app: kube-dns)를 AND로 묶고 ports에 UDP 53과 TCP 53을 모두 허용합니다.",
+      "example": "kubectl exec -it net-debug -- nslookup kubernetes.default.svc.cluster.local",
+      "pitfall": "UDP 53만 열고 TCP 53을 빼면 응답이 512바이트를 넘는 큰 DNS 레코드나 fallback 조회가 실패합니다.",
+      "deepNote": "kube-dns Service의 ClusterIP가 아니라 실제 CoreDNS Pod IP로 DNAT된 뒤 Egress 정책이 평가되므로, Service IP가 아닌 CoreDNS Pod 라벨로 허용해야 합니다.",
+      "related": [
+        "np_egress_rule",
+        "np_default_deny",
+        "nw_dns"
+      ]
+    },
+    "sts_ctrl": {
+      "name": "StatefulSet 컨트롤러",
+      "kind": "컨트롤러",
+      "roleLine": "순차 생성·역순 종료",
+      "summary": "Pod을 0, 1, 2 순서로 하나씩 Ready까지 확인한 뒤 생성하고, 축소·삭제할 때는 역순으로 정리하는 상태 유지 전용 컨트롤러입니다.",
+      "analogy": "주장(0번)부터 순서대로 출근해 준비가 끝난 뒤에 다음 팀원을 부르고, 퇴근할 때는 막내부터 순서대로 문을 닫는 팀장입니다.",
+      "detail": "OrderedReady(기본)와 Parallel 모드를 제공하며, partition 필드를 사용해 상위 번호 Pod에만 새 버전을 먼저 적용하는 카나리 롤아웃을 지원합니다.",
+      "example": "kubectl rollout status statefulset/db",
+      "pitfall": "db-0이 CrashLoopBackOff나 Pending으로 Ready가 되지 않으면 OrderedReady 모드에서는 db-1, db-2 생성이나 업데이트가 완전히 멈춥니다.",
+      "deepNote": "Deployment가 ReplicaSet을 거쳐 무작위 이름을 만드는 것과 달리, StatefulSet은 ReplicaSet 없이 Pod과 PVC를 직접 생성·관리합니다.",
+      "related": [
+        "sts_pod0",
+        "sts_pod1",
+        "sts_vct"
+      ]
+    },
+    "sts_pod0": {
+      "name": "고정 Pod db-0",
+      "kind": "워크로드",
+      "roleLine": "0번 정체성·주 노드",
+      "summary": "재생성되거나 다른 노드로 옮겨 가도 항상 db-0이라는 이름, 호스트 이름, 자기 전용 PVC 연결을 유지하는 첫 번째 인스턴스입니다.",
+      "analogy": "어느 지점으로 발령 나더라도 항상 0번 사원증과 자기 개인 금고를 그대로 들고 다니는 핵심 담당자와 같습니다.",
+      "detail": "데이터베이스 클러스터에서 보통 0번 Pod이 초기 프라이머리(Primary) 부트스트랩이나 시드(Seed) 멤버 역할을 맡습니다.",
+      "example": "kubectl get pod db-0 -o wide",
+      "pitfall": "db-0가 비정상인 노드에 묶여 강제 삭제 없이 복구되지 않으면 StatefulSet의 순차 배포와 확장 전체가 막힙니다.",
+      "deepNote": "Pod의 hostname은 db-0, subdomain은 연결된 Headless Service 이름으로 고정되어 내부 애플리케이션 설정이 안정적인 자기 주소를 참조합니다.",
+      "related": [
+        "sts_ctrl",
+        "sts_headless",
+        "sts_pvc0"
+      ]
+    },
+    "sts_pod1": {
+      "name": "고정 Pod db-1",
+      "kind": "워크로드",
+      "roleLine": "1번 복제본·페일오버",
+      "summary": "db-0이 Ready가 된 뒤에 만들어지며 db-1 고정 이름과 독립 PVC(data-db-1)를 사용하는 두 번째 상태 유지 인스턴스입니다.",
+      "analogy": "0번 담당자 업무 준비가 끝나면 옆자리에 앉아 복제 장부를 실시간으로 받아 적는 1번 담당자와 같습니다.",
+      "detail": "자기 자신의 고유 DNS 주소(db-1.db-hl.default.svc.cluster.local)로 db-0과 직접 복제 통신을 수행하고, 장애 시 독립 볼륨을 그대로 보존한 채 복구됩니다.",
+      "example": "kubectl get pod db-1 -o wide",
+      "pitfall": "노드가 네트워크 단절(Unknown)에 빠졌을 때 db-1이 기존 노드의 RWO 볼륨을 놓지 않았는데 새 노드에 억지로 띄우면 이중 마운트로 데이터가 손상됩니다.",
+      "deepNote": "Replica 수 축소 시 db-1은 db-2 다음으로 삭제되지만 연결된 data-db-1 PVC는 기본 정책(Retain) 덕분에 보존되어 재확장 시 이전 데이터를 즉시 이어 받습니다.",
+      "related": [
+        "sts_ctrl",
+        "sts_fence",
+        "sts_dns"
+      ]
+    },
+    "sts_headless": {
+      "name": "Headless Service",
+      "kind": "컴포넌트",
+      "roleLine": "clusterIP: None 직결",
+      "summary": "가상 ClusterIP를 할당하지 않고, 각 Pod의 실제 IP 목록을 DNS 레코드로 그대로 반환하는 Service 설정입니다.",
+      "analogy": "대표 전화 교환원 없이 직원별 직통 번호 목록을 전화번호부에 그대로 공개해 원하는 사람에게 바로 걸게 하는 방식과 같습니다.",
+      "detail": "StatefulSet의 spec.serviceName에 지정하면 CoreDNS가 각 Pod의 개별 A/SRV 레코드를 자동으로 생성합니다. 분산 DB나 Kafka 브로커가 서로의 리더·팔로워에 직접 접속할 때 필수입니다.",
+      "example": "kubectl get svc db-hl -o jsonpath='{.spec.clusterIP}'",
+      "pitfall": "serviceName에 지정한 Service의 clusterIP를 None으로 설정하지 않으면 개별 Pod 고정 DNS(db-0.db-hl...)가 생성되지 않습니다.",
+      "deepNote": "publishNotReadyAddresses: true를 켜면 아직 Ready 전인 부트스트랩 단계의 DB 멤버들도 서로의 주소를 DNS로 찾아 초기 쿼럼을 구성할 수 있습니다.",
+      "related": [
+        "sts_dns",
+        "sts_pod0",
+        "sts_pod1"
+      ]
+    },
+    "sts_dns": {
+      "name": "개별 Pod 고정 DNS",
+      "kind": "컴포넌트",
+      "roleLine": "db-0.db-hl.ns.svc 주소",
+      "summary": "Headless Service와 StatefulSet이 결합해 각 인스턴스에 부여하는 예측 가능한 개별 도메인 이름입니다.",
+      "analogy": "자리 위치가 바뀌어도 바뀌지 않는 '0번팀원.회사.내부' 같은 고유 직통 주소와 같습니다.",
+      "detail": "<podName>.<serviceName>.<namespace>.svc.cluster.local 형식으로 자동 생성됩니다. Pod IP가 바뀌어도 CoreDNS 레코드가 새 IP로 자동 갱신됩니다.",
+      "example": "kubectl exec -it db-0 -- nslookup db-1.db-hl.default.svc.cluster.local",
+      "pitfall": "애플리케이션이 시작 시 한 번만 DNS를 조회해 IP를 영구 캐싱하면, 상대 Pod이 재시작되어 IP가 바뀐 뒤에도 옛 IP로 연결을 시도해 실패합니다.",
+      "deepNote": "SRV 레코드도 함께 등록되므로 포트 이름까지 지정하면 주소와 포트를 한 번에 동적 탐색할 수 있습니다.",
+      "related": [
+        "sts_headless",
+        "sts_pod0",
+        "sts_pod1"
+      ]
+    },
+    "sts_vct": {
+      "name": "volumeClaimTemplates",
+      "kind": "저장소",
+      "roleLine": "Pod별 PVC 자동 복제",
+      "summary": "StatefulSet이 각 순번 Pod을 만들 때마다 '<templateName>-<podName>' 이름의 전용 PVC를 자동으로 생성해 주는 템플릿입니다.",
+      "analogy": "새 직원이 입사할 때마다 같은 크기와 등급의 개인 금고를 한 개씩 자동 발급해 주는 발급 규칙과 같습니다.",
+      "detail": "Pod 0번은 data-db-0, Pod 1번은 data-db-1 PVC에 1:1로 묶입니다. Deployment처럼 모든 Pod이 하나의 PVC를 공유하는 구조와 달리 각 DB 인스턴스가 독립된 디스크 상태를 갖습니다.",
+      "example": "kubectl get pvc -l app=db",
+      "pitfall": "이미 생성된 volumeClaimTemplates의 크기나 StorageClass는 단순 apply로 수정할 수 없으며, 대부분 기존 PVC 수동 확장이나 재생성이 필요합니다.",
+      "deepNote": "persistentVolumeClaimRetentionPolicy를 Delete로 바꾸면 삭제/축소 시 PVC를 자동 정리할 수 있지만, 실수 방지를 위해 운영 DB는 보통 기본값 Retain을 유지합니다.",
+      "related": [
+        "sts_ctrl",
+        "sts_pvc0"
+      ]
+    },
+    "sts_pvc0": {
+      "name": "독립 PVC data-db-0",
+      "kind": "저장소",
+      "roleLine": "Pod-0 전용 영구 디스크",
+      "summary": "db-0에만 1:1로 바인딩되어 Pod이 삭제·재생성되어도 데이터를 잃지 않고 다시 붙는 전용 볼륨 청구입니다.",
+      "analogy": "0번 담당자 이름이 적혀 있어 퇴사 후 재입사해도 그대로 되돌려받는 전용 금고와 같습니다.",
+      "detail": "대부분 클라우드 블록 디스크(RWO: ReadWriteOnce)를 사용하므로 동시에 한 노드에만 마운트할 수 있습니다. StatefulSet을 다시 만들면 같은 이름의 PVC를 자동으로 재사용합니다.",
+      "example": "kubectl describe pvc data-db-0",
+      "pitfall": "PV의 가용 영역(zone)과 스케줄 가능한 노드의 영역이 어긋나면 Pod이 node affinity 충돌로 Pending에 머무릅니다.",
+      "deepNote": "CSI 드라이버의 Volume Expansion이 활성화되어 있으면 StatefulSet을 건드리지 않고 PVC 크기만 늘려 온라인 확장할 수 있습니다.",
+      "related": [
+        "sts_vct",
+        "sts_pod0",
+        "sts_fence"
+      ]
+    },
+    "sts_fence": {
+      "name": "RWO Fencing 대기",
+      "kind": "보안 정책",
+      "roleLine": "이중 마운트·손상 방지",
+      "summary": "노드 응답이 끊겨 기존 Pod의 실제 정지 여부를 확신할 수 없을 때, 같은 RWO 볼륨을 다른 노드에 중복 마운트하지 않기 위해 Terminating 상태로 보수적 대기합니다.",
+      "analogy": "금고 열쇠를 가진 직원이 연락 두절일 때, 진짜 문을 잠갔는지 확인하기 전까지 복제 열쇠로 다른 사람에게 금고를 열어 주지 않는 안전장치와 같습니다.",
+      "detail": "Kubernetes는 at-most-one(최대 한 개 실행) 보장을 위해 노드가 NotReady/Unknown이면 StatefulSet Pod을 자동으로 강제 삭제하지 않습니다. 노드가 실제로 격리되었음이 확인된 뒤 taint/fencing 절차를 밟습니다.",
+      "example": "kubectl get pod db-1 -o jsonpath='{.status.phase} {.metadata.deletionTimestamp}'",
+      "pitfall": "원인 노드 격리 확인 없이 습관적으로 --grace-period=0 --force로 Pod을 지우면, 살아 있던 옛 노드와 새 노드가 동시에 같은 디스크에 써서 DB 파일시스템이 손상됩니다.",
+      "deepNote": "비정상 노드 종료 자동화(non-graceful node shutdown, node.kubernetes.io/out-of-service taint) 기능을 사용하면 수동 force delete 없이도 안전하게 VolumeAttachment를 해제하고 복구 시간을 단축할 수 있습니다.",
+      "related": [
+        "sts_pod1",
+        "sts_pvc0"
+      ]
     }
   },
   "edges": {
@@ -3898,6 +4473,265 @@
       "label": "Lease 만료 감지 (Watch)",
       "kind": "data",
       "explanation": "노드 상태 컨트롤러가 API 서버 Watch 캐시를 통해 해당 노드의 Lease 갱신이 --node-monitor-grace-period(기본 50초) 동안 중단되었음을 감지합니다."
+    },
+    "gw_class--gw_gateway": {
+      "from": "gw_class",
+      "to": "gw_gateway",
+      "label": "구현 지정",
+      "kind": "admin",
+      "explanation": "GatewayClass가 지정한 컨트롤러가 Gateway 리소스를 읽어 실제 리스너와 부하 분산기를 프로비저닝합니다."
+    },
+    "gw_gateway--gw_httproute": {
+      "from": "gw_gateway",
+      "to": "gw_httproute",
+      "label": "경로 연결",
+      "kind": "request",
+      "explanation": "allowedRoutes 조건을 만족하는 HTTPRoute가 parentRefs로 Gateway에 부착됩니다."
+    },
+    "gw_httproute--gw_refgrant": {
+      "from": "gw_httproute",
+      "to": "gw_refgrant",
+      "label": "교차 권한",
+      "kind": "admin",
+      "explanation": "다른 네임스페이스의 Service나 Secret을 참조하려면 대상 네임스페이스의 ReferenceGrant 허용이 필요합니다."
+    },
+    "gw_httproute--gw_backend": {
+      "from": "gw_httproute",
+      "to": "gw_backend",
+      "label": "90/10 분할",
+      "kind": "request",
+      "explanation": "weight 비율에 따라 카나리 트래픽을 v1과 v2 백엔드로 나누어 전달합니다."
+    },
+    "gw_httproute--gw_topo": {
+      "from": "gw_httproute",
+      "to": "gw_topo",
+      "label": "근접 힌트",
+      "kind": "data",
+      "explanation": "PreferClose 설정을 반영해 같은 가용 영역의 정상 엔드포인트를 우선 선택합니다."
+    },
+    "gw_topo--gw_backend": {
+      "from": "gw_topo",
+      "to": "gw_backend",
+      "label": "동일 AZ 전달",
+      "kind": "data",
+      "explanation": "같은 영역의 정상 Pod으로 우선 라우팅하고 장애 시 타 영역으로 우회합니다."
+    },
+    "as_metrics--as_hpa": {
+      "from": "as_metrics",
+      "to": "as_hpa",
+      "label": "사용률 제공",
+      "kind": "data",
+      "explanation": "HPA가 Metrics Server에서 Pod CPU·메모리 지표를 읽어 목표 복제 수를 계산합니다."
+    },
+    "as_metrics--as_vpa": {
+      "from": "as_metrics",
+      "to": "as_vpa",
+      "label": "이력 제공",
+      "kind": "data",
+      "explanation": "VPA가 실제 사용량 추이를 분석해 적정 requests 값을 추천합니다."
+    },
+    "as_hpa--as_ca": {
+      "from": "as_hpa",
+      "to": "as_ca",
+      "label": "Pending 유발",
+      "kind": "admin",
+      "explanation": "HPA가 늘린 Pod이 자원 부족으로 Pending 상태가 되면 Cluster Autoscaler가 노드를 증설합니다."
+    },
+    "as_drain--as_pdb": {
+      "from": "as_drain",
+      "to": "as_pdb",
+      "label": "중단 수 검사",
+      "kind": "admin",
+      "explanation": "kubectl drain과 노드 축소는 Eviction API를 통해 PDB의 최소 가용 조건을 통과해야 합니다."
+    },
+    "as_pdb--as_prestop": {
+      "from": "as_pdb",
+      "to": "as_prestop",
+      "label": "순차 종료",
+      "kind": "request",
+      "explanation": "축출이 허용된 Pod은 preStop 대기를 먼저 실행해 규칙 제거 후 안전하게 내려갑니다."
+    },
+    "as_ca--as_drain": {
+      "from": "as_ca",
+      "to": "as_drain",
+      "label": "유휴 축소",
+      "kind": "admin",
+      "explanation": "Cluster Autoscaler가 유휴 노드를 회수할 때도 동일한 cordon 및 Eviction 절차를 수행합니다."
+    },
+    "as_hpa--as_pdb": {
+      "from": "as_hpa",
+      "to": "as_pdb",
+      "label": "가용성 보호",
+      "kind": "admin",
+      "explanation": "확장된 복제 수와 PDB 기준을 함께 맞춰야 업그레이드 중 용량 부족을 막습니다."
+    },
+    "op_crd--op_cr": {
+      "from": "op_crd",
+      "to": "op_cr",
+      "label": "스키마 검증",
+      "kind": "admin",
+      "explanation": "CRD에 등록된 OpenAPI v3 규칙으로 사용자가 제출한 CR의 필드를 검증합니다."
+    },
+    "op_cr--op_reflector": {
+      "from": "op_cr",
+      "to": "op_reflector",
+      "label": "List·Watch",
+      "kind": "data",
+      "explanation": "Reflector가 API 서버에서 CR의 초기 목록과 이후 변경 이벤트를 실시간 수신합니다."
+    },
+    "op_reflector--op_deltafifo": {
+      "from": "op_reflector",
+      "to": "op_deltafifo",
+      "label": "변경 적재",
+      "kind": "data",
+      "explanation": "수신한 Added/Updated/Deleted 델타를 객체 키별 FIFO 큐에 쌓습니다."
+    },
+    "op_deltafifo--op_indexer": {
+      "from": "op_deltafifo",
+      "to": "op_indexer",
+      "label": "캐시 갱신",
+      "kind": "data",
+      "explanation": "꺼낸 델타로 로컬 인메모리 캐시와 보조 색인을 최신 상태로 유지합니다."
+    },
+    "op_deltafifo--op_workqueue": {
+      "from": "op_deltafifo",
+      "to": "op_workqueue",
+      "label": "키 등록",
+      "kind": "request",
+      "explanation": "핸들러가 객체 본문 대신 namespace/name 키만 WorkQueue에 넣어 중복을 제거합니다."
+    },
+    "op_workqueue--op_reconcile": {
+      "from": "op_workqueue",
+      "to": "op_reconcile",
+      "label": "재시도 배차",
+      "kind": "request",
+      "explanation": "워커가 키를 꺼내 실행하고 실패하면 지수 백오프로 다시 큐에 넣습니다."
+    },
+    "op_indexer--op_reconcile": {
+      "from": "op_indexer",
+      "to": "op_reconcile",
+      "label": "최신 읽기",
+      "kind": "data",
+      "explanation": "Reconcile가 API 서버 호출 대신 로컬 Indexer 캐시에서 현재 상태를 읽습니다."
+    },
+    "op_reconcile--op_ssa": {
+      "from": "op_reconcile",
+      "to": "op_ssa",
+      "label": "필드 적용",
+      "kind": "admin",
+      "explanation": "Server-Side Apply로 Operator가 소유한 필드만 충돌 없이 병합 갱신합니다."
+    },
+    "op_reconcile--op_finalizer": {
+      "from": "op_reconcile",
+      "to": "op_finalizer",
+      "label": "정리 후 해제",
+      "kind": "admin",
+      "explanation": "삭제 요청 시 외부 자원 정리를 마친 뒤 finalizer를 제거해 최종 삭제를 허용합니다."
+    },
+    "np_policy--np_cni_enf": {
+      "from": "np_policy",
+      "to": "np_cni_enf",
+      "label": "규칙 변환",
+      "kind": "admin",
+      "explanation": "CNI 정책 엔진이 NetworkPolicy를 감시해 각 노드의 커널 필터 규칙으로 컴파일합니다."
+    },
+    "np_cni_enf--np_default_deny": {
+      "from": "np_cni_enf",
+      "to": "np_default_deny",
+      "label": "기본 차단",
+      "kind": "admin",
+      "explanation": "Pod이 하나라도 선택되면 명시적으로 허용하지 않은 모든 패킷을 기본 드롭합니다."
+    },
+    "np_default_deny--np_ingress_rule": {
+      "from": "np_default_deny",
+      "to": "np_ingress_rule",
+      "label": "유입 예외",
+      "kind": "request",
+      "explanation": "차단 기준 위에서 필요한 유입 출발지와 포트만 화이트리스트로 엽니다."
+    },
+    "np_default_deny--np_egress_rule": {
+      "from": "np_default_deny",
+      "to": "np_egress_rule",
+      "label": "유출 예외",
+      "kind": "request",
+      "explanation": "차단 기준 위에서 필요한 외부·내부 목적지와 포트만 화이트리스트로 엽니다."
+    },
+    "np_ingress_rule--np_selector_trap": {
+      "from": "np_ingress_rule",
+      "to": "np_selector_trap",
+      "label": "선택자 조합",
+      "kind": "admin",
+      "explanation": "from 블록의 YAML 대시 유무에 따라 AND와 OR 의미가 완전히 달라집니다."
+    },
+    "np_egress_rule--np_dns53": {
+      "from": "np_egress_rule",
+      "to": "np_dns53",
+      "label": "DNS 53 허용",
+      "kind": "data",
+      "explanation": "Egress 차단 시 CoreDNS UDP/TCP 53번 포트를 반드시 예외로 열어 이름 해석을 보장합니다."
+    },
+    "sts_ctrl--sts_pod0": {
+      "from": "sts_ctrl",
+      "to": "sts_pod0",
+      "label": "1순위 생성",
+      "kind": "admin",
+      "explanation": "OrderedReady 모드에서 0번 Pod이 Ready가 될 때까지 먼저 만들고 대기합니다."
+    },
+    "sts_ctrl--sts_pod1": {
+      "from": "sts_ctrl",
+      "to": "sts_pod1",
+      "label": "2순위 생성",
+      "kind": "admin",
+      "explanation": "0번이 준비 완료된 뒤에 1번 Pod을 순차적으로 생성합니다."
+    },
+    "sts_headless--sts_dns": {
+      "from": "sts_headless",
+      "to": "sts_dns",
+      "label": "개별 레코드",
+      "kind": "data",
+      "explanation": "clusterIP: None 설정으로 각 Pod IP를 개별 A/SRV 레코드로 발행합니다."
+    },
+    "sts_dns--sts_pod0": {
+      "from": "sts_dns",
+      "to": "sts_pod0",
+      "label": "직통 조회",
+      "kind": "request",
+      "explanation": "db-0.db-hl.default.svc 이름으로 0번 인스턴스에 직접 연결합니다."
+    },
+    "sts_dns--sts_pod1": {
+      "from": "sts_dns",
+      "to": "sts_pod1",
+      "label": "복제 통신",
+      "kind": "request",
+      "explanation": "db-1 고정 주소로 프라이머리·레플리카가 서로 직접 통신합니다."
+    },
+    "sts_ctrl--sts_vct": {
+      "from": "sts_ctrl",
+      "to": "sts_vct",
+      "label": "PVC 템플릿",
+      "kind": "admin",
+      "explanation": "Pod 순번에 맞춰 독립된 이름의 PVC를 자동 생성합니다."
+    },
+    "sts_vct--sts_pvc0": {
+      "from": "sts_vct",
+      "to": "sts_pvc0",
+      "label": "1:1 발급",
+      "kind": "data",
+      "explanation": "data-db-0 전용 PVC를 만들어 db-0과 영구 연결합니다."
+    },
+    "sts_pvc0--sts_pod0": {
+      "from": "sts_pvc0",
+      "to": "sts_pod0",
+      "label": "고정 마운트",
+      "kind": "data",
+      "explanation": "db-0이 다른 노드로 이동해도 같은 PVC를 다시 마운트합니다."
+    },
+    "sts_pod1--sts_fence": {
+      "from": "sts_pod1",
+      "to": "sts_fence",
+      "label": "단절 보호",
+      "kind": "admin",
+      "explanation": "노드 응답이 끊기면 이중 마운트 방지를 위해 강제 이동 대신 Terminating으로 대기합니다."
     }
   }
 }

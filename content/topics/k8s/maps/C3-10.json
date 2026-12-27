@@ -210,5 +210,6 @@
       "최대 5개는 맞지만 maxUnavailable: 0 제약 때문에 Ready Pod이 4개 미만으로 줄어들 수 없습니다.",
       "maxSurge: 1은 4+1=5개까지 초과 생성을 허용하고, maxUnavailable: 0은 최소 4개의 Ready Pod 유지를 강제합니다."
     ]
-  }
+  },
+  "deepNote": "Deployment는 Pod을 직접 건드리지 않고 새/이전 ReplicaSet의 spec.replicas만 조정하며, 실제 Pod 생성·종료는 각 ReplicaSet 컨트롤러가 독립적으로 수렴시킵니다."
 }

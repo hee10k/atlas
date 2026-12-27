@@ -57,7 +57,8 @@
       {
         "id": "nw_cni",
         "x": 1,
-        "y": 2
+        "y": 2,
+        "drill": "C3-14"
       },
       {
         "id": "pod",
@@ -221,5 +222,6 @@
       "label": "CoreDNS의 내부 구성",
       "kind": "graph"
     }
-  ]
+  ],
+  "deepNote": "CNI는 Pod마다 고유 IP를 부여하고 노드 간 평면 L3 라우팅 또는 오버레이 터널(VXLAN/Geneve)을 구성하며, NetworkPolicy 지원 여부는 선택한 CNI 구현체에 따라 결정됩니다."
 }

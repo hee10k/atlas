@@ -241,7 +241,7 @@
       "1장: 클러스터·두 경로",
       "HTTP·REST 기초"
     ],
-    "durationMin": 26,
+    "durationMin": 32,
     "sections": [
       {
         "id": "sec-dyn-01",
@@ -391,6 +391,37 @@
         "callout": "컨트롤러 매니저가 멈추면 실행 중인 Pod은 유지되지만, 장애 복구와 복제 수 유지 같은 자가 치유가 전면 중단됩니다."
       },
       {
+        "id": "sec-c3-13",
+        "title": "커스텀 확장: CRD, Operator, Informer/WorkQueue와 Finalizer",
+        "mapId": "C3-13",
+        "caseId": "op-02-finalizer-stuck",
+        "showEvidence": true,
+        "predictQuestion": "Finalizer가 걸린 커스텀 리소스를 지우기 전에 담당 Operator가 내려가면, 삭제 요청은 바로 완료될까요, 아니면 계속 대기할까요?",
+        "problem": "Kubernetes 기본 객체만으로는 데이터베이스 백업이나 인증서 자동 갱신 같은 복잡한 운영 절차를 선언형으로 표현하기 어렵습니다. 새 API를 직접 추가하면서도 API 서버 부하를 막고 삭제 순서를 보장하려면 어떤 내부 파이프라인을 써야 할까요?",
+        "newTerms": [
+          {
+            "term": "CRD와 CR",
+            "plain": "CRD는 새 양식 규격이고, CR은 그 양식에 목표 상태를 적어 제출한 실제 신청서입니다."
+          },
+          {
+            "term": "Reflector · DeltaFIFO · WorkQueue",
+            "plain": "변경 이벤트를 받아 임시로 모으고, 같은 객체 키는 중복을 접어 안전하게 재시도하는 내부 처리 줄입니다."
+          },
+          {
+            "term": "Finalizer",
+            "plain": "외부 자원 정리가 끝날 때까지 객체가 완전히 지워지지 않게 붙잡아 두는 잠금 표시입니다."
+          }
+        ],
+        "body": "CRD와 Operator는 내장 컨트롤러와 같은 Reflector, DeltaFIFO, Indexer, WorkQueue 파이프라인 위에서 동작하며, Server-Side Apply로 필드 소유권을 나누고 Finalizer로 안전한 삭제 순서를 지킵니다.",
+        "paragraphs": [
+          "CRD를 등록하면 API 서버가 새 경로의 저장, 검증, Watch, RBAC를 기본 객체와 똑같이 제공합니다. 여기에 Operator 컨트롤러를 붙이면 CR에 적힌 목표 상태를 실제 인프라로 꾸준히 맞출 수 있습니다.",
+          "Operator 내부에서는 Reflector가 List·Watch로 이벤트를 받아 DeltaFIFO에 쌓고, Indexer 로컬 캐시를 갱신한 뒤 객체 키만 WorkQueue에 넣습니다. 덕분에 Reconcile는 API 서버를 매번 두드리지 않고도 항상 최신 상태를 기준으로 안전하게 재시도할 수 있습니다.",
+          "Server-Side Apply는 필드마다 주인을 기록해 여러 컨트롤러가 충돌 없이 같은 객체를 수정하게 돕습니다. 반면 Finalizer는 삭제 시 외부 자원을 먼저 정리하는 장치이지만, 정리 담당 Operator가 멈추면 객체가 Terminating 상태에 영구히 갇히므로 장애 대응 순서를 정확히 알아야 합니다."
+        ],
+        "limit": "이제 클러스터 자체를 확장하고 커스텀 상태를 관리할 수 있습니다. 이어지는 절에서는 변경이 실제 Pod으로 전달되는 순서를 살펴보겠습니다.",
+        "callout": "Operator가 멈추면 Finalizer가 붙은 객체는 정리 확인을 받지 못해 Terminating 상태에서 계속 대기합니다."
+      },
+      {
         "id": "sec-dyn-02",
         "title": "Deployment 변경이 새 Pod 생성으로 전파되는 순서",
         "mapId": "DYN-02",
@@ -427,7 +458,7 @@
       "2장: 제어 루프",
       "YAML 매니페스트 기초"
     ],
-    "durationMin": 28,
+    "durationMin": 38,
     "sections": [
       {
         "id": "sec-c2-08",
@@ -511,6 +542,37 @@
         "callout": "새 버전 Pod이 Readiness를 통과하지 못하면 롤아웃이 자동으로 멈추고 기존 Pod이 트래픽을 계속 처리합니다."
       },
       {
+        "id": "sec-c3-15",
+        "title": "상태를 지키는 앱: StatefulSet, Headless DNS와 RWO Fencing",
+        "mapId": "C3-15",
+        "caseId": "sts-02-fencing",
+        "showEvidence": true,
+        "predictQuestion": "DB Pod이 돌아가던 노드가 네트워크 단절로 Unknown이 되었을 때, Kubernetes가 그 Pod을 곧바로 다른 노드로 옮기지 않는 이유는 무엇일까요?",
+        "problem": "무상태 웹 서버는 아무 이름으로 교체해도 상관없지만, 데이터베이스는 각 인스턴스가 고유한 이름, 직통 주소, 자기만의 디스크를 끝까지 유지해야 합니다. 노드와 연락이 끊겼을 때조차 데이터 손상 없이 복구하려면 어떤 보호 장치가 필요할까요?",
+        "newTerms": [
+          {
+            "term": "Headless Service",
+            "plain": "대표 가상 IP를 만들지 않고 각 Pod의 실제 IP를 개별 DNS 주소로 바로 돌려주는 설정입니다."
+          },
+          {
+            "term": "volumeClaimTemplates",
+            "plain": "각 순번 Pod마다 독립된 전용 PVC를 하나씩 자동 발급하는 규칙입니다."
+          },
+          {
+            "term": "RWO Fencing",
+            "plain": "이전 노드의 정지 여부가 확인되기 전까지 같은 디스크를 다른 노드에 중복 마운트하지 않도록 기다리는 보호 동작입니다."
+          }
+        ],
+        "body": "StatefulSet은 고정 순번 Pod, Headless DNS, Pod별 독립 PVC를 보장하고, 노드 단절 시 RWO 이중 마운트를 막기 위해 보수적 Terminating 대기를 수행합니다.",
+        "paragraphs": [
+          "StatefulSet은 0번, 1번 순서대로 Pod을 생성해 Ready 상태를 확인합니다. 각 Pod은 Headless Service와 결합해 db-0.db-hl.default.svc.cluster.local 같은 고정 DNS 주소를 얻고, volumeClaimTemplates가 발급한 전용 PVC를 재시작 뒤에도 그대로 이어 받습니다.",
+          "노드 네트워크가 끊겨 Unknown 상태가 되면 Deployment Pod과 달리 StatefulSet Pod은 자동으로 다른 노드에 곧장 생성되지 않습니다. 이전 노드에서 아직 살아 있는 프로세스와 새 노드가 같은 RWO 디스크에 동시에 쓰면 파일시스템이 망가지기 때문입니다.",
+          "이 상황에서는 원인을 확인하지 않고 습관적으로 --force 삭제를 하기보다, 장애 노드가 완전히 격리·종료되었는지 먼저 검증한 뒤 볼륨을 안전하게 해제해 복구해야 합니다."
+        ],
+        "limit": "상태를 가진 앱의 고정 정체성과 디스크 안전장치는 마련했습니다. 이제 이 앱들이 어떤 노드 조건에 맞춰 배치되는지 스케줄러 내부를 살펴봅니다.",
+        "callout": "StatefulSet은 노드 단절 시 데이터 손상보다 안전을 우선해 RWO 볼륨 이중 마운트를 차단합니다."
+      },
+      {
         "id": "sec-c3-04",
         "title": "스케줄러의 노드 선택: 필터링과 점수 계산",
         "mapId": "C3-04",
@@ -592,6 +654,37 @@
         "callout": "무상태 앱의 복구는 기존 프로세스 이동이 아니라 축출 후 건강한 노드에 새 Pod을 재생성하는 과정입니다.",
         "predictQuestion": "워커 노드 전원이 갑자기 꺼졌습니다. 클러스터는 몇 초 안에 해당 노드의 Pod을 즉시 다른 노드로 옮길까요?",
         "predictHint": "일시적인 네트워크 순단과 실제 장애를 구분하기 위한 Lease 만료 시간과 축출 유예 시간이 있습니다."
+      },
+      {
+        "id": "sec-c2-11",
+        "title": "흔들리지 않는 규모 조절: HPA, VPA, Cluster Autoscaler와 PDB",
+        "mapId": "C2-11",
+        "caseId": "as-02-pdb-block",
+        "showEvidence": true,
+        "predictQuestion": "복제 수가 2개인 서비스에 minAvailable: 2 PDB를 걸어 두면 노드 점검(drain)을 실행할 때 어떤 일이 벌어질까요?",
+        "problem": "접속자가 몰릴 때 사람이 매번 복제 수와 서버 대수를 늘릴 수는 없습니다. 반대로 노드를 점검하거나 업그레이드할 때 Pod이 한꺼번에 내려가거나 종료 직전 요청이 502로 끊기지 않게 하려면 어떤 장치들이 함께 맞물려야 할까요?",
+        "newTerms": [
+          {
+            "term": "HPA · VPA · CA",
+            "plain": "각각 Pod 개수 증감, Pod당 자원 크기 최적화, 부족한 노드 추가·회수를 담당합니다."
+          },
+          {
+            "term": "PDB",
+            "plain": "자발적 중단 중에 최소 몇 개의 Pod은 반드시 살아 있어야 하는지 정하는 최소 가용 규칙입니다."
+          },
+          {
+            "term": "preStop 훅",
+            "plain": "컨테이너를 끄기 전에 몇 초 대기해 트래픽 경로 제거가 먼저 끝나도록 시간을 벌어 주는 절차입니다."
+          }
+        ],
+        "body": "Metrics Server 지표를 바탕으로 HPA·VPA·Cluster Autoscaler가 용량을 자동 조절하고, PDB와 preStop 훅이 노드 drain과 종료 경합에서 무중단 운영을 지킵니다.",
+        "paragraphs": [
+          "HPA는 Metrics Server에서 읽은 CPU·메모리 사용률로 복제 수를 조절하고, 늘어난 Pod이 자원 부족으로 Pending에 걸리면 Cluster Autoscaler가 노드를 추가합니다. VPA는 과거 사용량으로 적정 requests 값을 추천해 낭비와 OOM을 줄입니다.",
+          "유지보수 시간에는 PDB가 방어선을 세웁니다. minAvailable이 현재 정상 Pod 수와 같아 허용 중단 수가 0이면 안전을 위해 drain이 멈추므로, 복제 수와 중단 예산을 현실적으로 잡아야 합니다.",
+          "Pod이 내려갈 때는 EndpointSlice 제거와 SIGTERM 전달이 동시에 일어납니다. preStop sleep으로 짧은 여유 시간을 두고 terminationGracePeriodSeconds를 넉넉히 맞추면 종료 직전의 502 오류를 크게 줄일 수 있습니다."
+        ],
+        "limit": "자동 확장과 무중단 노드 점검까지 갖추었습니다. 이제 다음 장에서는 외부와 내부 요청이 실제 Pod까지 흘러가는 네트워킹 경로를 따라갑니다.",
+        "callout": "무중단 운영은 자동 확장(HPA·CA)과 안전한 퇴거(PDB·preStop)가 한 세트로 맞물릴 때 완성됩니다."
       }
     ]
   },
@@ -609,7 +702,7 @@
       "DNS·TCP/IP 기초",
       "3장: 워크로드·스케줄링"
     ],
-    "durationMin": 34,
+    "durationMin": 39,
     "sections": [
       {
         "id": "sec-c2-05",
@@ -787,6 +880,37 @@
         "callout": "Ingress를 만들었는데 반영되지 않으면 ingressClassName과 해당 컨트롤러의 일치 여부부터 확인합니다."
       },
       {
+        "id": "sec-c2-10",
+        "title": "차세대 트래픽 입구: Gateway API와 ReferenceGrant",
+        "mapId": "C2-10",
+        "caseId": "gw-02-refnotpermitted",
+        "showEvidence": true,
+        "predictQuestion": "다른 네임스페이스에 있는 Service로 트래픽을 보내는 HTTPRoute가 RefNotPermitted 오류를 냈다면, 허용 객체는 어느 네임스페이스에 만들어야 할까요?",
+        "problem": "기존 Ingress는 어노테이션에 모든 고급 설정을 몰아넣어 벤더마다 문법이 달랐고, 플랫폼 팀과 앱 팀이 같은 리소스를 수정하다 실수하기 쉬웠습니다. 역할별로 권한을 나누면서도 카나리 분할과 근접 라우팅을 표준화하려면 어떤 구조가 필요할까요?",
+        "newTerms": [
+          {
+            "term": "GatewayClass · Gateway · HTTPRoute",
+            "plain": "각각 인프라 구현체 규격, 출입구·TLS 설정, 앱 경로·가중치 규칙을 담당하는 세 객체입니다."
+          },
+          {
+            "term": "ReferenceGrant",
+            "plain": "다른 네임스페이스가 내 Service나 Secret을 참조해도 좋다고 허락하는 보안 승인서입니다."
+          },
+          {
+            "term": "PreferClose",
+            "plain": "같은 가용 영역의 정상 Pod으로 요청을 우선 보내 지연과 전송 비용을 줄이는 옵션입니다."
+          }
+        ],
+        "body": "Gateway API는 인프라·플랫폼·앱 팀의 권한 경계를 분리하고, 표준 필드로 카나리 가중치·교차 네임스페이스 ReferenceGrant·근접 라우팅을 제공합니다.",
+        "paragraphs": [
+          "GatewayClass는 어떤 컨트롤러가 게이트웨이를 맡는지 정하고, Gateway는 실제 포트와 TLS 인증서를 엽니다. 앱 팀은 자기 네임스페이스의 HTTPRoute 안에서 비표준 어노테이션 없이 가중치(90/10)와 헤더 라우팅을 선언합니다.",
+          "보안을 위해 다른 네임스페이스의 Service나 Secret을 가리킬 때는 기본 거부 원칙이 적용됩니다. 반드시 참조를 당하는 대상 네임스페이스에 ReferenceGrant를 두어야 ResolvedRefs가 True로 바뀝니다.",
+          "여기에 Service의 trafficDistribution: PreferClose를 결합하면 같은 가용 영역의 엔드포인트로 먼저 전달하고 장애 시 자동으로 다른 영역으로 우회해 응답 속도와 클라우드 비용을 모두 아낍니다."
+        ],
+        "limit": "외부 트래픽 입구 표준을 익혔습니다. 이제 내부 서비스 이름을 IP로 바꾸어 주는 CoreDNS의 동작 원리를 살펴봅니다.",
+        "callout": "ReferenceGrant는 항상 요청을 보내는 쪽이 아니라 참조되는 대상 리소스가 있는 네임스페이스에 작성합니다."
+      },
+      {
         "id": "sec-c3-08",
         "title": "CoreDNS의 내부 구성과 서비스 이름 풀이",
         "mapId": "C3-08",
@@ -852,7 +976,7 @@
       "리눅스 파일 마운트 기초",
       "4장: 네트워킹"
     ],
-    "durationMin": 34,
+    "durationMin": 39,
     "sections": [
       {
         "id": "sec-c2-07",
@@ -1069,6 +1193,37 @@
         ],
         "limit": "컨트롤 플레인, 워크로드, 네트워크, 스토리지·보안까지 클러스터 위층은 모두 조립했습니다. 이제 6장에서는 실제 컨테이너가 숨 쉬고 실행되는 워커 노드 바닥으로 내려갑니다.",
         "callout": "default-deny Egress NetworkPolicy를 적용할 때는 CoreDNS(UDP/TCP 53) 송신 허용 규칙을 함께 열어야 내부 이름 풀이가 끊기지 않습니다."
+      },
+      {
+        "id": "sec-c3-14",
+        "title": "Pod 간 통신 격리: NetworkPolicy와 실무 함정",
+        "mapId": "C3-14",
+        "caseId": "np-02-dns-blocked",
+        "showEvidence": true,
+        "predictQuestion": "Egress를 기본 차단(Default Deny)한 뒤 외부 443 포트만 열면, 앱이 https://api.example.com에 정상적으로 접속할 수 있을까요?",
+        "problem": "Kubernetes는 기본값으로 모든 Pod이 서로 자유롭게 통신하도록 허용합니다. 하나의 앱이 침해되어도 내부 데이터베이스로 번지지 않게 막으면서, 정작 정상적인 이름 해석까지 끊기지 않게 하려면 어떤 규칙을 지켜야 할까요?",
+        "newTerms": [
+          {
+            "term": "Default Deny",
+            "plain": "일단 모든 유입·유출 통신을 닫고, 꼭 필요한 상대와 포트만 하나씩 열어 주는 기준입니다."
+          },
+          {
+            "term": "AND/OR 대시 함정",
+            "plain": "YAML에서 selector들을 한 항목으로 묶으면 AND, 대시(-)로 나누면 OR이 되는 차이입니다."
+          },
+          {
+            "term": "CoreDNS 53 예외",
+            "plain": "Egress 차단 시 도메인 조회가 멈추지 않도록 kube-dns로 가는 UDP·TCP 53을 열어 두는 규칙입니다."
+          }
+        ],
+        "body": "NetworkPolicy는 CNI 정책 엔진이 집행하는 화이트리스트 기반 격리 규칙이며, YAML 대시(AND/OR) 확인과 Egress CoreDNS 53 예외 설정이 실무 핵심입니다.",
+        "paragraphs": [
+          "API 서버는 NetworkPolicy를 저장만 하며, 실제 패킷 차단은 Calico나 Cilium 같은 CNI 정책 엔진이 수행합니다. 어떤 방향으로든 정책이 하나라도 Pod을 선택하면 그때부터 허용 목록에 없는 통신은 모두 드롭됩니다.",
+          "가장 흔한 보안 실수는 YAML 배열에 대시(-)를 잘못 붙여 namespaceSelector와 podSelector를 OR로 여는 일입니다. 반대로 가장 흔한 장애는 Egress Default Deny 뒤 CoreDNS의 UDP·TCP 53 예외를 빼먹어 모든 이름 해석이 타임아웃되는 일입니다.",
+          "정책을 적용한 뒤에는 인가된 경로가 정상 동작하는지뿐 아니라, 비인가 네임스페이스에서 보낸 요청이 실제로 차단되는지 함께 테스트해야 안전합니다."
+        ],
+        "limit": "저장소, 설정, 권한, 네트워크 격리 경계를 모두 살폈습니다. 다음 장에서는 이 모든 워크로드가 실제로 실행되는 워커 노드 내부로 내려갑니다.",
+        "callout": "Egress Default Deny 적용 시 CoreDNS UDP·TCP 53 예외가 빠지면 443을 열어도 이름 해석에서 멈춥니다."
       }
     ]
   },

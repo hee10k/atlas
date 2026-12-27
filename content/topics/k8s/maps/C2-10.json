@@ -1,0 +1,160 @@
+{
+  "id": "C2-10",
+  "level": "container",
+  "depth": 4,
+  "order": 37,
+  "title": "Gateway API 및 현대 트래픽 관리",
+  "summary": "역할별로 분리된 GatewayClass, Gateway, HTTPRoute 객체와 교차 네임스페이스 ReferenceGrant, 근접 라우팅을 통해 표준 트래픽 제어를 수행합니다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "gw_class",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "gw_gateway",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "gw_httproute",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "gw_refgrant",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "gw_topo",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "gw_backend",
+        "x": 2,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "gw_class",
+        "to": "gw_gateway"
+      },
+      {
+        "from": "gw_gateway",
+        "to": "gw_httproute"
+      },
+      {
+        "from": "gw_httproute",
+        "to": "gw_refgrant"
+      },
+      {
+        "from": "gw_httproute",
+        "to": "gw_backend"
+      },
+      {
+        "from": "gw_httproute",
+        "to": "gw_topo"
+      },
+      {
+        "from": "gw_topo",
+        "to": "gw_backend"
+      }
+    ]
+  },
+  "analogy": "공항 건축 기준(GatewayClass), 출입구와 보안 검색(Gateway), 탑승객 행선지 안내(HTTPRoute)를 세 팀이 나누어 맡아 서로 실수로 건드리지 않게 운영하는 구조와 같습니다.",
+  "detail": "Ingress가 단일 리소스와 벤더별 어노테이션에 모든 기능을 몰아넣던 한계를 넘어, Gateway API는 인프라·플랫폼·개발 팀의 권한 경계를 API 객체 수준에서 분리하고 카나리 가중치·헤더 라우팅·근접 전달을 표준 필드로 제공합니다.",
+  "deepNote": "cross-namespace 백엔드나 TLS Secret 참조는 반드시 대상 네임스페이스의 ReferenceGrant로 명시 허용해야 하며, Service의 trafficDistribution: PreferClose를 결합하면 같은 가용 영역의 정상 엔드포인트를 우선 선택해 비용과 지연을 줄입니다.",
+  "question": "Gateway API는 기존 Ingress의 어떤 구조적 한계를 어떤 역할 분리로 해결하나요?",
+  "relatedViews": [
+    {
+      "mapId": "C3-07",
+      "label": "Ingress 컨트롤러의 내부 구성",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "gw-01-canary",
+      "label": "카나리 90/10 분할 및 근접 라우팅 정상",
+      "summary": "Gateway와 HTTPRoute가 정상 결합되고 ReferenceGrant가 허용되어 v1 90%, v2 10% 비율로 같은 가용 영역에 우선 전달됩니다.",
+      "statusStrip": "상태: 정상 · Accepted=True · ResolvedRefs=True · v1 90% / v2 10%",
+      "highlightNodes": [
+        "gw_class",
+        "gw_gateway",
+        "gw_httproute",
+        "gw_refgrant",
+        "gw_topo",
+        "gw_backend"
+      ],
+      "highlightEdges": [
+        "gw_class--gw_gateway",
+        "gw_gateway--gw_httproute",
+        "gw_httproute--gw_backend",
+        "gw_httproute--gw_topo",
+        "gw_topo--gw_backend"
+      ],
+      "terminal": "$ kubectl get gateway,httproute -n web\nNAME                                  CLASS     ADDRESS        PROGRAMMED   AGE\ngateway.gateway.networking.k8s.io/edge   envoy   203.0.113.10   True         12d\n\nNAME                                      HOSTNAMES         AGE\nhttproute.gateway.networking.k8s.io/api   [\"api.ex.com\"]   12d\n\n$ kubectl get httproute api -n web -o jsonpath='{.status.parents[0].conditions[?(@.type==\"ResolvedRefs\")].status}{\"\\n\"}'\nTrue",
+      "nextCheck": "카나리 가중치를 올리기 전에 v2 백엔드의 5xx 오류율과 지연 p99를 비교합니다."
+    },
+    {
+      "id": "gw-02-refnotpermitted",
+      "label": "ReferenceGrant 누락 · RefNotPermitted",
+      "summary": "web 네임스페이스의 HTTPRoute가 payments 네임스페이스 Service를 가리켰지만, payments에 ReferenceGrant가 없어 라우팅이 거부됩니다.",
+      "statusStrip": "상태: 오류 · ResolvedRefs=False (RefNotPermitted) · 500 반환",
+      "highlightNodes": [
+        "gw_gateway",
+        "gw_httproute"
+      ],
+      "highlightEdges": [
+        "gw_gateway--gw_httproute",
+        "gw_httproute--gw_refgrant",
+        "gw_httproute--gw_backend"
+      ],
+      "faultNodes": [
+        "gw_refgrant",
+        "gw_backend"
+      ],
+      "faultBadges": {
+        "gw_refgrant": "권한 누락",
+        "gw_backend": "연결 거부"
+      },
+      "terminal": "$ kubectl describe httproute pay -n web | grep -A 5 'ResolvedRefs'\n    Type:    ResolvedRefs\n    Status:  False\n    Reason:  RefNotPermitted\n    Message: Backend ref to Service payments/pay-svc not permitted by any ReferenceGrant\n\n$ kubectl get referencegrant -n payments\nNo resources found in payments namespace.",
+      "diff": [
+        {
+          "field": "ResolvedRefs 상태",
+          "before": "True (정상 결합)",
+          "after": "False (RefNotPermitted)",
+          "changed": true
+        },
+        {
+          "field": "payments 네임스페이스 허용",
+          "before": "ReferenceGrant 존재",
+          "after": "없음 (교차 참조 차단)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "ReferenceGrant는 HTTPRoute가 아니라 대상 Service가 있는 payments 네임스페이스에 생성해야 합니다."
+    }
+  ],
+  "quiz": {
+    "question": "web 네임스페이스의 HTTPRoute가 payments 네임스페이스의 Service로 요청을 보내려 할 때, ReferenceGrant 객체는 어느 네임스페이스에 만들어야 하나요?",
+    "choices": [
+      "payments 네임스페이스",
+      "참조를 시도하는 web 네임스페이스",
+      "항상 kube-system 네임스페이스",
+      "GatewayClass가 속한 클러스터 전역 범위"
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "권한을 내어 주는 대상 Service나 Secret이 위치한 네임스페이스에 생성해야 보안 경계가 지켜집니다.",
+      "요청하는 쪽에서 스스로 허가증을 만들 수 있다면 격리 의미가 사라지므로 대상 쪽에 두어야 합니다.",
+      "kube-system이 아니라 실제 참조되는 리소스가 놓인 대상 네임스페이스에 두어야 인식됩니다.",
+      "ReferenceGrant는 네임스페이스 범위 리소스이며 클러스터 전역 객체가 아닙니다."
+    ]
+  }
+}

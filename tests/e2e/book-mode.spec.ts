@@ -227,3 +227,20 @@ test("Kubernetes 책 모드(Nand2Tetris 서사): 1장 쉬운 진입, 점진적 �
   await expect(page.locator('#world .node[data-id="operator"]')).toHaveClass(/ev-active/);
   await expect(page.locator('#world .node[data-id="registry"]')).toHaveClass(/ev-active/);
 });
+
+test("신규 K8s Gateway API 절 딥링크가 C2-10 지도와 서사 카드를 오류 없이 연다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+  await page.goto("/#/k8s/book/ch4-service-debug/sec-c2-10");
+  await expect(page.locator("#book-pane")).toBeVisible();
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-10");
+  const sec = page.locator('#book-pane section.book-sec[data-section="sec-c2-10"]');
+  await expect(sec).toBeVisible();
+  await expect(sec.locator(".book-problem")).toBeVisible();
+  await expect(sec.locator(".book-terms")).toBeVisible();
+  await expect(sec.locator(".book-limit")).toBeVisible();
+  expect(errors).toEqual([]);
+});

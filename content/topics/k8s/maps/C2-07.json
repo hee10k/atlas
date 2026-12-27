@@ -215,6 +215,11 @@
       "mapId": "C3-09",
       "label": "CSI 드라이버의 내부 구성",
       "kind": "graph"
+    },
+    {
+      "mapId": "C3-15",
+      "label": "StatefulSet · Headless Service 및 스토리지 안정성",
+      "kind": "graph"
     }
   ]
 }

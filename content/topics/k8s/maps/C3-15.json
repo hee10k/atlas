@@ -1,0 +1,186 @@
+{
+  "id": "C3-15",
+  "level": "component",
+  "depth": 3,
+  "order": 41,
+  "title": "StatefulSet · Headless Service 및 스토리지 안정성",
+  "summary": "고정 순번 ID(db-0, db-1), Headless 개별 Pod DNS, volumeClaimTemplates 독립 PVC, 그리고 노드 단절 시 RWO Fencing 대기 원리를 다룹니다.",
+  "diagram": {
+    "kind": "graph",
+    "nodes": [
+      {
+        "id": "sts_ctrl",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "sts_vct",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "sts_pvc0",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "sts_pod0",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "sts_pod1",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "sts_headless",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "sts_dns",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "sts_fence",
+        "x": 2,
+        "y": 0
+      }
+    ],
+    "edges": [
+      {
+        "from": "sts_ctrl",
+        "to": "sts_pod0"
+      },
+      {
+        "from": "sts_ctrl",
+        "to": "sts_pod1"
+      },
+      {
+        "from": "sts_ctrl",
+        "to": "sts_vct"
+      },
+      {
+        "from": "sts_vct",
+        "to": "sts_pvc0"
+      },
+      {
+        "from": "sts_pvc0",
+        "to": "sts_pod0"
+      },
+      {
+        "from": "sts_headless",
+        "to": "sts_dns"
+      },
+      {
+        "from": "sts_dns",
+        "to": "sts_pod0"
+      },
+      {
+        "from": "sts_dns",
+        "to": "sts_pod1"
+      },
+      {
+        "from": "sts_pod1",
+        "to": "sts_fence"
+      }
+    ]
+  },
+  "analogy": "직원마다 고정 번호(0, 1)와 직통 주소(Headless DNS), 개인 금고(독립 PVC)를 부여하고, 연락이 끊긴 직원의 금고는 안전 확인 전까지 다른 사람에게 넘기지 않는(Fencing) 데이터베이스 운영 방식입니다.",
+  "detail": "StatefulSet은 Deployment와 달리 ReplicaSet을 거치지 않고 고정 순번 Pod과 전용 PVC를 직접 짝짓습니다. 노드 네트워크가 끊겼을 때 자동 강제 이동을 보류해 RWO 블록 디스크의 이중 마운트와 데이터 손상을 막습니다.",
+  "deepNote": "장애 노드가 실제로 내려갔음을 확인했다면 non-graceful node shutdown taint(node.kubernetes.io/out-of-service)로 안전하게 볼륨을 분리한 뒤 재스케줄합니다. 단순 --force 삭제는 Split-Brain 위험이 큽니다.",
+  "question": "상태를 가진 DB 워크로드가 노드 장애 상황에서도 데이터 손상 없이 고유 주소와 전용 디스크를 유지하는 원리는 무엇인가요?",
+  "relatedViews": [
+    {
+      "mapId": "C2-07",
+      "label": "스토리지 구성",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "sts-01-normal",
+      "label": "순차 기동 · Headless DNS · 독립 PVC 정상",
+      "summary": "db-0과 db-1이 순서대로 Ready가 되고, 각 Pod이 data-db-0, data-db-1 전용 PVC와 개별 DNS 이름을 유지합니다.",
+      "statusStrip": "상태: 정상 · 2/2 Ready · Headless DNS 발행 · PVC 1:1 바인딩",
+      "highlightNodes": [
+        "sts_ctrl",
+        "sts_vct",
+        "sts_pvc0",
+        "sts_pod0",
+        "sts_pod1",
+        "sts_headless",
+        "sts_dns"
+      ],
+      "highlightEdges": [
+        "sts_ctrl--sts_pod0",
+        "sts_ctrl--sts_pod1",
+        "sts_ctrl--sts_vct",
+        "sts_vct--sts_pvc0",
+        "sts_pvc0--sts_pod0",
+        "sts_headless--sts_dns",
+        "sts_dns--sts_pod0",
+        "sts_dns--sts_pod1"
+      ],
+      "terminal": "$ kubectl get statefulset,pvc -l app=db\nNAME                  READY   AGE\nstatefulset.apps/db   2/2     14d\n\nNAME                              STATUS   VOLUME    ACCESS MODES\npersistentvolumeclaim/data-db-0   Bound    pv-001a   RWO\npersistentvolumeclaim/data-db-1   Bound    pv-002b   RWO",
+      "nextCheck": "nslookup db-0.db-hl.default.svc.cluster.local로 개별 Pod IP가 반환되는지 확인합니다."
+    },
+    {
+      "id": "sts-02-fencing",
+      "label": "노드 단절 · RWO Fencing Terminating 대기",
+      "summary": "db-1이 올라간 노드와 통신이 끊겼을 때, 이중 마운트를 막기 위해 Kubernetes가 db-1을 다른 노드로 즉시 옮기지 않고 Terminating에 머무르게 합니다.",
+      "statusStrip": "상태: 보수적 대기 · 노드 Unknown · db-1 Terminating · RWO 보호",
+      "highlightNodes": [
+        "sts_ctrl",
+        "sts_pvc0",
+        "sts_pod0"
+      ],
+      "highlightEdges": [
+        "sts_ctrl--sts_pod1",
+        "sts_pod1--sts_fence"
+      ],
+      "faultNodes": [
+        "sts_pod1",
+        "sts_fence"
+      ],
+      "faultBadges": {
+        "sts_pod1": "Terminating",
+        "sts_fence": "Fencing 대기"
+      },
+      "terminal": "$ kubectl get pods -l app=db -o wide\nNAME   READY   STATUS        NODE\ndb-0   1/1     Running       worker-1\ndb-1   1/1     Terminating   worker-2   # NotReady/Unknown\n\n$ kubectl get node worker-2\nNAME       STATUS     AGE\nworker-2   NotReady   20d",
+      "diff": [
+        {
+          "field": "db-1 상태",
+          "before": "Running (worker-2)",
+          "after": "Terminating (자동 강제 이동 보류)",
+          "changed": true
+        },
+        {
+          "field": "RWO 볼륨 안전성",
+          "before": "단일 노드 마운트",
+          "after": "이중 마운트 방지 대기 중",
+          "changed": false
+        }
+      ],
+      "nextCheck": "worker-2가 완전히 격리·종료되었음을 확인한 뒤에만 볼륨 분리(out-of-service taint 등)를 진행합니다."
+    }
+  ],
+  "quiz": {
+    "question": "StatefulSet의 db-1이 실행 중이던 노드가 네트워크 단절(Unknown)에 빠졌을 때, Kubernetes가 db-1을 자동으로 다른 노드에 곧바로 재기동하지 않고 Terminating 상태로 기다리는 이유는 무엇인가요?",
+    "choices": [
+      "기존 노드의 RWO 볼륨 이중 마운트와 데이터 손상을 막기 위해서다.",
+      "Headless Service의 DNS TTL 만료 시간이 보통 7일이기 때문이다.",
+      "volumeClaimTemplates가 새 노드의 CPU 모델명을 지원하지 않기 때문이다.",
+      "OrderedReady 모드가 짝수 번호 Pod만 다른 노드로 옮기기 때문이다."
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "이전 노드가 실제로 멈추지 않았을 수 있으므로, at-most-one 보장과 RWO 디스크 보호를 위해 확인 전까지 재기동을 보류합니다.",
+      "CoreDNS 레코드 TTL은 보통 짧고, 대기 원인은 DNS가 아니라 볼륨 데이터 손상 방지입니다.",
+      "PVC 템플릿은 노드 CPU 모델이 아니라 스토리지 클래스·가용 영역 조건을 따릅니다.",
+      "OrderedReady는 생성·종료 순서 규칙이며 홀짝 번호로 이동을 제한하지 않습니다."
+    ]
+  }
+}

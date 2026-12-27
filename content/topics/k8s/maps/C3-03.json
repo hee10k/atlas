@@ -32,7 +32,8 @@
       {
         "id": "cp_informers",
         "x": 1,
-        "y": 2
+        "y": 2,
+        "drill": "C3-13"
       },
       {
         "id": "dp_deployctl",
@@ -214,5 +215,13 @@
       "이미지 내려받기와 캐싱은 각 워커 노드의 컨테이너 런타임이 맡는 역할이지 컨트롤러 매니저의 기능이 아닙니다.",
       "로컬 캐시로 읽기를 줄일 수는 있어도 API 서버와 단절된 상태에서 새 Pod 생성을 etcd에 기록할 수는 없습니다."
     ]
-  }
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-13",
+      "label": "CRD · Operator 및 Informer/WorkQueue 내부",
+      "kind": "graph"
+    }
+  ],
+  "deepNote": "모든 컨트롤러는 level-triggered(현재 상태 대조) 원칙으로 설계되므로, 중간 Watch 이벤트가 유실되더라도 다음 Resync 주기나 재시작 후 최종 수렴이 보장됩니다."
 }

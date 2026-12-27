@@ -215,6 +215,12 @@
       "mapId": "C4-01",
       "label": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
       "kind": "graph"
+    },
+    {
+      "mapId": "C2-10",
+      "label": "Gateway API 및 현대 트래픽 관리",
+      "kind": "graph"
     }
-  ]
+  ],
+  "deepNote": "Ingress 컨트롤러는 보통 Service ClusterIP를 거치지 않고 EndpointSlice의 실제 Pod IP 목록을 업스트림 메모리에 직접 반영해 홉 수와 conntrack 부담을 줄입니다."
 }
