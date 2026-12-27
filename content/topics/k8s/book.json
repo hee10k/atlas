@@ -761,7 +761,14 @@
         "limit": "접속 주소와 대상 목록이 분리되어 있으면 둘 사이의 연결, 즉 selector 조건이 어긋날 때 문제가 생깁니다. Pod은 그대로인데 Service 쪽 조건만 바뀌면 어떻게 될까요?",
         "callout": "Service의 selector와 Pod 라벨이 일치해야 EndpointSlice에 주소가 등록됩니다. kubectl get endpointslices의 ENDPOINTS 열이 그 결과를 보여 줍니다.",
         "predictQuestion": "Pod을 재배포해 IP가 10.244.1.11에서 10.244.1.15로 바뀌었습니다. ClusterIP로 호출하던 Pod의 설정을 고쳐야 할까요?",
-        "predictHint": "호출자가 기억하는 주소와 컨트롤러가 갱신하는 목록이 분리되어 있는지를 생각해 보세요."
+        "predictHint": "호출자가 기억하는 주소와 컨트롤러가 갱신하는 목록이 분리되어 있는지를 생각해 보세요.",
+        "deepDive": {
+          "title": "더 깊이: ClusterIP는 어디에도 연결되지 않은 주소",
+          "paragraphs": [
+            "ClusterIP는 노드의 네트워크 인터페이스에 할당되지 않고 외부에서 접근할 수도 없는 가상 주소입니다. 각 노드의 kube-proxy가 Service와 EndpointSlice을 관찰해 iptables나 IPVS 규칙을 커널에 설치하고, ClusterIP로 온 패킷은 노드에서 이 규칙에 따라 Pod IP로 바뀝니다. 즉 Service는 실제 프로그램이 아니라 이 주소와 규칙을 가리키는 이름입니다.",
+            "Headless Service는 이 주조를 다르게 선택한 대안입니다. clusterIP를 None으로 두면 ClusterIP를 만들지 않고 Pod마다 DNS 이름을 그대로 알려 줍니다. 클라이언트가 목록을 직접 다루는 대신 연결 대상을 직접 고를 수 있어서 데이터베이스처럼 개별 Pod에 접근해야 하는 StatefulSet에 씁니다. 호출자가 목록 갱신을 직접 감당해야 한다는 점은 처음에 피하려던 문제와 같습니다."
+          ]
+        }
       },
       {
         "id": "sec-c2-06-02",
@@ -789,8 +796,15 @@
         ],
         "limit": "원인은 selector 조건임을 확인했습니다. 이때 EndpointSlice에 IP를 손으로 직접 적으면 컨트롤러가 다음 조정 때 덮어씁니다. 조건 자체를 고쳐야 합니다.",
         "callout": "Pod이 모두 Ready인데 ClusterIP 호출이 Connection refused면 kubectl get endpointslices부터 봅니다. ENDPOINTS가 <unset>이면 selector와 Pod 라벨을 비교합니다.",
-        "predictQuestion": "kubectl get endpointslices의 ENDPOINTS 열이 <unset>이고 Pod은 3/3 Ready입니다. selector(app=api)와 Pod 라벨(app=api)이 같다고 할 때, 가장 먼저 의심할 것은 무엇인가요?",
-        "predictHint": "빈 목록은 Pod이 죽었다는 뜻이 아니라 selector가 고른 대상이 없다는 뜻입니다. Pod 라벨이 아니라 Service 쪽 조건을 확인해 보세요."
+        "predictQuestion": "kubectl get pods를 보면 Pod 3개가 모두 Running 1/1 Ready입니다. 그런데 kubectl get endpointslices의 ENDPOINTS 열이 <unset>입니다. Pod 라벨은 app=api로 그대로입니다. 가장 먼저 확인해야 할 것은 무엇일까요?",
+        "predictHint": "주소가 비어 있다는 것은 조건에 맞는 대상이 없다는 뜻입니다. 대상을 고르는 조건이 어느 쪽에 있는지 떠올려 보세요.",
+        "deepDive": {
+          "title": "더 깊이: 조건을 한쪽만 바꿔야 원인이 보인다",
+          "paragraphs": [
+            "이 사례는 Service의 selector를 바꿔 장애를 만들었습니다. Pod은 건드리지 않았으므로 바뀌는 것은 EndpointSlice의 주소 목록뿐입니다. 반대로 Pod 쪽 라벨을 바꾸면 Pod을 관리하는 ReplicaSet의 동작이 함께 일어납니다. ReplicaSet 문서는 자신이 소유하지 않은 Pod이 자기 selector와 일치하면 그 Pod을 곧바로 종료한다고 설명합니다. 즉 Pod 쪽을 건드리면 주소 목록만이 아니라 Pod 수까지 같이 바뀝니다.",
+            "장애 원인을 격리해 관찰하려면 한쪽 조건만 바꿔야 합니다. Service selector를 바꾸면 Pod은 그대로이므로 EndpointSlice의 변화만 남습니다. 실제 장애에서는 두 가지가 섞여 있을 수 있으므로, Pod 라벨과 Service selector를 나란히 놓고 비교하는 것이 첫 단계입니다."
+          ]
+        }
       },
       {
         "id": "sec-c2-06-03",
@@ -814,8 +828,15 @@
         ],
         "limit": "selector를 고쳤고 주소도 다시 채워졌습니다. 그러나 설정이 맞았다는 사실만으로 복구가 끝난 것은 아닙니다. 실제 요청이 끝까지 통과하는지 확인해야 합니다.",
         "callout": "EndpointSlice이나 kube-proxy 규칙을 직접 편집하지 않고 Service selector를 고쳐 제어 루프에 맡깁니다. 수정 전에 kubectl get pods -l로 일치하는 Pod 수를 세어 보세요.",
-        "predictQuestion": "selector를 app=backend에서 app=api로 되돌린 직후 kubectl get endpointslices를 실행하면 ENDPOINTS 열에 무엇이 표시될까요? 주소 개수와 함께 이유를 말해 보세요.",
-        "predictHint": "selector를 고친 뒤 컨트롤러가 다시 계산하는 대상은 Pod 라벨입니다. 라벨 app=api를 가진 Ready Pod이 몇 개인지 세어 보세요."
+        "predictQuestion": "selector를 app=api 하나에서 app=api와 tier=frontend 두 조건으로 바꾸려 합니다. 라벨이 app=api인 Pod은 3개이고 그중 tier=frontend를 가진 Pod은 1개입니다. 바꾼 뒤 kubectl get endpointslices에는 주소가 몇 개 표시될까요?",
+        "predictHint": "EndpointSlice에는 두 조건을 모두 만족하는 Pod만 등록됩니다. 수정 전에 kubectl get pods -l로 두 조건을 함께 써서 세어 보세요.",
+        "deepDive": {
+          "title": "더 깊이: 컨트롤러는 언제 다시 계산하는가",
+          "paragraphs": [
+            "EndpointSlice 컨트롤러는 Service와 Pod을 감시하다가 둘 중 하나가 바뀌면 해당 Service의 주소 목록을 다시 계산합니다. selector를 고치면 다시 계산이 시작되지만 결과가 화면에 보이기까지는 짧은 지연이 있습니다. 그래서 selector를 고친 직후 kubectl get endpointslices를 실행하면 한 번은 아직 빈 목록이 나올 수 있습니다. 조건을 고쳤는데 목록이 바로 채워지지 않았다고 해서 수정이 실패한 것은 아닙니다.",
+            "k8s.io/endpointslice 패키지의 조정 코드는 selector에 맞는 Pod이 없을 때 목록 전체를 지우지 않고 주소와 포트가 빈 자리표시자(placeholder) 슬라이스를 남깁니다. 이 빈 슬라이스는 Service에 슬라이스가 아예 없는 상태와 구분해 주어, 슬라이스가 보인다고 해서 대상이 있다고 착각하지 않도록 합니다. 주소가 비어 있는지는 ENDPOINTS 열로 확인해야 합니다."
+          ]
+        }
       },
       {
         "id": "sec-c2-06-04",
@@ -840,7 +861,14 @@
         "limit": "ClusterIP는 어떤 네트워크 인터페이스에도 실제로 묶여 있지 않은 가상 주소입니다. 이 주소로 보낸 패킷이 어떻게 Pod IP로 바뀌는지는 다음 지도에서 내려가 봅니다.",
         "callout": "설정 수정 뒤에는 Pod Ready, EndpointSlice 주소, 실제 ClusterIP HTTP 200 응답 세 가지를 순서대로 확정합니다.",
         "predictQuestion": "kubectl get endpointslices에 주소 3개가 보이는데 ClusterIP 호출이 여전히 Connection refused입니다. 목록이 맞으니 Pod을 재시작해야 할까요, 아니면 다른 곳을 봐야 할까요?",
-        "predictHint": "목록이 채워졌다고 전달 규칙까지 반영된 것은 아닙니다. 목록을 읽어 규칙을 만드는 구성 요소와 경로를 막는 정책을 생각해 보세요."
+        "predictHint": "목록이 채워졌다고 전달 규칙까지 반영된 것은 아닙니다. 목록을 읽어 규칙을 만드는 구성 요소와 경로를 막는 정책을 생각해 보세요.",
+        "deepDive": {
+          "title": "더 깊이: 503과 Connection refused는 어디서 나오는가",
+          "paragraphs": [
+            "ClusterIP로 직접 호출했을 때 거부되면 kube-proxy가 설치한 거부 규칙 때문입니다. ready인 주소가 하나도 없으면 kube-proxy는 DNAT 대신 거부 규칙을 설치하고, 커널은 연결 거부로 응답합니다. 이 응답은 중간에 다른 서버를 거치지 않고 노드에서 바로 만들어집니다.",
+            "Ingress로 호출했을 때 503을 받으면 경로가 다릅니다. ingress-nginx는 기본 설정에서 EndpointSlice의 Pod IP 목록을 직접 사용합니다. 목록이 비어 있으면 전달할 대상이 없어 요청을 503으로 끝냅니다. 즉 같은 장애라도 호출한 입구에 따라 오류가 달라 보이고, 이 차이로 문제가 Ingress 앞인지 뒤인지를 좁힐 수 있습니다."
+          ]
+        }
       },
       {
         "id": "sec-c2-06-05",
@@ -865,7 +893,14 @@
         "limit": "selector 불일치와 Readiness 실패를 구분했습니다. 이제 ClusterIP로 보낸 패킷이 어떻게 Pod IP로 바뀌는지 kube-proxy의 전달 원리로 내려가 봅니다.",
         "callout": "주소가 있으면 Readiness 실패, 주소가 없으면 selector 불일치입니다. 같은 Connection refused라도 고쳐야 할 객체가 다릅니다.",
         "predictQuestion": "kubectl get endpointslices에 IP 3개가 보이고 Pod이 0/3 Ready입니다. ClusterIP 요청이 거부될 때 고쳐야 할 것은 Service selector일까요, 아니면 Pod의 readinessProbe일까요?",
-        "predictHint": "주소가 목록에 남아 있다는 것은 selector가 일치했다는 뜻입니다. 그렇다면 트래픽이 안 가는 이유는 주소의 어떤 조건 때문일까요?"
+        "predictHint": "주소가 목록에 남아 있다는 것은 selector가 일치했다는 뜻입니다. 그렇다면 트래픽이 안 가는 이유는 주소의 어떤 조건 때문일까요?",
+        "deepDive": {
+          "title": "더 깊이: ready 조건은 무엇을 보고 정해지는가",
+          "paragraphs": [
+            "EndpointSlice의 각 주소에는 ready, serving, terminating 세 가지 조건이 있습니다. ready는 serving이 true이면서 terminating이 false인 경우의 짧은 표현입니다. Pod이 종료 중이면 terminating이 true가 되고, 이 주소는 ready에서 빠지지만 serving 상태로 남을 수 있어 이미 시작된 요청은 계속 처리됩니다.",
+            "Service에 publishNotReadyAddresses: true를 설정하면 예외가 생깁니다. 이 경우 컨트롤러는 Pod이 Ready가 아니어도 주소를 ready로 표시해 등록합니다. 클라이언트가 스스로 준비 상태를 확인하는 구조에서 쓰는 옵션으로, 이 옵션이 켜져 있으면 Readiness 실패만으로 트래픽이 멈추지 않습니다. 구조를 진단할 때는 이 옵션의 설정 여부를 먼저 확인해야 합니다."
+          ]
+        }
       },
       {
         "id": "sec-c4-01",

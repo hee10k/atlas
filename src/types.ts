@@ -167,6 +167,8 @@ export interface BookSection {
   /** 먼저 생각해 보기 질문 (선택). */
   predictQuestion?: string;
   predictHint?: string;
+  /** 접어서 읽는 심화 설명: 근거, 비교, 반례 (선택). */
+  deepDive?: { title: string; paragraphs: string[] };
   /** 점진적 서사 필드 (선택, 기존 book.json과 하위 호환). */
   problem?: string;
   newTerms?: BookNewTerm[];

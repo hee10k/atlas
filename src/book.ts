@@ -528,6 +528,17 @@ export class BookReader {
       secEl.append(html("p", { class: "book-sec-detail" }, map.detail));
     }
 
+    if (section.deepDive?.paragraphs.length) {
+      secEl.append(
+        html(
+          "details",
+          { class: "book-predict book-deepdive" },
+          html("summary", {}, section.deepDive.title),
+          ...section.deepDive.paragraphs.map((p) => html("p", {}, p)),
+        ),
+      );
+    }
+
     if (map?.deepNote && this.depthLens === "expert" && (isNarrative ? isLastForMap : isPrimaryForMap)) {
       secEl.append(
         html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 원리와 설계 배경"), html("p", {}, map.deepNote)),
