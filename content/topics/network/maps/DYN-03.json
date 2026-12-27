@@ -5,9 +5,9 @@
   "title": "TCP 3-Way Handshake · 데이터 전송 · 패킷 손실 복구",
   "order": 15,
   "question": "TCP는 연결을 열고 데이터를 보내던 중 세그먼트가 유실되면 어떻게 빠르게 복구하나요?",
-  "summary": "SYN, SYN-ACK, ACK로 연결을 맺고 데이터를 주고받다가 중간 세그먼트가 빠지면 수신 측의 중복 ACK 3회를 신호로 Fast Retransmit이 누락 구간을 즉시 다시 보냅니다.",
+  "summary": "SYN, SYN-ACK, ACK로 연결을 맺은 뒤 데이터를 보냅니다. 중간 세그먼트가 빠지고 뒤의 세그먼트가 계속 도착하면 수신 측은 같은 번호의 ACK를 반복해 보내고, 송신 측은 그것이 세 번째에 도착했을 때 빠진 구간을 다시 보냅니다. 뒤에 올 세그먼트가 없으면 이 신호가 생기지 않아 다른 방법으로 손실을 찾습니다.",
   "analogy": "'여보세요?(SYN) -> 들립니다(SYN-ACK) -> 시작할게요(ACK)'로 통화를 연 뒤 책을 순서대로 읽어 주다가, 상대가 '3쪽이 빠졌어요'라고 세 번 연속 알려 주면 기다리지 않고 즉시 3쪽만 다시 읽어 주는 절차와 같습니다.",
-  "detail": "3-Way Handshake 단계에서 양 끝단은 초기 시퀀스 번호(ISN), 최대 세그먼트 크기(MSS), Window Scale, SACK 지원 여부를 합의합니다. 데이터 전송 중 중간 세그먼트가 유실되면 수신 측은 뒤이어 도착하는 세그먼트마다 누락된 시작 번호의 ACK를 반복 송신하며, 송신 측은 3x Dup ACK 수신 즉시 재전송(Fast Retransmit)을 실행하고 CUBIC 기준 cwnd를 0.7배(30% 감소)로 낮춰 혼잡을 완화합니다.",
+  "detail": "3-Way Handshake에서 양 끝은 초기 시퀀스 번호(ISN), 최대 세그먼트 크기(MSS), 윈도우 확장 옵션과 SACK 지원 여부를 주고받습니다. 데이터 전송 중 중간 세그먼트가 유실되면 수신 측은 순서가 어긋난 세그먼트가 도착할 때마다 누락된 시작 번호의 ACK를 다시 보냅니다. 송신 측은 같은 번호의 ACK가 세 번 도착하면 재전송 타이머를 기다리지 않고 빠진 구간을 다시 보냅니다(Fast Retransmit). 이때 CUBIC은 직전 창의 약 0.7배를 새 송신 상한(ssthresh)으로 삼습니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -26,7 +26,7 @@
         "from": "firewall",
         "to": "app_server",
         "label": "SYN 통과",
-        "explanation": "상태 추적 방화벽이 새 연결을 ALLOW하고 세션 테이블에 등록합니다."
+        "explanation": "상태 추적 방화벽이 새 연결을 허용하고 세션 표에 등록합니다."
       },
       {
         "from": "app_server",
@@ -38,31 +38,73 @@
         "from": "firewall",
         "to": "client",
         "label": "SYN-ACK 복귀",
-        "explanation": "허용된 연결의 응답이므로 방화벽을 자동 통과해 클라이언트에 닿습니다."
+        "explanation": "허용된 연결의 응답이므로 방화벽을 통과해 클라이언트에 닿습니다."
       },
       {
         "from": "client",
         "to": "firewall",
         "label": "3. ACK(501) + DATA(101:1561)",
-        "explanation": "ESTABLISHED 상태로 진입해 첫 1460B 세그먼트(101:1561)를 보냅니다."
+        "explanation": "연결이 성립되고 첫 1460바이트 세그먼트(101:1561)를 보냅니다."
       },
       {
         "from": "app_server",
         "to": "firewall",
-        "label": "3x Dup ACK (ack=1561)",
-        "explanation": "seq 1561:3021 유실을 감지해 같은 ACK(1561)와 SACK 범위를 세 번 연속 반환합니다."
+        "label": "첫 데이터 확인 응답 (ack=1561)",
+        "explanation": "101:1561이 정상적으로 도착해 수신 측은 다음에 받을 번호 1561을 확인 응답에 넣습니다. 아직 빠진 구간이 없어 SACK은 없습니다. 송신 측은 확인 응답을 기다리지 않고 나머지 세그먼트를 계속 보냅니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "DATA(1561:3021) 유실",
+        "explanation": "두 번째 세그먼트가 경로 어딘가에서 사라집니다. 송신 측은 다섯 세그먼트를 연속으로 보내는 중이므로 유실을 아직 모릅니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "DATA(3021:4481) 전달",
+        "explanation": "세 번째 세그먼트는 정상적으로 도착하지만 앞 번호가 비어 있어 앱에 넘길 수 없습니다."
+      },
+      {
+        "from": "app_server",
+        "to": "firewall",
+        "label": "1st Dup ACK (ack=1561)",
+        "explanation": "수신 측은 다음에 받아야 할 번호 1561을 ACK에 넣고, 이미 받은 3021:4481을 SACK으로 함께 알립니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "DATA(4481:5941) 전달",
+        "explanation": "네 번째 세그먼트도 도착하지만 여전히 1561부터의 구간이 비어 있습니다."
+      },
+      {
+        "from": "app_server",
+        "to": "firewall",
+        "label": "2nd Dup ACK (ack=1561)",
+        "explanation": "순서가 어긋난 세그먼트가 하나 더 도착했으므로 같은 번호의 ACK를 다시 보냅니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "DATA(5941:7401) 전달",
+        "explanation": "다섯 번째 세그먼트도 도착합니다. 아직 빠진 구간은 채워지지 않았습니다."
+      },
+      {
+        "from": "app_server",
+        "to": "firewall",
+        "label": "3rd Dup ACK (ack=1561)",
+        "explanation": "같은 ACK가 세 번째입니다. 송신 측은 이 신호로 1561:3021이 유실되었음을 확정합니다."
       },
       {
         "from": "firewall",
         "to": "client",
-        "label": "3x Dup ACK 전달",
-        "explanation": "방화벽을 통과한 세 번째 Dup ACK(1561)가 송신 측에 도착합니다."
+        "label": "3rd Dup ACK 도착",
+        "explanation": "세 번째 ACK가 송신 측에 닿습니다."
       },
       {
         "from": "client",
         "to": "firewall",
         "label": "Fast Retransmit (1561:3021)",
-        "explanation": "긴 RTO를 기다리지 않고 누락된 1460B 세그먼트(1561:3021)를 즉시 재전송합니다."
+        "explanation": "재전송 타이머를 기다리지 않고 빠진 1460바이트 세그먼트(1561:3021)를 즉시 다시 보냅니다."
       }
     ]
   },
@@ -87,15 +129,52 @@
     {
       "id": "net-dyn-03-retrans",
       "label": "Fast Retransmit 복구",
-      "summary": "seq 101:1561 이후 seq 1561:3021이 유실되자 동일 ack 1561이 3회 연속 도착하고, 직후 Fast Retransmit으로 즉시 복구됩니다.",
-      "statusStrip": "복구: 3x Dup ACK(1561) 감지 -> Fast Retransmit(1561:3021) 완료",
+      "summary": "seq 101:1561까지 받은 뒤 1561:3021이 유실되고 3021 이후의 세그먼트가 계속 도착해 같은 ack 1561이 세 번 돌아옵니다. 송신 측은 세 번째에서 빠진 구간을 다시 보냅니다.",
+      "statusStrip": "복구: 3x Dup ACK(1561) 감지 -> Fast Retransmit(1561:3021)",
       "highlightNodes": [
         "client",
-        "firewall",
         "app_server"
       ],
-      "terminal": "$ tcpdump -nn 'tcp port 443'\n14:12:01.001 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 100, options [mss 1460,sackOK]\n14:12:01.012 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101, options [mss 1460,sackOK]\n14:12:01.013 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], ack 501\n14:12:01.014 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 101:1561, ack 501, length 1460\n14:12:01.080 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:4481}]\n14:12:01.085 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:5941}]\n14:12:01.090 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:7401}]\n14:12:01.091 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 1561:3021, ack 501, length 1460",
-      "nextCheck": "TCP 연결 상태 머신에서 ESTABLISHED, TIME_WAIT, CLOSE_WAIT 전이를 함께 확인해 보세요."
+      "terminal": "$ tcpdump -S -nn 'tcp port 443'\n14:12:01.001 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 100, options [mss 1460,sackOK]\n14:12:01.012 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101, options [mss 1460,sackOK]\n14:12:01.013 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], ack 501\n14:12:01.014 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 101:1561, ack 501, length 1460\n14:12:01.015 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 1561:3021, ack 501, length 1460\n14:12:01.016 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 3021:4481, ack 501, length 1460\n14:12:01.017 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 4481:5941, ack 501, length 1460\n14:12:01.018 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 5941:7401, ack 501, length 1460\n14:12:01.020 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561\n14:12:01.022 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:4481}]\n14:12:01.024 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:5941}]\n14:12:01.026 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:7401}]\n14:12:01.091 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 1561:3021, ack 501, length 1460",
+      "nextCheck": "뒤에 올 세그먼트가 없으면 어떻게 되는지 다음 사례와 비교합니다. 재전송이 어느 경로로 일어났는지 nstat의 TcpExtTCPFastRetrans, TcpExtTCPLossProbes 값과 함께 확인합니다."
+    },
+    {
+      "id": "net-dyn-03-tlp",
+      "label": "마지막 세그먼트 유실",
+      "summary": "연결에서 보내는 마지막 세그먼트가 유실되면 뒤에 올 세그먼트가 없어 중복 ACK가 생기지 않습니다. 송신 측은 약 2배의 평균 왕복 시간이 지나면 마지막 세그먼트를 다시 보내 보고(TLP), 그에 대한 응답으로 손실을 확인합니다.",
+      "statusStrip": "복구: 중복 ACK 없음 -> 약 2x SRTT 후 마지막 세그먼트 재전송(TLP)",
+      "highlightNodes": [
+        "client",
+        "app_server"
+      ],
+      "terminal": "$ tcpdump -S -nn 'tcp port 443'\n14:12:02.014 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 5901:7361, ack 501, length 460\n14:12:02.080 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 5901:7361, ack 501, length 460\n14:12:02.081 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 7361\n\n$ nstat -az TcpRetransSegs TcpExtTCPFastRetrans TcpExtTCPLossProbes TcpExtTCPLossProbeRecovery\nTcpRetransSegs                 1                  0.0\nTcpExtTCPFastRetrans            0                  0.0\nTcpExtTCPLossProbes             1                  0.0\nTcpExtTCPLossProbeRecovery      1                  0.0\n\n$ ss -ti dst 203.0.113.20\nESTAB 0 0 203.0.113.10:52340 203.0.113.20:443\ncubic send 8.7Mbps\nunacked:0 retrans:0/1 lastsnd:32ms lastrcv:4ms",
+      "diff": [
+        {
+          "field": "뒤에 오는 세그먼트",
+          "before": "계속 도착",
+          "after": "없음",
+          "changed": true
+        },
+        {
+          "field": "중복 ACK",
+          "before": "3회",
+          "after": "0회",
+          "changed": true
+        },
+        {
+          "field": "재전송 계기",
+          "before": "3번째 중복 ACK",
+          "after": "약 2x SRTT 경과(TLP)",
+          "changed": true
+        },
+        {
+          "field": "재전송 방식",
+          "before": "Fast Retransmit",
+          "after": "TLP 탐지 패킷",
+          "changed": true
+        }
+      ],
+      "nextCheck": "뒤 세그먼트 없는 유실과 중복 ACK 복구를 구분한 뒤, 연결을 끊을 때 남은 패킷을 처리하는 종료 상태 머신을 확인합니다."
     }
   ],
   "quiz": {
@@ -113,5 +192,6 @@
       "수신 측은 순서가 연속으로 도착한 마지막 바이트 다음 번호(1561)를 계속 ACK하며, SACK으로 3021:4481 등 수신 완료 구간을 함께 통지합니다.",
       "ack 101은 3-Way Handshake 단계의 SYN 확인 번호이며 이미 승인된 101:1561 데이터로 되돌아가지 않습니다."
     ]
-  }
+  },
+  "deepNote": "중복 ACK가 생기려면 유실된 세그먼트 뒤에 다른 세그먼트가 계속 도착해야 합니다. 연결의 마지막 세그먼트가 유실되면 뒤에 올 세그먼트가 없어 중복 ACK도 생기지 않습니다. 리눅스는 이 경우 재전송 타이머(RTO)가 만료하기 전에 약 2배의 평균 왕복 시간이 지나면 마지막 세그먼트를 먼저 다시 보내 봅니다(TLP, RFC 8985). 그래도 응답이 없으면 RTO에 따라 다시 보냅니다. 손실을 진단할 때는 어느 경로로 재전송이 일어났는지 구분해야 합니다."
 }

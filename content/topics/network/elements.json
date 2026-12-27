@@ -765,14 +765,14 @@
       "roleLine": "Slow Start · CUBIC/BBR",
       "summary": "중간 네트워크 라우터 큐가 넘치지 않도록 ACK 도착 패턴과 손실·RTT 신호를 보고 송신 측이 스스로 유지하는 비행 중 데이터(In-Flight) 한도입니다.",
       "analogy": "고속도로 앞차가 브레이크를 밟으면(손실·지연) 속도를 확 줄이고, 길이 뚫리면 서서히 가속하는 방어 운전 감각과 같습니다.",
-      "detail": "초기 cwnd는 보통 10 MSS(약 14.6KB)로 시작해 Slow Start 동안 RTT마다 두 배씩 늘어납니다. 손실이 감지되면 리눅스 기본 CUBIC은 cwnd를 0.7배(30% 감소)로 낮추며, 구형 TCP Reno는 0.5배로 절반 축소합니다.",
+      "detail": "초기 cwnd는 보통 10 MSS(약 14.6KB)로 시작해 Slow Start 동안 RTT마다 두 배씩 늘어납니다. 손실이 감지되면 리눅스 기본 CUBIC은 직전 창의 약 0.7배를 새 상한(ssthresh)으로 삼습니다. 구형 TCP Reno는 상한을 절반으로 줄입니다.",
       "example": "ss -ti | grep -oE 'cwnd:[0-9]+|ssthresh:[0-9]+|rtt:[0-9./]+'  # 소켓별 혼잡 창 크기 변화 관찰",
       "pitfall": "무선망이나 해외 링크에서 1%만 패킷 손실이 생겨도 손실 기반 알고리즘(CUBIC)은 혼잡으로 판단해 cwnd를 계속 깎아 처리량이 급락합니다.",
       "related": [
         "tcp_fsm",
         "dup_ack_det"
       ],
-      "deepNote": "리눅스 기본 CUBIC(RFC 9438)은 손실 시 `cwnd`를 0.7배(30% 감소)로 줄인 뒤 직전 최대 창(`W_max`)까지 삼차 함수 곡선으로 빠르게 복귀합니다. 반면 BBR은 손실 대신 추정 대역폭(BtlBw)과 최소 RTT(RTprop) 모델로 전송 속도를 직접 제어해 큐 블로트를 억제합니다."
+      "deepNote": "리눅스 기본 CUBIC(RFC 9438)은 손실 시 직전 창의 약 0.7배를 `ssthresh`로 으로 삼고, 회복 구간이 끝나면 삼차 함수 곡선을 따라 직전 최대 창(`W_max`) 위로 다시 키웁니다. 반면 BBR은 손실 대신 추정 대역폭(BtlBw)과 최소 RTT(RTprop) 모델로 전송 속도를 직접 제어해 큐 블로트를 억제합니다."
     },
     "dup_ack_det": {
       "name": "Fast Retransmit",
@@ -1890,7 +1890,7 @@
       "to": "cwnd_ctrl",
       "label": "혼잡 갱신",
       "kind": "l4",
-      "explanation": "TCP 상태 머신이 수신한 ACK 간격, RTT 변화, 패킷 손실 신호를 혼잡 제어 알고리즘(CUBIC/BBR)에 전달해 혼잡 윈도우(cwnd)를 확장하거나 손실 시 CUBIC 기준 0.7배(Reno 0.5배)로 축소합니다."
+      "explanation": "TCP 상태 머신이 수신한 ACK 간격, RTT 변화, 패킷 손실 신호를 혼잡 제어 알고리즘(CUBIC/BBR)에 전달해 혼잡 윈도우(cwnd)를 확장하거나 손실 시에는 CUBIC 기준 직전 창의 약 0.7배(Reno 0.5배)를 새 송신 상한(ssthresh)으로 정합니다."
     },
     "rwnd_buf--dup_ack_det": {
       "from": "rwnd_buf",
