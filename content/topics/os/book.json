@@ -837,14 +837,14 @@
           "같은 프로세스의 minor·major 누적 횟수(minflt·majflt)를 작업 전후로 비교하세요. majflt와 호스트의 입출력 대기 지표가 함께 올라도 다른 작업이 대기했을 수 있습니다. 응답이 느린 시각에 해당 워커의 스레드가 어디서 기다리는지 확인해야 합니다."
         ],
         "limit": "저장소 대기는 없는데도 사용하지 않는 메모리가 거의 없다면, 파일 캐시를 얼마나 회수할 수 있을까요?",
-        "callout": "vmstat의 b는 입출력을 기다리는 프로세스 수, wa는 CPU 시간 중 입출력 대기로 집계된 비율입니다. /proc/pressure/io의 some avg10은 한 작업 이상이 입출력 때문에 멈춘 시간 비율의 10초 추세입니다. 셋 다 호스트 전체 지표입니다.",
+        "callout": "vmstat의 b는 입출력을 기다리는 태스크 수입니다. 한 프로세스의 스레드 둘이 동시에 기다리면 둘로 셉니다. wa는 CPU 시간 중 입출력 대기로 집계된 비율입니다. /proc/pressure/io의 some avg10은 한 작업 이상이 입출력 때문에 멈춘 시간 비율의 10초 추세입니다. 셋 다 호스트 전체 지표입니다.",
         "predictQuestion": "같은 구간에 A의 minflt는 4,000, majflt는 0만큼 늘었고 B는 각각 40, 400만큼 늘었습니다. vmstat의 b와 wa도 높다면 어느 쪽의 폴트부터 조사할까요? 무엇은 아직 알 수 없을까요?",
         "predictHint": "저장소 읽기를 의심할 단서와 실제로 기다린 스레드를 가릴 증거를 구분해 보세요.",
         "deepDive": {
           "title": "더 깊이: 커널이 폴트를 나누는 기준",
           "paragraphs": [
             "Linux 6.12의 mm_account_fault는 성공한 폴트에 VM_FAULT_MAJOR가 표시됐거나 재시도 표시(FAULT_FLAG_TRIED)가 있으면 major로, 아니면 minor로 셉니다. major라는 이유만으로 해당 스레드가 지금 입출력을 기다린다고 단정할 수 없습니다.",
-            "/proc/<pid>/stat의 10번 필드는 minflt, 12번은 majflt입니다. 2번 필드인 괄호 속 이름(comm)에 공백이 들어갈 수 있어 줄 전체를 공백으로 나누면 위치가 어긋납니다. ps -p 8421 -o pid,lstart,min_flt,maj_flt로 시작 시각과 두 누적값을 함께 확인하세요."
+            "/proc/<pid>/stat의 10번 필드는 minflt, 12번은 majflt입니다. 2번 필드인 괄호 속 이름(comm)에 공백이 들어갈 수 있어 줄 전체를 공백으로 나누면 위치가 어긋납니다. ps -p 8421 -o pid,lstart,minflt,majflt로 시작 시각과 두 누적값을 함께 확인하세요."
           ]
         }
       },

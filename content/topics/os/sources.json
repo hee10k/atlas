@@ -1,5 +1,29 @@
 [
   {
+    "id": "linux-iowait",
+    "title": "입출력 대기 태스크 집계",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/kernel/sched/sched.h#L2770-L2778",
+    "section": "__block_task, nr_iowait",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "procps-ps-output",
+    "title": "ps 출력 열 이름과 지정자",
+    "url": "https://gitlab.com/procps-ng/procps/-/blob/v4.0.6/src/ps/output.c",
+    "section": "format_array: minflt, majflt",
+    "productVersion": "procps-ng 4.0.6",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "procps-vmstat-output",
+    "title": "vmstat 출력 필드 계산",
+    "url": "https://gitlab.com/procps-ng/procps/-/blob/v4.0.6/src/vmstat.c#L547-568",
+    "section": "stat_PBL, cpu_iow",
+    "productVersion": "procps-ng 4.0.6",
+    "checkedAt": "2026-12-28"
+  },
+  {
     "id": "linux-page-tables",
     "title": "Page Tables",
     "url": "https://docs.kernel.org/6.12/mm/page_tables.html",

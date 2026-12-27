@@ -565,7 +565,7 @@
       "summary": "현재 매핑으로 요청한 메모리 접근을 처리하지 못할 때 CPU가 커널에 처리를 넘기는 예외입니다.",
       "analogy": "열람증으로 책을 꺼낼 수 없을 때 사서가 대출 기록을 확인합니다. 책을 가져다줄 수도 있고, 권한이 없다면 요청을 거절할 수도 있습니다.",
       "detail": "새 전용 익명 페이지에 처음 쓸 때는 보통 저장소를 읽지 않고 페이지를 할당합니다(minor). 매핑한 파일의 내용이 캐시에 없다면 저장소를 기다릴 수 있습니다(major). 허용되지 않은 접근이면 커널은 보통 SIGSEGV를 보냅니다.",
-      "example": "ps -p 8421 -o pid,lstart,min_flt,maj_flt로 시작 시각을 확인하고 같은 프로세스의 두 누적값을 작업 전후로 비교하세요.",
+      "example": "ps -p 8421 -o pid,lstart,minflt,majflt로 시작 시각을 확인하고 같은 프로세스의 두 누적값을 작업 전후로 비교하세요.",
       "pitfall": "major 폴트 횟수는 대기 시간이 아닙니다. 지연이 발생한 시각에 해당 스레드가 어디서 기다렸는지도 확인하세요.",
       "deepNote": "Linux 6.12는 처리에 성공한 폴트에 VM_FAULT_MAJOR 또는 재시도 표시(FAULT_FLAG_TRIED)가 있으면 major로 셉니다. 쓰기 시 복사(CoW)는 페이지를 분리하는 방식이지 minor·major와 나란히 세는 세 번째 종류가 아닙니다.",
       "related": [
@@ -583,7 +583,7 @@
       "detail": "백그라운드 스레드인 kswapd가 페이지를 회수하거나, 할당을 요청한 스레드가 직접 회수하느라 지연될 수 있습니다. 일부 할당은 메모리 부족(OOM)으로 프로세스를 종료하지 않고 실패를 반환합니다.",
       "example": "dmesg -T | grep -i 'killed process'로 종료 시각과 대상을 확인하세요. 컨테이너라면 해당 cgroup의 memory.max와 memory.events도 비교합니다.",
       "pitfall": "호스트의 available은 OOM 발동 기준이 아닙니다. 호스트에 여유가 있어도 cgroup 한도 안에서 메모리를 확보하지 못할 수 있습니다.",
-      "deepNote": "Linux 6.12의 oom_badness는 후보별로 상주 페이지, 스왑 사용량, 페이지 테이블 크기를 페이지 단위로 더하고 oom_score_adj를 반영합니다. 문제가 생긴 cgroup 밖의 프로세스는 해당 그룹의 OOM 종료 대상이 아닙니다.",
+      "deepNote": "Linux 6.12의 oom_badness는 후보별로 상주 페이지, 스왑 사용량, 페이지 테이블 크기를 페이지 단위로 더하고 oom_score_adj를 반영합니다. cgroup의 메모리 한도 때문에 OOM이 발생하면 해당 그룹의 하위 계층을 포함해 그 안에서 최초 종료 후보를 고릅니다. 이 후보와 주소 공간을 공유하는 다른 프로세스는 그룹 밖에 있어도 함께 종료될 수 있습니다.",
       "related": [
         "buddy_alloc",
         "page_cache",

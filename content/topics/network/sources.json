@@ -56,6 +56,14 @@
     "checkedAt": "2026-12-28"
   },
   {
+    "id": "linux.tcp-retrans",
+    "title": "Linux TCP 재전송과 손실 탐색 패킷 집계",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_output.c#L2979-L2985",
+    "section": "tcp_send_loss_probe, __tcp_retransmit_skb, tcp_retransmit_skb (2979–2985, 3391–3455)",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
     "id": "linux.tcp-info",
     "title": "Linux TCP socket statistics",
     "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp.c#L4080-L4172",

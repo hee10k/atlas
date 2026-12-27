@@ -117,7 +117,7 @@
         "tlb_cache--page_table",
         "page_table--page_fault"
       ],
-      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   1204      0\n# PID 8421이 새 익명 영역에 처음 쓴 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0",
+      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,minflt,majflt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   1204      0\n# PID 8421이 새 익명 영역에 처음 쓴 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,minflt,majflt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0",
       "diff": [
         {
           "field": "minflt",
@@ -132,12 +132,12 @@
           "changed": false
         }
       ],
-      "nextCheck": "같은 워커가 mmap으로 연결한 파일을 읽을 때도 majflt가 그대로인지 비교하세요. ps의 출력 지정자 min_flt·maj_flt는 /proc/<pid>/stat의 minflt·majflt에 해당합니다."
+      "nextCheck": "같은 워커가 mmap으로 연결한 파일을 읽을 때도 majflt가 그대로인지 비교하세요. PID가 재사용될 수 있으므로 시작 시각도 함께 보세요."
     },
     {
       "id": "os-c2-04-major",
       "label": "파일 매핑을 읽을 때 늘어난 major 폴트",
-      "summary": "같은 워커가 캐시에 없는 파일 구간을 mmap으로 읽는 동안 응답이 느려진 설명용 사례입니다. majflt가 38회 늘었고 호스트에서도 입출력 대기가 관찰됩니다. b는 관측 순간의 프로세스 수, wa는 직전 1초의 CPU 시간 비율, some avg10은 10초 추세입니다. 이 값만으로 대기한 작업을 특정할 수 없습니다.",
+      "summary": "같은 워커가 캐시에 없는 파일 구간을 mmap으로 읽는 동안 응답이 느려진 설명용 사례입니다. majflt가 38회 늘었고 호스트에서도 입출력 대기가 관찰됩니다. b는 관측 순간에 입출력을 기다린 태스크 수, wa는 직전 1초의 CPU 시간 중 입출력 대기 비율, some avg10은 10초 추세입니다. 이 값만으로 대기한 작업을 특정할 수 없습니다.",
       "statusStrip": "상태: 주의 · majflt 0 → 38 · 호스트 b 1 · wa 20% · some avg10 45.20%",
       "highlightNodes": [
         "page_fault",
@@ -148,7 +148,7 @@
         "page_fault--page_cache",
         "page_fault--ram_frame"
       ],
-      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=0 wa=0\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=0.00\n# PID 8421이 매핑한 파일을 읽기 시작한 지 10초 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5210     38\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=1 wa=20\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=45.20",
+      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,minflt,majflt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=0 wa=0\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=0.00\n# PID 8421이 매핑한 파일을 읽기 시작한 지 10초 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,minflt,majflt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5210     38\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=1 wa=20\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=45.20",
       "diff": [
         {
           "field": "majflt",
@@ -163,7 +163,7 @@
           "changed": true
         },
         {
-          "field": "vmstat b (I/O 대기 프로세스)",
+          "field": "vmstat b (I/O 대기 태스크 수)",
           "before": "0",
           "after": "1",
           "changed": true
@@ -230,14 +230,14 @@
     "choices": [
       "TLB에서 변환을 찾지 못한 38건이 모두 저장소 읽기로 이어졌다",
       "파일 읽기를 의심하고 워커의 대기 위치를 확인한다",
-      "대기 프로세스가 하나이므로 이 워커가 입출력을 기다린 것이 확실하다",
+      "대기 태스크가 하나이므로 이 워커가 입출력을 기다린 것이 확실하다",
       "워커가 측정 구간의 45.20%를 입출력 대기에 썼다"
     ],
     "answer": 1,
     "choiceExplanations": [
       "38은 major 폴트 증가량입니다. TLB 미스 횟수는 제시되지 않았고, 매핑과 권한이 유효하면 미스가 나도 폴트 없이 접근합니다.",
       "파일 매핑을 읽는 동안 major 폴트와 호스트 대기가 함께 늘어 저장소 읽기를 의심할 만합니다. 다른 작업도 대기할 수 있으니 지연 시점의 워커 스레드별 대기 위치와 읽기량을 대조합니다.",
-      "b가 1이면 그 순간 호스트에서 한 프로세스가 입출력을 기다렸다는 뜻입니다. 어느 프로세스인지나 그 대기가 어떤 폴트 때문인지는 알 수 없습니다.",
+      "b가 1이면 그 순간 호스트에서 태스크 하나가 입출력을 기다렸다는 뜻입니다. 어느 스레드인지나 그 대기가 어떤 폴트 때문인지는 알 수 없습니다.",
       "some avg10은 호스트에서 하나 이상의 작업이 입출력 때문에 멈춘 시간 비율의 10초 추세입니다. 이 워커만의 대기 비율은 아닙니다."
     ]
   },
