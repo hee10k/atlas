@@ -101,7 +101,7 @@ function auditSections(sections: BookSection[], seenText: Set<string>): Pick<Top
   return result;
 }
 
-function ratio(key: string, label: string, numerator: number, denominator: number, target: number | null): RatioMetric {
+export function ratio(key: string, label: string, numerator: number, denominator: number, target: number | null): RatioMetric {
   const value = denominator === 0 ? Number.NaN : numerator / denominator;
   return { key, label, numerator, denominator, value, target, pass: target !== null && denominator > 0 ? value <= target : null };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditTopic } from "../../scripts/content-audit.ts";
+import { auditTopic, ratio } from "../../scripts/content-audit.ts";
 import type { BookChapter, BookSection, TopicBundle } from "../../src/types.ts";
 
 const repeat = (ch: string, n: number): string => ch.repeat(n);
@@ -77,11 +77,21 @@ test("같은 글을 여러 절이 재사용하면 전체 서사는 한 번만 �
 
 test("비율 판정은 반올림 전 원값으로 한다", () => {
   const audit = auditTopic(bundle([section("s", repeat("가", 200), { spotlightNodes: [] }), section("t", repeat("가", 199))]));
-  const ratio = audit.metrics.find((m) => m.key === "spotlightRatio")!;
-  assert.equal(ratio.numerator, 0);
-  assert.equal(ratio.denominator, 2);
-  assert.equal(ratio.value, 0);
-  assert.equal(ratio.pass, null);
+  const metric = audit.metrics.find((m) => m.key === "spotlightRatio")!;
+  assert.equal(metric.numerator, 0);
+  assert.equal(metric.denominator, 2);
+  assert.equal(metric.value, 0);
+  assert.equal(metric.pass, null);
+});
+
+test("비율 판정은 반올림하면 같아지는 값이라도 원값으로 구분한다", () => {
+  // 2/3 = 0.6666… 과 0.667 은 소수 셋째 자리까지 반올림하면 같지만 원값은 다르다.
+  assert.equal((2 / 3).toFixed(3), (0.667).toFixed(3));
+  const target = 2 / 3;
+  assert.equal(ratio("k", "l", 2, 3, target).pass, true);
+  assert.equal(ratio("k", "l", 667, 1000, target).pass, false);
+  assert.equal(ratio("k", "l", 0, 0, target).pass, null);
+  assert.equal(ratio("k", "l", 2, 3, null).pass, null);
 });
 
 test("노드·절 누락과 조명 적용 절을 집계한다", () => {
