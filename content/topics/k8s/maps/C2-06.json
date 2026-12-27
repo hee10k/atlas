@@ -310,13 +310,13 @@
       "diff": [
         {
           "field": "Ready / EndpointSlice 주소",
-          "before": "3/3 · 0개",
+          "before": "3/3 · 3개",
           "after": "3/3 · 3개",
-          "changed": true
+          "changed": false
         },
         {
           "field": "HTTP 응답",
-          "before": "Connection refused",
+          "before": "아직 확인 전",
           "after": "HTTP/1.1 200 OK",
           "changed": true
         }
