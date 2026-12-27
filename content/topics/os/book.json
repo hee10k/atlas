@@ -1278,24 +1278,174 @@
       },
       {
         "id": "sec-os-anat-02",
-        "title": "해부도: 공유 호스트 커널 위의 Linux 컨테이너 격리 계층",
+        "title": "해부도: 컨테이너 안의 PID 1은 호스트에서 몇 번일까요?",
         "mapId": "ANAT-02",
         "caseId": "os-anat-02-inspect",
         "showEvidence": true,
         "problem": "호스트에서 ps를 쳐 보면 컨테이너 안의 1번 프로세스가 왜 18420번 같은 평범한 번호로 보일까요?",
         "newTerms": [
           {
+            "term": "PID namespace",
+            "plain": "프로세스 번호 공간을 따로 나눠 컨테이너 안쪽에서는 자기 프로세스만 1번부터 보이게 하는 커널 격리 장치입니다."
+          },
+          {
+            "term": "NSpid",
+            "plain": "/proc/<PID>/status에 들어 있는 항목으로, 같은 프로세스가 속한 각 PID namespace에서의 번호를 바깥부터 안쪽 순서로 적어 둡니다."
+          },
+          {
             "term": "단일 호스트 커널 공유",
             "plain": "컨테이너 안팎의 모든 프로세스가 바닥의 똑같은 Linux 커널 하나를 함께 쓴다는 핵심 구조입니다."
           }
         ],
-        "body": "컨테이너 앱 아래로 Namespace(시야), cgroup v2(자원 상한), seccomp·Capabilities(권한 축소)가 겹쳐지며 맨 바닥은 단일 호스트 Linux 커널을 공유합니다.",
+        "body": "컨테이너 안의 PID 1은 별도 OS의 init이 아니라, PID namespace라는 필터를 통과해 1로 다시 매겨진 호스트 프로세스입니다. 호스트의 /proc에서는 두 번호가 NSpid 한 줄에 함께 보입니다.",
         "paragraphs": [
-          "해부도 맨 위의 컨테이너 앱은 안에서는 PID 1처럼 보이지만 호스트에서는 특수한 격리 속성을 지닌 평범한 task_struct입니다.",
-          "KVM 가상 머신이 독립된 게스트 커널을 따로 올리는 것과 달리, 컨테이너는 호스트 커널 하나를 공유하므로 가볍고 빠르지만 커널 취약점과 자원 경계 설계가 더욱 중요합니다."
+          "운영자가 호스트에서 ps -ef를 치면 컨테이너마다 app-server가 하나씩 보이고 번호는 18420처럼 평범한 호스트 PID입니다. 같은 프로세스를 컨테이너 안에서 ps로 보면 PID 1 하나만 보입니다. 격리를 만드는 것은 별도 커널이 아니라, 프로세스마다 붙은 namespace 속성이 무엇을 보여 줄지 거른다는 점입니다.",
+          "PID namespace는 중첩됩니다. 컨테이너 안에서 태어난 프로세스는 자기 namespace의 1이라는 번호와 동시에 부모 namespace인 호스트에서 보이는 18420이라는 번호를 둘 다 가집니다. pid_namespaces(7)에 따르면 한 프로세스는 자기가 속한 각 계층의 PID namespace마다 번호를 하나씩 가지며, 시스템 콜은 호출자가 있는 namespace의 번호를 씁니다.",
+          "호스트의 /proc/18420/status를 열면 NSpid: 18420 1처럼 두 번호가 한 줄에 적힙니다. proc_pid_status(5)에 따르면 가장 왼쪽 값이 procfs를 마운트한 쪽 namespace 기준이고, 그 뒤로 안쪽 namespace의 값이 이어집니다. 그래서 호스트에서 읽으면 첫 값이 호스트 PID이고, 컨테이너 안에서 자기 /proc/1/status를 읽으면 값이 하나뿐입니다. 같은 줄에 Seccomp: 2나 CapEff 같은 권한 정보도 함께 있어, 한 파일에서 시야와 권한을 동시에 점검할 수 있습니다.",
+          "혼동하기 쉬운 것은 번호가 달라도 프로세스가 하나라는 점입니다. 호스트에서 kill 18420을 보내면 컨테이너 안의 1번이 종료되고, pid_namespaces(7)에 따르면 init이 죽은 PID namespace의 나머지 프로세스는 커널이 SIGKILL로 함께 끝냅니다. 반대로 컨테이너 안에서 kill 1을 시도하면 init이 핸들러를 설치하지 않은 신호는 무시되므로, 같은 1번이라도 어느 namespace에서 보냈는지에 따라 결과가 달라집니다."
         ],
-        "limit": "1장부터 6장까지 운영체제의 모든 부품과 해부도를 완성했습니다. 이제 마지막 절에서 이 전체 지식을 단 네 단계의 실전 장애 진단 순서로 묶어 봅니다.",
-        "callout": "호스트에서 lsns -p <PID>, /proc/<PID>/cgroup, memory.events를 보면 컨테이너 격리 경계와 OOM 이력을 한눈에 확인합니다."
+        "limit": "프로세스 하나가 두 번호를 가진다는 사실을 확인했습니다. 이제 이 프로세스가 어느 cgroup v2 트리에 묶여 얼마나 쓸 수 있는지 정하는 계층과, 상한을 넘었을 때 왜 컨테이너만 종료되는지 살펴봅니다.",
+        "callout": "호스트에서 grep NSpid /proc/<PID>/status를 치면 첫 값이 호스트 PID, 다음 값이 컨테이너 내부 PID입니다. 순서는 procfs를 읽는 쪽의 namespace부터 안쪽입니다.",
+        "predictQuestion": "컨테이너 안의 앱이 1번이고 호스트에서 18420번이라면, 호스트에서 kill 18420을 보냈을 때 컨테이너 안의 다른 프로세스는 어떻게 될까요?",
+        "predictHint": "PID namespace의 init이 사라졌을 때 커널이 같은 namespace의 나머지 프로세스를 어떻게 처리하는지 떠올려 보세요.",
+        "deepDive": {
+          "title": "더 깊이: NSpid의 순서와 init에 가는 신호",
+          "paragraphs": [
+            "proc_pid_status(5)는 NSpid를 '프로세스가 속한 각 PID namespace에서의 스레드 ID'로 정의하고, 가장 왼쪽 값을 procfs를 마운트한 프로세스의 namespace 기준으로 적습니다. 그래서 호스트 루트 namespace에서 읽으면 첫 값이 호스트 PID이고, 컨테이너 안에서 /proc/1/status를 읽으면 자기 namespace의 값 하나만 보입니다.",
+            "pid_namespaces(7)에 따르면 같은 namespace의 멤버가 init에 보낼 수 있는 신호는 init이 핸들러를 설치한 신호뿐입니다. 반대로 부모 namespace에서 보내는 SIGKILL과 SIGSTOP은 예외로 강제로 전달되며 init이 잡을 수 없습니다. 이 규칙이 있어 컨테이너 안의 프로세스가 실수로 자기 init을 죽여 namespace 전체가 내려가는 일을 막습니다.",
+            "컨테이너 안에서 ps가 1번만 보이는 이유는 번호가 아니라 시야입니다. 프로세스는 자기 namespace와 그 하위 namespace의 프로세스만 볼 수 있고 부모 namespace의 프로세스는 볼 수 없습니다. 호스트에서는 모든 컨테이너의 프로세스가 한 트리로 보이는 것도 같은 규칙의 반대 방향입니다."
+          ]
+        },
+        "quiz": {
+          "question": "호스트에서 grep NSpid /proc/18420/status를 실행한 결과가 'NSpid: 18420 1'로 나왔습니다. 이 출력으로 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)",
+          "choices": [
+            "호스트에 PID 18420과 PID 1인 서로 다른 프로세스가 두 개 있고, 둘이 부모 자식 관계다",
+            "한 프로세스가 호스트에서는 18420번, 컨테이너 안에서는 1번으로 보이는 것이다",
+            "컨테이너가 호스트의 PID 1을 공유하고 있어 Namespace 격리가 풀린 것이다",
+            "NSpid의 첫 값이 컨테이너 내부 번호이고, 뒤의 1이 호스트 번호다"
+          ],
+          "answer": 1,
+          "choiceExplanations": [
+            "NSpid 한 줄은 프로세스 하나가 여러 namespace에서 가지는 번호를 나열한 것입니다. 서로 다른 프로세스를 가리키지 않습니다.",
+            "PID namespace는 중첩되므로 프로세스 하나가 속한 계층마다 번호를 하나씩 가집니다. 호스트에서 읽으면 왼쪽이 호스트 번호, 다음이 컨테이너 내부 번호입니다.",
+            "컨테이너의 PID 1은 자기 PID namespace의 init이지 호스트의 init이 아닙니다. 두 번호가 다르게 보이는 것이 격리가 동작하고 있다는 뜻입니다.",
+            "proc_pid_status(5)에 따르면 가장 왼쪽 값이 procfs를 마운트한 쪽 namespace 기준입니다. 호스트에서 읽었으므로 첫 값 18420이 호스트 번호입니다."
+          ]
+        }
+      },
+      {
+        "id": "sec-os-anat-02-oom",
+        "title": "해부도: 왜 호스트에 메모리가 남아도 컨테이너만 OOM이 날까요?",
+        "mapId": "ANAT-02",
+        "caseId": "os-anat-02-memmax",
+        "showEvidence": true,
+        "problem": "free -h로 보면 호스트에 11GiB 가량이 남아 있는데, 컨테이너 앱이 ExitCode 137로 반복해서 죽습니다. 호스트 메모리가 부족한 걸까요?",
+        "newTerms": [
+          {
+            "term": "memory.max",
+            "plain": "cgroup v2에서 그 그룹이 쓸 수 있는 메모리의 절대 상한입니다. 기본값은 max(제한 없음)이고, 이 값에 닿아도 줄일 수 없으면 그 cgroup 안에서 OOM 킬러가 호출됩니다."
+          },
+          {
+            "term": "memory.events",
+            "plain": "그 cgroup이 memory.high나 memory.max에 부딪힌 횟수와 OOM으로 종료된 프로세스 수를 누적하는 읽기 전용 파일입니다."
+          },
+          {
+            "term": "constraint=CONSTRAINT_MEMCG",
+            "plain": "커널 OOM 로그에 찍히는 값으로, OOM 킬러가 특정 memory cgroup 안에서만 희생자를 찾았다는 뜻입니다."
+          }
+        ],
+        "body": "컨테이너의 메모리 사용량은 호스트 전체가 아니라 자기 cgroup의 memory.max와 비교됩니다. 상한에 닿으면 그 cgroup 안에서만 회수와 OOM이 일어나므로 호스트에 여유가 있어도 컨테이너만 종료됩니다.",
+        "paragraphs": [
+          "컨테이너가 죽은 뒤 호스트에서 free -h를 치면 available이 11.4Gi처럼 넉넉합니다. 그런데 컨테이너의 memory.max를 읽으면 536870912처럼 훨씬 작은 값이 있습니다. 커널은 프로세스가 메모리를 요청할 때 호스트 전체 여유가 아니라, 그 프로세스가 속한 cgroup의 사용량이 memory.max를 넘었는지를 먼저 봅니다.",
+          "cgroup v2 문서는 memory.max를 '사용량이 이 상한에 닿아 줄일 수 없으면 그 cgroup 안에서 OOM 킬러가 호출된다'는 하한으로 정의합니다. Linux 6.12의 try_charge는 상한을 넘는 요청이 오면 MEMCG_MAX 이벤트를 세고, try_to_free_mem_cgroup_pages로 그 cgroup 안의 페이지 캐시와 다른 회수 가능한 메모리를 먼저 돌려달라고 시도합니다. 이 회수는 같은 cgroup에 속한 페이지만 대상으로 하므로 이웃 컨테이너나 호스트의 캐시는 건드리지 않습니다.",
+          "회수로도 부족하면 out_of_memory가 oc.memcg를 채운 채로 호출되고, select_bad_process는 mem_cgroup_scan_tasks로 그 cgroup의 태스크만 훑어 희생자를 고릅니다. 커널 로그에는 oom-kill:constraint=CONSTRAINT_MEMCG와 함께 memory: usage 524288kB, limit 524288kB처럼 사용량과 상한이 나란히 찍히고, memory.events의 max와 oom_kill이 올라갑니다. 호스트의 나머지 메모리가 고스란히 남아 있는 상태에서 컨테이너만 137로 끝나는 이유입니다.",
+          "호스트 전체 OOM과 구분하는 기준은 로그의 constraint입니다. 호스트 메모리가 바닥나면 CONSTRAINT_NONE으로 찍히고 희생자는 노드의 모든 프로세스 중에서 골라지므로, 컨테이너의 memory.max를 올려도 재발을 막을 수 없습니다. 반대로 CONSTRAINT_MEMCG라면 그 컨테이너의 memory.max를 늘리거나 앱의 힙 한도를 상한 안으로 맞추는 것이 맞는 처치입니다. 종료 코드 137은 두 경우에 똑같이 나오므로 코드만 보고 판단하면 안 됩니다."
+        ],
+        "limit": "컨테이너 OOM과 호스트 OOM을 가르는 방법을 확인했습니다. 이제 다시 해부도 위쪽으로 올라가, Namespace·cgroup v2·seccomp·Capabilities가 한 프로세스에 어떤 순서로 겹쳐지는지 전체 구조를 정리합니다.",
+        "callout": "ExitCode 137이 보이면 종료 코드만 보지 말고 dmesg의 oom-kill 로그에서 constraint 값을 확인하세요. CONSTRAINT_MEMCG면 컨테이너 상한, CONSTRAINT_NONE이면 호스트 전체 고갈입니다.",
+        "predictQuestion": "호스트의 free -h에서 available이 11.4Gi로 충분한데 컨테이너가 OOM으로 죽었습니다. 커널은 왜 호스트의 여유 메모리를 그 컨테이너에 나눠 주지 않을까요?",
+        "predictHint": "커널이 메모리 요청을 검사할 때 비교하는 기준이 호스트 전체 사용량인지, 프로세스가 속한 cgroup의 memory.max인지 떠올려 보세요.",
+        "deepDive": {
+          "title": "더 깊이: memory.high와 memory.max의 차이, memory.events 읽는 법",
+          "paragraphs": [
+            "cgroup v2 문서에 따르면 memory.high는 사용량이 이 선을 넘으면 프로세스를 지연시키고 강한 회수 압력을 주는 조절 상한입니다. 이 선을 넘어도 OOM 킬러는 호출되지 않으며, 극단적인 경우 잠시 넘을 수도 있습니다. memory.max는 그와 달리 하한으로, 줄일 수 없으면 OOM 킬러가 그 cgroup 안에서 호출됩니다.",
+            "memory.events의 low, high, max, oom, oom_kill은 각각 memory.low 아래에서 회수된 횟수, memory.high 초과로 지연·직접 회수된 횟수, memory.max에 닿으려 한 횟수, 할당이 실패하기 직전 상태에 이른 횟수, OOM 킬러로 종료된 프로세스 수입니다. 문서에 따르면 이 파일의 모든 필드는 자식 cgroup까지 합산한 계층 값이며, 해당 cgroup 하나만 보려면 memory.events.local을 읽어야 합니다. max가 올라가도 oom_kill이 0이면 회수로 해결된 것이고, oom_kill이 올라가야 실제로 프로세스가 죽은 것입니다.",
+            "cgroup v2 문서에 따르면 memory.max를 넘어도 일부 할당은 OOM 킬러를 부르지 않습니다. 호출자가 다른 방식으로 재시도하거나 -ENOMEM을 사용자 공간으로 돌려주거나, 디스크 readahead처럼 조용히 무시할 수 있습니다. 그래서 앱이 갑자기 죽지 않고 read나 write가 실패하는 형태로 먼저 드러나기도 합니다. oom 이벤트가 0인데 max만 올라가 있다면 이런 경로를 의심해 볼 수 있습니다."
+          ]
+        },
+        "quiz": {
+          "question": "컨테이너 앱이 ExitCode 137로 종료됐습니다. 호스트에서 다음 출력을 보았을 때 원인을 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)\n\n$ free -h\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi\n$ dmesg -T | grep oom-kill\noom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0",
+          "choices": [
+            "호스트 전체 메모리가 고갈되어 OOM 킬러가 노드의 모든 프로세스 중에서 희생자를 고른 것이다",
+            "해당 컨테이너가 속한 cgroup의 memory.max에 도달해 그 cgroup 안에서만 희생자가 선정된 것이다",
+            "앱이 SIGTERM을 무시해서 런타임이 10초 뒤 강제 종료한 것이므로 커널 OOM 로그와는 무관하다",
+            "호스트의 swap이 모자라 컨테이너가 디스크로 스왑아웃되다 죽은 것이다"
+          ],
+          "answer": 1,
+          "choiceExplanations": [
+            "free -h의 available이 11.4Gi로 넉넉하고 로그의 constraint가 CONSTRAINT_MEMCG이므로 호스트 전체 고갈이 아닙니다. 호스트 OOM이라면 CONSTRAINT_NONE으로 찍힙니다.",
+            "constraint=CONSTRAINT_MEMCG는 OOM 킬러의 검색 범위가 특정 memory cgroup으로 제한됐다는 뜻입니다. 호스트에 여유가 있어도 그 cgroup의 memory.max를 넘으면 이 경로로 종료됩니다.",
+            "SIGTERM 무시로 인한 강제 종료는 커널 OOM 킬러 로그를 남기지 않습니다. oom-kill 로그가 있으므로 커널이 종료시킨 경우입니다.",
+            "로그에 찍힌 제약은 CONSTRAINT_MEMCG로 메모리 cgroup의 상한입니다. 스왑 부족은 다른 제약 값으로 나타나며, 이 로그의 원인이 아닙니다."
+          ]
+        }
+      },
+      {
+        "id": "sec-os-anat-02-layers",
+        "title": "해부도: 네 계층이 한 프로세스에 어떻게 겹쳐질까요?",
+        "mapId": "ANAT-02",
+        "showEvidence": true,
+        "problem": "컨테이너 안에서 파일을 읽고, 포트를 열고, 메모리를 요청할 때마다 호스트 커널이 호출됩니다. 커널은 이 요청이 어느 컨테이너에서 왔는지 어떻게 알고 어디까지 허용할까요?",
+        "newTerms": [
+          {
+            "term": "seccomp",
+            "plain": "시스템 콜 번호와 인자를 BPF 프로그램으로 검사해 허용 목록에 없는 호출을 거부하는 커널 필터입니다. /proc/<PID>/status의 Seccomp 값이 2이면 필터 모드입니다."
+          },
+          {
+            "term": "Capabilities",
+            "plain": "root가 가진 특권을 쪼개 놓은 비트 집합입니다. CapEff는 지금 유효한 특권, CapBnd는 되살릴 수 있는 특권의 경계를 뜻합니다."
+          },
+          {
+            "term": "OverlayFS",
+            "plain": "읽기 전용 이미지 층 위에 쓰기 가능한 얇은 층을 겹쳐 하나의 디렉터리처럼 보여 주는 파일시스템입니다."
+          }
+        ],
+        "body": "컨테이너 프로세스는 호스트 커널에 시스템 콜을 보낼 때마다 task_struct에 붙은 namespace(무엇이 보이는가), cgroup(얼마나 쓸 수 있는가), seccomp와 Capabilities(무엇을 할 수 있는가)의 검사를 차례로 통과합니다. 컨테이너라는 별도 상자가 있는 것이 아니라, 한 프로세스에 네 가지 제약이 겹겹이 얹힌 상태입니다.",
+        "paragraphs": [
+          "해부도 위쪽의 컨테이너 앱은 open, socket, mmap 같은 시스템 콜을 부릅니다. 이 호출은 하이퍼바이저를 거치지 않고 바로 호스트 Linux 커널에 도착합니다. 커널은 요청을 처리하기 전에 지금 실행 중인 task_struct의 nsproxy, cgroups, cred, seccomp 필터를 참조해 이 요청이 어느 namespace에서 왔고 어느 cgroup에 속하며 어떤 특권을 가졌는지를 확인합니다. 컨테이너를 별도 OS로 보는 관점에서는 설명되지 않는 현상들이 이 참조 하나로 이해됩니다.",
+          "Namespace는 무엇이 보이는지를 거릅니다. PID namespace는 다른 컨테이너의 프로세스를 숨기고, Mount namespace는 컨테이너 전용 마운트 테이블을 만들며, Network namespace는 eth0, IP 주소, 라우팅 표, 포트 공간을 따로 둡니다. 이 격리는 어디까지나 시야의 분리이므로, 같은 커널 안에서 두 컨테이너가 같은 포트 번호를 쓰거나 같은 hostname을 가져도 충돌하지 않습니다. cgroup v2는 그 시야에 양의 상한을 둡니다. /proc/<PID>/cgroup의 경로가 어느 트리에 묶였는지 알려 주고, 그 디렉터리의 cpu.max, memory.max, io.max가 CPU 시간, 메모리, 블록 I/O의 최대치를 정합니다.",
+          "seccomp와 Capabilities는 무엇을 할 수 있는지를 거릅니다. seccomp 필터는 시스템 콜 번호와 인자를 BPF 프로그램으로 검사해 허용되지 않은 호출을 EPERM 등으로 거부합니다. Capabilities는 root 한 사람의 특권을 CAP_NET_ADMIN, CAP_SYS_ADMIN 같은 비트로 쪼개 놓았으므로, 컨테이너 안에서 root라고 느끼는 프로세스도 호스트에서는 몇 개의 비트만 가진 프로세스입니다. namespaces(7)에 따르면 대부분의 namespace 생성에는 CAP_SYS_ADMIN이 필요하지만 User namespace는 예외이며, 이를 활용하면 호스트에서 비특권 UID로 실행되면서 컨테이너 안에서는 root처럼 동작하게 만들 수 있습니다.",
+          "혼동하기 쉬운 것은 이 네 계층이 독립적이라는 점입니다. Namespace만으로는 컨테이너가 CPU나 메모리를 독점하는 것을 막을 수 없고, cgroup만으로는 컨테이너가 호스트의 디스크나 네Ʈ워크를 읽는 것을 막을 수 없습니다. OverlayFS는 Mount namespace 안에서 루트 파일시스템을 제공하는 역할만 하며 자원 상한과는 무관합니다. 그래서 실무에서는 이 계층이 모두 함께 적용되어야 격리가 완성되며, --privileged로 켜면 seccomp와 Capabilities 필터가 풀려 Namespace와 cgroup만 남게 됩니다.",
+          "이 구조의 대가는 커널을 공유한다는 점입니다. 모든 컨테이너가 같은 시스템 콜 처리 경로를 쓰므로 커널 권한 상승 취약점 하나가 모든 컨테이너에 영향을 줍니다. seccomp와 Capabilities는 이 공격면을 줄이는 역할이며, 애플리케이션처럼 코드가 고정된 워크로드는 허용 목록을 더 좁게 만들 수 있습니다."
+        ],
+        "limit": "네 계층이 한 프로세스에 겹쳐지는 구조를 확인했습니다. 이제 마지막 절에서 이 전체 지식을 단 네 단계의 실전 장애 진단 순서로 묶어 봅니다.",
+        "callout": "호스트에서 /proc/<PID>/status(Seccomp, CapEff), /proc/<PID>/cgroup, /proc/<PID>/ns를 함께 보면 한 프로세스에 얹힌 네 가지 격리 장치를 한 번에 점검할 수 있습니다.",
+        "predictQuestion": "컨테이너에 --privileged를 주면 어떤 격리 계층이 사라지고, 어떤 계층이 남을까요?",
+        "predictHint": "특권 비트와 시스템 콜 필터를 다루는 계층과, 시야와 자원 양을 다루는 계층을 나누어 떠올려 보세요.",
+        "deepDive": {
+          "title": "더 깊이: Seccomp 값과 CapEff 비트를 읽는 법",
+          "paragraphs": [
+            "proc_pid_status(5)에 따르면 Seccomp 값은 0이면 SECCOMP_MODE_DISABLED, 1이면 SECCOMP_MODE_STRICT, 2이면 SECCOMP_MODE_FILTER입니다. STRICT 모드는 read, write, exit, sigreturn 네 가지만 허용하는데 컨테이너 런타임은 쓰지 않으므로, 컨테이너 프로세스에서 보이는 2는 BPF 필터가 붙어 있다는 뜻입니다. 같은 파일의 Seccomp_filters는 붙어 있는 필터의 개수를 알려 줍니다.",
+            "CapEff는 16진수 비트마스크이므로 숫자만 보고는 어떤 특권이 켜졌는지 알기 어렵습니다. capsh --decode=<CapEff>처럼 비트 이름으로 풀어야 CAP_NET_BIND_SERVICE나 CAP_SYS_ADMIN 같은 개별 특권이 보입니다. CapBnd(경계 집합)에 없는 비트는 실행 파일에 setuid나 file capability가 붙어 있어도 exec 이후에도 되살릴 수 없습니다. 그래서 컨테이너가 root로 실행되더라도 호스트 root와 같은 특권을 가지지 않습니다.",
+            "namespaces(7)에 따르면 clone이나 unshare로 namespace를 새로 만드는 데는 대부분 CAP_SYS_ADMIN이 필요하지만 User namespace는 예외이며, Linux 3.8부터 특권 없이 만들 수 있습니다. 이 성질을 이용하면 호스트에서는 비특권 UID로 실행되면서 컨테이너 안에서는 root처럼 동작하게 만들 수 있습니다. 단, User namespace 안에서 만든 다른 namespace의 권한은 그 User namespace 안에서만 유효합니다."
+          ]
+        },
+        "quiz": {
+          "question": "호스트에서 grep -E 'Seccomp|CapEff' /proc/18420/status를 치면 Seccomp: 2, CapEff: 00000000a80425fb가 나왔습니다. 이 값으로 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)",
+          "choices": [
+            "이 프로세스는 seccomp 필터가 켜져 있고, 호스트 root의 모든 특권을 가진 상태다",
+            "이 프로세스는 seccomp 필터가 켜져 있고, 유효 특권이 축소된 비트 집합이다",
+            "Seccomp: 2는 필터가 꺼져 있다는 뜻이며, CapEff의 16진수 값은 사용자 ID를 나타낸다",
+            "이 프로세스는 PID namespace를 사용 중이며, CapEff는 컨테이너 내부 PID 번호다"
+          ],
+          "answer": 1,
+          "choiceExplanations": [
+            "CapEff 값 00000000a80425fb는 모든 비트가 켜진 ffffffffffffffff와 다릅니다. 특권을 모두 가졌다면 Seccomp 값도 필터 없음을 뜻하는 0이어야 합니다.",
+            "Seccomp: 2는 proc_pid_status(5)에 따라 SECCOMP_MODE_FILTER, 즉 BPF 필터가 적용된 상태입니다. CapEff는 16진수 비트마스크인데 이 값은 일부 비트만 켜져 있으므로 특권이 축소된 상태입니다.",
+            "proc_pid_status(5)에 따르면 Seccomp 값 2는 SECCOMP_MODE_FILTER이고 0이 비활성입니다. CapEff는 사용자 ID가 아니라 유효 Capability 비트마스크입니다.",
+            "PID namespace의 사용 여부는 NSpid나 /proc/<PID>/ns/pid로 확인합니다. CapEff는 Capability 비트마스크이며 PID 번호와 무관합니다."
+          ]
+        }
       },
       {
         "id": "sec-os-dyn-06",

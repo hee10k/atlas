@@ -150,5 +150,61 @@
     "section": "Memory Interface Files: memory.max, memory.oom.group, memory.events",
     "productVersion": "Linux 6.12 cgroup v2",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cgroup-procs-path",
+    "title": "Control Group v2 (process membership, cpu.max)",
+    "url": "https://docs.kernel.org/6.12/_sources/admin-guide/cgroup-v2.rst.txt",
+    "section": "Processes: /proc/$PID/cgroup '0::$PATH'; CPU Interface Files: cpu.max",
+    "productVersion": "Linux 6.12 cgroup v2",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-proc-pid-status",
+    "title": "proc_pid_status(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_pid_status.5.html",
+    "section": "DESCRIPTION: NSpid, NStgid, CapEff, CapBnd, Seccomp",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-pid-namespaces",
+    "title": "pid_namespaces(7)",
+    "url": "https://man7.org/linux/man-pages/man7/pid_namespaces.7.html",
+    "section": "The namespace init process; Nesting PID namespaces",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-namespaces",
+    "title": "namespaces(7)",
+    "url": "https://man7.org/linux/man-pages/man7/namespaces.7.html",
+    "section": "Namespace types; The namespaces API (CAP_SYS_ADMIN, User namespace exception)",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cgroup-namespaces",
+    "title": "cgroup_namespaces(7)",
+    "url": "https://man7.org/linux/man-pages/man7/cgroup_namespaces.7.html",
+    "section": "DESCRIPTION: /proc/pid/cgroup paths relative to the cgroup namespace root",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-memcontrol-oom",
+    "title": "Linux mm/memcontrol.c (cgroup OOM path)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/memcontrol.c",
+    "section": "try_charge: MEMCG_MAX, mem_cgroup_oom; __memory_events_show; mem_cgroup_print_oom_context",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-oom-kill-constraint",
+    "title": "Linux mm/oom_kill.c (OOM constraint and task scan)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/oom_kill.c",
+    "section": "select_bad_process: mem_cgroup_scan_tasks vs for_each_process; dump_oom_victim: oom_constraint_text",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
   }
 ]

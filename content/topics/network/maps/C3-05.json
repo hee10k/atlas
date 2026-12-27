@@ -65,7 +65,7 @@
     {
       "id": "net-c3-05-ok",
       "label": "정상 VPC 직렬 통과 · tcpdump/ss 검증",
-      "summary": "서브넷 라우트 테이블 -> 양방향 NACL -> stateful SG를 순서대로 통과해 인스턴스 NIC에서 3-Way Handshake가 완료되고 ESTAB 소켓이 수립됩니다.",
+      "summary": "서브넷 라우트 테이블 -> 양방향 NACL -> stateful SG를 순서대로 통과해 인스턴스 NIC에서 3-Way Handshake가 완료되고 ESTAB 소켓이 수립됩니다. NACL은 상태를 기억하지 않으므로 SYN-ACK가 나가는 데는 아웃바운드 1024-65535 규칙이, 마지막 ACK가 들어오는 데는 인바운드 1024-65535 규칙이 각각 필요합니다. 재현용 출력입니다.",
       "statusStrip": "상태: 정상 · RT -> NACL -> SG 직렬 통과 · ESTAB",
       "highlightNodes": [
         "vpc_rt",
@@ -93,13 +93,13 @@
           "changed": true
         }
       ],
-      "nextCheck": "방화벽 443 차단, DNS 실패, L7 502 장애 추적 시퀀스에서 계층별 증상 차이를 대조해 보세요."
+      "nextCheck": "이 사례의 NACL에서 아웃바운드 1024-65535 규칙만 빼면 캡처와 ss가 어떻게 달라지는지, NACL 아웃바운드 차단 사례에서 확인해 보세요."
     },
     {
       "id": "net-c3-05-nacl",
       "label": "Stateless NACL 아웃바운드 임시 포트 차단",
-      "summary": "서버 tcpdump에는 SYN 수신과 SYN-ACK 송신이 모두 찍히지만, 직렬 경계의 NACL 아웃바운드 1024-65535 규칙 누락으로 응답이 서브넷 밖으로 나가지 못해 서버 소켓이 SYN_RECV에 갇힙니다.",
-      "statusStrip": "장애: NACL Egress 거부 · SYN-ACK 유실 · 서버 SYN_RECV 누적",
+      "summary": "서버 tcpdump에는 SYN 수신과 SYN-ACK 송신이 모두 찍히지만, 서브넷 경계의 NACL 아웃바운드에 1024-65535 허용 규칙이 없어 SYN-ACK가 서브넷 밖으로 나가지 못합니다. 클라이언트의 ACK는 오지 않으므로 서버 소켓은 SYN-RECV에 머물고 SYN-ACK가 반복됩니다. 재현용 출력입니다.",
+      "statusStrip": "장애: NACL Egress 거부 · SYN-ACK 유실 · 서버 SYN-RECV 누적",
       "highlightNodes": [
         "vpc_rt",
         "sg_stateful",
@@ -116,38 +116,75 @@
       "faultBadges": {
         "nacl_stateless": "Egress 거부"
       },
-      "terminal": "$ tcpdump -nn -c 4 'tcp port 443'\n14:42:10.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S]\n14:42:10.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]\n14:42:11.015 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]  # ACK 미도착 -> SYN-ACK 재전송\n$ ss -tan state syn-recv 'sport = :443'\nSYN-RECV 0 0 10.10.20.11:443 203.0.113.10:52340",
+      "terminal": "$ tcpdump -nn -c 4 'tcp port 443'\n14:42:10.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:42:10.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:42:11.015 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:42:13.023 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n$ ss -tan state syn-recv 'sport = :443'\nSYN-RECV 0 0 10.10.20.11:443 203.0.113.10:52340",
       "diff": [
         {
           "field": "NACL Egress 규칙",
-          "before": "Rule 100 ALLOW TCP 1024-65535",
-          "after": "Rule * DENY ALL (임시 포트 누락)",
+          "before": "Rule 110 ALLOW TCP 1024-65535",
+          "after": "Rule 110 없음 · 별표 규칙이 거부",
           "changed": true
         },
         {
           "field": "서버 소켓 상태",
           "before": "ESTAB",
-          "after": "SYN-RECV 정체 (클라이언트 타임아웃)",
+          "after": "SYN-RECV (클라이언트 ACK 미도착)",
           "changed": true
         }
       ],
-      "nextCheck": "ICMP Type 3 Code 4 차단으로 발생하는 MTU 블랙홀 진단 흐름도 함께 확인해 보세요."
+      "nextCheck": "SYN-ACK가 캡처에 보이지 않는 경우에는 원인이 달라집니다. 리스너 누락과 호스트 방화벽을 먼저 확인하는 순서를 다음 절에서 이어서 다룹니다."
+    },
+    {
+      "id": "net-c3-05-recover",
+      "label": "NACL 아웃바운드 임시 포트 복구",
+      "summary": "아웃바운드 1024-65535 허용 규칙이 빠져 있던 서브넷 NACL에 110번 규칙을 다시 넣자, 같은 서버 캡처에서 ACK가 뒤따르고 SYN-RECV 소켓이 ESTAB로 바뀝니다. 재현용 출력입니다.",
+      "statusStrip": "복구: NACL Egress 1024-65535 허용 복원 · ESTAB 전환",
+      "highlightNodes": [
+        "nacl_stateless",
+        "sg_stateful",
+        "pkt_probe"
+      ],
+      "highlightEdges": [
+        "nacl_stateless--sg_stateful",
+        "sg_stateful--pkt_probe"
+      ],
+      "terminal": "$ aws ec2 create-network-acl-entry --network-acl-id acl-0abc --rule-number 110 --protocol 6 --rule-action allow --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0\n$ tcpdump -nn -c 3 'tcp port 443'\n14:45:02.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:45:02.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:45:02.011 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [.], ack 501\n$ ss -tanp state established 'sport = :443'\nESTAB 0 0 10.10.20.11:443 203.0.113.10:52340 users:((\"envoy\",pid=1024,fd=18))",
+      "diff": [
+        {
+          "field": "NACL Egress 규칙",
+          "before": "Rule 110 없음 · 별표 규칙이 52340 응답을 거부",
+          "after": "Rule 110 ALLOW TCP 1024-65535",
+          "changed": true
+        },
+        {
+          "field": "클라이언트 ACK",
+          "before": "캡처에 없음 · SYN-ACK만 반복",
+          "after": "SYN-ACK 뒤 약 10ms 만에 ACK 도착",
+          "changed": true
+        },
+        {
+          "field": "서버 소켓 상태",
+          "before": "SYN-RECV",
+          "after": "ESTAB",
+          "changed": true
+        }
+      ],
+      "nextCheck": "같은 서브넷에서 인바운드 규칙만 열고 아웃바운드를 닫아 두면 어떤 모양이 되는지, 장애 사례의 캡처와 이 복구 사례의 캡처를 나란히 비교해 보세요."
     }
   ],
   "quiz": {
-    "question": "VPC 서브넷 NACL에 `Rule 100: ALLOW 0.0.0.0/0 TCP 443`을 먼저 둔 상태에서 특정 공격 IP(`198.51.100.77/32`)만 차단하려고 `Rule 120: DENY 198.51.100.77/32 TCP 443`을 추가했습니다. 실제 결과와 올바른 수정 방법은 무엇인가요?",
+    "question": "서버에서 `tcpdump -nn 'tcp port 443'`를 돌린 결과, 클라이언트 `203.0.113.10`의 SYN에 이어 서버가 보낸 SYN-ACK가 1초 뒤 같은 순서 번호로 다시 찍혔습니다. `ss -tan state syn-recv`에는 같은 클라이언트 소켓이 남아 있고, `ss -lnt`에는 443 리스너가 있습니다. 인바운드 NACL은 443을 허용하고 Security Group도 443을 허용합니다. 가장 먼저 확인할 곳은 어디일까요? (재현용 출력 기준)",
     "choices": [
-      "Rule 100이 먼저 일치하므로 DENY를 Rule 90으로 내린다",
-      "Rule 120이 더 구체적이라 번호와 관계없이 우선 차단된다",
-      "NACL은 stateful이므로 SG에서 아웃바운드 규칙을 지운다",
-      "모든 허용 규칙을 지우고 기본 거부(*)만 남기면 통과된다"
+      "서브넷 NACL 아웃바운드 규칙에 TCP 1024-65535 허용이 있는지",
+      "Security Group 아웃바운드 규칙에 TCP 1024-65535 허용이 있는지",
+      "호스트 방화벽에서 443 인바운드가 막혀 있는지",
+      "인바운드 NACL에서 443 허용 규칙의 번호가 거부 규칙보다 큰지"
     ],
     "answer": 0,
     "choiceExplanations": [
-      "NACL은 규칙 번호가 낮은 순서부터 평가해 첫 일치 규칙만 즉시 적용하므로, Rule 100보다 작은 번호(예: Rule 90)로 DENY를 배치해야 차단됩니다.",
-      "NACL은 라우팅 테이블(LPM)과 달리 CIDR 구체성이 아니라 규칙 번호 오름차순으로 평가합니다.",
-      "NACL은 stateless 필터이며, SG의 아웃바운드 규칙을 삭제해도 NACL Rule 100의 인바운드 허용 평가 순서는 달라지지 않습니다.",
-      "기본 거부(*)만 남기면 공격 IP뿐 아니라 정상 사용자 트래픽까지 전부 차단됩니다."
+      "SYN-ACK가 서버에서 반복해 나가는 것은 서버가 응답을 보냈지만 클라이언트의 ACK를 받지 못했다는 뜻입니다. NACL은 상태를 기억하지 않으므로 SYN-ACK가 나가려면 아웃바운드 임시 포트 범위의 허용 규칙이 따로 필요하고, 이 규칙이 없으면 응답이 서브넷 경계에서 버려집니다.",
+      "Security Group은 상태를 기억하므로 허용된 인바운드 요청에 대한 응답은 아웃바운드 규칙과 무관하게 나갑니다. 응답용 규칙이 없어도 SG가 SYN-ACK를 막지 않습니다.",
+      "호스트 방화벽이 443 인바운드를 막으면 SYN이 소켓에 닿지 않아 SYN-ACK가 만들어지지 않습니다. 캡처에 SYN-ACK가 보이므로 이 후보는 맞지 않습니다.",
+      "인바운드 NACL이 443을 막았다면 SYN이 서버에 도착하지 않아 SYN도 찍히지 않습니다. SYN과 SYN-ACK가 모두 보이므로 인바운드 경로는 통과한 상태입니다."
     ]
   },
   "relatedViews": [

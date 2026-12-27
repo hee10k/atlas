@@ -47,9 +47,10 @@
             "tone": "teal",
             "summary": "컨테이너 내부의 프로세스 번호를 1번부터 새로 시작하고, 다른 컨테이너나 호스트의 프로세스를 볼 수 없게 가립니다.",
             "analogy": "부서별 사내 내선 번호입니다. 옆 부서에도 101번이 있지만 내 부서 안에서 101번을 누르면 우리 팀장에게 연결됩니다.",
-            "detail": "PID namespace는 계층 구조입니다. 자식 namespace 안의 프로세스는 부모(호스트) namespace에도 별도의 PID를 하나 더 가지므로 호스트에서 진단·시그널 전송이 가능합니다.",
-            "example": "grep NSpid /proc/18420/status 출력이 '18420 1'이라면 호스트 PID는 18420, 컨테이너 내부 PID는 1임을 뜻합니다.",
-            "pitfall": "디버깅용 사이드카 컨테이너가 메인 컨테이너를 프로파일링하려면 쿠버네티스의 shareProcessNamespace로 같은 PID namespace를 공유해야 합니다."
+            "detail": "PID namespace는 중첩 구조입니다. 자식 namespace 안의 프로세스는 부모(호스트) namespace에도 별도의 PID를 하나 더 가지므로 호스트에서 진단·시그널 전송이 가능합니다. PID namespace의 init(내부 PID 1)이 종료되면 커널은 같은 namespace의 나머지 프로세스를 SIGKILL로 모두 끝냅니다.",
+            "example": "grep NSpid /proc/18420/status 출력이 '18420 1'이라면 호스트 PID는 18420, 컨테이너 내부 PID는 1임을 뜻합니다. NSpid는 procfs를 읽는 쪽 namespace부터 안쪽 순서로 한 줄에 적힙니다.",
+            "pitfall": "디버깅용 사이드카 컨테이너가 메인 컨테이너를 프로파일링하려면 쿠버네티스의 shareProcessNamespace로 같은 PID namespace를 공유해야 합니다.",
+            "deepNote": "proc_pid_status(5)는 NSpid를 '프로세스가 속한 각 PID namespace에서의 스레드 ID'로 정의하고, 가장 왼쪽 값을 procfs를 마운트한 프로세스의 namespace 기준으로 적습니다. 호스트에서 읽으면 첫 값이 호스트 PID이고, 컨테이너 안에서 자신의 /proc/1/status를 읽으면 값이 하나만 보입니다. pid_namespaces(7)에 따르면 같은 namespace 멤버가 init에 보낼 수 있는 신호는 init이 핸들러를 설치한 신호로 제한되지만, 부모 namespace에서 보내는 SIGKILL과 SIGSTOP은 예외입니다."
           },
           {
             "id": "ct_net_ns",
@@ -115,9 +116,10 @@
             "tone": "rose",
             "summary": "memory.high에서 먼저 회수·감속을 유도하고, memory.max에 닿으면 호스트가 아닌 해당 컨테이너만 OOM Kill합니다.",
             "analogy": "1차 과속 경고등(memory.high)이 켜진 뒤에도 속도를 안 줄이면 해당 차량 시동만 끄는 안전 차단기(memory.max)입니다.",
-            "detail": "메모리 사용량에는 익명 힙, 스레드 스택, tmpfs, 컨테이너가 생성한 페이지 캐시와 커널 슬랩 일부가 포함됩니다. 한도 초과 시 먼저 클린 페이지 캐시를 회수한 뒤 불가능할 때만 OOM을 발동합니다.",
-            "example": "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.stat 로 anon·file 캐시 비중을 점검합니다.",
-            "pitfall": "쿠버네티스 Pod가 ExitCode 137(OOMKilled)로 재시작했는데 호스트 dmesg를 안 보고 앱 버그만 뒤지면 memory.max 부족 원인을 놓치기 쉽습니다."
+            "detail": "메모리 사용량에는 익명 힙, 스레드 스택, tmpfs, 컨테이너가 생성한 페이지 캐시와 커널 슬랩 일부가 포함됩니다. 한도에 닿으면 먼저 해당 cgroup 안에서만 페이지를 회수하고, 그래도 줄지 않으면 OOM 킬러가 같은 cgroup에 속한 프로세스 중에서만 희생자를 고릅니다.",
+            "example": "cat /sys/fs/cgroup/.../memory.current /sys/fs/cgroup/.../memory.max /sys/fs/cgroup/.../memory.events 로 현재 사용량, 상한, OOM 이력을 점검합니다.",
+            "pitfall": "쿠버네티스 Pod가 ExitCode 137(OOMKilled)로 재시작했는데 호스트 dmesg를 안 보고 앱 버그만 뒤지면 memory.max 부족 원인을 놓치기 쉽습니다.",
+            "deepNote": "cgroup v2 문서는 memory.max를 '사용량이 상한에 닿고 줄일 수 없으면 그 cgroup 안에서 OOM 킬러가 호출된다'는 하한으로 정의합니다. Linux 6.12의 try_charge는 상한을 넘으면 MEMCG_MAX 이벤트를 세고 try_to_free_mem_cgroup_pages로 회수를 시도한 뒤, mem_cgroup_oom을 호출합니다. out_of_memory는 oc.memcg가 지정되면 select_bad_process에서 mem_cgroup_scan_tasks로 그 cgroup의 태스크만 훑습니다. 반대로 memory.high는 회수 압력과 지연만 주며 OOM 킬러를 부르지 않습니다."
           },
           {
             "id": "ct_cg_io",
@@ -139,9 +141,23 @@
             "tone": "violet",
             "summary": "BPF 필터로 호스트 커널을 위협하는 시스템 콜을 차단하고, root 특권을 세부 Capability로 쪼개 최소 권한만 부여합니다.",
             "analogy": "사무실 열쇠는 주지만 건물 변전실·옥상 출입 키는 회수하고(Capabilities), 위험 장비 반입을 입구에서 막는 것(seccomp)입니다.",
-            "detail": "컨테이너는 호스트 커널을 공유하므로 커널 공격 면적(Attack Surface)을 줄이는 것이 보안의 핵심입니다. AppArmor·SELinux MAC 정책까지 더해 다층 방어를 이룹니다.",
-            "example": "grep -E 'Seccomp|CapEff|CapBnd' /proc/18420/status 로 보안 필터 적용 상태를 확인합니다.",
-            "pitfall": "네트워크 패킷 덤프나 시간 동기화 때문에 --privileged를 통째로 열기보다 CAP_NET_RAW 같은 단일 Capability만 최소 추가해야 안전합니다."
+            "detail": "컨테이너는 호스트 커널을 공유하므로 커널 공격 면적(Attack Surface)을 줄이는 것이 보안의 핵심입니다. Seccomp 필터는 시스템 콜 번호와 인자를 BPF 프로그램으로 검사해 허용되지 않은 호출을 EPERM 등으로 거부합니다. Capabilities는 root 한 사람의 특권을 쪼개 놓은 비트 집합이며, CapBnd(경계 집합)에 없는 비트는 exec 이후에도 되살릴 수 없습니다. AppArmor·SELinux MAC 정책까지 더해 다층 방어를 이룹니다.",
+            "example": "grep -E 'Seccomp|Seccomp_filters|CapEff|CapBnd' /proc/18420/status 로 보안 필터 적용 상태를 확인합니다.",
+            "pitfall": "네트워크 패킷 덤프나 시간 동기화 때문에 --privileged를 통째로 열기보다 CAP_NET_RAW 같은 단일 Capability만 최소 추가해야 안전합니다.",
+            "deepNote": "proc_pid_status(5)에 따르면 Seccomp 값은 0이면 비활성, 1이면 SECCOMP_MODE_STRICT, 2이면 SECCOMP_MODE_FILTER입니다. 컨테이너 런타임의 기본 프로파일은 2입니다. CapEff는 16진수 비트마스크이므로 그대로 읽기는 어렵고, capsh --decode=<CapEff>로 비트 이름을 풀어야 합니다. CapBnd는 경계 집합으로, 실행 파일에 setuid·file capability가 붙어 있어도 이 집합 밖의 비트는 획득할 수 없습니다."
+          },
+          {
+            "id": "ct_cgroup_path",
+            "label": "cgroup v2 경로와 memory.events",
+            "badge": "자원 상한 기록",
+            "sublabel": "0::/path · low/high/max/oom_kill",
+            "tone": "amber",
+            "summary": "호스트 /proc/<PID>/cgroup 한 줄이 이 프로세스가 어느 cgroup v2 트리에 속하는지 알려 주고, 그 디렉터리의 memory.events는 컨테이너가 상한에 부딪힌 횟수를 누적합니다.",
+            "analogy": "입주자 명부의 호수(경로)를 알면 그 세대의 계량기 기록(memory.events)을 바로 찾아볼 수 있는 구조입니다.",
+            "detail": "cgroup v2의 경로는 '0::'로 시작합니다. 첫 숫자는 v2의 단일 계층을 뜻하며, 콜론 뒤에는 컨트롤러 목록 대신 빈 칸이 옵니다. 경로를 알면 /sys/fs/cgroup 뒤에 이어 붙여 memory.current, memory.max, memory.events를 읽을 수 있습니다.",
+            "example": "cat /proc/18420/cgroup 의 '0::/kubepods.slice/.../cri-containerd-9f1a.scope'에서 경로를 떼어 /sys/fs/cgroup 뒤에 붙이면 해당 컨테이너의 memory.events를 읽습니다.",
+            "pitfall": "컨테이너 안에서 cat /proc/self/cgroup을 실행하면 cgroup namespace 때문에 경로가 '/'로만 보여 호스트의 실제 경로를 알 수 없습니다.",
+            "deepNote": "cgroup v2 문서는 '/proc/$PID/cgroup'의 v2 항목이 항상 '0::$PATH' 형식이라고 규정합니다. cgroup_namespaces(7)에 따르면 cgroup namespace 안의 프로세스는 자기 namespace의 루트를 기준으로 상대 경로를 봅니다. 그래서 컨테이너 내부에서는 같은 파일이 '0::/'로만 보입니다. memory.events의 모든 필드는 자식 cgroup까지 합산한 계층 값이며, 해당 cgroup만 보려면 memory.events.local을 읽어야 합니다."
           }
         ]
       },
@@ -162,12 +178,14 @@
             "analogy": "수십 개 매장이 입점한 대형 백화점의 공용 중앙 전력·냉난방 시스템입니다. 입점 속도와 효율은 압도적이지만 중앙 설비에 장애가 나면 전 매장이 영향을 받습니다.",
             "detail": "KVM 가상 머신은 게스트마다 독립된 커널과 가상 하드웨어를 두어 강한 격리를 제공하는 반면, 컨테이너는 Namespace + cgroup v2로 호스트 커널을 안전하게 분할 사용합니다. 멀티테넌트 고위험 코드는 Firecracker/gVisor/Kata 같은 마이크로VM 격리를 추가로 검토합니다.",
             "example": "호스트와 모든 컨테이너에서 uname -r 을 실행하면 100% 같은 커널 릴리스 버전이 나옵니다.",
-            "pitfall": "컨테이너 이미지에 최신 Ubuntu 24.04를 넣어도 실제 시스템 콜을 처리하는 것은 호스트의 Linux 커널이므로, 호스트 커널이 너무 오래되면 io_uring·cgroup v2 같은 신기능이 동작하지 않습니다."
+            "pitfall": "컨테이너 이미지에 최신 Ubuntu 24.04를 넣어도 실제 시스템 콜을 처리하는 것은 호스트의 Linux 커널이므로, 호스트 커널이 너무 오래되면 io_uring·cgroup v2 같은 신기능이 동작하지 않습니다.",
+            "deepNote": "컨테이너 격리는 모두 같은 커널 안에서 task_struct의 nsproxy, cgroups, cred, seccomp 필드를 참조하며 이뤄집니다. 그래서 커널 패닉이나 커널 권한 상승 취약점 하나가 컨테이너 전체에 영향을 줍니다. namespace로 시야를 가리고 cgroup으로 양을 제한해도 시스템 콜 자체는 호스트 커널이 처리한다는 점이 seccomp와 Capabilities가 필요한 이유입니다."
           }
         ]
       }
     ]
   },
+  "deepNote": "컨테이너를 이루는 네 장치는 서로 다른 질문에 답합니다. Namespace는 프로세스가 무엇을 보는지, cgroup v2는 얼마나 쓸 수 있는지, seccomp와 Capabilities는 어떤 시스템 콜과 특권을 쓸 수 있는지를 정합니다. 이 넷은 모두 같은 커널이 task_struct를 참조하며 적용하므로, 하이퍼바이저나 게스트 커널 같은 별도 계층이 끼어들지 않습니다. cgroup v2 문서는 모든 컨트롤러 동작이 계층적이며 하위 cgroup의 제한은 상위를 느슨하게 만들 수 없다고 규정합니다. 그래서 노드 전체의 상한과 컨테이너의 상한이 겹칠 때는 둘 중 더 작은 쪽이 실질 상한이 됩니다.",
   "relatedViews": [
     {
       "mapId": "DYN-06",
@@ -189,34 +207,35 @@
     {
       "id": "os-anat-02-inspect",
       "label": "호스트에서 컨테이너 격리 계층 해부",
-      "summary": "단일 호스트 PID 18420을 /proc에서 들여다보면 NSpid(PID NS), cgroup 경로, Seccomp/CapEff 보안 필터가 그대로 드러납니다.",
+      "summary": "단일 호스트 PID 18420을 /proc에서 들여다보면 NSpid(PID NS), cgroup 경로, Seccomp/CapEff 보안 필터가 그대로 드러납니다. (재현용 출력)",
       "statusStrip": "상태: 정상 · NSpid 18420->1 · Seccomp=2 · cgroup v2 활성",
-      "highlightNodes": [
-        "ct_app",
-        "ct_pid_ns",
-        "ct_cg_cpu",
-        "ct_seccomp",
-        "ct_host_kern"
-      ],
-      "terminal": "$ grep -E 'NSpid|Seccomp|CapEff' /proc/18420/status\nNSpid:\t18420\t1\nSeccomp:\t2\nCapEff:\t00000000a80425fb\n$ cat /proc/18420/cgroup\n0::/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope",
-      "nextCheck": "컨테이너 내부에서 cpu.max 스로틀이나 memory.max OOM이 발생하면 cgroup 통계를 우선 확인합니다."
-    },
+        "highlightNodes": [
+          "ct_app",
+          "ct_pid_ns",
+          "ct_seccomp",
+          "ct_cgroup_path",
+          "ct_host_kern"
+        ],
+        "terminal": "$ grep -E 'NSpid|Seccomp|CapEff' /proc/18420/status\nNSpid:\t18420\t1\nSeccomp:\t2\nCapEff:\t00000000a80425fb\n$ cat /proc/18420/cgroup\n0::/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ readlink /proc/18420/ns/pid\npid:[4026532412]\n$ cat /sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope/memory.events\nlow 0\nhigh 84\nmax 12\noom 0\noom_kill 0\noom_group_kill 0",
+        "nextCheck": "컨테이너 내부에서 cat /proc/self/cgroup 을 실행하면 경로가 '0::/'로만 보이는지 확인해 보세요. cgroup namespace가 호스트 경로를 가리는 모습입니다."
+      },
     {
       "id": "os-anat-02-memmax",
       "label": "memory.max 초과 컨테이너 OOM",
-      "summary": "컨테이너의 memory.max 제한에 도달해 호스트는 정상인데 해당 컨테이너만 OOM Kill(ExitCode 137)을 맞습니다.",
+      "summary": "컨테이너의 memory.max 제한에 도달해 호스트는 정상인데 해당 컨테이너만 OOM Kill(ExitCode 137)을 맞습니다. 커널 로그의 constraint=CONSTRAINT_MEMCG가 이 경로의 표식입니다. (재현용 출력)",
       "statusStrip": "상태: 컨테이너 OOM · memory.max 도달 · 호스트 커널 정상",
-      "highlightNodes": [
-        "ct_app",
-        "ct_host_kern"
-      ],
-      "faultNodes": [
-        "ct_cg_mem"
-      ],
-      "faultBadges": {
-        "ct_cg_mem": "OOM 137"
-      },
-      "terminal": "$ cat /sys/fs/cgroup/.../memory.events\nhigh 84\nmax 12\noom 1\noom_kill 1\n$ free -h   # 호스트 전체는 여전히 여유로움\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
+        "highlightNodes": [
+          "ct_app",
+          "ct_cgroup_path",
+          "ct_host_kern"
+        ],
+        "faultNodes": [
+          "ct_cg_mem"
+        ],
+        "faultBadges": {
+          "ct_cg_mem": "OOM 137"
+        },
+        "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.max\n536870912\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 12\noom 1\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'memory: usage|oom-kill|Memory cgroup out' | tail -n 3\n[Sat Dec 26 15:04:11 2026] memory: usage 524288kB, limit 524288kB, failcnt 12\n[Sat Dec 26 15:04:11 2026] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0\n[Sat Dec 26 15:04:11 2026] Memory cgroup out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n$ free -h   # 호스트 전체는 여전히 여유로움 (재현용 출력)\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
       "diff": [
         {
           "field": "컨테이너 종료 코드",
@@ -229,25 +248,81 @@
           "before": "정상",
           "after": "정상 (available 11.4Gi)",
           "changed": false
+        },
+        {
+          "field": "memory.events oom_kill",
+          "before": "0",
+          "after": "1",
+          "changed": true
+        },
+        {
+          "field": "커널 로그 constraint",
+          "before": "없음",
+          "after": "CONSTRAINT_MEMCG",
+          "changed": true
         }
       ],
-      "nextCheck": "종합 장애 진단 시퀀스를 참고해 호스트와 컨테이너 지표를 함께 추적합니다."
+      "nextCheck": "같은 증상(137)이 나오는데 dmesg에 constraint=CONSTRAINT_NONE이 찍혀 있다면 컨테이너 상한이 아니라 호스트 전체 메모리 고갈입니다. free -h의 available과 /proc/pressure/memory를 함께 보세요."
+    },
+    {
+      "id": "os-anat-02-hostoom",
+      "label": "호스트 전체 OOM과 컨테이너 OOM 구분",
+      "summary": "같은 ExitCode 137이라도 커널 로그의 constraint 값으로 컨테이너 상한 초과인지 호스트 전체 고갈인지 가를 수 있습니다. 이 사례는 재현용 출력입니다.",
+      "statusStrip": "상태: 호스트 OOM · constraint=CONSTRAINT_NONE · 다른 컨테이너도 피해",
+      "highlightNodes": [
+        "ct_host_kern",
+        "ct_app"
+      ],
+      "faultNodes": [
+        "ct_cg_mem"
+      ],
+      "faultBadges": {
+        "ct_cg_mem": "한도 아님"
+      },
+      "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'oom-kill|Out of memory' | tail -n 2\n[Sat Dec 26 16:20:03 2026] Out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n[Sat Dec 26 16:20:03 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0\n$ free -h   # 호스트 전체가 고갈된 상태 (재현용 출력)\nMem:   16Gi  15.6Gi   120Mi    4Mi   280Mi   240Mi",
+      "diff": [
+        {
+          "field": "컨테이너 종료 코드",
+          "before": "Running",
+          "after": "137 (SIGKILL by system OOM)",
+          "changed": true
+        },
+        {
+          "field": "컨테이너 memory.events max",
+          "before": "0",
+          "after": "0",
+          "changed": false
+        },
+        {
+          "field": "커널 로그 constraint",
+          "before": "없음",
+          "after": "CONSTRAINT_NONE",
+          "changed": true
+        },
+        {
+          "field": "호스트 상태",
+          "before": "정상 (available 11.4Gi)",
+          "after": "고갈 (available 240Mi)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "constraint=CONSTRAINT_NONE이면 호스트의 available이 바닥난 상태이므로 컨테이너 memory.max를 올리는 것만으로는 재발을 막을 수 없습니다. 노드 전체 메모리 사용량과 다른 컨테이너의 OOM 이력을 함께 확인해 보세요."
     }
   ],
   "quiz": {
-    "question": "Linux 컨테이너와 KVM 가상 머신(VM)의 아키텍처상 가장 결정적인 차이는 무엇인가요?",
+    "question": "컨테이너 안의 앱이 ExitCode 137로 종료됐습니다. 호스트에서 다음 출력을 보았을 때 원인을 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)\n\n$ free -h\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi\n$ dmesg -T | grep oom-kill\noom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0",
     "choices": [
-      "컨테이너는 별도 게스트 커널을 부팅하고, KVM VM은 단일 호스트 커널을 직접 공유한다",
-      "컨테이너는 CPU·메모리 상한을 걸 수 없고, 오직 KVM VM만 cgroup으로 제한한다",
-      "컨테이너는 하이퍼바이저가 필요하지만 호스트 task_struct로는 아예 존재하지 않는다",
-      "컨테이너는 호스트 커널을 공유·격리하고, KVM VM은 독립 게스트 커널을 실행한다"
+      "호스트 전체 메모리가 고갈되어 OOM 킬러가 노드의 모든 프로세스 중에서 희생자를 고른 것이다",
+      "해당 컨테이너가 속한 cgroup의 memory.max에 도달해 그 cgroup 안에서만 희생자가 선정된 것이다",
+      "앱이 SIGTERM을 무시해서 런타임이 10초 뒤 강제 종료한 것이므로 커널 OOM 로그와는 무관하다",
+      "호스트의 swap이 모자라 컨테이너가 디스크로 스왑아웃되다 죽은 것이다"
     ],
-    "answer": 3,
+    "answer": 1,
     "choiceExplanations": [
-      "설명이 반대로 되어 있습니다. 별도 게스트 커널을 부팅하는 쪽은 KVM VM이고, 호스트 커널을 공유하는 쪽은 컨테이너입니다.",
-      "컨테이너도 cgroup v2의 cpu.max, memory.max, io.max 제어기로 자원을 정밀하게 제한할 수 있습니다.",
-      "컨테이너는 하이퍼바이저 없이 호스트 커널 위에서 실행되는 일반 task_struct 프로세스입니다.",
-      "컨테이너는 호스트 Linux 커널을 공유한 채 Namespace와 cgroup v2로 격리하고, KVM VM은 하드웨어 가상화 위에서 독립 게스트 커널을 띄웁니다."
+      "free -h의 available이 11.4Gi로 넉넉하고 로그의 constraint가 CONSTRAINT_MEMCG이므로 호스트 전체 고갈이 아닙니다. 호스트 OOM이라면 CONSTRAINT_NONE으로 찍힙니다.",
+      "constraint=CONSTRAINT_MEMCG는 OOM 킬러의 검색 범위가 특정 memory cgroup으로 제한됐다는 뜻입니다. 호스트에 여유가 있어도 그 cgroup의 memory.max를 넘으면 이 경로로 종료됩니다.",
+      "SIGTERM 무시로 인한 강제 종료는 커널 OOM 킬러 로그를 남기지 않습니다. oom-kill 로그가 있으므로 커널이 종료시킨 경우입니다.",
+      "cgroup v2의 스왑 제한은 memory.swap.max로 따로 관리되며, 로그에 스왑 관련 제약(CONSTRAINT_MEMCG는 메모리 cgroup 제약)이 표시됐습니다. 스왑 고갈은 이 로그의 원인이 아닙니다."
     ]
   }
 }

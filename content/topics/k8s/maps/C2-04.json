@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "Pod의 실행 구조",
   "order": 5,
-  "summary": "Pod은 Pause 컨테이너가 떠받치는 샌드박스 안에서 앱·사이드카·초기화 컨테이너가 함께 실행되는 구조입니다. 컨테이너들은 네임스페이스와 볼륨을 공유합니다.",
+  "summary": "Pod은 Pause 컨테이너가 떠받치는 샌드박스 안에서 Init·사이드카·앱 컨테이너가 정해진 순서로 실행되는 구조입니다. 컨테이너들은 네임스페이스와 볼륨을 공유합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -72,6 +72,14 @@
     "edges": [
       {
         "from": "kubelet",
+        "to": "wk_init"
+      },
+      {
+        "from": "kubelet",
+        "to": "st_vol"
+      },
+      {
+        "from": "kubelet",
         "to": "wk_manifest"
       },
       {
@@ -121,6 +129,18 @@
       {
         "from": "cri",
         "to": "wk_init"
+      },
+      {
+        "from": "wk_init",
+        "to": "wk_sidecar"
+      },
+      {
+        "from": "st_vol",
+        "to": "wk_init"
+      },
+      {
+        "from": "wk_sidecar",
+        "to": "wk_app"
       }
     ]
   },
@@ -129,7 +149,7 @@
     {
       "id": "c2-04-normal",
       "label": "정상 기동",
-      "summary": "Pause 컨테이너가 공유 네임스페이스를 붙잡고 초기화 컨테이너 종료 뒤 앱과 사이드카가 같은 IP로 기동합니다.",
+      "summary": "Pause 컨테이너가 공유 네임스페이스를 붙잡고 Init이 끝난 뒤 앱과 사이드카가 같은 IP로 기동합니다. 네이티브 사이드카는 Init 목록에 먼저 들어 있어 앱보다 먼저 떠 있습니다.",
       "statusStrip": "상태: 정상 · Init 완료 · 앱·사이드카 2/2 Ready",
       "highlightNodes": [
         "kubelet",
@@ -148,27 +168,31 @@
         "wk_pause--wk_netns",
         "wk_pause--wk_app",
         "wk_pause--wk_sidecar",
+        "wk_init--wk_sidecar",
         "wk_init--wk_app",
         "wk_app--wk_sidecar",
         "st_vol--wk_app"
       ],
       "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   0          5m",
-      "nextCheck": "앱 컨테이너가 localhost로 사이드카와 통신하는 구조를 확인합니다."
+      "nextCheck": "재현용 출력입니다. kubectl get pod api-1 -o jsonpath='{.status.initContainerStatuses[*].name}'로 사이드카가 initContainers에 들어 있는지 확인합니다."
     },
     {
       "id": "c2-04-init-fail",
       "label": "Init 대기",
-      "summary": "초기화 컨테이너가 성공적으로 끝나지 않으면 앱 컨테이너는 시작되지 않고 Init:0/1에 머뭅니다.",
-      "statusStrip": "상태: 대기 · Init:CrashLoopBackOff",
+      "summary": "초기화 컨테이너가 성공적으로 끝나지 않으면 kubelet이 같은 Init을 다시 실행하고, 앱 컨테이너는 시작되지 않은 채 Init:CrashLoopBackOff에 머뭅니다. 볼륨은 이미 마운트되어 있고 Pause도 살아 있습니다.",
+      "statusStrip": "상태: 대기 · Pending · Init:CrashLoopBackOff",
       "highlightNodes": [
         "kubelet",
         "cri",
-        "wk_pause"
+        "wk_pause",
+        "st_vol"
       ],
       "highlightEdges": [
         "kubelet--cri",
         "cri--wk_pause",
-        "cri--wk_init"
+        "cri--wk_init",
+        "kubelet--wk_init",
+        "st_vol--wk_init"
       ],
       "faultNodes": [
         "wk_init"
@@ -176,40 +200,241 @@
       "faultBadges": {
         "wk_init": "Init 실패"
       },
-      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS                  RESTARTS   AGE\napi-1   0/2     Init:CrashLoopBackOff   3          2m",
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS                  RESTARTS   AGE\napi-1   0/2     Init:CrashLoopBackOff   3          2m\n\n$ kubectl describe pod api-1 | grep -A2 'init-config'\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1",
       "diff": [
         {
           "field": "Init 상태",
           "before": "Completed",
-          "after": "CrashLoopBackOff",
+          "after": "CrashLoopBackOff (Exit Code: 1)",
           "changed": true
         },
         {
           "field": "앱 컨테이너",
           "before": "Running",
-          "after": "PodInitializing",
+          "after": "Waiting / PodInitializing",
           "changed": true
+        },
+        {
+          "field": "볼륨",
+          "before": "마운트됨",
+          "after": "마운트됨",
+          "changed": false
+        },
+        {
+          "field": "Pause 컨테이너",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
         }
       ],
-      "nextCheck": "kubectl logs api-1 -c init-config로 선행 작업 실패 원인을 확인합니다."
+      "nextCheck": "kubectl logs api-1 -c init-config로 선행 작업 실패 원인을 확인합니다. Exit Code가 1이면 스크립트가 스스로 실패를 알린 것이므로 로그를 먼저 봅니다."
+    },
+    {
+      "id": "c2-04-app-crash",
+      "label": "앱 크래시",
+      "summary": "Init은 모두 끝났고 볼륨도 마운트되었지만 앱 컨테이너가 시작 직후 죽어 CrashLoopBackOff에 빠졌습니다. STATUS 열에 Init: 접두어가 없고 RESTARTS는 앱 컨테이너의 재시작 횟수입니다.",
+      "statusStrip": "상태: 장애 · Running 1/2 · 앱 CrashLoopBackOff · Init Completed",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_pause",
+        "wk_init",
+        "wk_sidecar",
+        "st_vol"
+      ],
+      "highlightEdges": [
+        "cri--wk_pause",
+        "cri--wk_init",
+        "wk_init--wk_app",
+        "wk_pause--wk_sidecar",
+        "st_vol--wk_app"
+      ],
+      "faultNodes": [
+        "wk_app"
+      ],
+      "faultBadges": {
+        "wk_app": "CrashLoopBackOff"
+      },
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS             RESTARTS   AGE\napi-1   1/2     CrashLoopBackOff   4          3m\n\n$ kubectl get pod api-1 -o jsonpath='{.status.initContainerStatuses[*].state.terminated.reason}{\"\\n\"}'\nCompleted",
+      "diff": [
+        {
+          "field": "STATUS",
+          "before": "Running 2/2",
+          "after": "CrashLoopBackOff 1/2",
+          "changed": true
+        },
+        {
+          "field": "Init 컨테이너",
+          "before": "Completed",
+          "after": "Completed",
+          "changed": false
+        },
+        {
+          "field": "앱 컨테이너",
+          "before": "Running",
+          "after": "CrashLoopBackOff",
+          "changed": true
+        },
+        {
+          "field": "사이드카·Pause",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
+        }
+      ],
+      "nextCheck": "kubectl logs api-1 -c app --previous로 죽기 직전 로그를 확인합니다. 사이드카와 Pause는 계속 살아 있으므로 Pod IP도 그대로입니다."
+    },
+    {
+      "id": "c2-04-volume-mount",
+      "label": "볼륨 마운트 실패",
+      "summary": "Init이나 앱이 실패한 것이 아니라 컨테이너가 시작되기 전에 kubelet이 볼륨 마운트에서 멈췄습니다. RESTARTS는 0이고 컨테이너 로그는 비어 있으며, 원인은 FailedMount 이벤트에만 남습니다.",
+      "statusStrip": "상태: 대기 · ContainerCreating · FailedMount",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_pause",
+        "pod"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_pause",
+        "kubelet--pod",
+        "kubelet--st_vol",
+        "pod--st_vol"
+      ],
+      "faultNodes": [
+        "st_vol"
+      ],
+      "faultBadges": {
+        "st_vol": "마운트 실패"
+      },
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS              RESTARTS   AGE\napi-1   0/2     ContainerCreating   0          40s\n\n$ kubectl describe pod api-1 | grep FailedMount\n  Warning  FailedMount  kubelet  Unable to attach or mount volumes: unmounted volumes=[data], failed to process volumes=[]: rpc error: code = Unknown desc = volume not found",
+      "diff": [
+        {
+          "field": "STATUS",
+          "before": "Running 2/2",
+          "after": "ContainerCreating 0/2",
+          "changed": true
+        },
+        {
+          "field": "Init·앱 상태",
+          "before": "Completed / Running",
+          "after": "Waiting (PodInitializing)",
+          "changed": true
+        },
+        {
+          "field": "이벤트",
+          "before": "없음",
+          "after": "FailedMount",
+          "changed": true
+        },
+        {
+          "field": "RESTARTS",
+          "before": "0",
+          "after": "0",
+          "changed": false
+        }
+      ],
+      "nextCheck": "kubectl describe pod api-1의 Events에서 FailedMount 메시지를 읽고 PVC와 스토리지 백엔드를 확인합니다. 컨테이너가 한 번도 시작되지 않았으므로 kubectl logs는 아무것도 보여 주지 않습니다."
+    },
+    {
+      "id": "c2-04-sidecar-order",
+      "label": "네이티브 사이드카 순서",
+      "summary": "네이티브 사이드카는 initContainers에 restartPolicy: Always로 들어 있어 started 상태가 참이 된 뒤에야 다음 Init이 실행됩니다. 종료 때는 앱이 모두 멈춘 뒤 역순으로 내려갑니다.",
+      "statusStrip": "상태: 정상 · 사이드카 started · Init 1/1 · 앱 1/1 Ready",
+      "highlightNodes": [
+        "cri",
+        "wk_pause",
+        "wk_netns",
+        "wk_init",
+        "wk_sidecar",
+        "wk_app",
+        "st_vol"
+      ],
+      "highlightEdges": [
+        "cri--wk_init",
+        "wk_init--wk_sidecar",
+        "wk_pause--wk_netns",
+        "wk_pause--wk_sidecar",
+        "wk_sidecar--wk_app",
+        "wk_init--wk_app",
+        "st_vol--wk_app"
+      ],
+      "terminal": "재현용 출력입니다.\n$ kubectl get pod api-1 -o jsonpath='{range .status.initContainerStatuses[*]}{.name}={.started}/{.ready} {end}{\"\\n\"}'\nlog-shipper=True/True init-config=Completed\n\n$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   0          1m",
+      "nextCheck": "kubectl get pod api-1 -o yaml에서 사이드카가 initContainers에 restartPolicy: Always로 들어 있는지 확인합니다. 다음 Init이 아직 시작 전이라면 그 Init의 started가 False로 보입니다."
+    },
+    {
+      "id": "c2-04-recovered",
+      "label": "Init 수정 후 복구",
+      "summary": "실패하던 Init의 설정을 고치자 Init이 Completed로 끝나고 앱과 사이드카가 기동되었습니다. Pod을 지우지 않았으므로 IP는 그대로이고 RESTARTS에는 Init 재시도 횟수가 남아 있습니다.",
+      "statusStrip": "상태: 복구 · Init Completed · 앱·사이드카 2/2 Ready",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_pause",
+        "wk_netns",
+        "wk_init",
+        "wk_app",
+        "wk_sidecar",
+        "st_vol"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_pause",
+        "kubelet--wk_init",
+        "cri--wk_init",
+        "wk_init--wk_app",
+        "wk_pause--wk_netns",
+        "wk_pause--wk_app",
+        "wk_pause--wk_sidecar",
+        "st_vol--wk_app"
+      ],
+      "terminal": "재현용 출력입니다.\n$ kubectl get pod api-1 -o jsonpath='{.status.podIP}{\"\\n\"}'\n10.244.1.18\n\n$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   3          6m",
+      "diff": [
+        {
+          "field": "Init 상태",
+          "before": "CrashLoopBackOff",
+          "after": "Completed",
+          "changed": true
+        },
+        {
+          "field": "STATUS",
+          "before": "Init:CrashLoopBackOff",
+          "after": "Running",
+          "changed": true
+        },
+        {
+          "field": "READY",
+          "before": "0/2",
+          "after": "2/2",
+          "changed": true
+        },
+        {
+          "field": "Pod IP",
+          "before": "10.244.1.18",
+          "after": "10.244.1.18",
+          "changed": false
+        }
+      ],
+      "nextCheck": "Init 재시도 횟수는 RESTARTS에 합산되어 그대로 남으므로 0이 아니어도 복구된 것입니다. kubectl logs api-1 -c init-config에서 재시도 로그 위로 새 로그가 쌓였는지 확인합니다."
     }
   ],
   "analogy": "대표 주소와 공용 게시판을 지키는 상주 관리인 아래, 오픈 준비반과 주연, 전담 스태프가 한 사무실에서 협업하는 구조와 같습니다.",
-  "detail": "Pod 안의 컨테이너들은 Pause 컨테이너가 붙잡고 있는 Network·IPC 네임스페이스를 공유해 같은 IP와 localhost를 씁니다. Init 컨테이너가 순서대로 완료(exit 0)된 뒤에 앱과 사이드카가 시작되며, 볼륨을 통해 파일을 주고받습니다.",
+  "detail": "Pod 안의 컨테이너들은 Pause 컨테이너가 붙잡고 있는 Network·IPC 네임스페이스를 공유해 같은 IP와 localhost를 씁니다. Init 컨테이너가 순서대로 완료(exit 0)된 뒤에 앱 컨테이너가 시작되며, initContainers에 restartPolicy: Always로 선언된 네이티브 사이드카는 앱보다 먼저 시작되고 앱이 멈춘 뒤 역순으로 종료됩니다. 볼륨은 Init과 앱이 파일을 주고받는 통로입니다.",
   "quiz": {
-    "question": "하나의 Pod 안에 앱 컨테이너(포트 8080)와 사이드카 컨테이너가 함께 실행 중입니다. 사이드카가 앱 컨테이너의 헬스 엔드포인트를 호출할 때 가장 적절한 주소와 주의점은 무엇인가요?",
+    "question": "kubectl get pod api-1의 STATUS가 아래와 같습니다. Init 컨테이너(init-config)와 앱 컨테이너(app), 네이티브 사이드카(log-shipper)가 있는 Pod에서 kubectl logs api-1 -c app --previous가 비어 있고 kubectl describe의 Events에 FailedMount가 반복됩니다. 어디를 먼저 봐야 할까요? (재현용 출력)\n\n  NAME    READY   STATUS              RESTARTS   AGE\n  api-1   0/2     ContainerCreating   0          40s",
     "choices": [
-      "Network 네임스페이스를 공유하므로 localhost:8080으로 호출하며, 같은 포트를 중복 사용하면 충돌한다.",
-      "반드시 Service의 ClusterIP를 거쳐야만 통신할 수 있으며, 두 컨테이너가 같은 포트를 열어도 무방하다.",
-      "Init 컨테이너가 내부 가상 브리지를 먼저 구성해 주어야만 두 컨테이너 사이의 localhost 통신이 열린다.",
-      "Pod 명세에 hostNetwork: true 옵션을 활성화하지 않으면 같은 Pod 안 컨테이너끼리 통신할 수 없다."
+      "앱 컨테이너가 크래시 중이므로 kubectl logs api-1 -c app --previous에서 마지막 로그를 읽는다.",
+      "볼륨 마운트 단계에서 멈춘 것이므로 Events의 FailedMount 메시지와 PVC를 확인한다.",
+      "Init 컨테이너가 실패 중이므로 kubectl logs api-1 -c init-config에서 선행 작업 오류를 찾는다.",
+      "사이드카가 먼저 내려가 앱이 시작되지 못한 것이므로 restartPolicy: Always를 제거한다."
     ],
-    "answer": 0,
+    "answer": 1,
     "choiceExplanations": [
-      "Pause 컨테이너가 Network 네임스페이스를 공유해 주므로 127.0.0.1:8080으로 직접 통신할 수 있고 포트 공간도 함께 씁니다.",
-      "같은 Pod 내부 통신은 Service를 거칠 필요가 없으며, 네트워크 공간을 공유하므로 동일 포트 번호를 중복 바인딩하면 충돌합니다.",
-      "공유 네트워크 공간은 Pause 샌드박스가 생성하며, Init 컨테이너는 앱 실행 전 초기화 작업만 수행합니다.",
-      "hostNetwork는 호스트의 네트워크를 쓸 때 사용하는 옵션이며, 같은 Pod 내부 통신에 필요한 설정이 아닙니다."
+      "크래시한 컨테이너는 RESTARTS가 늘어나고 STATUS가 CrashLoopBackOff로 표시됩니다. 로그가 비어 있다는 것은 앱이 실행되지 않았다는 뜻이지 크래시의 증거가 아닙니다.",
+      "STATUS가 ContainerCreating이고 RESTARTS가 0이면 컨테이너가 한 번도 시작되지 않은 것입니다. 이 단계에서 볼륨 준비가 끝나지 않으면 kubelet은 FailedMount 이벤트를 남기고 기다리므로 Events와 PVC부터 확인합니다.",
+      "Init이 실패하면 STATUS에 Init: 접두어가 붙은 CrashLoopBackOff 또는 Init:Error로 표시되고 RESTARTS가 늘어납니다. ContainerCreating과 RESTARTS 0은 Init이 실행되기 전 단계를 가리킵니다.",
+      "네이티브 사이드카는 앱보다 먼저 시작하고 종료 때는 앱이 멈춘 뒤에 내려갑니다. 시작 순서를 막는 원인이 아니며 restartPolicy를 지우면 순서 보장만 사라집니다."
     ]
   },
   "relatedViews": [

@@ -78,5 +78,37 @@
     "section": "cwnd, bytes_acked, retrans, snd_wnd",
     "productVersion": "iproute2 v6.12.0",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.nacl-basics",
+    "title": "Control subnet traffic with network access control lists",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+    "section": "Network ACL basics · Network ACL rules",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.nacl-ephemeral-ports",
+    "title": "Custom network ACLs for your VPC · Ephemeral ports",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/custom-network-acl.html",
+    "section": "Example inbound/outbound rules · Ephemeral ports",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.security-groups",
+    "title": "Control traffic to your AWS resources using security groups",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html",
+    "section": "Security group basics",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.nacl-examples",
+    "title": "Example: Control access to instances in a subnet",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/nacl-examples.html",
+    "section": "Network ACL rules · Security group rules",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-28"
   }
 ]
