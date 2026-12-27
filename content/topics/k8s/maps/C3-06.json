@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "컨테이너 런타임의 내부 구성",
   "order": 11,
-  "summary": "컨테이너 런타임은 이미지를 내려받아 저장하고, Pod 샌드박스를 만들고, OCI 런타임으로 컨테이너 프로세스를 띄운다. 격리와 자원 제한은 커널의 네임스페이스와 cgroup으로 적용된다.",
+  "summary": "컨테이너 런타임은 이미지를 내려받아 저장하고, Pod 샌드박스를 만들고, OCI 런타임으로 컨테이너 프로세스를 띄웁니다. 격리와 자원 제한은 커널의 네임스페이스와 cgroup으로 적용됩니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -107,14 +107,14 @@
       }
     ]
   },
-  "analogy": "자재 창고에서 부품을 꺼내 작업대를 깔고, 사무실 골조를 세운 뒤 안전 잠금장치를 걸어 실제 기계를 가동하는 과정과 같다.",
-  "detail": "kubelet은 구체적인 컨테이너 실행 방식을 몰라도 표준 CRI(gRPC)만 호출한다. containerd나 CRI-O 같은 고수준 런타임이 이미지 관리와 OverlayFS 스냅샷, 샌드박스를 조율하고 실제 리눅스 프로세스 생성과 커널 격리 적용은 OCI 런타임(runc)에 위임한다.",
+  "analogy": "자재 창고에서 부품을 꺼내 작업대를 깔고, 사무실 골조를 세운 뒤 안전 잠금장치를 걸어 실제 기계를 가동하는 과정과 같습니다.",
+  "detail": "kubelet은 구체적인 컨테이너 실행 방식을 몰라도 표준 CRI(gRPC)만 호출합니다. containerd나 CRI-O 같은 고수준 런타임이 이미지 관리와 OverlayFS 스냅샷, 샌드박스를 조율하고 실제 리눅스 프로세스 생성과 커널 격리 적용은 OCI 런타임(runc)에 위임합니다.",
   "question": "kubelet의 CRI 요청을 받은 containerd는 이미지 레이어, OverlayFS 스냅샷, Pause 샌드박스, runc를 어떤 순서로 조립하나요?",
   "evidence": [
     {
       "id": "c3-06-normal",
       "label": "CRI -> 스냅샷 -> runc 정상 실행",
-      "summary": "이미지 서비스가 레이어를 받고 스냅샷터가 OverlayFS 루트를 준비하면, 샌드박스(네임스페이스) 안에서 runc가 cgroup이 적용된 프로세스를 띄운다.",
+      "summary": "이미지 서비스가 레이어를 받고 스냅샷터가 OverlayFS 루트를 준비하면, 샌드박스(네임스페이스) 안에서 runc가 cgroup이 적용된 프로세스를 띄웁니다.",
       "statusStrip": "상태: 정상 · 이미지 캐시 적중 · OverlayFS 마운트 · runc 기동 완료",
       "highlightNodes": [
         "kubelet",
@@ -139,12 +139,12 @@
         "wk_task--wk_cgroup"
       ],
       "terminal": "$ crictl pods --name api-1\nPOD ID        CREATED        STATE   NAME    NAMESPACE\n9f2b1c4d8e1a  2 minutes ago  Ready   api-1   prod\n\n$ crictl ps --pod 9f2b1c4d8e1a\nCONTAINER     IMAGE         STATE     NAME\n4a8d2f1c9b0e  api:1.5.0     Running   app",
-      "nextCheck": "cgroup 노드의 포털(os:C3-06)로 이동해 Linux 커널의 Namespace·cgroup v2·OverlayFS 내부 구조를 확인한다."
+      "nextCheck": "Linux 커널의 Namespace·cgroup v2·OverlayFS가 컨테이너 격리를 구현하는 내부 구조를 확인합니다."
     },
     {
       "id": "c3-06-runc-fail",
       "label": "runc 컨테이너 실행 명령 오류",
-      "summary": "이미지 Pull과 OverlayFS 스냅샷 준비는 끝났지만 존재하지 않는 실행 바이너리나 권한 문제로 runc 컨테이너 생성이 실패하면 CreateContainerError가 발생한다.",
+      "summary": "이미지 Pull과 OverlayFS 스냅샷 준비는 끝났지만 존재하지 않는 실행 바이너리나 권한 문제로 runc 컨테이너 생성이 실패하면 CreateContainerError가 발생합니다.",
       "statusStrip": "상태: 장애 · CreateContainerError · runc exec 파일 없음",
       "highlightNodes": [
         "kubelet",
@@ -181,11 +181,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "Pod spec의 command·args 경로와 컨테이너 이미지 내부 ENTRYPOINT·실행 권한(+x)을 대조한다."
+      "nextCheck": "Pod spec의 command·args 경로와 컨테이너 이미지 내부 ENTRYPOINT·실행 권한(+x)을 대조합니다."
     }
   ],
   "quiz": {
-    "question": "워커 노드에서 kubelet이 containerd와 통신해 Pod 샌드박스와 컨테이너를 제어할 때 사용하는 표준 인터페이스와, 실제 리눅스 프로세스·네임스페이스 생성을 맡는 저수준 OCI 런타임 조합은 무엇인가?",
+    "question": "워커 노드에서 kubelet이 containerd와 통신해 Pod 샌드박스와 컨테이너를 제어할 때 사용하는 표준 인터페이스와, 실제 리눅스 프로세스·네임스페이스 생성을 맡는 저수준 OCI 런타임 조합은 무엇인가요?",
     "choices": [
       "CNI (네트워크 플러그인) / kube-proxy",
       "CSI (스토리지 플러그인) / external-attacher",
@@ -194,10 +194,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "오답이다. CNI와 kube-proxy는 Pod 네트워크 인터페이스 연결과 Service 패킷 전달 규칙을 담당하는 네트워크 계층 요소다.",
-      "오답이다. CSI와 external-attacher는 영구 볼륨 생성과 노드 연결을 담당하는 스토리지 계층 요소다.",
-      "오답이다. OIDC는 API 사용자 인증 방식이고 CoreDNS는 클러스터 내부 이름 풀이를 담당하는 DNS 서버다.",
-      "정답이다. kubelet은 CRI gRPC로 containerd 같은 고수준 런타임을 호출하고, 실제 리눅스 격리 프로세스 생성은 OCI 런타임 runc가 수행한다."
+      "CNI와 kube-proxy는 Pod 네트워크 인터페이스 연결과 Service 패킷 전달 규칙을 담당하는 네트워크 계층 요소입니다.",
+      "CSI와 external-attacher는 영구 볼륨 생성과 노드 연결을 담당하는 스토리지 계층 요소입니다.",
+      "OIDC는 API 사용자 인증 방식이고 CoreDNS는 클러스터 내부 이름 풀이를 담당하는 DNS 서버입니다.",
+      "kubelet은 CRI gRPC로 containerd 같은 고수준 런타임을 호출하고, 실제 리눅스 격리 프로세스 생성은 OCI 런타임 runc가 수행합니다."
     ]
   },
   "relatedViews": [
@@ -207,5 +207,5 @@
       "kind": "graph"
     }
   ],
-  "deepNote": "containerd는 CRI 요청마다 독립된 containerd-shim-runc-v2 프로세스를 띄워 runc 실행 후 컨테이너의 stdio와 종료 코드를 대리 유지하므로, containerd 데몬 업그레이드·재시작 중에도 실행 중인 워크로드가 중단되지 않는다."
+  "deepNote": "containerd는 CRI 요청마다 독립된 containerd-shim-runc-v2 프로세스를 띄워 runc 실행 후 컨테이너의 stdio와 종료 코드를 대리 유지하므로, containerd 데몬 업그레이드·재시작 중에도 실행 중인 워크로드가 중단되지 않습니다."
 }

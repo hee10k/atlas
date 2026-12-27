@@ -5,60 +5,141 @@
   "title": "EEVDF/CFS 런큐와 task_struct",
   "order": 8,
   "question": "스레드와 프로세스는 커널 자료구조에서 무엇을 공유하고 무엇을 따로 갖나요?",
-  "summary": "Linux 커널은 프로세스와 스레드를 모두 task_struct 하나로 표현한다. 같은 프로세스의 스레드들은 주소 공간(mm_struct)과 열린 파일(files_struct) 포인터를 공유하면서 각자의 sched_entity로 EEVDF/CFS RB 트리 런큐에 올라 CPU를 배분받는다.",
-  "analogy": "같은 사무실과 공용 서류함을 함께 쓰는 팀원들이 각자 개인 인사카드와 작업 순번표를 들고 교대로 회의실을 쓰는 모습이다.",
-  "detail": "프로세스 간 문맥 전환은 mm_struct와 CR3 페이지 테이블을 교체해야 해 TLB 손실이 크지만, 같은 프로세스 내 스레드 전환은 mm_struct 포인터가 동일해 훨씬 가볍다. task_struct의 실행 상태(__state)는 R·S·D·T·I를, 별도 종료 상태(exit_state)는 Z(EXIT_ZOMBIE)·X(EXIT_DEAD)를 추적한다.",
-  "deepNote": "EEVDF 스케줄러는 각 sched_entity의 적격 시점(ve)과 가상 데드라인(vd = ve + slice/weight)을 증강 RB 트리(cfs_rq)에 유지해 적격 태스크 중 최소 데드라인 노드를 O(log N)에 선출한다.",
+  "summary": "Linux 커널은 프로세스와 스레드를 모두 task_struct 하나로 표현합니다. 같은 프로세스의 스레드들은 주소 공간(mm_struct)과 열린 파일(files_struct) 포인터를 공유하면서 각자의 sched_entity로 EEVDF/CFS RB 트리 런큐에 올라 CPU를 배분받습니다.",
+  "analogy": "같은 사무실과 공용 서류함을 함께 쓰는 팀원들이 각자 개인 인사카드와 작업 순번표를 들고 교대로 회의실을 쓰는 모습입니다.",
+  "detail": "프로세스 간 문맥 전환은 mm_struct와 CR3 페이지 테이블을 교체해야 해 TLB 손실이 크지만, 같은 프로세스 내 스레드 전환은 mm_struct 포인터가 동일해 훨씬 가볍습니다. task_struct의 실행 상태(__state)는 R·S·D·T·I를, 별도 종료 상태(exit_state)는 Z(EXIT_ZOMBIE)·X(EXIT_DEAD)를 추적합니다.",
+  "deepNote": "EEVDF 스케줄러는 각 sched_entity의 적격 시점(ve)과 가상 데드라인(vd = ve + slice/weight)을 증강 RB 트리(cfs_rq)에 유지해 적격 태스크 중 최소 데드라인 노드를 O(log N)에 선출합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "pcb_group", "label": "task_struct 내부 포인터", "tone": "blue" }
+      {
+        "id": "pcb_group",
+        "label": "task_struct 내부 포인터",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "task_pcb", "group": "pcb_group", "drill": "ST-01", "x": 0, "y": 1 },
-      { "id": "mm_ptr", "group": "pcb_group", "x": 1, "y": 0 },
-      { "id": "files_ptr", "group": "pcb_group", "x": 1, "y": 1 },
-      { "id": "cred_ptr", "group": "pcb_group", "x": 1, "y": 2 },
-      { "id": "sched_entity", "group": "pcb_group", "x": 1, "y": 3 },
-      { "id": "rb_runqueue", "x": 2, "y": 3 }
+      {
+        "id": "task_pcb",
+        "group": "pcb_group",
+        "drill": "ST-01",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "mm_ptr",
+        "group": "pcb_group",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "files_ptr",
+        "group": "pcb_group",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "cred_ptr",
+        "group": "pcb_group",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "sched_entity",
+        "group": "pcb_group",
+        "x": 1,
+        "y": 3
+      },
+      {
+        "id": "rb_runqueue",
+        "x": 2,
+        "y": 3
+      }
     ],
     "edges": [
-      { "from": "task_pcb", "to": "mm_ptr" },
-      { "from": "task_pcb", "to": "files_ptr" },
-      { "from": "task_pcb", "to": "cred_ptr" },
-      { "from": "task_pcb", "to": "sched_entity" },
-      { "from": "sched_entity", "to": "rb_runqueue" }
+      {
+        "from": "task_pcb",
+        "to": "mm_ptr"
+      },
+      {
+        "from": "task_pcb",
+        "to": "files_ptr"
+      },
+      {
+        "from": "task_pcb",
+        "to": "cred_ptr"
+      },
+      {
+        "from": "task_pcb",
+        "to": "sched_entity"
+      },
+      {
+        "from": "sched_entity",
+        "to": "rb_runqueue"
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "ST-01", "label": "프로세스·스레드 상태 머신", "kind": "state" },
-    { "mapId": "DYN-01", "label": "시스템 콜 트랩 왕복", "kind": "sequence" }
+    {
+      "mapId": "ST-01",
+      "label": "프로세스·스레드 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "DYN-01",
+      "label": "시스템 콜 트랩 왕복",
+      "kind": "sequence"
+    }
   ],
   "evidence": [
     {
       "id": "os-c3-01-threads",
       "label": "스레드의 TGID·자원 공유",
-      "summary": "ps -L로 보면 같은 PID(TGID) 아래 여러 LWP가 독립 task_struct로 스케줄링되면서 mm_struct와 FD를 공유한다.",
+      "summary": "ps -L로 보면 같은 PID(TGID) 아래 여러 LWP가 독립 task_struct로 스케줄링되면서 mm_struct와 FD를 공유합니다.",
       "statusStrip": "상태: 정상 · TGID 3301 공유 · LWP 3개 독립 스케줄링",
-      "highlightNodes": ["task_pcb", "mm_ptr", "files_ptr", "sched_entity"],
-      "highlightEdges": ["task_pcb--mm_ptr", "task_pcb--files_ptr", "task_pcb--sched_entity"],
+      "highlightNodes": [
+        "task_pcb",
+        "mm_ptr",
+        "files_ptr",
+        "sched_entity"
+      ],
+      "highlightEdges": [
+        "task_pcb--mm_ptr",
+        "task_pcb--files_ptr",
+        "task_pcb--sched_entity"
+      ],
       "terminal": "$ ps -L -o pid,lwp,psr,stat,ni,comm -p 3301\n  PID   LWP PSR STAT  NI COMMAND\n 3301  3301   0 Sl     0 api-server\n 3301  3302   1 Rl     0 api-server\n 3301  3303   2 Sl     0 api-server",
-      "nextCheck": "task_struct 핵심 노드를 더블클릭해 프로세스 상태 머신(ST-01)을 확인한다."
+      "nextCheck": "프로세스·스레드 상태 머신에서 R, S, D, Z 상태 전이와 Load Average 합산 조건을 확인합니다."
     },
     {
       "id": "os-c3-01-runqlat",
       "label": "런큐 지연 · 비자발적 전환 급증",
-      "summary": "코어 수보다 많은 연산 스레드가 RB 트리 런큐에 몰려 비자발적 문맥 전환(nvcswch)과 vruntime 대기가 급증한다.",
+      "summary": "코어 수보다 많은 연산 스레드가 RB 트리 런큐에 몰려 비자발적 문맥 전환(nvcswch)과 vruntime 대기가 급증합니다.",
       "statusStrip": "상태: 지연 · nonvoluntary_ctxt_switches 급증 · RB 런큐 포화",
-      "highlightNodes": ["task_pcb", "sched_entity"],
-      "highlightEdges": ["task_pcb--sched_entity", "sched_entity--rb_runqueue"],
-      "faultNodes": ["rb_runqueue"],
-      "faultBadges": { "rb_runqueue": "대기 급증" },
+      "highlightNodes": [
+        "task_pcb",
+        "sched_entity"
+      ],
+      "highlightEdges": [
+        "task_pcb--sched_entity",
+        "sched_entity--rb_runqueue"
+      ],
+      "faultNodes": [
+        "rb_runqueue"
+      ],
+      "faultBadges": {
+        "rb_runqueue": "대기 급증"
+      },
       "terminal": "$ pidstat -w -p 3301 1 2\nTime      PID   cswch/s nvcswch/s  Command\n14:30:01 3301     120.0    8450.0  api-server\n$ grep -E 'se.vruntime|nr_switches' /proc/3301/sched\nse.vruntime                    : 482190.412018\nnr_switches                    : 184220",
       "diff": [
-        { "field": "nvcswch/s (비자발적 전환)", "before": "45/s", "after": "8,450/s", "changed": true }
+        {
+          "field": "nvcswch/s (비자발적 전환)",
+          "before": "45/s",
+          "after": "8,450/s",
+          "changed": true
+        }
       ],
-      "nextCheck": "연관 보기의 프로세스 상태 머신(ST-01)이나 시스템 콜 트랩 시퀀스(DYN-01)로 이동해 상태 전이와 왕복 비용을 함께 확인한다."
+      "nextCheck": "프로세스 상태 머신과 시스템 콜 트랩 왕복 시퀀스를 함께 살펴보며 상태 전이와 왕복 비용을 대조합니다."
     }
   ],
   "quiz": {
@@ -71,10 +152,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답: Linux는 프로세스와 스레드 모두 개별 task_struct로 표현하며 커널 스케줄러가 직접 스케줄링한다.",
-      "정답: 동일 프로세스 내 스레드는 mm_struct(가상 주소 공간과 페이지 테이블)를 공유하므로 CR3 교체와 TLB 무효화 비용이 들지 않는다.",
-      "오답: 각 스레드는 고유한 sched_entity를 가지고 코어의 EEVDF/CFS RB 트리 런큐에 올라 공정하게 스케줄링된다.",
-      "오답: 스레드는 힙·코드·FD는 공유하지만 각자의 스택과 CPU 레지스터 문맥은 독립적으로 저장·복원해야 한다."
+      "Linux는 프로세스와 스레드 모두 개별 task_struct로 표현하며 커널 스케줄러가 직접 스케줄링합니다.",
+      "동일 프로세스 내 스레드는 mm_struct(가상 주소 공간과 페이지 테이블)를 공유하므로 CR3 교체와 TLB 무효화 비용이 들지 않습니다.",
+      "각 스레드는 고유한 sched_entity를 가지고 코어의 EEVDF/CFS RB 트리 런큐에 올라 공정하게 스케줄링됩니다.",
+      "스레드는 힙·코드·FD는 공유하지만 각자의 스택과 CPU 레지스터 문맥은 독립적으로 저장·복원해야 합니다."
     ]
   }
 }

@@ -205,7 +205,7 @@ test("진단 사례 전환, 관찰 증거 터미널·Diff 표, 확인·실습 �
   await caseBtn.click();
   await expect(page.locator("#casebar .status-strip")).toContainText("Endpoints 0");
   await expect(page.locator("#sidebar")).toBeVisible();
-  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("관찰 증거");
+  await expect(page.locator('#sidebar [role="tab"][aria-selected="true"]')).toHaveText("실무 사례");
   await expect(page.locator("#sidebar pre.evidence-term code")).toContainText("kubectl get endpoints");
   await expect(page.locator("#sidebar table.diff-table tr.changed").first()).toBeVisible();
   await expect(page.locator("#world g.fault-badge")).toHaveCount(2);
@@ -310,7 +310,7 @@ test("신규 L4 상태 머신·해부도·5단 직관 해설·연관 뷰 전환�
   await page.goto("/#/k8s/ST-01");
   await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
   await page.locator("#detail-open").click();
-  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await page.locator('#sidebar [role="tab"]', { hasText: "개념 확인" }).click();
   await expect(page.locator("#sidebar .quiz-choice").first()).toBeVisible();
   await page.goto("/#/k8s/ANAT-01");
   await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
@@ -354,11 +354,11 @@ test("M1/M2 학습 깊이 렌즈·기호 범례·흐름 배지·복사 버튼·�
   await expect(page.locator("html")).toHaveAttribute("data-depth", "expert");
   await expect(page.locator("#sidebar .explain-card.deep").first()).toBeVisible();
 
-  await page.locator('#sidebar [role="tab"]', { hasText: "관찰 증거" }).click();
+  await page.locator('#sidebar [role="tab"]', { hasText: "실무 사례" }).click();
   await expect(page.locator("#sidebar .copy-code-btn").first()).toBeVisible();
 
   // 4. 퀴즈 보기별 교정 해설(choiceExplanations)
-  await page.locator('#sidebar [role="tab"]', { hasText: "확인·실습" }).click();
+  await page.locator('#sidebar [role="tab"]', { hasText: "개념 확인" }).click();
   const choices = page.locator("#sidebar .quiz-choice");
   await expect(choices).toHaveCount(4);
   await choices.nth(0).click();

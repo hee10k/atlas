@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "Service의 종류와 트래픽 경로",
   "order": 17,
-  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 간다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 하며 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착한다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 한다.",
+  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 갑니다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 하며 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착합니다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -125,7 +125,7 @@
     {
       "id": "svc-01-normal",
       "label": "정상",
-      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 EndpointSlice 3개가 채워지고, 내부 ClusterIP 호출과 외부 Ingress 직결 요청이 모두 정상 전달된다.",
+      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 EndpointSlice 3개가 채워지고, 내부 ClusterIP 호출과 외부 Ingress 직결 요청이 모두 정상 전달됩니다.",
       "statusStrip": "상태: 정상 · Ready 3/3 · Endpoints 3 · HTTP 200",
       "highlightNodes": [
         "user",
@@ -165,12 +165,12 @@
           "changed": false
         }
       ],
-      "nextCheck": "02 라벨 변경 사례에서 Pod은 Ready인데 Endpoints만 비어 버리는 상황을 확인한다."
+      "nextCheck": "Pod 라벨이 변경되었을 때 Pod은 Ready인데 Endpoints만 비어 버리는 상황을 함께 대조합니다."
     },
     {
       "id": "svc-02-label-changed",
       "label": "라벨 변경",
-      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 EndpointSlice가 0개가 된다.",
+      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 EndpointSlice가 0개가 됩니다.",
       "statusStrip": "상태: 단절 · Ready 3/3 · Endpoints 0 · 연결 실패",
       "highlightNodes": [
         "user",
@@ -222,12 +222,12 @@
           "changed": true
         }
       ],
-      "nextCheck": "03 조건 수정 사례에서 selector를 Pod 라벨과 맞춘 뒤 컨트롤러 재계산을 관찰한다."
+      "nextCheck": "Service selector를 Pod 라벨과 맞춘 뒤 컨트롤러가 EndpointSlice를 재계산하는지 관찰합니다."
     },
     {
       "id": "svc-03-selector-fixed",
       "label": "조건 수정",
-      "summary": "Service selector를 app=backend로 수정하면 EndpointSlice 컨트롤러가 즉시 3개 Pod IP를 다시 등록하고 kube-proxy가 규칙을 갱신한다.",
+      "summary": "Service selector를 app=backend로 수정하면 EndpointSlice 컨트롤러가 즉시 3개 Pod IP를 다시 등록하고 kube-proxy가 규칙을 갱신합니다.",
       "statusStrip": "상태: 조정 중 · selector 수정 완료 · Endpoints 3 등록",
       "highlightNodes": [
         "apiserver",
@@ -263,12 +263,12 @@
           "changed": true
         }
       ],
-      "nextCheck": "04 응답 검증 사례에서 실제 ClusterIP HTTP 응답이 200 OK로 돌아오는지 확인한다."
+      "nextCheck": "실제 ClusterIP로 보낸 HTTP 요청이 200 OK로 돌아오는지 응답을 확인합니다."
     },
     {
       "id": "svc-04-verified",
       "label": "응답 검증",
-      "summary": "ClusterIP(10.96.42.15)로 보낸 내부 요청이 kube-proxy DNAT 규칙을 거쳐 Ready Pod에 도달해 HTTP 200 OK를 반환하고, Ingress도 새 EndpointSlice로 직접 전달한다.",
+      "summary": "ClusterIP(10.96.42.15)로 보낸 내부 요청이 kube-proxy DNAT 규칙을 거쳐 Ready Pod에 도달해 HTTP 200 OK를 반환하고, Ingress도 새 EndpointSlice로 직접 전달합니다.",
       "statusStrip": "상태: 복구 완료 · Endpoints 3 · HTTP 200 OK",
       "highlightNodes": [
         "user",
@@ -302,13 +302,13 @@
           "changed": true
         }
       ],
-      "nextCheck": "EndpointSlice 노드를 열어 kube-proxy(iptables·IPVS DNAT)와 conntrack 패킷 전달 구조(C4-01)를 확인한다."
+      "nextCheck": "kube-proxy(iptables·IPVS DNAT)와 conntrack이 EndpointSlice 정보를 패킷 전달 규칙으로 반영하는 구조를 확인합니다."
     }
   ],
-  "analogy": "사내 내선 대표 번호, 건물 모든 출입구의 공통 호출벨, 외부 도로 진입 관제소 순으로 접근 범위를 단계적으로 넓히는 구조와 같다.",
-  "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조다. 어느 경로로 들어오든 결국 EndpointSlice에 등록된 Ready Pod 목록과 kube-proxy의 DNAT 규칙이 살아 있어야 트래픽이 정상 도달한다.",
+  "analogy": "사내 내선 대표 번호, 건물 모든 출입구의 공통 호출벨, 외부 도로 진입 관제소 순으로 접근 범위를 단계적으로 넓히는 구조와 같습니다.",
+  "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조입니다. 어느 경로로 들어오든 결국 EndpointSlice에 등록된 Ready Pod 목록과 kube-proxy의 DNAT 규칙이 살아 있어야 트래픽이 정상 도달합니다.",
   "quiz": {
-    "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생한다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은 무엇인가?",
+    "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생합니다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은 무엇인가요?",
     "choices": [
       "kubectl delete pod로 모든 Pod을 삭제한다. 컨테이너 프로세스가 이미 죽어 응답하지 않기 때문이다.",
       "CoreDNS Deployment를 재시작한다. ClusterIP로 직접 curl을 보낼 때도 DNS 풀이가 필수이기 때문이다.",
@@ -317,10 +317,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답이다. Pod이 이미 Ready 1/1로 정상 동작 중이므로 컨테이너 자체 장애가 아니며 무작정 재시작해도 연결 문제는 해결되지 않는다.",
-      "오답이다. DNS는 이름을 IP로 바꿀 때만 쓰이며 ClusterIP 숫자로 직접 curl 요청을 보낼 때는 CoreDNS를 거치지 않는다.",
-      "정답이다. Ready Pod이 있는데 ClusterIP 접속만 거부되면 selector 불일치나 포트 설정 오류로 EndpointSlice가 비어 있을 가능성이 높다.",
-      "오답이다. 단일 Service의 연결 실패 때문에 클러스터 전체 상태를 되돌리는 etcd 스냅샷 복원을 실행하는 것은 매우 위험하고 부적절하다."
+      "Pod이 이미 Ready 1/1로 정상 동작 중이므로 컨테이너 자체 장애가 아니며 무작정 재시작해도 연결 문제는 해결되지 않습니다.",
+      "DNS는 이름을 IP로 바꿀 때만 쓰이며 ClusterIP 숫자로 직접 curl 요청을 보낼 때는 CoreDNS를 거치지 않습니다.",
+      "Ready Pod이 있는데 ClusterIP 접속만 거부되면 selector 불일치나 포트 설정 오류로 EndpointSlice가 비어 있을 가능성이 높습니다.",
+      "단일 Service의 연결 실패 때문에 클러스터 전체 상태를 되돌리는 etcd 스냅샷 복원을 실행하는 것은 매우 위험하고 부적절합니다."
     ]
   },
   "relatedViews": [

@@ -1335,26 +1335,95 @@ button.primary:hover:not(:disabled) { background: var(--accent-hover); border-co
 .book-toolbar-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .book-organizer {
   margin: 10px 0 14px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 12.6px;
 }
-.book-organizer-meta {
-  margin: 0 0 6px;
-  font-size: 11.5px;
-  font-weight: 700;
+.book-org-title {
+  display: block;
+  margin: 0 0 7px;
+  font-size: 11.8px;
+  font-weight: 800;
   color: var(--accent);
 }
-.book-organizer-list {
+.book-org-list {
   margin: 0;
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+  color: var(--fg);
+  line-height: 1.55;
+  list-style: disc;
+}
+#sidebar .book-org-list li {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.book-org-pre {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-strong);
+}
+.book-org-label {
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.book-pre-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.2px;
+  font-weight: 600;
+  background: var(--sheet);
+  border: 1px solid var(--border-strong);
+  color: var(--fg);
+}
+.book-predict summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--fg);
   line-height: 1.5;
+}
+.book-predict-hint {
+  margin-top: 6px;
+  font-size: 12.4px;
+  color: var(--muted);
+}
+.book-predict-hint summary {
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #0284c7;
+}
+:root[data-theme="dark"] .book-predict-hint summary { color: #38bdf8; }
+.book-predict-hint p {
+  margin: 5px 0 0;
+  line-height: 1.55;
+  color: var(--fg);
+}
+.book-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.book-ref-src {
+  margin-left: auto;
+  font-size: 10.8px;
+  font-weight: 600;
+  color: var(--muted);
+  flex-shrink: 0;
 }
 .book-predict {
   margin: 10px 0 12px;

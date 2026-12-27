@@ -92,8 +92,8 @@ export class Sidebar {
     const tabs: { id: SidebarTab; label: string }[] = [];
     if (evidence.length || quiz) {
       tabs.push({ id: "guide", label: "해설" });
-      if (evidence.length) tabs.push({ id: "evidence", label: "관찰 증거" });
-      if (quiz) tabs.push({ id: "quiz", label: "확인·실습" });
+      if (evidence.length) tabs.push({ id: "evidence", label: "실무 사례" });
+      if (quiz) tabs.push({ id: "quiz", label: "개념 확인" });
     }
     if (!tabs.some((t) => t.id === this.activeTab)) this.activeTab = "guide";
 
@@ -196,26 +196,26 @@ export class Sidebar {
     const lens = this.depthLens;
     const buildAnalogy = (): HTMLElement | null =>
       info.analogy
-        ? html("div", { class: "explain-card analogy" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, info.analogy))
+        ? html("div", { class: "explain-card analogy" }, html("strong", {}, "쉬운 비유"), html("p", {}, info.analogy))
         : null;
 
     const buildExample = (): HTMLElement[] => {
       if (!info.example) return [];
       const looksLikeCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:|readlink|ethtool|iostat)/.test(info.example.trim());
       if (looksLikeCode) {
-        return [html("h2", { class: "guide-subhead" }, "실무 관찰 · 예시"), this.renderCodeBlock(info.example, true, "실무 관찰 예시")];
+        return [html("h2", { class: "guide-subhead" }, "실무 예시"), this.renderCodeBlock(info.example, true, "실무 예시")];
       }
-      return [html("div", { class: "explain-card example" }, html("strong", {}, "실무 장면 · 예시"), html("p", {}, info.example))];
+      return [html("div", { class: "explain-card example" }, html("strong", {}, "실무 예시"), html("p", {}, info.example))];
     };
 
     const buildPitfall = (): HTMLElement | null =>
       info.pitfall
-        ? html("div", { class: "explain-card pitfall" }, html("strong", {}, "자주 겪는 오해 · 장애"), html("p", {}, info.pitfall))
+        ? html("div", { class: "explain-card pitfall" }, html("strong", {}, "자주 헷갈리는 점"), html("p", {}, info.pitfall))
         : null;
 
     const buildDeep = (): HTMLElement | null =>
       info.deepNote
-        ? html("div", { class: "explain-card deep" }, html("strong", {}, "심화 스펙 · 트레이드오프"), html("p", {}, info.deepNote))
+        ? html("div", { class: "explain-card deep" }, html("strong", {}, "심화 원리와 설계 배경"), html("p", {}, info.deepNote))
         : null;
 
     if (lens === "beginner") {
@@ -223,7 +223,7 @@ export class Sidebar {
       if (analogy) targetEl.append(analogy);
       targetEl.append(html("p", { class: "guide-summary" }, info.summary));
       const extras: HTMLElement[] = [];
-      if (info.detail) extras.push(html("h2", { class: "guide-subhead" }, "어떻게 동작하나"), html("p", { class: "guide-detail" }, info.detail));
+      if (info.detail) extras.push(html("h2", { class: "guide-subhead" }, "동작 원리"), html("p", { class: "guide-detail" }, info.detail));
       extras.push(...buildExample());
       const pf = buildPitfall();
       if (pf) extras.push(pf);
@@ -234,7 +234,7 @@ export class Sidebar {
           html(
             "details",
             { class: "depth-more" },
-            html("summary", {}, "실무 동작 · 명령 · 함정 더 보기"),
+            html("summary", {}, "실무 예시와 주의사항 더 보기"),
             html("div", { class: "depth-more-body" }, ...extras),
           ),
         );
@@ -245,7 +245,7 @@ export class Sidebar {
     if (lens === "expert") {
       targetEl.append(html("p", { class: "guide-summary" }, info.summary));
       if (info.detail) {
-        targetEl.append(html("h2", { class: "guide-subhead" }, "내부 메커니즘"), html("p", { class: "guide-detail" }, info.detail));
+        targetEl.append(html("h2", { class: "guide-subhead" }, "동작 원리"), html("p", { class: "guide-detail" }, info.detail));
       }
       const dp = buildDeep();
       if (dp) targetEl.append(dp);
@@ -258,7 +258,7 @@ export class Sidebar {
           html(
             "details",
             { class: "depth-more" },
-            html("summary", {}, "입문용 비유 보기"),
+            html("summary", {}, "쉬운 비유 보기"),
             html("div", { class: "depth-more-body" }, analogy),
           ),
         );
@@ -272,7 +272,7 @@ export class Sidebar {
     if (analogy) targetEl.append(analogy);
     if (info.detail) {
       targetEl.append(
-        html("h2", { class: "guide-subhead" }, "어떻게 동작하나"),
+        html("h2", { class: "guide-subhead" }, "동작 원리"),
         html("p", { class: "guide-detail" }, info.detail),
       );
     }
@@ -285,7 +285,7 @@ export class Sidebar {
         html(
           "details",
           { class: "depth-more" },
-          html("summary", {}, "심화 스펙 · 트레이드오프 보기"),
+          html("summary", {}, "심화 원리 더 보기"),
           html("div", { class: "depth-more-body" }, dp),
         ),
       );
@@ -328,7 +328,7 @@ export class Sidebar {
             `도착: ${toNode.name}`,
           ),
         ),
-        html("h2", { class: "guide-subhead" }, "연결 동작 설명"),
+        html("h2", { class: "guide-subhead" }, "연결 설명"),
         html("p", { class: "guide-detail" }, info.explanation),
       );
       return;
@@ -446,14 +446,14 @@ export class Sidebar {
       if (portal && this.onPortal) {
         const isCross = portal.includes(":");
         targetEl.append(
-          heading(isCross ? "전문 아틀라스 심화 연결" : "연결 지도", "h2"),
+          heading("관련 지도", "h2"),
           html(
             "p",
             {},
             html(
               "button",
               { class: "primary", onclick: () => this.onPortal?.(portal) },
-              isCross ? `전문 지도로 이동 (${portal})` : `연결 지도 열기 (${portal})`,
+              isCross ? `관련 주제로 이동 (${portal})` : `관련 지도 열기`,
             ),
           ),
         );
@@ -492,12 +492,12 @@ export class Sidebar {
         if (rv.mapId === map.id) continue;
         list.append(html("li", {}, this.link(rv.mapId, null, `${rv.label} · ${model.map(rv.mapId).title}`)));
       }
-      if (list.childNodes.length) targetEl.append(heading("연관 시각화 보기", "h2"), list);
+      if (list.childNodes.length) targetEl.append(heading("관련 보기", "h2"), list);
     }
     const parent = model.parentOf(mapId);
     if (parent) {
       targetEl.append(
-        html("p", { class: "meta" }, "이 지도는 다음 개념을 확대한 것이다"),
+        html("p", { class: "meta" }, "포함된 상위 영역"),
         this.link(
           parent.map.id,
           parent.node ? { type: "node", id: parent.node.id } : null,
@@ -511,7 +511,7 @@ export class Sidebar {
       for (const c of children) {
         list.append(html("li", {}, this.link(c.mapId, null, `${bundle.elements.nodes[c.nodeId]!.name} → ${model.map(c.mapId).title}`)));
       }
-      targetEl.append(heading("이 지도에서 확대할 수 있는 개념", "h2"), list);
+      targetEl.append(heading("세부 구조로 들어가기", "h2"), list);
     }
     const glossary = bundle.topic.glossary;
     const corpusParts = [map.title, map.summary, map.detail ?? ""];
@@ -601,7 +601,7 @@ export class Sidebar {
       html(
         "div",
         { class: "callout-next" },
-        html("strong", {}, "다음 확인"),
+        html("strong", {}, "이어서 살펴볼 내용"),
         html("p", {}, active.nextCheck),
       ),
     );

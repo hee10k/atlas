@@ -5,57 +5,128 @@
   "title": "프로세스 · 스레드 · CPU 스케줄링",
   "order": 3,
   "question": "실행 대기(r) 태스크가 코어 수를 넘으면 스케줄러와 CPU 지표는 어떻게 변하나요?",
-  "summary": "프로세스와 스레드의 실행 문맥은 task_struct로 기술되어 각 코어 런큐에 등록된다. 코어 수보다 많은 태스크가 Runnable(R) 상태가 되면 문맥 전환이 잦아지고 런큐 대기 지연과 %us·Load가 함께 치솟는다.",
-  "analogy": "4개뿐인 마트 계산대에 손님 12명이 한꺼번에 몰린 상황이다. 직원들은 쉬지 않고 일하지만, 손님 입장에서는 줄 서는 시간이 길어져 체감 대기 시간이 크게 늘어난다.",
-  "detail": "CPU 바운드 포화에서는 D-상태(b)가 0이고 실행 대기(r)가 코어 수를 크게 웃돌며 %us가 90% 이상을 찍는다. 반면 특권 작업이 필요할 때마다 syscall 트랩을 통해 Ring 0으로 진입하므로 잦은 시스템 콜은 %sy 비중을 키운다.",
+  "summary": "프로세스와 스레드의 실행 문맥은 task_struct로 기술되어 각 코어 런큐에 등록됩니다. 코어 수보다 많은 태스크가 Runnable(R) 상태가 되면 문맥 전환이 잦아지고 런큐 대기 지연과 %us·Load가 함께 치솟습니다.",
+  "analogy": "4개뿐인 마트 계산대에 손님 12명이 한꺼번에 몰린 상황입니다. 직원들은 쉬지 않고 일하지만, 손님 입장에서는 줄 서는 시간이 길어져 체감 대기 시간이 크게 늘어납니다.",
+  "detail": "CPU 바운드 포화에서는 D-상태(b)가 0이고 실행 대기(r)가 코어 수를 크게 웃돌며 %us가 90% 이상을 찍습니다. 반면 특권 작업이 필요할 때마다 syscall 트랩을 통해 Ring 0으로 진입하므로 잦은 시스템 콜은 %sy 비중을 키웁니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
-      { "id": "proc_ctx", "x": 0, "y": 1 },
-      { "id": "task_struct", "drill": "C3-01", "x": 1, "y": 0 },
-      { "id": "run_queue", "x": 2, "y": 0 },
-      { "id": "syscall_trap", "drill": "DYN-01", "x": 1, "y": 2 },
-      { "id": "cpu_core", "x": 3, "y": 1 }
+      {
+        "id": "proc_ctx",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "task_struct",
+        "drill": "C3-01",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "run_queue",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "syscall_trap",
+        "drill": "DYN-01",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "cpu_core",
+        "x": 3,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "proc_ctx", "to": "task_struct" },
-      { "from": "task_struct", "to": "run_queue" },
-      { "from": "run_queue", "to": "cpu_core" },
-      { "from": "proc_ctx", "to": "syscall_trap" },
-      { "from": "syscall_trap", "to": "cpu_core" }
+      {
+        "from": "proc_ctx",
+        "to": "task_struct"
+      },
+      {
+        "from": "task_struct",
+        "to": "run_queue"
+      },
+      {
+        "from": "run_queue",
+        "to": "cpu_core"
+      },
+      {
+        "from": "proc_ctx",
+        "to": "syscall_trap"
+      },
+      {
+        "from": "syscall_trap",
+        "to": "cpu_core"
+      }
     ]
   },
   "evidence": [
     {
       "id": "os-c2-02-normal",
       "label": "정상 여유",
-      "summary": "4코어 중 실행 대기(r)가 1~2개라 대기 지연 없이 즉시 실행된다.",
+      "summary": "4코어 중 실행 대기(r)가 1~2개라 대기 지연 없이 즉시 실행됩니다.",
       "statusStrip": "상태: 정상 · r=1 · D=0 · %us 14%",
-      "highlightNodes": ["proc_ctx", "task_struct", "run_queue", "cpu_core"],
-      "highlightEdges": ["proc_ctx--task_struct", "task_struct--run_queue", "run_queue--cpu_core"],
+      "highlightNodes": [
+        "proc_ctx",
+        "task_struct",
+        "run_queue",
+        "cpu_core"
+      ],
+      "highlightEdges": [
+        "proc_ctx--task_struct",
+        "task_struct--run_queue",
+        "run_queue--cpu_core"
+      ],
       "terminal": "$ vmstat 1 2\nprocs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n 1  0      0 9912400  24100 2890120    0    0     8    14  380  710 12  3 84  1  0\n 1  0      0 9850112  24576 2936012    0    0     4    10  410  760 14  4 81  1  0",
-      "nextCheck": "CPU 바운드 사례와 %us·r 수치를 비교한다."
+      "nextCheck": "CPU 바운드 사례와 %us·r 수치를 비교합니다."
     },
     {
       "id": "os-c2-02-cpubound",
       "label": "CPU 바운드 포화",
-      "summary": "12개 연산 스레드가 4코어를 두고 경합해 %us 96%, r=12, D=0, Load 11.4를 기록한다.",
+      "summary": "12개 연산 스레드가 4코어를 두고 경합해 %us 96%, r=12, D=0, Load 11.4를 기록합니다.",
       "statusStrip": "상태: 포화 · %us 96% · r=12 · D=0 · Load 11.4",
-      "highlightNodes": ["task_struct", "run_queue"],
-      "highlightEdges": ["task_struct--run_queue", "run_queue--cpu_core"],
-      "faultNodes": ["cpu_core"],
-      "faultBadges": { "cpu_core": "%us 96%" },
+      "highlightNodes": [
+        "task_struct",
+        "run_queue"
+      ],
+      "highlightEdges": [
+        "task_struct--run_queue",
+        "run_queue--cpu_core"
+      ],
+      "faultNodes": [
+        "cpu_core"
+      ],
+      "faultBadges": {
+        "cpu_core": "%us 96%"
+      },
       "terminal": "$ top -bn1 | head -n 3\ntop - 14:24:11 up 12 days,  3:28,  1 user,  load average: 11.40, 8.95, 4.10\nTasks: 154 total,  12 running, 142 sleeping,   0 stopped,   0 zombie\n%Cpu(s): 96.0 us,  3.0 sy,  0.0 ni,  1.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st\n$ vmstat 1 2\nprocs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n 3  0      0 9890200  31200 2910400    0    0     6    12  620 1420 28  4 67  1  0\n12  0      0 9810000  32768 2936012    0    0     0     8 4820 18400 96  3  1  0  0",
       "diff": [
-        { "field": "실행 대기 (r)", "before": "1", "after": "12", "changed": true },
-        { "field": "D-상태 (b)", "before": "0", "after": "0", "changed": false },
-        { "field": "%us", "before": "14%", "after": "96%", "changed": true }
+        {
+          "field": "실행 대기 (r)",
+          "before": "1",
+          "after": "12",
+          "changed": true
+        },
+        {
+          "field": "D-상태 (b)",
+          "before": "0",
+          "after": "0",
+          "changed": false
+        },
+        {
+          "field": "%us",
+          "before": "14%",
+          "after": "96%",
+          "changed": true
+        }
       ],
-      "nextCheck": "task_struct를 더블클릭해 EEVDF/CFS RB 트리와 상태 머신을 확인한다."
+      "nextCheck": "task_struct 내부의 EEVDF/CFS RB 트리 런큐와 프로세스 상태 머신 전이를 확인합니다."
     }
   ],
   "quiz": {
-    "question": "4코어 서버의 vmstat 출력에서 r=12, b=0, us=96, sy=3, wa=0이 지속되고 있다. 현재 시스템 상태를 가장 정확하게 설명한 것은?",
+    "question": "4코어 서버의 vmstat 출력에서 r=12, b=0, us=96, sy=3, wa=0이 지속되고 있습니다. 현재 시스템 상태를 가장 정확하게 설명한 것은 무엇인가요?",
     "choices": [
       "디스크 I/O 응답 지연 때문에 다수 스레드가 인터럽트 불가 D-상태(b)에 묶여 대기 중이다",
       "12개 태스크가 4코어를 두고 경합하는 전형적인 CPU 바운드 포화 상태다",
@@ -64,10 +135,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답: D-상태 정체라면 b(blocked)와 wa(iowait)가 높게 나타나야 하지만 여기서는 둘 다 0이다.",
-      "정답: 실행 대기(r=12)가 코어 수(4)의 3배이고 사용자 연산(us=96)이 포화이며 b=0·wa=0인 전형적인 CPU 바운드 포화다.",
-      "오답: 스왑 스래싱이라면 si/so와 wa, sy가 급증하지만 여기서는 사용자 공간 연산(us)이 96%를 점유한다.",
-      "오답: 뮤텍스 교착 상태에서는 스레드들이 S 상태로 잠들어 CPU 유휴(id)가 90% 이상으로 높게 유지된다."
+      "D-상태 정체라면 b(blocked)와 wa(iowait)가 높게 나타나야 하지만 여기서는 둘 다 0입니다.",
+      "실행 대기(r=12)가 코어 수(4)의 3배이고 사용자 연산(us=96)이 포화이며 b=0·wa=0인 전형적인 CPU 바운드 포화입니다.",
+      "스왑 스래싱이라면 si/so와 wa, sy가 급증하지만 여기서는 사용자 공간 연산(us)이 96%를 점유합니다.",
+      "뮤텍스 교착 상태에서는 스레드들이 S 상태로 잠들어 CPU 유휴(id)가 90% 이상으로 높게 유지됩니다."
     ]
   }
 }

@@ -5,9 +5,9 @@
   "title": "Linux 메모리 압박 · kswapd · Direct Reclaim · OOM Killer 상태 머신",
   "order": 25,
   "question": "가용 RAM이 줄어들 때 커널은 워터마크 기준으로 어떤 상태를 거쳐 버티다 결국 OOM Killer(SIGKILL 137)를 발동하나요?",
-  "summary": "Linux 메모리 관리자는 Zone의 high·low·min 워터마크를 기준으로 정상 여유, 페이지 캐시 활용, kswapd 백그라운드 회수, Direct Reclaim 지연, Swap/IO 스래싱, OOM Killer 발동, SIGKILL(137) 회수 상태를 오가며 시스템 붕괴를 막는다.",
-  "analogy": "대형 저수지의 수위 경보 체계와 같다. 평상시에는 남는 물을 발전용 캐시로 적극 쓰다가, 수위가 주의(low) 아래로 내려가면 자동 배수 펌프(kswapd)가 돌고, 위험(min) 아래로 떨어지면 작업자들이 하던 일을 멈추고 직접 물을 퍼내며(Direct Reclaim), 끝내 범람 직전에는 가장 물을 많이 먹는 구역을 강제 차단(OOM Killer)해 댐 전체를 지킨다.",
-  "detail": "운영 현장에서 메모리 압박을 조기에 포착하려면 free가 아니라 MemAvailable과 /proc/zoneinfo의 high·low·min 워터마크, /proc/vmstat의 pgsteal_kswapd vs pgsteal_direct 비율, vmstat의 si/so 스왑 이동량을 함께 추적해야 한다. pgsteal_direct가 0에서 올라가기 시작하는 순간이 앱 응답 지연(p99)이 튀는 변곡점이다.",
+  "summary": "Linux 메모리 관리자는 Zone의 high·low·min 워터마크를 기준으로 정상 여유, 페이지 캐시 활용, kswapd 백그라운드 회수, Direct Reclaim 지연, Swap/IO 스래싱, OOM Killer 발동, SIGKILL(137) 회수 상태를 오가며 시스템 붕괴를 막습니다.",
+  "analogy": "대형 저수지의 수위 경보 체계와 같습니다. 평상시에는 남는 물을 발전용 캐시로 적극 쓰다가, 수위가 주의(low) 아래로 내려가면 자동 배수 펌프(kswapd)가 돌고, 위험(min) 아래로 떨어지면 작업자들이 하던 일을 멈추고 직접 물을 퍼내며(Direct Reclaim), 끝내 범람 직전에는 가장 물을 많이 먹는 구역을 강제 차단(OOM Killer)해 댐 전체를 지킵니다.",
+  "detail": "운영 현장에서 메모리 압박을 조기에 포착하려면 free가 아니라 MemAvailable과 /proc/zoneinfo의 high·low·min 워터마크, /proc/vmstat의 pgsteal_kswapd vs pgsteal_direct 비율, vmstat의 si/so 스왑 이동량을 함께 추적해야 합니다. pgsteal_direct가 0에서 올라가기 시작하는 순간이 앱 응답 지연(p99)이 튀는 변곡점입니다.",
   "diagram": {
     "kind": "state",
     "states": [
@@ -18,11 +18,11 @@
         "tone": "initial",
         "x": 0,
         "y": 0,
-        "summary": "Zone의 여유 물리 프레임이 high 워터마크를 웃돌고, 새 익명 힙이나 페이지 캐시 할당이 지연 없이 즉시 성공하는 초기 안정 상태다.",
-        "analogy": "빈 좌석과 여유 창고 공간이 넉넉해 손님이 들어오는 대로 기다림 없이 바로 안내되는 쾌적한 상태다.",
-        "detail": "Buddy 할당자의 모든 Order 자유 리스트에 충분한 연속 물리 페이지가 남아 있어 회수 데몬(kswapd)이 수면 상태를 유지하며 메모리 할당 지연이 나노초 단위로 끝난다.",
-        "example": "free -h 에서 available 이 전체 RAM의 50% 이상이고, /proc/zoneinfo 의 nr_free_pages 가 high 워터마크보다 크다.",
-        "pitfall": "서버 기동 직후 free가 높다가 시간이 지나며 free가 줄어드는 현상은 누수가 아니라 정상적인 파일 페이지 캐시 예열 과정인 경우가 대부분이다."
+        "summary": "Zone의 여유 물리 프레임이 high 워터마크를 웃돌고, 새 익명 힙이나 페이지 캐시 할당이 지연 없이 즉시 성공하는 초기 안정 상태입니다.",
+        "analogy": "빈 좌석과 여유 창고 공간이 넉넉해 손님이 들어오는 대로 기다림 없이 바로 안내되는 쾌적한 상태입니다.",
+        "detail": "Buddy 할당자의 모든 Order 자유 리스트에 충분한 연속 물리 페이지가 남아 있어 회수 데몬(kswapd)이 수면 상태를 유지하며 메모리 할당 지연이 나노초 단위로 끝납니다.",
+        "example": "free -h 에서 available 이 전체 RAM의 50% 이상이고, /proc/zoneinfo 의 nr_free_pages 가 high 워터마크보다 큽니다.",
+        "pitfall": "서버 기동 직후 free가 높다가 시간이 지나며 free가 줄어드는 현상은 누수가 아니라 정상적인 파일 페이지 캐시 예열 과정인 경우가 대부분입니다."
       },
       {
         "id": "cache_grow",
@@ -31,11 +31,11 @@
         "tone": "normal",
         "x": 1,
         "y": 0,
-        "summary": "커널이 놀고 있는 물리 RAM을 파일 페이지 캐시와 dentry·inode 슬랩으로 적극 채워 디스크 읽기를 가속하는 건강한 운영 상태다.",
-        "analogy": "빈 책상을 놀리지 않고 자주 찾는 참고서 사본을 펼쳐 둔 상태다. 새 노트북을 놓을 자리가 필요하면 사본은 즉시 치울 수 있다.",
-        "detail": "free 수치가 수백 MiB까지 내려가더라도 대부분이 클린 파일 페이지 캐시(Inactive(file))와 SReclaimable 슬랩이라면 available은 여전히 충분하므로 메모리 부족이 아니다.",
-        "example": "free -h 에서 free=240Mi, buff/cache=12.1Gi, available=11.8Gi 이며 grep -E 'MemAvailable|Active|Inactive' /proc/meminfo 로 클린 캐시 비중을 확인한다.",
-        "pitfall": "모니터링 알람을 free 기준으로 걸어 두면 정상적으로 캐시가 워밍업된 서버마다 가짜 메모리 부족 경보가 울리고, 성급히 drop_caches를 실행하면 디스크 I/O가 급증해 오히려 서비스가 느려진다."
+        "summary": "커널이 놀고 있는 물리 RAM을 파일 페이지 캐시와 dentry·inode 슬랩으로 적극 채워 디스크 읽기를 가속하는 건강한 운영 상태입니다.",
+        "analogy": "빈 책상을 놀리지 않고 자주 찾는 참고서 사본을 펼쳐 둔 상태입니다. 새 노트북을 놓을 자리가 필요하면 사본은 즉시 치울 수 있습니다.",
+        "detail": "free 수치가 수백 MiB까지 내려가더라도 대부분이 클린 파일 페이지 캐시(Inactive(file))와 SReclaimable 슬랩이라면 available은 여전히 충분하므로 메모리 부족이 아닙니다.",
+        "example": "free -h 에서 free=240Mi, buff/cache=12.1Gi, available=11.8Gi 이며 grep -E 'MemAvailable|Active|Inactive' /proc/meminfo 로 클린 캐시 비중을 확인합니다.",
+        "pitfall": "모니터링 알람을 free 기준으로 걸어 두면 정상적으로 캐시가 워밍업된 서버마다 가짜 메모리 부족 경보가 울리고, 성급히 drop_caches를 실행하면 디스크 I/O가 급증해 오히려 서비스가 느려집니다."
       },
       {
         "id": "kswapd_active",
@@ -44,11 +44,11 @@
         "tone": "wait",
         "x": 2,
         "y": 0,
-        "summary": "Zone의 여유 페이지가 low 워터마크 아래로 내려가 커널 백그라운드 데몬 kswapd가 깨어나 클린 캐시와 회수 가능 슬랩을 비동기로 정리하는 단계다.",
-        "analogy": "매장이 붐비기 시작하자 전담 정리 직원이 손님 방해 없이 빈 접시와 다 쓴 쟁반을 뒤에서 조용히 치워 자리를 확보하는 단계다.",
-        "detail": "kswapd는 NUMA 노드마다 하나씩(kswapd0, kswapd1) 동작하며 Inactive LRU 리스트 끝의 클린 페이지 캐시와 dentry/inode 슬랩을 해제해 여유 페이지를 high 워터마크까지 되돌린다. 애플리케이션 스레드는 대기하지 않으므로 체감 지연이 거의 없다.",
-        "example": "grep -E 'pgsteal_kswapd|pgsteal_direct|kswapd_low_wmark_hit_quickly' /proc/vmstat 로 백그라운드 회수 건수와 직접 회수 여부를 구분한다.",
-        "pitfall": "kswapd0의 CPU 사용률이 지속적으로 높게 유지된다면 메모리 할당 속도가 회수 한계에 가까워졌다는 조기 경보이므로 Direct Reclaim으로 넘어가기 전에 메모리 증설이나 누수 조사를 시작해야 한다."
+        "summary": "Zone의 여유 페이지가 low 워터마크 아래로 내려가 커널 백그라운드 데몬 kswapd가 깨어나 클린 캐시와 회수 가능 슬랩을 비동기로 정리하는 단계입니다.",
+        "analogy": "매장이 붐비기 시작하자 전담 정리 직원이 손님 방해 없이 빈 접시와 다 쓴 쟁반을 뒤에서 조용히 치워 자리를 확보하는 단계입니다.",
+        "detail": "kswapd는 NUMA 노드마다 하나씩(kswapd0, kswapd1) 동작하며 Inactive LRU 리스트 끝의 클린 페이지 캐시와 dentry/inode 슬랩을 해제해 여유 페이지를 high 워터마크까지 되돌립니다. 애플리케이션 스레드는 대기하지 않으므로 체감 지연이 거의 없습니다.",
+        "example": "grep -E 'pgsteal_kswapd|pgsteal_direct|kswapd_low_wmark_hit_quickly' /proc/vmstat 로 백그라운드 회수 건수와 직접 회수 여부를 구분합니다.",
+        "pitfall": "kswapd0의 CPU 사용률이 지속적으로 높게 유지된다면 메모리 할당 속도가 회수 한계에 가까워졌다는 조기 경보이므로 Direct Reclaim으로 넘어가기 전에 메모리 증설이나 누수 조사를 시작해야 합니다."
       },
       {
         "id": "direct_reclaim",
@@ -57,11 +57,11 @@
         "tone": "fault",
         "x": 3,
         "y": 0,
-        "summary": "kswapd가 할당 속도를 따라가지 못해 여유 페이지가 min 워터마크 아래로 떨어지면, 메모리를 요청한 앱 스레드가 직접 회수 루프에 진입해 응답이 급격히 멈추는 위험 상태다.",
-        "analogy": "청소부가 감당하지 못할 정도로 짐이 쌓여, 정작 주문 처리를 해야 할 핵심 직원이 업무를 멈추고 직접 창고를 치우느라 손님 대기가 폭증하는 상황이다.",
-        "detail": "alloc_pages() 경로에서 try_to_free_pages()가 동기적으로 실행되면서 요청 처리 스레드가 수십~수백 ms 동안 멈춘다. 이때 /proc/pressure/memory의 PSI some/full 수치와 pgsteal_direct가 동시에 치솟는다.",
-        "example": "cat /proc/pressure/memory 와 grep -E 'allocstall|pgsteal_direct' /proc/vmstat 로 Direct Reclaim 진입 빈도와 정체 비율을 계측한다.",
-        "pitfall": "OOM Kill이 아직 발생하지 않았더라도 Direct Reclaim이 반복되면 API p99 지연이 수 초로 튀고 헬스체크 타임아웃으로 연쇄 장애가 터진다."
+        "summary": "kswapd가 할당 속도를 따라가지 못해 여유 페이지가 min 워터마크 아래로 떨어지면, 메모리를 요청한 앱 스레드가 직접 회수 루프에 진입해 응답이 급격히 멈추는 위험 상태입니다.",
+        "analogy": "청소부가 감당하지 못할 정도로 짐이 쌓여, 정작 주문 처리를 해야 할 핵심 직원이 업무를 멈추고 직접 창고를 치우느라 손님 대기가 폭증하는 상황입니다.",
+        "detail": "alloc_pages() 경로에서 try_to_free_pages()가 동기적으로 실행되면서 요청 처리 스레드가 수십~수백 ms 동안 멈춥니다. 이때 /proc/pressure/memory의 PSI some/full 수치와 pgsteal_direct가 동시에 치솟습니다.",
+        "example": "cat /proc/pressure/memory 와 grep -E 'allocstall|pgsteal_direct' /proc/vmstat 로 Direct Reclaim 진입 빈도와 정체 비율을 계측합니다.",
+        "pitfall": "OOM Kill이 아직 발생하지 않았더라도 Direct Reclaim이 반복되면 API p99 지연이 수 초로 튀고 헬스체크 타임아웃으로 연쇄 장애가 터집니다."
       },
       {
         "id": "swap_thrash",
@@ -70,11 +70,11 @@
         "tone": "wait",
         "x": 1,
         "y": 1,
-        "summary": "클린 캐시만으로는 공간이 부족해 익명 힙 페이지를 디스크 스왑으로 내보내고, 직후 다시 읽는 Major 페이지 폴트가 연쇄 발생해 시스템 전체가 극도로 느려지는 상태다.",
-        "analogy": "책상이 좁아 방금 쓰던 서류를 지하 창고에 넣었다가 1초 뒤 다시 뛰어 내려가 꺼내 오기를 반복하느라 정작 업무는 한 줄도 못 끝내는 상황이다.",
-        "detail": "vm.swappiness 설정과 익명·파일 페이지 압력 비율에 따라 익명 페이지가 스왑 장치로 밀려난다. 워킹 셋이 물리 RAM을 초과하면 vmstat의 si(swap in)·so(swap out)와 %wa, majflt/s가 동시에 폭증한다.",
-        "example": "vmstat 1 5 에서 si/so 컬럼과 wa 비율을 확인하고, pidstat -r 1 로 majflt/s가 치솟는 프로세스를 식별한다.",
-        "pitfall": "스왑을 과도하게 크게 잡아 두면 OOM으로 빨리 재시작되는 대신 서버 전체가 수십 분간 SSH 접속조차 안 되는 스래싱 마비 상태에 빠질 수 있다."
+        "summary": "클린 캐시만으로는 공간이 부족해 익명 힙 페이지를 디스크 스왑으로 내보내고, 직후 다시 읽는 Major 페이지 폴트가 연쇄 발생해 시스템 전체가 극도로 느려지는 상태입니다.",
+        "analogy": "책상이 좁아 방금 쓰던 서류를 지하 창고에 넣었다가 1초 뒤 다시 뛰어 내려가 꺼내 오기를 반복하느라 정작 업무는 한 줄도 못 끝내는 상황입니다.",
+        "detail": "vm.swappiness 설정과 익명·파일 페이지 압력 비율에 따라 익명 페이지가 스왑 장치로 밀려납니다. 워킹 셋이 물리 RAM을 초과하면 vmstat의 si(swap in)·so(swap out)와 %wa, majflt/s가 동시에 폭증합니다.",
+        "example": "vmstat 1 5 에서 si/so 컬럼과 wa 비율을 확인하고, pidstat -r 1 로 majflt/s가 치솟는 프로세스를 식별합니다.",
+        "pitfall": "스왑을 과도하게 크게 잡아 두면 OOM으로 빨리 재시작되는 대신 서버 전체가 수십 분간 SSH 접속조차 안 되는 스래싱 마비 상태에 빠질 수 있습니다."
       },
       {
         "id": "oom_killer",
@@ -83,11 +83,11 @@
         "tone": "fault",
         "x": 2,
         "y": 1,
-        "summary": "Direct Reclaim과 스왑까지 모두 소진해 더 이상 물리 프레임을 회수할 수 없을 때 커널이 전체 패닉을 막기 위해 희생 프로세스를 선별하는 최후 방어 상태다.",
-        "analogy": "배가 침몰하기 직전 선장이 가장 무거운 화물 하나를 계산해 바다에 버리기로 결정하는 비상 절차다.",
-        "detail": "커널은 각 프로세스의 메모리 점유 비율(RSS + swap + page tables)에 /proc/<pid>/oom_score_adj(-1000~1000)를 가산해 oom_score를 계산하고, 점수가 가장 높은 프로세스를 선택한다. 컨테이너 환경에서는 cgroup v2의 memory.max를 초과한 해당 cgroup 안에서만 선별이 일어난다.",
-        "example": "dmesg -T | grep -i -E 'oom|killed process' 로 선택된 프로세스·anon-rss·oom_score_adj를 확인하고, ps -eo pid,comm,rss,oom_score --sort=-oom_score 로 위험 후보를 점검한다.",
-        "pitfall": "중요한 데이터베이스나 SSH 데몬이 희생되지 않게 보호하려면 oom_score_adj를 낮추되, 무분별하게 -1000을 남발하면 정작 누수 프로세스를 죽이지 못해 커널 패닉으로 이어질 수 있다."
+        "summary": "Direct Reclaim과 스왑까지 모두 소진해 더 이상 물리 프레임을 회수할 수 없을 때 커널이 전체 패닉을 막기 위해 희생 프로세스를 선별하는 최후 방어 상태입니다.",
+        "analogy": "배가 침몰하기 직전 선장이 가장 무거운 화물 하나를 계산해 바다에 버리기로 결정하는 비상 절차입니다.",
+        "detail": "커널은 각 프로세스의 메모리 점유 비율(RSS + swap + page tables)에 /proc/<pid>/oom_score_adj(-1000~1000)를 가산해 oom_score를 계산하고, 점수가 가장 높은 프로세스를 선택합니다. 컨테이너 환경에서는 cgroup v2의 memory.max를 초과한 해당 cgroup 안에서만 선별이 일어납니다.",
+        "example": "dmesg -T | grep -i -E 'oom|killed process' 로 선택된 프로세스·anon-rss·oom_score_adj를 확인하고, ps -eo pid,comm,rss,oom_score --sort=-oom_score 로 위험 후보를 점검합니다.",
+        "pitfall": "중요한 데이터베이스나 SSH 데몬이 희생되지 않게 보호하려면 oom_score_adj를 낮추되, 무분별하게 -1000을 남발하면 정작 누수 프로세스를 죽이지 못해 커널 패닉으로 이어질 수 있습니다."
       },
       {
         "id": "sigkill_reaped",
@@ -96,11 +96,11 @@
         "tone": "terminal",
         "x": 3,
         "y": 1,
-        "summary": "선별된 프로세스에 차단 불가능한 SIGKILL(종료 코드 128+9=137)이 전달되고, oom_reaper가 익명 물리 페이지를 즉시 Buddy 자유 리스트로 반환해 시스템을 복구하는 종료 단계다.",
-        "analogy": "가장 무거운 화물을 내려놓자마자 배의 흘수선이 즉시 정상 수위로 올라오며 나머지 항해가 재개되는 순간이다.",
-        "detail": "희생 프로세스가 D-상태 락에 묶여 종료가 늦어지더라도 커널 스레드 oom_reaper가 해당 프로세스의 익명 VMA 매핑을 비동기로 먼저 해제해 물리 RAM을 빠르게 되찾는다. 회수가 끝나면 호스트나 cgroup의 여유 메모리가 high 워터마크 위로 복귀한다.",
-        "example": "dmesg -T | grep -E 'Killed process|oom_reaper' 로 회수 완료 시점을 확인하고, 종료 코드 137(OOMKilled) 발생 직전 힙 프로파일과 cgroup memory.events 를 점검한다.",
-        "pitfall": "OOM Kill 직후 free 메모리가 멀쩡해 보인다고 안심하고 근본 누수나 메모리 상한 불일치를 방치하면, 재시작된 프로세스가 몇 시간 뒤 똑같이 Exit 137로 반복 재기동(CrashLoop)한다."
+        "summary": "선별된 프로세스에 차단 불가능한 SIGKILL(종료 코드 128+9=137)이 전달되고, oom_reaper가 익명 물리 페이지를 즉시 Buddy 자유 리스트로 반환해 시스템을 복구하는 종료 단계입니다.",
+        "analogy": "가장 무거운 화물을 내려놓자마자 배의 흘수선이 즉시 정상 수위로 올라오며 나머지 항해가 재개되는 순간입니다.",
+        "detail": "희생 프로세스가 D-상태 락에 묶여 종료가 늦어지더라도 커널 스레드 oom_reaper가 해당 프로세스의 익명 VMA 매핑을 비동기로 먼저 해제해 물리 RAM을 빠르게 되찾습니다. 회수가 끝나면 호스트나 cgroup의 여유 메모리가 high 워터마크 위로 복귀합니다.",
+        "example": "dmesg -T | grep -E 'Killed process|oom_reaper' 로 회수 완료 시점을 확인하고, 종료 코드 137(OOMKilled) 발생 직전 힙 프로파일과 cgroup memory.events 를 점검합니다.",
+        "pitfall": "OOM Kill 직후 free 메모리가 멀쩡해 보인다고 안심하고 근본 누수나 메모리 상한 불일치를 방치하면, 재시작된 프로세스가 몇 시간 뒤 똑같이 Exit 137로 반복 재기동(CrashLoop)합니다."
       }
     ],
     "transitions": [
@@ -110,7 +110,7 @@
         "to": "cache_grow",
         "label": "파일 I/O 캐시 적재",
         "tone": "normal",
-        "explanation": "파일 읽기와 쓰기가 진행되면서 커널이 유휴 RAM을 파일 페이지 캐시와 dentry·inode 슬랩으로 채워 free는 줄지만 available은 건강하게 유지된다.",
+        "explanation": "파일 읽기와 쓰기가 진행되면서 커널이 유휴 RAM을 파일 페이지 캐시와 dentry·inode 슬랩으로 채워 free는 줄지만 available은 건강하게 유지됩니다.",
         "example": "free -h 에서 buff/cache 증가, available 유지"
       },
       {
@@ -120,7 +120,7 @@
         "label": "free < low 워터마크",
         "tone": "normal",
         "curve": -0.22,
-        "explanation": "새 힙 할당이나 대량 파일 읽기로 Zone의 여유 프레임이 /proc/zoneinfo의 low 워터마크 아래로 내려가면 커널이 kswapd를 깨운다.",
+        "explanation": "새 힙 할당이나 대량 파일 읽기로 Zone의 여유 프레임이 /proc/zoneinfo의 low 워터마크 아래로 내려가면 커널이 kswapd를 깨웁니다.",
         "example": "grep -A 5 'Node 0, zone   Normal' /proc/zoneinfo"
       },
       {
@@ -130,7 +130,7 @@
         "label": "클린 회수 -> high 회복",
         "tone": "recovery",
         "curve": -0.22,
-        "explanation": "kswapd가 Inactive 클린 페이지 캐시와 회수 가능 슬랩을 정리해 여유 페이지가 high 워터마크 이상으로 회복되면 다시 잠들고 정상 캐시 활용 상태로 돌아간다.",
+        "explanation": "kswapd가 Inactive 클린 페이지 캐시와 회수 가능 슬랩을 정리해 여유 페이지가 high 워터마크 이상으로 회복되면 다시 잠들고 정상 캐시 활용 상태로 돌아갑니다.",
         "example": "grep pgsteal_kswapd /proc/vmstat (증가) && pgsteal_direct == 0"
       },
       {
@@ -140,7 +140,7 @@
         "label": "free < min · 회수 부족",
         "tone": "fault",
         "curve": -0.22,
-        "explanation": "익명 RSS 누수나 급격한 할당 폭주로 kswapd 회수 속도를 넘어서 여유 페이지가 min 워터마크까지 떨어지면, 할당 요청 스레드가 직접 회수에 투입된다.",
+        "explanation": "익명 RSS 누수나 급격한 할당 폭주로 kswapd 회수 속도를 넘어서 여유 페이지가 min 워터마크까지 떨어지면, 할당 요청 스레드가 직접 회수에 투입됩니다.",
         "example": "grep -E 'allocstall_normal|pgsteal_direct' /proc/vmstat"
       },
       {
@@ -150,7 +150,7 @@
         "label": "직접 회수 성공 · 완화",
         "tone": "recovery",
         "curve": -0.22,
-        "explanation": "Direct Reclaim으로 일부 캐시나 슬랩을 확보해 min 워터마크를 간신히 넘기면 요청 스레드가 풀려나고 남은 정리는 다시 kswapd가 이어받는다.",
+        "explanation": "Direct Reclaim으로 일부 캐시나 슬랩을 확보해 min 워터마크를 간신히 넘기면 요청 스레드가 풀려나고 남은 정리는 다시 kswapd가 이어받습니다.",
         "example": "cat /proc/pressure/memory (full 비율 하락 확인)"
       },
       {
@@ -160,7 +160,7 @@
         "label": "익명 페이지 스왑 아웃",
         "tone": "fault",
         "curve": -0.15,
-        "explanation": "클린 파일 캐시가 거의 남지 않은 상태에서 스왑 장치가 활성화되어 있으면 커널이 익명 힙 페이지를 디스크 스왑으로 내보내기 시작하며, 직후 재접근이 겹치면 스래싱에 빠진다.",
+        "explanation": "클린 파일 캐시가 거의 남지 않은 상태에서 스왑 장치가 활성화되어 있으면 커널이 익명 힙 페이지를 디스크 스왑으로 내보내기 시작하며, 직후 재접근이 겹치면 스래싱에 빠집니다.",
         "example": "vmstat 1 5 (si/so 지속 증가 및 %wa 급등)"
       },
       {
@@ -169,7 +169,7 @@
         "to": "cache_grow",
         "label": "부하 감소 · 워킹셋 안정",
         "tone": "recovery",
-        "explanation": "대량 메모리 작업이 끝나거나 트래픽이 줄어 익명 워킹 셋이 물리 RAM 안으로 들어오면 스왑 왕복이 멈추고 페이지 캐시 활용 상태로 회복한다.",
+        "explanation": "대량 메모리 작업이 끝나거나 트래픽이 줄어 익명 워킹 셋이 물리 RAM 안으로 들어오면 스왑 왕복이 멈추고 페이지 캐시 활용 상태로 회복합니다.",
         "example": "vmstat 1 3 (si=0, so=0 확인) && free -h"
       },
       {
@@ -178,7 +178,7 @@
         "to": "oom_killer",
         "label": "스왑 고갈 · 회수 불가",
         "tone": "fault",
-        "explanation": "물리 RAM과 스왑 공간이 모두 소진되어 더 이상 익명 페이지를 밀어낼 곳조차 사라지면 커널은 회수를 포기하고 OOM Killer를 발동한다.",
+        "explanation": "물리 RAM과 스왑 공간이 모두 소진되어 더 이상 익명 페이지를 밀어낼 곳조차 사라지면 커널은 회수를 포기하고 OOM Killer를 발동합니다.",
         "example": "free -h (Swap free=0, Mem available 바닥)"
       },
       {
@@ -188,7 +188,7 @@
         "label": "익명 페이지 강제 스왑",
         "tone": "fault",
         "curve": 0.12,
-        "explanation": "Direct Reclaim에서도 클린 파일 캐시만으로 부족하고 스왑 장치가 활성화되어 있으면, 요청 스레드가 익명 페이지를 스왑 아웃해 공간 확보를 시도하다 스왑 스래싱으로 번진다.",
+        "explanation": "Direct Reclaim에서도 클린 파일 캐시만으로 부족하고 스왑 장치가 활성화되어 있으면, 요청 스레드가 익명 페이지를 스왑 아웃해 공간 확보를 시도하다 스왑 스래싱으로 번집니다.",
         "example": "grep -E 'pgsteal_direct|pswpout' /proc/vmstat && vmstat 1 3"
       },
       {
@@ -198,7 +198,7 @@
         "label": "회수 실패 · OOM 트리거",
         "tone": "fault",
         "curve": 0.15,
-        "explanation": "스왑이 꺼져 있거나(swapoff -a) Direct Reclaim과 메모리 컴팩션을 반복해도 필요한 물리 프레임을 끝내 확보하지 못하면 즉시 OOM Killer로 넘어간다.",
+        "explanation": "스왑이 꺼져 있거나(swapoff -a) Direct Reclaim과 메모리 컴팩션을 반복해도 필요한 물리 프레임을 끝내 확보하지 못하면 즉시 OOM Killer로 넘어갑니다.",
         "example": "dmesg -T | grep -i 'invoked oom-killer'"
       },
       {
@@ -207,7 +207,7 @@
         "to": "sigkill_reaped",
         "label": "SIGKILL(137) · oom_reaper",
         "tone": "recovery",
-        "explanation": "커널이 oom_score가 가장 높은 프로세스에 SIGKILL을 보내고 oom_reaper로 익명 메모리를 즉시 회수해 나머지 서비스와 커널을 생존시킨다.",
+        "explanation": "커널이 oom_score가 가장 높은 프로세스에 SIGKILL을 보내고 oom_reaper로 익명 메모리를 즉시 회수해 나머지 서비스와 커널을 생존시킵니다.",
         "example": "dmesg -T | grep -E 'Killed process|oom_reaper'"
       },
       {
@@ -217,50 +217,103 @@
         "label": "대량 회수 · high 복귀",
         "tone": "recovery",
         "curve": 0.35,
-        "explanation": "oom_reaper가 희생 프로세스의 익명 물리 프레임을 Buddy 자유 리스트로 반환하면 Zone의 여유 메모리가 high 워터마크 위로 단숨에 회복되어 정상 여유 상태로 복귀한다.",
+        "explanation": "oom_reaper가 희생 프로세스의 익명 물리 프레임을 Buddy 자유 리스트로 반환하면 Zone의 여유 메모리가 high 워터마크 위로 단숨에 회복되어 정상 여유 상태로 복귀합니다.",
         "example": "free -h && grep -A 5 'zone   Normal' /proc/zoneinfo"
       }
     ]
   },
   "relatedViews": [
-    { "mapId": "DYN-04", "label": "메모리 회수 시퀀스 (kswapd -> Direct -> OOM)", "kind": "sequence" },
-    { "mapId": "DYN-03", "label": "페이지 폴트 (Minor/Major/CoW)", "kind": "sequence" },
-    { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블 해부도", "kind": "anatomy" },
-    { "mapId": "C3-03", "label": "4단계 페이지 테이블 · TLB · Buddy/Slab", "kind": "graph" }
+    {
+      "mapId": "DYN-04",
+      "label": "메모리 회수 시퀀스 (kswapd -> Direct -> OOM)",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "DYN-03",
+      "label": "페이지 폴트 (Minor/Major/CoW)",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "가상 주소 공간 & 4단계 페이지 테이블 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "C3-03",
+      "label": "4단계 페이지 테이블 · TLB · Buddy/Slab",
+      "kind": "graph"
+    }
   ],
   "evidence": [
     {
       "id": "os-st-02-kswapd",
       "label": "정상 kswapd 백그라운드 회수",
-      "summary": "대량 로그 스캔으로 페이지 캐시가 늘어나 low 워터마크에 닿았지만, kswapd가 클린 캐시만 조용히 회수해 Direct Reclaim과 스왑 없이 안정적으로 버틴다.",
+      "summary": "대량 로그 스캔으로 페이지 캐시가 늘어나 low 워터마크에 닿았지만, kswapd가 클린 캐시만 조용히 회수해 Direct Reclaim과 스왑 없이 안정적으로 버팁니다.",
       "statusStrip": "상태: 백그라운드 회수 · pgsteal_direct=0 · si/so=0 · available 9.4Gi",
-      "highlightNodes": ["cache_grow", "kswapd_active"],
+      "highlightNodes": [
+        "cache_grow",
+        "kswapd_active"
+      ],
       "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       5.8Gi       310Mi        96Mi       9.9Gi       9.4Gi\n$ grep -E 'pgsteal_kswapd|pgsteal_direct' /proc/vmstat\npgsteal_kswapd 312480\npgsteal_direct 0\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 2  0      0 317440  81920 10294120   0    0    22  5 71  2",
       "diff": [
-        { "field": "pgsteal_kswapd", "before": "124,000", "after": "312,480 (정상 백그라운드 회수)", "changed": true },
-        { "field": "pgsteal_direct / si·so", "before": "0 / 0", "after": "0 / 0 (앱 지연 없음)", "changed": false }
+        {
+          "field": "pgsteal_kswapd",
+          "before": "124,000",
+          "after": "312,480 (정상 백그라운드 회수)",
+          "changed": true
+        },
+        {
+          "field": "pgsteal_direct / si·so",
+          "before": "0 / 0",
+          "after": "0 / 0 (앱 지연 없음)",
+          "changed": false
+        }
       ],
-      "nextCheck": "Direct Reclaim과 OOM Kill 연쇄 사례와 pgsteal_direct·available·dmesg 출력을 대조한다."
+      "nextCheck": "Direct Reclaim과 OOM Kill 연쇄 사례와 pgsteal_direct·available·dmesg 출력을 대조합니다."
     },
     {
       "id": "os-st-02-direct-oom",
       "label": "Direct Reclaim · 스래싱 · OOM(137) 연쇄",
-      "summary": "익명 힙 누수로 available이 120Mi까지 붕괴하면서 Direct Reclaim과 스왑 스래싱이 발생하고, 결국 OOM Killer가 worker 프로세스를 SIGKILL(137)로 종료한다.",
+      "summary": "익명 힙 누수로 available이 120Mi까지 붕괴하면서 Direct Reclaim과 스왑 스래싱이 발생하고, 결국 OOM Killer가 worker 프로세스를 SIGKILL(137)로 종료합니다.",
       "statusStrip": "상태: OOM Kill(137) · pgsteal_direct 64,120 · Swap 고갈 · SIGKILL",
-      "highlightNodes": ["swap_thrash", "sigkill_reaped"],
-      "faultNodes": ["direct_reclaim", "oom_killer"],
-      "faultBadges": { "direct_reclaim": "p99 급등", "oom_killer": "Exit 137" },
+      "highlightNodes": [
+        "swap_thrash",
+        "sigkill_reaped"
+      ],
+      "faultNodes": [
+        "direct_reclaim",
+        "oom_killer"
+      ],
+      "faultBadges": {
+        "direct_reclaim": "p99 급등",
+        "oom_killer": "Exit 137"
+      },
       "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.7Gi        64Mi        24Mi       240Mi       120Mi\nSwap:         2.0Gi       2.0Gi          0B\n$ vmstat 1 2\n r  b   swpd   free   buff  cache   si   so    us sy id wa\n 3  8 2097148  65536   8192 237568 1840 2420    14 26  8 52\n$ dmesg -T | grep -i -E 'oom|killed process' | tail -n 3\n[16:40:12] worker invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0\n[16:40:12] Out of memory: Killed process 6420 (worker) total-vm:16824100kB, anon-rss:15410200kB, file-rss:1280kB\n[16:40:12] oom_reaper: reaped process 6420 (worker), now anon-rss:0kB, file-rss:0kB",
       "diff": [
-        { "field": "MemAvailable / Swap free", "before": "9.4Gi / 2.0Gi", "after": "120Mi / 0B (고갈)", "changed": true },
-        { "field": "pgsteal_direct", "before": "0", "after": "64,120 (앱 직접 회수 정체)", "changed": true },
-        { "field": "프로세스 종료", "before": "Running", "after": "SIGKILL (Exit 137 · oom_reaper 회수)", "changed": true }
+        {
+          "field": "MemAvailable / Swap free",
+          "before": "9.4Gi / 2.0Gi",
+          "after": "120Mi / 0B (고갈)",
+          "changed": true
+        },
+        {
+          "field": "pgsteal_direct",
+          "before": "0",
+          "after": "64,120 (앱 직접 회수 정체)",
+          "changed": true
+        },
+        {
+          "field": "프로세스 종료",
+          "before": "Running",
+          "after": "SIGKILL (Exit 137 · oom_reaper 회수)",
+          "changed": true
+        }
       ],
-      "nextCheck": "힙 프로파일로 익명 RSS 누수 지점을 찾고, 컨테이너라면 cgroup v2 memory.max와 앱 힙 상한을 일치시킨다."
+      "nextCheck": "힙 프로파일로 익명 RSS 누수 지점을 찾고, 컨테이너라면 cgroup v2 memory.max와 앱 힙 상한을 일치시킵니다."
     }
   ],
   "quiz": {
-    "question": "운영 Linux 서버에서 아직 OOM Kill은 발생하지 않았지만 API p99 지연이 갑자기 수 초로 튀었다. /proc/vmstat에서 pgsteal_direct가 급격히 증가하고 /proc/pressure/memory의 full 값이 올라갔다면 현재 어느 상태에 진입한 것인가요?",
+    "question": "운영 Linux 서버에서 아직 OOM Kill은 발생하지 않았지만 API p99 지연이 갑자기 수 초로 튀었습니다. /proc/vmstat에서 pgsteal_direct가 급격히 증가하고 /proc/pressure/memory의 full 값이 올라갔다면 현재 어느 상태에 진입한 것인가요?",
     "choices": [
       "남는 RAM에 클린 파일 캐시가 정상적으로 채워지는 페이지 캐시 활용 상태",
       "free가 low 아래로 내려가 kswapd가 뒤에서 정리하는 백그라운드 회수 상태",
@@ -269,10 +322,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답: 페이지 캐시 활용 단계에서는 available이 충분해 회수 정체(pgsteal_direct)나 메모리 PSI full이 올라가지 않는다.",
-      "오답: kswapd 백그라운드 회수는 비동기로 진행되므로 pgsteal_kswapd만 늘어나고 앱 지연과 pgsteal_direct는 0에 가깝다.",
-      "정답: 여유 메모리가 min 워터마크 아래로 내려가면 할당을 요청한 앱 스레드가 동기적으로 직접 회수에 진입해 pgsteal_direct와 PSI full이 치솟고 p99 지연이 급등한다.",
-      "오답: 아직 OOM Kill이 발생하지 않았다고 명시했으므로 SIGKILL 회수 완료 단계는 해당하지 않는다."
+      "페이지 캐시 활용 단계에서는 available이 충분해 회수 정체(pgsteal_direct)나 메모리 PSI full이 올라가지 않습니다.",
+      "kswapd 백그라운드 회수는 비동기로 진행되므로 pgsteal_kswapd만 늘어나고 앱 지연과 pgsteal_direct는 0에 가깝습니다.",
+      "여유 메모리가 min 워터마크 아래로 내려가면 할당을 요청한 앱 스레드가 동기적으로 직접 회수에 진입해 pgsteal_direct와 PSI full이 치솟고 p99 지연이 급등합니다.",
+      "아직 OOM Kill이 발생하지 않았다고 명시했으므로 SIGKILL 회수 완료 단계는 해당하지 않습니다."
     ]
   }
 }

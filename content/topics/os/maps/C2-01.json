@@ -5,87 +5,242 @@
   "title": "Linux 커널 5대 서브시스템",
   "order": 2,
   "question": "시스템 콜 게이트 안쪽의 Linux 커널은 어떤 서브시스템으로 나뉘고 병목은 어디에 드러나나요?",
-  "summary": "시스템 콜 게이트를 통과한 요청은 프로세스·스케줄러, 병행성·동기화, 가상 메모리, VFS·스토리지, I/O·격리·진단 다섯 서브시스템이 유기적으로 협력해 처리하고 물리 하드웨어로 연결한다.",
-  "analogy": "대형 병원의 다섯 진료과(순번 배정, 동시 작업 조율, 병실 관리, 약국·창고, 응급·관제)가 하나의 원내 망으로 맞물려 돌아가는 구조다.",
-  "detail": "운영 장애는 대부분 이 다섯 축 중 하나가 막히면서 연쇄 파급된다. 예를 들어 VFS·스토리지 지연은 D-상태 프로세스를 쌓아 스케줄러의 Load Average를 폭증시키고, 익명 메모리 누수는 페이지 캐시를 밀어내며 OOM으로 이어진다.",
+  "summary": "시스템 콜 게이트를 통과한 요청은 프로세스·스케줄러, 병행성·동기화, 가상 메모리, VFS·스토리지, I/O·격리·진단 다섯 서브시스템이 유기적으로 협력해 처리하고 물리 하드웨어로 연결합니다.",
+  "analogy": "대형 병원의 다섯 진료과(순번 배정, 동시 작업 조율, 병실 관리, 약국·창고, 응급·관제)가 하나의 원내 망으로 맞물려 돌아가는 구조입니다.",
+  "detail": "운영 장애는 대부분 이 다섯 축 중 하나가 막히면서 연쇄 파급됩니다. 예를 들어 VFS·스토리지 지연은 D-상태 프로세스를 쌓아 스케줄러의 Load Average를 폭증시키고, 익명 메모리 누수는 페이지 캐시를 밀어내며 OOM으로 이어집니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "kernel_space", "label": "커널 공간 (Ring 0)", "tone": "blue" }
+      {
+        "id": "kernel_space",
+        "label": "커널 공간 (Ring 0)",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "user_proc", "x": 0, "y": 1 },
-      { "id": "syscall_gate", "group": "kernel_space", "x": 1, "y": 1 },
-      { "id": "proc_sched", "group": "kernel_space", "drill": "C2-02", "x": 2, "y": 0 },
-      { "id": "sync_lock", "group": "kernel_space", "drill": "C2-03", "x": 3, "y": 0 },
-      { "id": "virt_mem", "group": "kernel_space", "drill": "C2-04", "x": 2, "y": 1 },
-      { "id": "vfs_storage", "group": "kernel_space", "drill": "C2-05", "x": 2, "y": 2 },
-      { "id": "io_net_iso", "group": "kernel_space", "drill": "C2-06", "x": 3, "y": 2 },
-      { "id": "hw_devices", "x": 4, "y": 1 }
+      {
+        "id": "user_proc",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "syscall_gate",
+        "group": "kernel_space",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "proc_sched",
+        "group": "kernel_space",
+        "drill": "C2-02",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "sync_lock",
+        "group": "kernel_space",
+        "drill": "C2-03",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "virt_mem",
+        "group": "kernel_space",
+        "drill": "C2-04",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "vfs_storage",
+        "group": "kernel_space",
+        "drill": "C2-05",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "io_net_iso",
+        "group": "kernel_space",
+        "drill": "C2-06",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "hw_devices",
+        "x": 4,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "user_proc", "to": "syscall_gate" },
-      { "from": "syscall_gate", "to": "proc_sched" },
-      { "from": "syscall_gate", "to": "sync_lock" },
-      { "from": "syscall_gate", "to": "virt_mem" },
-      { "from": "syscall_gate", "to": "vfs_storage" },
-      { "from": "syscall_gate", "to": "io_net_iso" },
-      { "from": "proc_sched", "to": "sync_lock" },
-      { "from": "proc_sched", "to": "virt_mem" },
-      { "from": "proc_sched", "to": "hw_devices" },
-      { "from": "vfs_storage", "to": "virt_mem" },
-      { "from": "vfs_storage", "to": "io_net_iso" },
-      { "from": "sync_lock", "to": "hw_devices" },
-      { "from": "virt_mem", "to": "hw_devices" },
-      { "from": "io_net_iso", "to": "hw_devices" }
+      {
+        "from": "user_proc",
+        "to": "syscall_gate"
+      },
+      {
+        "from": "syscall_gate",
+        "to": "proc_sched"
+      },
+      {
+        "from": "syscall_gate",
+        "to": "sync_lock"
+      },
+      {
+        "from": "syscall_gate",
+        "to": "virt_mem"
+      },
+      {
+        "from": "syscall_gate",
+        "to": "vfs_storage"
+      },
+      {
+        "from": "syscall_gate",
+        "to": "io_net_iso"
+      },
+      {
+        "from": "proc_sched",
+        "to": "sync_lock"
+      },
+      {
+        "from": "proc_sched",
+        "to": "virt_mem"
+      },
+      {
+        "from": "proc_sched",
+        "to": "hw_devices"
+      },
+      {
+        "from": "vfs_storage",
+        "to": "virt_mem"
+      },
+      {
+        "from": "vfs_storage",
+        "to": "io_net_iso"
+      },
+      {
+        "from": "sync_lock",
+        "to": "hw_devices"
+      },
+      {
+        "from": "virt_mem",
+        "to": "hw_devices"
+      },
+      {
+        "from": "io_net_iso",
+        "to": "hw_devices"
+      }
     ]
   },
   "evidence": [
     {
       "id": "os-c2-01-healthy",
       "label": "정상 기준",
-      "summary": "4코어·16GiB 호스트에서 r=1, D=0으로 Load가 낮고 available 메모리가 12.1GiB로 충분하다.",
+      "summary": "4코어·16GiB 호스트에서 r=1, D=0으로 Load가 낮고 available 메모리가 12.1GiB로 충분합니다.",
       "statusStrip": "상태: 정상 · Load 1.0 · available 12.1GiB",
-      "highlightNodes": ["user_proc", "syscall_gate", "proc_sched", "virt_mem", "vfs_storage"],
-      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--proc_sched", "syscall_gate--virt_mem", "syscall_gate--vfs_storage"],
+      "highlightNodes": [
+        "user_proc",
+        "syscall_gate",
+        "proc_sched",
+        "virt_mem",
+        "vfs_storage"
+      ],
+      "highlightEdges": [
+        "user_proc--syscall_gate",
+        "syscall_gate--proc_sched",
+        "syscall_gate--virt_mem",
+        "syscall_gate--vfs_storage"
+      ],
       "terminal": "$ top -bn1 | head -n 3\ntop - 14:10:02 up 12 days,  3:14,  1 user,  load average: 1.00, 0.85, 0.72\nTasks: 142 total,   1 running, 141 sleeping,   0 stopped,   0 zombie\n%Cpu(s): 14.0 us,  4.0 sy,  0.0 ni, 81.0 id,  1.0 wa,  0.0 hi,  0.0 si,  0.0 st\n$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.5Gi       9.7Gi       120Mi       2.8Gi       12.1Gi",
-      "nextCheck": "D-상태 폭증 사례에서 높은 Load가 CPU 부족이 아닌 이유를 비교한다."
+      "nextCheck": "D-상태 폭증 사례에서 높은 Load가 CPU 부족이 아닌 이유를 비교합니다."
     },
     {
       "id": "os-c2-01-dstate",
       "label": "D-상태 Load 폭증",
-      "summary": "NVMe 쓰기 지연으로 16개 스레드가 D-상태로 대기해 %us는 4%지만 Load는 17.2다.",
+      "summary": "NVMe 쓰기 지연으로 16개 스레드가 D-상태로 대기해 %us는 4%지만 Load는 17.2입니다.",
       "statusStrip": "상태: I/O 정체 · %us 4% · %wa 76% · D=16 · Load 17.2",
-      "highlightNodes": ["user_proc", "syscall_gate", "io_net_iso", "hw_devices"],
-      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--vfs_storage", "vfs_storage--io_net_iso", "io_net_iso--hw_devices"],
-      "faultNodes": ["vfs_storage"],
-      "faultBadges": { "vfs_storage": "D=16" },
+      "highlightNodes": [
+        "user_proc",
+        "syscall_gate",
+        "io_net_iso",
+        "hw_devices"
+      ],
+      "highlightEdges": [
+        "user_proc--syscall_gate",
+        "syscall_gate--vfs_storage",
+        "vfs_storage--io_net_iso",
+        "io_net_iso--hw_devices"
+      ],
+      "faultNodes": [
+        "vfs_storage"
+      ],
+      "faultBadges": {
+        "vfs_storage": "D=16"
+      },
       "terminal": "$ top -bn1 | head -n 3\ntop - 14:15:20 up 12 days,  3:19,  1 user,  load average: 17.20, 14.80, 9.10\nTasks: 158 total,   1 running, 157 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  4.0 us,  2.0 sy,  0.0 ni, 18.0 id, 76.0 wa,  0.0 hi,  0.0 si,  0.0 st\n$ ps -eLo pid,tid,stat,wchan:22,comm | awk '$3 ~ /^D/'\n 2104  2104 Dl   jbd2_log_wait_commit   db-writer\n 2104  2105 Dl   io_schedule            db-writer\n  418   418 D    io_schedule            jbd2/nvme0n1p2",
       "diff": [
-        { "field": "Load (1m)", "before": "1.0", "after": "17.2", "changed": true },
-        { "field": "%us / %wa", "before": "14% / 1%", "after": "4% / 76%", "changed": true },
-        { "field": "D-상태 태스크", "before": "0", "after": "16", "changed": true }
+        {
+          "field": "Load (1m)",
+          "before": "1.0",
+          "after": "17.2",
+          "changed": true
+        },
+        {
+          "field": "%us / %wa",
+          "before": "14% / 1%",
+          "after": "4% / 76%",
+          "changed": true
+        },
+        {
+          "field": "D-상태 태스크",
+          "before": "0",
+          "after": "16",
+          "changed": true
+        }
       ],
-      "nextCheck": "VFS·스토리지 노드를 더블클릭해 버퍼 쓰기와 NVMe 블록 I/O 지연 경로(C2-05)를 추적한다."
+      "nextCheck": "VFS·스토리지 계층으로 이동해 버퍼 쓰기와 NVMe 블록 I/O 지연 경로를 추적합니다."
     },
     {
       "id": "os-c2-01-cache-vs-leak",
       "label": "페이지 캐시 vs 누수",
-      "summary": "free가 240MiB여도 buff/cache 12.1GiB(available 11.8GiB)면 정상이며, 익명 RSS가 차면 OOM이다.",
+      "summary": "free가 240MiB여도 buff/cache 12.1GiB(available 11.8GiB)면 정상이며, 익명 RSS가 차면 OOM입니다.",
       "statusStrip": "상태: 메모리 정상 · free 240MiB · available 11.8GiB",
-      "highlightNodes": ["user_proc", "syscall_gate", "vfs_storage", "virt_mem", "hw_devices"],
-      "highlightEdges": ["user_proc--syscall_gate", "syscall_gate--vfs_storage", "vfs_storage--virt_mem", "virt_mem--hw_devices"],
+      "highlightNodes": [
+        "user_proc",
+        "syscall_gate",
+        "vfs_storage",
+        "virt_mem",
+        "hw_devices"
+      ],
+      "highlightEdges": [
+        "user_proc--syscall_gate",
+        "syscall_gate--vfs_storage",
+        "vfs_storage--virt_mem",
+        "virt_mem--hw_devices"
+      ],
       "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.7Gi       240Mi       120Mi      12.1Gi       11.8Gi\n$ vmstat 1 2\nprocs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n 1  0      0 8124000  92160 4620100    0    0    12    18  410  820 12  4 83  1  0\n 1  0      0  245760  98304 12687769    0    0     4    12  520  940 18  5 75  2  0",
       "diff": [
-        { "field": "free", "before": "9.7GiB", "after": "240MiB", "changed": true },
-        { "field": "buff/cache", "before": "2.8GiB", "after": "12.1GiB", "changed": true },
-        { "field": "available", "before": "12.1GiB", "after": "11.8GiB (정상)", "changed": false }
+        {
+          "field": "free",
+          "before": "9.7GiB",
+          "after": "240MiB",
+          "changed": true
+        },
+        {
+          "field": "buff/cache",
+          "before": "2.8GiB",
+          "after": "12.1GiB",
+          "changed": true
+        },
+        {
+          "field": "available",
+          "before": "12.1GiB",
+          "after": "11.8GiB (정상)",
+          "changed": false
+        }
       ],
-      "nextCheck": "가상 메모리 노드를 열어 페이지 테이블과 OOM Killer 흐름을 살펴본다."
+      "nextCheck": "가상 메모리 계층의 페이지 테이블 변환과 OOM Killer 회수 흐름을 함께 살펴봅니다."
     }
   ],
   "quiz": {
-    "question": "4코어 Linux 서버에서 Load Average가 17.2로 치솟았는데 top의 %us는 4%, %wa는 76%, D-상태 스레드가 16개다. 가장 먼저 점검해야 할 커널 서브시스템은?",
+    "question": "4코어 Linux 서버에서 Load Average가 17.2로 치솟았는데 top의 %us는 4%, %wa는 76%, D-상태 스레드가 16개입니다. 가장 먼저 점검해야 할 커널 서브시스템은 무엇인가요?",
     "choices": [
       "CPU 연산 코어가 절대적으로 부족한 상황이므로 우선 호스트의 물리 코어 수를 4배 이상 증설한다",
       "가상 메모리 페이지 캐시를 강제로 비워 여유 RAM을 확보하도록 OOM 설정과 swappiness를 낮춘다",
@@ -94,10 +249,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답: %us가 4%로 매우 낮아 CPU 연산 포화가 아니므로 코어를 증설해도 I/O 대기 정체는 해결되지 않는다.",
-      "오답: %wa 급증과 D-상태 누적은 메모리 캐시 부족이 아니라 블록 장치나 저널 커밋 지연 신호다.",
-      "정답: Linux Load Average는 실행 대기(R)와 I/O 대기(D)를 합산하므로, %wa 76%와 D=16은 스토리지 경로 점검이 최우선이다.",
-      "오답: glibc나 시스템 콜 테이블 손상이라면 프로세스 실행 자체가 크래시하며 %wa와 D-상태가 쌓이지 않는다."
+      "%us가 4%로 매우 낮아 CPU 연산 포화가 아니므로 코어를 증설해도 I/O 대기 정체는 해결되지 않습니다.",
+      "%wa 급증과 D-상태 누적은 메모리 캐시 부족이 아니라 블록 장치나 저널 커밋 지연 신호입니다.",
+      "Linux Load Average는 실행 대기(R)와 I/O 대기(D)를 합산하므로, %wa 76%와 D=16은 스토리지 경로 점검이 최우선입니다.",
+      "glibc나 시스템 콜 테이블 손상이라면 프로세스 실행 자체가 크래시하며 %wa와 D-상태가 쌓이지 않습니다."
     ]
   }
 }

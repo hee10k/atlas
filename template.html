@@ -11,7 +11,7 @@
 <a class="skip-link" href="#canvas">지도로 건너뛰기</a>
 
 <div id="workspace">
-  <main id="stage" aria-label="아키텍처 공간 지도">
+  <main id="stage" aria-label="아키텍처 지도">
     <div id="canvas" tabindex="-1">
       <div id="world"></div>
       <div id="zoom-hint" role="status" aria-live="polite" hidden></div>
@@ -20,7 +20,7 @@
 
     <div id="hud-top">
       <header id="hud-top-left" class="hud-island" aria-label="지도 탐색">
-        <button id="tree-open" type="button" class="hud-icon-btn" aria-label="계층 트리 열기" aria-controls="tree-drawer" aria-expanded="false" title="계층 트리 (M)"></button>
+        <button id="tree-open" type="button" class="hud-icon-btn" aria-label="지도 목차 열기" aria-controls="tree-drawer" aria-expanded="false" title="지도 목차 (M)"></button>
         <span id="brand" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
             <rect width="24" height="24" rx="7" fill="currentColor" fill-opacity="0.12"/>
@@ -37,15 +37,15 @@
       </header>
 
       <div id="hud-top-right" class="hud-island" aria-label="보기 도구">
-        <div id="mode-switch" role="group" aria-label="보기 렌즈">
+        <div id="mode-switch" role="group" aria-label="보기 방식">
           <button type="button" data-mode="map" aria-pressed="true"></button>
           <button type="button" data-mode="book" aria-pressed="false"></button>
         </div>
         <span class="hud-sep" aria-hidden="true"></span>
-        <div id="depth-switch" role="group" aria-label="학습 깊이 렌즈">
-          <button type="button" data-depth="beginner" aria-pressed="false" title="입문: 일상 비유와 핵심 요약 중심">입문</button>
-          <button type="button" data-depth="practitioner" aria-pressed="true" title="실무: 동작 원리·CLI·장애 사례 균형">실무</button>
-          <button type="button" data-depth="expert" aria-pressed="false" title="심화: 커널 자료구조·RFC·트레이드오프 전면">심화</button>
+        <div id="depth-switch" role="group" aria-label="설명 깊이">
+          <button type="button" data-depth="beginner" aria-pressed="false" title="입문: 쉬운 비유와 핵심 개념 위주로 봅니다">입문</button>
+          <button type="button" data-depth="practitioner" aria-pressed="true" title="실무: 동작 원리와 명령어, 장애 사례를 함께 봅니다">실무</button>
+          <button type="button" data-depth="expert" aria-pressed="false" title="심화: 내부 자료구조와 설계 배경까지 자세히 봅니다">심화</button>
         </div>
         <span class="hud-sep" aria-hidden="true"></span>
         <button id="lecture-toggle" type="button" class="hud-icon-btn" aria-label="강의 모드 전환" aria-pressed="false" title="강의·프레젠테이션 모드 (P)"></button>
@@ -55,12 +55,12 @@
           <button id="settings-open" type="button" class="hud-icon-btn" aria-label="지도 환경 설정" aria-controls="settings" aria-expanded="false" title="지도 설정"></button>
           <div id="settings" class="floating-popover" role="region" aria-label="지도 환경 설정" hidden>
             <p class="popover-title">지도 탐색 설정</p>
-            <label class="toggle-row"><input type="checkbox" id="opt-zoom-drill"> <span>휠 확대·축소로 추상화 레이어 이동</span></label>
-            <label class="toggle-row"><input type="checkbox" id="opt-motion"> <span>연결선 라이브 모션 패킷</span></label>
+            <label class="toggle-row"><input type="checkbox" id="opt-zoom-drill"> <span>마우스 휠 확대·축소로 상·하위 지도 이동</span></label>
+            <label class="toggle-row"><input type="checkbox" id="opt-motion"> <span>연결선 흐름 애니메이션</span></label>
             <p class="popover-hint">단축키: <code>M</code> 트리 · <code>I</code> 해설 · <code>/</code> 검색 · <code>P</code> 강의 · <code>D</code> 펜 · <code>Backspace</code> 상위</p>
           </div>
         </div>
-        <button id="detail-open" type="button" class="hud-pill-btn accent-soft" aria-controls="sidebar" aria-expanded="false" title="해설 인스펙터 (I)"></button>
+        <button id="detail-open" type="button" class="hud-pill-btn accent-soft" aria-controls="sidebar" aria-expanded="false" title="상세 해설 (I)"></button>
       </div>
     </div>
 
@@ -80,14 +80,14 @@
     </div>
 
     <div id="hud-bottom">
-      <div id="hud-bottom-left" class="hud-island" aria-label="추상화 계층 축척">
+      <div id="hud-bottom-left" class="hud-island" aria-label="상세 단계">
         <button id="zoom-out-parent" type="button" class="hud-pill-btn up-btn" hidden></button>
-        <div id="level-pills" role="group" aria-label="추상화 계층 축척"></div>
+        <div id="level-pills" role="group" aria-label="상세 단계"></div>
         <span id="scope" class="scope-label"></span>
       </div>
 
       <div id="hud-bottom-center" aria-label="컨텍스트 제어">
-        <div id="view-switch" class="hud-island" hidden role="navigation" aria-label="연관 시각화 전환"></div>
+        <div id="view-switch" class="hud-island" hidden role="navigation" aria-label="관련 보기 전환"></div>
         <div id="casebar" class="hud-island" hidden role="region" aria-label="진단 사례"></div>
         <div id="player" class="hud-island" hidden role="region" aria-label="시퀀스 재생">
           <button id="play" type="button" class="hud-pill-btn"></button>
@@ -118,14 +118,14 @@
       </div>
     </div>
 
-    <aside id="tree-drawer" class="floating-drawer left" hidden aria-label="추상화 계층 목차 트리"></aside>
+    <aside id="tree-drawer" class="floating-drawer left" hidden aria-label="지도 목차"></aside>
   </main>
 
   <aside id="sidebar" class="inspector closed" aria-label="상세 해설">
     <div id="sidebar-head">
-      <span id="sidebar-eyebrow" class="sidebar-eyebrow">해설 인스펙터</span>
+      <span id="sidebar-eyebrow" class="sidebar-eyebrow">상세 해설</span>
       <div class="sidebar-head-actions">
-        <button id="sidebar-pin" type="button" class="hud-icon-btn" aria-pressed="false" aria-label="패널 고정" title="패널 고정 (지도 옆에 도킹)"></button>
+        <button id="sidebar-pin" type="button" class="hud-icon-btn" aria-pressed="false" aria-label="패널 고정" title="오른쪽에 해설 패널 고정"></button>
         <button id="sidebar-close" type="button" class="hud-icon-btn" aria-label="패널 닫기" title="닫기 (ESC)"></button>
       </div>
     </div>

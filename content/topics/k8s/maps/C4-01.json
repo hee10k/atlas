@@ -5,9 +5,9 @@
   "title": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
   "order": 34,
   "question": "가상 주소인 ClusterIP로 보낸 패킷은 kube-proxy와 리눅스 커널 안에서 어떤 과정을 거쳐 실제 Pod IP로 변환·전달되나요?",
-  "summary": "각 노드의 kube-proxy가 API 서버의 Service와 EndpointSlice를 감시해 리눅스 커널의 iptables 체인이나 IPVS 해시 테이블에 DNAT 규칙을 동기화하고, conntrack과 커널 라우팅을 거쳐 Ready Pod으로 패킷을 전달하는 내부 서브컴포넌트 구조다.",
-  "analogy": "본사 전화번호부가 바뀔 때마다 각 지점의 자동 교환기 규칙표를 최신화해 두고, 대표 번호로 온 통화를 실제 상담원 내선으로 바꿔 연결한 뒤 통화 기록부에 적어 회신까지 정확히 되돌려 주는 구조와 같다.",
-  "detail": "Service의 ClusterIP는 어떤 네트워크 카드에도 실제로 할당되어 있지 않은 가상 IP다. 패킷이 노드의 커널 네트워크 스택에 들어오면 kube-proxy가 미리 심어 둔 iptables(KUBE-SERVICES -> KUBE-SVC -> KUBE-SEP) 또는 IPVS 가상 서버 해시 테이블이 목적지 IP:Port를 Ready Pod IP:TargetPort로 DNAT 변환하고, conntrack이 그 매핑을 기억해 응답 패킷의 출발지 주소를 다시 ClusterIP로 복원한다.",
+  "summary": "각 노드의 kube-proxy가 API 서버의 Service와 EndpointSlice를 감시해 리눅스 커널의 iptables 체인이나 IPVS 해시 테이블에 DNAT 규칙을 동기화하고, conntrack과 커널 라우팅을 거쳐 Ready Pod으로 패킷을 전달하는 내부 서브컴포넌트 구조입니다.",
+  "analogy": "본사 전화번호부가 바뀔 때마다 각 지점의 자동 교환기 규칙표를 최신화해 두고, 대표 번호로 온 통화를 실제 상담원 내선으로 바꿔 연결한 뒤 통화 기록부에 적어 회신까지 정확히 되돌려 주는 구조와 같습니다.",
+  "detail": "Service의 ClusterIP는 어떤 네트워크 카드에도 실제로 할당되어 있지 않은 가상 IP입니다. 패킷이 노드의 커널 네트워크 스택에 들어오면 kube-proxy가 미리 심어 둔 iptables(KUBE-SERVICES -> KUBE-SVC -> KUBE-SEP) 또는 IPVS 가상 서버 해시 테이블이 목적지 IP:Port를 Ready Pod IP:TargetPort로 DNAT 변환하고, conntrack이 그 매핑을 기억해 응답 패킷의 출발지 주소를 다시 ClusterIP로 복원합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -141,7 +141,7 @@
     {
       "id": "c401-dnat-ok",
       "label": "정상 DNAT 전달",
-      "summary": "EndpointSlice의 Ready Pod 3개가 kube-proxy 동기화 루프를 통해 iptables/IPVS 규칙에 반영되고, ClusterIP 패킷이 DNAT과 conntrack을 거쳐 Pod에 도달한다.",
+      "summary": "EndpointSlice의 Ready Pod 3개가 kube-proxy 동기화 루프를 통해 iptables/IPVS 규칙에 반영되고, ClusterIP 패킷이 DNAT과 conntrack을 거쳐 Pod에 도달합니다.",
       "statusStrip": "상태: 정상 · EndpointSlice 3개 동기화 · DNAT 10.96.42.15:80 -> 10.244.1.11:8080",
       "highlightNodes": [
         "apiserver",
@@ -164,12 +164,12 @@
         "wk_kernel--pod"
       ],
       "terminal": "$ iptables -t nat -L KUBE-SVC-API12345 -n\nKUBE-SEP-POD1  all  --  0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.333333\nKUBE-SEP-POD2  all  --  0.0.0.0/0  0.0.0.0/0  statistic mode random probability 0.500000\nKUBE-SEP-POD3  all  --  0.0.0.0/0  0.0.0.0/0\n\n$ iptables -t nat -L KUBE-SEP-POD1 -n\nDNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp to:10.244.1.11:8080",
-      "nextCheck": "대규모 Service 클러스터에서는 ipvsadm -Ln으로 IPVS O(1) 해시 테이블 모드로 전환했을 때의 성능 차이를 비교한다."
+      "nextCheck": "대규모 Service 클러스터에서는 ipvsadm -Ln으로 IPVS O(1) 해시 테이블 모드로 전환했을 때의 성능 차이를 비교합니다."
     },
     {
       "id": "c401-conntrack-full",
       "label": "conntrack 포화 · 패킷 드롭",
-      "summary": "짧은 연결이 폭증해 노드의 nf_conntrack 테이블이 상한에 도달하면 정상 EndpointSlice가 있어도 DNAT 세션 기록에 실패해 새 패킷이 드롭된다.",
+      "summary": "짧은 연결이 폭증해 노드의 nf_conntrack 테이블이 상한에 도달하면 정상 EndpointSlice가 있어도 DNAT 세션 기록에 실패해 새 패킷이 드롭됩니다.",
       "statusStrip": "상태: 장애 · nf_conntrack: table full · 신규 연결 타임아웃",
       "highlightNodes": [
         "nw_ep",
@@ -203,11 +203,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "kube-proxy의 conntrack.maxPerCore와 노드 sysctl nf_conntrack_max 상한을 상향하고, 클라이언트 커넥션 풀(keep-alive) 사용을 점검한다."
+      "nextCheck": "kube-proxy의 conntrack.maxPerCore와 노드 sysctl nf_conntrack_max 상한을 상향하고, 클라이언트 커넥션 풀(keep-alive) 사용을 점검합니다."
     }
   ],
   "quiz": {
-    "question": "수천 개의 Service가 운영되는 대규모 클러스터에서 kube-proxy를 iptables 모드 대신 IPVS 모드로 전환할 때 얻는 핵심 이점은 무엇인가?",
+    "question": "수천 개의 Service가 운영되는 대규모 클러스터에서 kube-proxy를 iptables 모드 대신 IPVS 모드로 전환할 때 얻는 핵심 이점은 무엇인가요?",
     "choices": [
       "API 서버와 etcd를 거치지 않고 워커 노드 Pod끼리 직접 Endpoint 목록을 교환할 수 있다.",
       "리눅스 커널 conntrack 테이블을 전혀 사용하지 않으므로 노드의 네트워크 메모리가 거의 들지 않는다.",
@@ -216,10 +216,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "오답이다. IPVS 모드에서도 kube-proxy는 동일하게 API 서버의 Service와 EndpointSlice를 감시하며 Pod끼리 직접 교환하지 않는다.",
-      "오답이다. IPVS 역시 DNAT 연결 상태 추적과 응답 주소 복원을 위해 리눅스 커널 conntrack 테이블에 의존한다.",
-      "오답이다. IPVS는 L4 전송 계층 로드밸런서이므로 HTTPS TLS 종단이나 L7 URL 경로 라우팅은 Ingress 컨트롤러의 역할이다.",
-      "정답이다. IPVS는 해시 테이블로 Service 수가 늘어도 O(1)에 가깝게 조회하고 rr, lc, sh 같은 다양한 로드밸런싱 알고리즘을 지원한다."
+      "IPVS 모드에서도 kube-proxy는 동일하게 API 서버의 Service와 EndpointSlice를 감시하며 Pod끼리 직접 교환하지 않습니다.",
+      "IPVS 역시 DNAT 연결 상태 추적과 응답 주소 복원을 위해 리눅스 커널 conntrack 테이블에 의존합니다.",
+      "IPVS는 L4 전송 계층 로드밸런서이므로 HTTPS TLS 종단이나 L7 URL 경로 라우팅은 Ingress 컨트롤러의 역할입니다.",
+      "IPVS는 해시 테이블로 Service 수가 늘어도 O(1)에 가깝게 조회하고 rr, lc, sh 같은 다양한 로드밸런싱 알고리즘을 지원합니다."
     ]
   },
   "relatedViews": [
@@ -239,5 +239,5 @@
       "kind": "sequence"
     }
   ],
-  "deepNote": "kube-proxy는 데이터 평면 패킷을 직접 전달하지 않고 Netfilter 훅(iptables/IPVS/nftables)에 DNAT 규칙만 프로그래밍하며, Kubernetes v1.33 정식(GA) nftables 모드와 Cilium eBPF는 iptables의 O(N) 탐색·규칙 재작성 병목을 근본적으로 해소한다."
+  "deepNote": "kube-proxy는 데이터 평면 패킷을 직접 전달하지 않고 Netfilter 훅(iptables/IPVS/nftables)에 DNAT 규칙만 프로그래밍하며, Kubernetes v1.33 정식(GA) nftables 모드와 Cilium eBPF는 iptables의 O(N) 탐색·규칙 재작성 병목을 근본적으로 해소합니다."
 }

@@ -5,60 +5,151 @@
   "title": "클라우드 VPC · 퍼블릭 LB · NAT GW · NACL/SG",
   "order": 7,
   "question": "클라우드 VPC 안에서 외부 인바운드와 사설 아웃바운드는 어떤 서브넷 경계와 게이트웨이를 지나나요?",
-  "summary": "외부 트래픽은 IGW에서 공인 IP가 없는 사설 서버로 바로 갈 수 없으며, 퍼블릭 서브넷의 L4/L7 로드밸런서로 먼저 진입한 뒤 프라이빗 서브넷의 NACL과 Security Group을 거쳐 워크로드에 닿는다. 사설 워크로드의 외부 호출은 퍼블릭 서브넷의 NAT Gateway를 통해 SNAT되어 나간다.",
-  "analogy": "단지 정문, 방문객을 받아 안쪽으로 안내하는 로비 데스크, 구역 검문소, 호실 보안문, 내부 직원 전용 발신 출구가 겹겹이 보호하는 보안 구역과 같다.",
-  "detail": "클라우드 VPC에서 퍼블릭과 프라이빗 서브넷의 본질적 차이는 라우트 테이블 기본 경로(0.0.0.0/0)가 IGW를 향하느냐 NAT Gateway를 향하느냐다. 공인 IP 없는 사설 워크로드는 외부에서 직접 인입받지 않고 퍼블릭 서브넷 로드밸런서 뒤편에서 NACL(stateless)과 Security Group(stateful)의 이중 검사를 통과한 트래픽만 받는다.",
+  "summary": "외부 트래픽은 IGW에서 공인 IP가 없는 사설 서버로 바로 갈 수 없으며, 퍼블릭 서브넷의 L4/L7 로드밸런서로 먼저 진입한 뒤 프라이빗 서브넷의 NACL과 Security Group을 거쳐 워크로드에 닿습니다. 사설 워크로드의 외부 호출은 퍼블릭 서브넷의 NAT Gateway를 통해 SNAT되어 나갑니다.",
+  "analogy": "단지 정문, 방문객을 받아 안쪽으로 안내하는 로비 데스크, 구역 검문소, 호실 보안문, 내부 직원 전용 발신 출구가 겹겹이 보호하는 보안 구역과 같습니다.",
+  "detail": "클라우드 VPC에서 퍼블릭과 프라이빗 서브넷의 본질적 차이는 라우트 테이블 기본 경로(0.0.0.0/0)가 IGW를 향하는지 NAT Gateway를 향하는지에 있습니다. 공인 IP 없는 사설 워크로드는 외부에서 직접 인입받지 않고 퍼블릭 서브넷 로드밸런서 뒤편에서 NACL(stateless)과 Security Group(stateful)의 이중 검사를 통과한 트래픽만 받습니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "pub_subnet", "label": "퍼블릭 서브넷 (0.0.0.0/0 -> IGW)", "tone": "amber" },
-      { "id": "vpc_net", "label": "프라이빗 서브넷 보안 경계 (0.0.0.0/0 -> NAT GW)", "tone": "rose" }
+      {
+        "id": "pub_subnet",
+        "label": "퍼블릭 서브넷 (0.0.0.0/0 -> IGW)",
+        "tone": "amber"
+      },
+      {
+        "id": "vpc_net",
+        "label": "프라이빗 서브넷 보안 경계 (0.0.0.0/0 -> NAT GW)",
+        "tone": "rose"
+      }
     ],
     "nodes": [
-      { "id": "igw_edge", "x": 0, "y": 1 },
-      { "id": "nat_gw", "group": "pub_subnet", "portal": "DYN-05", "x": 1, "y": 0 },
-      { "id": "l4_transport", "group": "pub_subnet", "drill": "C4-01", "x": 1, "y": 1 },
-      { "id": "nacl_gate", "group": "vpc_net", "drill": "C3-05", "x": 2, "y": 1 },
-      { "id": "sg_filter", "group": "vpc_net", "portal": "DYN-06", "x": 3, "y": 1 },
-      { "id": "priv_workload", "group": "vpc_net", "x": 4, "y": 1 }
+      {
+        "id": "igw_edge",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "nat_gw",
+        "group": "pub_subnet",
+        "portal": "DYN-05",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "l4_transport",
+        "group": "pub_subnet",
+        "drill": "C4-01",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "nacl_gate",
+        "group": "vpc_net",
+        "drill": "C3-05",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "sg_filter",
+        "group": "vpc_net",
+        "portal": "DYN-06",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "priv_workload",
+        "group": "vpc_net",
+        "x": 4,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "igw_edge", "to": "l4_transport" },
-      { "from": "l4_transport", "to": "nacl_gate" },
-      { "from": "nacl_gate", "to": "sg_filter" },
-      { "from": "sg_filter", "to": "priv_workload" },
-      { "from": "priv_workload", "to": "nat_gw" },
-      { "from": "nat_gw", "to": "igw_edge" }
+      {
+        "from": "igw_edge",
+        "to": "l4_transport"
+      },
+      {
+        "from": "l4_transport",
+        "to": "nacl_gate"
+      },
+      {
+        "from": "nacl_gate",
+        "to": "sg_filter"
+      },
+      {
+        "from": "sg_filter",
+        "to": "priv_workload"
+      },
+      {
+        "from": "priv_workload",
+        "to": "nat_gw"
+      },
+      {
+        "from": "nat_gw",
+        "to": "igw_edge"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c2-06-fw",
       "label": "NACL 임시 포트 누락",
-      "summary": "퍼블릭 LB에서 프라이빗 서브넷으로 들어가는 인바운드 443/8080은 열었지만 stateless NACL의 아웃바운드 1024-65535가 막혀 SYN-ACK 응답이 돌아가지 못한다.",
+      "summary": "퍼블릭 LB에서 프라이빗 서브넷으로 들어가는 인바운드 443/8080은 열었지만 stateless NACL의 아웃바운드 1024-65535가 막혀 SYN-ACK 응답이 돌아가지 못합니다.",
       "statusStrip": "장애: NACL 아웃바운드 차단 · SYN-ACK 폐기",
-      "highlightNodes": ["igw_edge", "l4_transport", "sg_filter"],
-      "highlightEdges": ["igw_edge--l4_transport", "l4_transport--nacl_gate", "nacl_gate--sg_filter"],
-      "faultNodes": ["nacl_gate"],
-      "faultBadges": { "nacl_gate": "응답 차단" },
+      "highlightNodes": [
+        "igw_edge",
+        "l4_transport",
+        "sg_filter"
+      ],
+      "highlightEdges": [
+        "igw_edge--l4_transport",
+        "l4_transport--nacl_gate",
+        "nacl_gate--sg_filter"
+      ],
+      "faultNodes": [
+        "nacl_gate"
+      ],
+      "faultBadges": {
+        "nacl_gate": "응답 차단"
+      },
       "terminal": "$ tcpdump -nn 'tcp port 8080'\n14:21:00.100 IP 10.10.1.20.52340 > 10.10.20.11.8080: Flags [S]\n14:21:00.101 IP 10.10.20.11.8080 > 10.10.1.20.52340: Flags [S.]\n# SYN-ACK가 서브넷 경계 Egress NACL에서 폐기되어 LB 헬스 체크 및 연결 타임아웃",
       "diff": [
-        { "field": "NACL Egress", "before": "ALLOW 1024-65535", "after": "DENY all (누락)", "changed": true },
-        { "field": "연결 결과", "before": "200 OK", "after": "TCP 타임아웃", "changed": true }
+        {
+          "field": "NACL Egress",
+          "before": "ALLOW 1024-65535",
+          "after": "DENY all (누락)",
+          "changed": true
+        },
+        {
+          "field": "연결 결과",
+          "before": "200 OK",
+          "after": "TCP 타임아웃",
+          "changed": true
+        }
       ],
-      "nextCheck": "NACL 노드를 열어 VPC 라우트 테이블과 NACL -> SG 직렬 평가 구성(C3-05)을 확인한다."
+      "nextCheck": "VPC 라우트 테이블에서 stateless NACL과 stateful Security Group으로 이어지는 직렬 평가 구성을 확인해 보세요."
     },
     {
       "id": "net-c2-06-mtu",
       "label": "자체 VPN/NAT 인스턴스 터널 MTU 블랙홀",
-      "summary": "관리형 NAT Gateway는 호스트 인터페이스를 노출하지 않지만, 자체 구축 VPN/NAT 게이트웨이 인스턴스의 tun0(MTU 1400B)에 MSS Clamping이 빠지면 1500B DF 패킷이 정체된다.",
+      "summary": "관리형 NAT Gateway는 호스트 인터페이스를 노출하지 않지만, 자체 구축 VPN/NAT 게이트웨이 인스턴스의 tun0(MTU 1400B)에 MSS Clamping이 빠지면 1500B DF 패킷이 정체됩니다.",
       "statusStrip": "장애: 자체 VPN/NAT 인스턴스 tun0 MTU 1400B · 큰 TLS 응답 멈춤",
-      "highlightNodes": ["priv_workload", "igw_edge"],
-      "highlightEdges": ["priv_workload--nat_gw", "nat_gw--igw_edge"],
-      "faultNodes": ["nat_gw"],
-      "faultBadges": { "nat_gw": "터널 MTU 1400" },
+      "highlightNodes": [
+        "priv_workload",
+        "igw_edge"
+      ],
+      "highlightEdges": [
+        "priv_workload--nat_gw",
+        "nat_gw--igw_edge"
+      ],
+      "faultNodes": [
+        "nat_gw"
+      ],
+      "faultBadges": {
+        "nat_gw": "터널 MTU 1400"
+      },
       "terminal": "# 관리형 NAT GW가 아닌 자체 구축 Linux NAT/VPN 게이트웨이 인스턴스 내부 점검\n$ ip link show tun0\n4: tun0: <POINTOPOINT,UP> mtu 1400 qdisc fq_codel state UP\n$ iptables -t mangle -L FORWARD -n -v | grep TCPMSS\n(no TCPMSS clamping rule configured)",
-      "nextCheck": "NAT Gateway 노드를 더블클릭해 MTU 블랙홀 진단 시퀀스(DYN-05)를 본다."
+      "nextCheck": "MTU 블랙홀과 PMTUD 진단 흐름에서 NAT Gateway 및 터널 경계의 ICMP 차단 영향을 확인해 보세요."
     }
   ],
   "quiz": {
@@ -71,10 +162,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "IGW는 공인 IP/EIP가 매핑된 리소스에만 1:1 NAT을 수행하므로, 공인 IP 없는 사설 서버는 IGW와 직접 통신할 수 없다.",
-      "NAT Gateway는 퍼블릭 서브넷에 배치해야 하며, 사설망의 아웃바운드 전용 SNAT만 처리하고 외부 인바운드 요청을 받지 않는다.",
-      "Security Group이 열려 있어도 서브넷 라우트 테이블에 IGW 또는 NAT GW 경로가 없으면 패킷이 VPC 밖으로 나가지 못한다.",
-      "정답이다. 퍼블릭 서브넷 LB가 외부 인바운드를 받아 프라이빗 워크로드로 넘기고, 프라이빗 서브넷의 기본 경로(0.0.0.0/0)는 퍼블릭 서브넷의 NAT GW를 가리켜 아웃바운드 SNAT을 수행한다."
+      "IGW는 공인 IP/EIP가 매핑된 리소스에만 1:1 NAT을 수행하므로, 공인 IP 없는 사설 서버는 IGW와 직접 통신할 수 없습니다.",
+      "NAT Gateway는 퍼블릭 서브넷에 배치해야 하며, 사설망의 아웃바운드 전용 SNAT만 처리하고 외부 인바운드 요청을 받지 않습니다.",
+      "Security Group이 열려 있어도 서브넷 라우트 테이블에 IGW 또는 NAT GW 경로가 없으면 패킷이 VPC 밖으로 나가지 못합니다.",
+      "퍼블릭 서브넷 LB가 외부 인바운드를 받아 프라이빗 워크로드로 넘기고, 프라이빗 서브넷의 기본 경로(0.0.0.0/0)는 퍼블릭 서브넷의 NAT GW를 가리켜 아웃바운드 SNAT을 수행합니다."
     ]
   }
 }

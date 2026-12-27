@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "ConfigMap과 Secret의 구성",
   "order": 30,
-  "summary": "ConfigMap과 Secret은 API 서버에 저장되는 키-값 데이터다. Pod은 이를 환경 변수나 볼륨 파일로 받으며, Secret은 저장 암호화로 보호할 수 있다.",
+  "summary": "ConfigMap과 Secret은 API 서버에 저장되는 키-값 데이터입니다. Pod은 이를 환경 변수나 볼륨 파일로 받으며, Secret은 저장 암호화로 보호할 수 있습니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -132,14 +132,14 @@
       }
     ]
   },
-  "analogy": "일반 설정은 공용 메모판에, 비밀번호와 인증서는 잠금 캐비닛과 암호 봉투에 분리 보관한 뒤, 작업장 책상에 메모지나 파일 철로 전달하는 구조와 같다.",
-  "detail": "ConfigMap과 Secret은 컨테이너 이미지에서 설정과 자격 증명을 분리한다. 환경 변수 주입은 시작 시 고정되지만 볼륨 마운트는 kubelet이 주기적으로 자동 갱신하며, Secret은 메모리 기반 tmpfs로 마운트되고 etcd 저장 데이터 암호화(KMS)와 RBAC으로 다층 보호해야 한다.",
+  "analogy": "일반 설정은 공용 메모판에, 비밀번호와 인증서는 잠금 캐비닛과 암호 봉투에 분리 보관한 뒤, 작업장 책상에 메모지나 파일 철로 전달하는 구조와 같습니다.",
+  "detail": "ConfigMap과 Secret은 컨테이너 이미지에서 설정과 자격 증명을 분리합니다. 환경 변수 주입은 시작 시 고정되지만 볼륨 마운트는 kubelet이 주기적으로 자동 갱신하며, Secret은 메모리 기반 tmpfs로 마운트되고 etcd 저장 데이터 암호화(KMS)와 RBAC으로 다층 보호해야 합니다.",
   "question": "ConfigMap과 Secret은 환경 변수와 볼륨 마운트로 전달될 때 갱신 방식과 저장 보안이 어떻게 달라지나요?",
   "evidence": [
     {
       "id": "c3-12-normal",
       "label": "볼륨 자동 갱신 · KMS 암호화 정상",
-      "summary": "ConfigMap과 Secret이 API 서버의 저장 암호화를 거쳐 etcd에 보관되고, kubelet이 tmpfs 볼륨 마운트로 Pod에 전달해 변경 시 주기적으로 자동 갱신한다.",
+      "summary": "ConfigMap과 Secret이 API 서버의 저장 암호화를 거쳐 etcd에 보관되고, kubelet이 tmpfs 볼륨 마운트로 Pod에 전달해 변경 시 주기적으로 자동 갱신합니다.",
       "statusStrip": "상태: 정상 · Secret tmpfs 마운트 · etcd KMS 암호화 활성",
       "highlightNodes": [
         "apiserver",
@@ -162,12 +162,12 @@
         "sc_vol--pod"
       ],
       "terminal": "$ kubectl exec api-1 -- df -T /etc/secrets\nFilesystem     Type   1K-blocks  Used Available Use% Mounted on\ntmpfs          tmpfs    4096000    12   4095988   1% /etc/secrets\n\n$ kubectl get secret db-creds -o jsonpath='{.type}{\"\\n\"}'\nOpaque",
-      "nextCheck": "환경 변수나 subPath 마운트를 쓴 경우에는 Secret 갱신 후 Pod을 롤링 재시작해야 반영된다."
+      "nextCheck": "환경 변수나 subPath 마운트를 쓴 경우에는 Secret 갱신 후 Pod을 롤링 재시작해야 반영됩니다."
     },
     {
       "id": "c3-12-secret-missing",
       "label": "필수 Secret 누락 · 기동 차단",
-      "summary": "Pod이 참조한 Secret이나 키가 네임스페이스에 없으면 kubelet이 환경 변수 구성이나 볼륨 마운트를 완료하지 못해 CreateContainerConfigError가 발생한다.",
+      "summary": "Pod이 참조한 Secret이나 키가 네임스페이스에 없으면 kubelet이 환경 변수 구성이나 볼륨 마운트를 완료하지 못해 CreateContainerConfigError가 발생합니다.",
       "statusStrip": "상태: 장애 · CreateContainerConfigError · Secret 미존재",
       "highlightNodes": [
         "apiserver",
@@ -201,11 +201,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "Secret이 Pod과 동일한 네임스페이스에 있는지 확인하고, 선택적 설정이라면 optional: true 사용 여부를 검토한다."
+      "nextCheck": "Secret이 Pod과 동일한 네임스페이스에 있는지 확인하고, 선택적 설정이라면 optional: true 사용 여부를 검토합니다."
     }
   ],
   "quiz": {
-    "question": "실행 중인 Pod에 연결된 ConfigMap의 값을 수정했을 때, Pod을 재시작하지 않아도 kubelet에 의해 주기적으로 파일이 자동 갱신되는 주입 방식은 무엇인가?",
+    "question": "실행 중인 Pod에 연결된 ConfigMap의 값을 수정했을 때, Pod을 재시작하지 않아도 kubelet에 의해 주기적으로 파일이 자동 갱신되는 주입 방식은 무엇인가요?",
     "choices": [
       "envFrom 필드로 ConfigMap의 모든 키를 환경 변수로 일괄 주입한 방식",
       "subPath 없이 디렉터리 전체를 볼륨 마운트(volumeMounts)한 방식",
@@ -214,10 +214,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. 환경 변수는 컨테이너 프로세스가 시작되는 시점에 고정되므로 ConfigMap을 수정해도 실행 중에는 갱신되지 않는다.",
-      "정답이다. subPath 없이 볼륨 디렉터리로 마운트하면 kubelet이 심볼릭 링크를 원자적으로 교체해 재시작 없이도 주기적으로 반영한다.",
-      "오답이다. 개별 키를 환경 변수로 주입해도 envFrom과 마찬가지로 프로세스 기동 시 값으로 고정되어 자동 갱신되지 않는다.",
-      "오답이다. volumeMounts에 subPath를 지정하면 kubelet의 원자적 심볼릭 링크 갱신 대상에서 제외되므로 자동 업데이트되지 않는다."
+      "환경 변수는 컨테이너 프로세스가 시작되는 시점에 고정되므로 ConfigMap을 수정해도 실행 중에는 갱신되지 않습니다.",
+      "subPath 없이 볼륨 디렉터리로 마운트하면 kubelet이 심볼릭 링크를 원자적으로 교체해 재시작 없이도 주기적으로 반영합니다.",
+      "개별 키를 환경 변수로 주입해도 envFrom과 마찬가지로 프로세스 기동 시 값으로 고정되어 자동 갱신되지 않습니다.",
+      "volumeMounts에 subPath를 지정하면 kubelet의 원자적 심볼릭 링크 갱신 대상에서 제외되므로 자동 업데이트되지 않습니다."
     ]
   },
   "relatedViews": [

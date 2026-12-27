@@ -5,55 +5,130 @@
   "title": "L4 TCP/UDP · 3-Way Handshake · 흐름·혼잡 제어",
   "order": 5,
   "question": "TCP는 어떻게 신뢰성을 보장하고, 지연이나 패킷 손실이 생길 때 전송 속도를 조절하나요?",
-  "summary": "애플리케이션 소켓은 짧은 비연결 질의(UDP)와 신뢰성 스트림(TCP) 중 하나를 고르며, TCP는 rwnd와 cwnd로 전송량을 조절하고 중복 ACK 3회로 빠른 재전송을 수행한다.",
-  "analogy": "수신 확인이 꼭 필요한 등기 택배와 빠르지만 확인 없는 엽서 중 용도에 맞게 고르고, 등기 택배는 창고 여유와 도로 정체에 맞춰 출하 속도를 실시간 조절한다.",
-  "detail": "L4 전송 계층은 16비트 포트 번호로 호스트 내 프로세스를 식별하며, 비연결·초저지연 데이터그램(UDP)과 순서·신뢰성을 보장하는 바이트 스트림(TCP)을 제공한다. TCP는 수신 측 버퍼 여유(rwnd)와 망 혼잡 추정치(cwnd) 중 작은 값으로 전송량을 제한하고, 중복 ACK 3회 수신 시 타임아웃을 기다리지 않고 즉시 재전송한다.",
+  "summary": "애플리케이션 소켓은 짧은 비연결 질의(UDP)와 신뢰성 스트림(TCP) 중 하나를 고르며, TCP는 rwnd와 cwnd로 전송량을 조절하고 중복 ACK 3회로 빠른 재전송을 수행합니다.",
+  "analogy": "수신 확인이 꼭 필요한 등기 택배와 빠르지만 확인 없는 엽서 중 용도에 맞게 고르고, 등기 택배는 창고 여유와 도로 정체에 맞춰 출하 속도를 실시간 조절합니다.",
+  "detail": "L4 전송 계층은 16비트 포트 번호로 호스트 내 프로세스를 식별하며, 비연결·초저지연 데이터그램(UDP)과 순서·신뢰성을 보장하는 바이트 스트림(TCP)을 제공합니다. TCP는 수신 측 버퍼 여유(rwnd)와 망 혼잡 추정치(cwnd) 중 작은 값으로 전송량을 제한하고, 중복 ACK 3회 수신 시 타임아웃을 기다리지 않고 즉시 재전송합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "l4_stack", "label": "L4 전송 계층", "tone": "purple" }
+      {
+        "id": "l4_stack",
+        "label": "L4 전송 계층",
+        "tone": "purple"
+      }
     ],
     "nodes": [
-      { "id": "app_socket", "group": "l4_stack", "x": 0, "y": 1 },
-      { "id": "tcp_core", "group": "l4_stack", "drill": "C3-03", "x": 1, "y": 1 },
-      { "id": "udp_core", "group": "l4_stack", "x": 1, "y": 2 },
-      { "id": "cc_engine", "group": "l4_stack", "portal": "DYN-03", "x": 2, "y": 1 },
-      { "id": "nic_queue", "drill": "C3-06", "x": 3, "y": 1 }
+      {
+        "id": "app_socket",
+        "group": "l4_stack",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "tcp_core",
+        "group": "l4_stack",
+        "drill": "C3-03",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "udp_core",
+        "group": "l4_stack",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "cc_engine",
+        "group": "l4_stack",
+        "portal": "DYN-03",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "nic_queue",
+        "drill": "C3-06",
+        "x": 3,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "app_socket", "to": "tcp_core" },
-      { "from": "app_socket", "to": "udp_core" },
-      { "from": "tcp_core", "to": "cc_engine" },
-      { "from": "cc_engine", "to": "nic_queue" },
-      { "from": "udp_core", "to": "nic_queue" }
+      {
+        "from": "app_socket",
+        "to": "tcp_core"
+      },
+      {
+        "from": "app_socket",
+        "to": "udp_core"
+      },
+      {
+        "from": "tcp_core",
+        "to": "cc_engine"
+      },
+      {
+        "from": "cc_engine",
+        "to": "nic_queue"
+      },
+      {
+        "from": "udp_core",
+        "to": "nic_queue"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c2-04-ss",
       "label": "정상 TCP 세션 (ss)",
-      "summary": "cwnd 18, 재전송 0, rtt 11.4ms로 안정적인 대역폭이 유지되는 상태다.",
+      "summary": "cwnd 18, 재전송 0, rtt 11.4ms로 안정적인 대역폭이 유지되는 상태입니다.",
       "statusStrip": "상태: 정상 · ESTAB · cwnd:18 · retrans:0/0",
-      "highlightNodes": ["app_socket", "tcp_core", "cc_engine", "nic_queue"],
-      "highlightEdges": ["app_socket--tcp_core", "tcp_core--cc_engine", "cc_engine--nic_queue"],
+      "highlightNodes": [
+        "app_socket",
+        "tcp_core",
+        "cc_engine",
+        "nic_queue"
+      ],
+      "highlightEdges": [
+        "app_socket--tcp_core",
+        "tcp_core--cc_engine",
+        "cc_engine--nic_queue"
+      ],
       "terminal": "$ ss -ti dst 203.0.113.20:443\nState  Recv-Q Send-Q Local:Port          Peer:Port\nESTAB  0      0      192.168.1.10:52340  203.0.113.20:443\n  cubic wscale:7,7 rto:212 rtt:11.4/2.1 mss:1448 cwnd:18 bytes_acked:48210",
-      "nextCheck": "흐름·혼잡 제어 노드를 더블클릭해 3-Way Handshake와 Fast Retransmit 시퀀스(DYN-03)를 본다."
+      "nextCheck": "TCP 3-Way Handshake부터 데이터 전송, 3중 중복 ACK 기반 Fast Retransmit 복구까지의 흐름을 확인해 보세요."
     },
     {
       "id": "net-c2-04-retrans",
       "label": "세그먼트 손실 · cwnd 축소",
-      "summary": "중간 세그먼트 유실로 재전송이 연속 발생해 CUBIC 혼잡 제어가 cwnd를 18에서 4로 줄이며 송신 속도가 떨어졌다.",
+      "summary": "중간 세그먼트 유실로 재전송이 연속 발생해 CUBIC 혼잡 제어가 cwnd를 18에서 4로 줄이며 송신 속도가 떨어졌습니다.",
       "statusStrip": "경고: 손실 감지 · retrans:0/14 · cwnd:4",
-      "highlightNodes": ["app_socket", "tcp_core"],
-      "highlightEdges": ["app_socket--tcp_core", "tcp_core--cc_engine"],
-      "faultNodes": ["cc_engine"],
-      "faultBadges": { "cc_engine": "재전송 14회" },
+      "highlightNodes": [
+        "app_socket",
+        "tcp_core"
+      ],
+      "highlightEdges": [
+        "app_socket--tcp_core",
+        "tcp_core--cc_engine"
+      ],
+      "faultNodes": [
+        "cc_engine"
+      ],
+      "faultBadges": {
+        "cc_engine": "재전송 14회"
+      },
       "terminal": "$ ss -ti dst 203.0.113.20:443\nESTAB  0      24576  192.168.1.10:52340  203.0.113.20:443\n  cubic rto:620 rtt:148.2/41.5 mss:1448 cwnd:4 ssthresh:4 retrans:0/14",
       "diff": [
-        { "field": "cwnd", "before": "18", "after": "4 (ssthresh 4)", "changed": true },
-        { "field": "RTT / 재전송", "before": "11.4ms / 0회", "after": "148.2ms / 14회", "changed": true }
+        {
+          "field": "cwnd",
+          "before": "18",
+          "after": "4 (ssthresh 4)",
+          "changed": true
+        },
+        {
+          "field": "RTT / 재전송",
+          "before": "11.4ms / 0회",
+          "after": "148.2ms / 14회",
+          "changed": true
+        }
       ],
-      "nextCheck": "TCP 엔진 노드를 열어 상태 머신(ST-01)과 rwnd/cwnd 구조(C3-03)를 확인한다."
+      "nextCheck": "TCP 연결 상태 머신과 수신·혼잡 윈도우(rwnd/cwnd) 제어 구조를 함께 확인해 보세요."
     }
   ],
   "quiz": {
@@ -66,10 +141,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "DNS 캐시 만료는 연결 수립 전 도메인 조회 단계이며 이미 ESTABLISHED된 TCP 소켓의 `retrans`/`cwnd`와 무관하다.",
-      "TLS 키 갱신은 L7/보안 계층 동작이며 L4 TCP 재전송 횟수(`retrans`)를 증가시키지 않는다.",
-      "정답이다. 손실 기반 혼잡 제어(CUBIC 등)는 세그먼트 손실을 망 혼잡 신호로 보고 재전송과 함께 `cwnd`를 축소한다.",
-      "커널은 활성 TCP 연결을 UDP로 자동 전환하지 않는다."
+      "DNS 캐시 만료는 연결 수립 전 도메인 조회 단계이며 이미 ESTABLISHED된 TCP 소켓의 `retrans`/`cwnd`와 무관합니다.",
+      "TLS 키 갱신은 L7/보안 계층 동작이며 L4 TCP 재전송 횟수(`retrans`)를 증가시키지 않습니다.",
+      "손실 기반 혼잡 제어(CUBIC 등)는 세그먼트 손실을 망 혼잡 신호로 보고 재전송과 함께 `cwnd`를 축소합니다.",
+      "커널은 활성 TCP 연결을 UDP로 자동 전환하지 않습니다."
     ]
   }
 }

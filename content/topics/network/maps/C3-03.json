@@ -5,57 +5,140 @@
   "title": "TCP 상태 머신 · 수신/혼잡 윈도우(rwnd/cwnd) · Fast Retransmit",
   "order": 10,
   "question": "TCP 연결 하나 안에서는 상태 전이와 윈도우 제어, 빠른 재전송이 어떤 구조로 협력하나요?",
-  "summary": "TCP 상태 머신이 연결 수명주기를 추적하는 동안 rwnd(수신 여유)와 cwnd(혼잡 제어)가 송신량을 제한하고, Fast Retransmit이 3x Dup ACK를 감지해 유실 세그먼트를 즉시 복구한다.",
-  "analogy": "통화 절차표(상태 머신)를 따르면서 상대 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 속도를 조절하고, 누락 신고가 3번 겹치면(Fast Retransmit) 즉시 재발송하는 제어 엔진이다.",
-  "detail": "TCP 커널 엔진은 소켓별 상태 머신(ESTABLISHED, TIME_WAIT, CLOSE_WAIT 등)을 관리하면서, 매 RTT마다 송신 가능한 미확인 바이트 상한을 `min(rwnd, cwnd)`로 제한한다. 수신 측 앱이 느리면 rwnd가 0(Zero Window)으로 닫혀 흐름 제어가 걸리고, 중간 링크 손실이 나면 같은 ACK 번호가 세 번 연달아 오는 3x Dup ACK를 감지해 긴 RTO 타임아웃을 기다리지 않고 즉시 Fast Retransmit을 수행한다. 리눅스 기본 CUBIC 혼잡 제어는 손실 시 cwnd를 0.7배(30% 감소)로 낮춘다(TCP Reno는 0.5배).",
+  "summary": "TCP 상태 머신이 연결 수명주기를 추적하는 동안 rwnd(수신 여유)와 cwnd(혼잡 제어)가 송신량을 제한하고, Fast Retransmit이 3x Dup ACK를 감지해 유실 세그먼트를 즉시 복구합니다.",
+  "analogy": "통화 절차표(상태 머신)를 따르면서 상대 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 속도를 조절하고, 누락 신고가 3번 겹치면(Fast Retransmit) 즉시 재발송하는 제어 엔진입니다.",
+  "detail": "TCP 커널 엔진은 소켓별 상태 머신(ESTABLISHED, TIME_WAIT, CLOSE_WAIT 등)을 관리하면서, 매 RTT마다 송신 가능한 미확인 바이트 상한을 `min(rwnd, cwnd)`로 제한합니다. 수신 측 앱이 느리면 rwnd가 0(Zero Window)으로 닫혀 흐름 제어가 걸리고, 중간 링크 손실이 나면 같은 ACK 번호가 세 번 연달아 오는 3x Dup ACK를 감지해 긴 RTO 타임아웃을 기다리지 않고 즉시 Fast Retransmit을 수행합니다. 리눅스 기본 CUBIC 혼잡 제어는 손실 시 cwnd를 0.7배(30% 감소)로 낮춥니다(TCP Reno는 0.5배).",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "tcp_ctrl", "label": "TCP 제어 엔진", "tone": "purple" }
+      {
+        "id": "tcp_ctrl",
+        "label": "TCP 제어 엔진",
+        "tone": "purple"
+      }
     ],
     "nodes": [
-      { "id": "tcp_fsm", "group": "tcp_ctrl", "drill": "ST-01", "x": 0, "y": 1 },
-      { "id": "rwnd_buf", "group": "tcp_ctrl", "portal": "ANAT-01", "x": 1, "y": 0 },
-      { "id": "cwnd_ctrl", "group": "tcp_ctrl", "portal": "C4-01", "x": 1, "y": 2 },
-      { "id": "dup_ack_det", "group": "tcp_ctrl", "drill": "DYN-03", "x": 2, "y": 1 }
+      {
+        "id": "tcp_fsm",
+        "group": "tcp_ctrl",
+        "drill": "ST-01",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "rwnd_buf",
+        "group": "tcp_ctrl",
+        "portal": "ANAT-01",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "cwnd_ctrl",
+        "group": "tcp_ctrl",
+        "portal": "C4-01",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "dup_ack_det",
+        "group": "tcp_ctrl",
+        "drill": "DYN-03",
+        "x": 2,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "tcp_fsm", "to": "rwnd_buf" },
-      { "from": "tcp_fsm", "to": "cwnd_ctrl" },
-      { "from": "rwnd_buf", "to": "dup_ack_det" },
-      { "from": "cwnd_ctrl", "to": "dup_ack_det" }
+      {
+        "from": "tcp_fsm",
+        "to": "rwnd_buf"
+      },
+      {
+        "from": "tcp_fsm",
+        "to": "cwnd_ctrl"
+      },
+      {
+        "from": "rwnd_buf",
+        "to": "dup_ack_det"
+      },
+      {
+        "from": "cwnd_ctrl",
+        "to": "dup_ack_det"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c3-03-ok",
       "label": "정상 rwnd/cwnd 확장 · 무손실 전송",
-      "summary": "수신 버퍼 여유(rwnd)와 혼잡 창(cwnd 32)이 충분하고 재전송이 0건으로 유지되어 고속 처리량이 나온다.",
+      "summary": "수신 버퍼 여유(rwnd)와 혼잡 창(cwnd 32)이 충분하고 재전송이 0건으로 유지되어 고속 처리량이 나옵니다.",
       "statusStrip": "상태: 정상 · ESTAB · cwnd:32 · rcv_space:65536 · retrans:0/0",
-      "highlightNodes": ["tcp_fsm", "rwnd_buf", "cwnd_ctrl", "dup_ack_det"],
-      "highlightEdges": ["tcp_fsm--rwnd_buf", "tcp_fsm--cwnd_ctrl", "rwnd_buf--dup_ack_det", "cwnd_ctrl--dup_ack_det"],
+      "highlightNodes": [
+        "tcp_fsm",
+        "rwnd_buf",
+        "cwnd_ctrl",
+        "dup_ack_det"
+      ],
+      "highlightEdges": [
+        "tcp_fsm--rwnd_buf",
+        "tcp_fsm--cwnd_ctrl",
+        "rwnd_buf--dup_ack_det",
+        "cwnd_ctrl--dup_ack_det"
+      ],
       "terminal": "$ ss -ti state established dst 203.0.113.20:443\nESTAB 0 0 192.168.1.10:52340 203.0.113.20:443\n  cubic wscale:7,7 rto:212 rtt:10.8/1.4 mss:1448 cwnd:32 bytes_acked:1048576 rcv_space:65536 send 34.3Mbps\n$ nstat -az TcpRetransSegs TcpExtTCPFastRetrans\nTcpRetransSegs                  0                  0.0\nTcpExtTCPFastRetrans            0                  0.0",
       "diff": [
-        { "field": "혼잡 창(cwnd)", "before": "초기값 10 (IW10)", "after": "32 세그먼트 (정상 확장)", "changed": true },
-        { "field": "수신 창(rwnd) / 재전송", "before": "64KB / 0회", "after": "64KB 여유 / 0회", "changed": false }
+        {
+          "field": "혼잡 창(cwnd)",
+          "before": "초기값 10 (IW10)",
+          "after": "32 세그먼트 (정상 확장)",
+          "changed": true
+        },
+        {
+          "field": "수신 창(rwnd) / 재전송",
+          "before": "64KB / 0회",
+          "after": "64KB 여유 / 0회",
+          "changed": false
+        }
       ],
-      "nextCheck": "TCP 상태 머신 노드를 더블클릭해 ESTABLISHED·TIME_WAIT·CLOSE_WAIT 전이도(ST-01)를 확인한다."
+      "nextCheck": "TCP 연결 상태 머신에서 ESTABLISHED, TIME_WAIT, CLOSE_WAIT 간 상태 전이를 확인해 보세요."
     },
     {
       "id": "net-c3-03-zerowin",
       "label": "수신 창 축소 · 3x Dup ACK Fast Retransmit",
-      "summary": "수신 앱 지연으로 rwnd가 크게 줄어(win 0 이후 소량 창 회복) 송신이 제한되는 가운데, 중간 세그먼트 유실로 동일 ACK(14481)가 세 번 반복 도착해 Fast Retransmit이 발동하고 CUBIC cwnd가 4로 급락한다.",
+      "summary": "수신 앱 지연으로 rwnd가 크게 줄어(win 0 이후 소량 창 회복) 송신이 제한되는 가운데, 중간 세그먼트 유실로 동일 ACK(14481)가 세 번 반복 도착해 Fast Retransmit이 발동하고 CUBIC cwnd가 4로 급락합니다.",
       "statusStrip": "장애: rwnd 협소(win 0->16) · 3x Dup ACK · cwnd 4 · send 501kbps",
-      "highlightNodes": ["tcp_fsm", "cwnd_ctrl"],
-      "highlightEdges": ["tcp_fsm--rwnd_buf", "rwnd_buf--dup_ack_det", "cwnd_ctrl--dup_ack_det"],
-      "faultNodes": ["rwnd_buf", "dup_ack_det"],
-      "faultBadges": { "rwnd_buf": "창 협소", "dup_ack_det": "3x Dup ACK" },
+      "highlightNodes": [
+        "tcp_fsm",
+        "cwnd_ctrl"
+      ],
+      "highlightEdges": [
+        "tcp_fsm--rwnd_buf",
+        "rwnd_buf--dup_ack_det",
+        "cwnd_ctrl--dup_ack_det"
+      ],
+      "faultNodes": [
+        "rwnd_buf",
+        "dup_ack_det"
+      ],
+      "faultBadges": {
+        "rwnd_buf": "창 협소",
+        "dup_ack_det": "3x Dup ACK"
+      },
       "terminal": "$ ss -ti dst 203.0.113.20:443\nESTAB 131072 98304 192.168.1.10:52340 203.0.113.20:443\n  cubic wscale:7,7 rto:480 rtt:92.4/28.1 mss:1448 cwnd:4 ssthresh:4 retrans:1/27 send 501kbps\n$ tcpdump -nn 'tcp port 443' | head -n 5\n14:32:01.102 IP 203.0.113.20.443 > 192.168.1.10.52340: Flags [.], ack 14481, win 0\n14:32:01.160 IP 203.0.113.20.443 > 192.168.1.10.52340: Flags [.], ack 14481, win 16\n14:32:01.175 IP 203.0.113.20.443 > 192.168.1.10.52340: Flags [.], ack 14481, win 16, options [nop,nop,sack 1 {15929:17377}]\n14:32:01.190 IP 203.0.113.20.443 > 192.168.1.10.52340: Flags [.], ack 14481, win 16, options [nop,nop,sack 1 {15929:18825}]\n14:32:01.191 IP 192.168.1.10.52340 > 203.0.113.20.443: Flags [.], seq 14481:15929, ack 1, win 512, length 1448",
       "diff": [
-        { "field": "수신 윈도우(rwnd)", "before": "65,536B (정상 수신)", "after": "win 0 -> win 16 (wscale 7 적용 2,048B)", "changed": true },
-        { "field": "cwnd / 예상 송신률", "before": "cwnd 32 / 34.3Mbps", "after": "cwnd 4 / 501kbps (4*1448*8 / 0.0924s)", "changed": true }
+        {
+          "field": "수신 윈도우(rwnd)",
+          "before": "65,536B (정상 수신)",
+          "after": "win 0 -> win 16 (wscale 7 적용 2,048B)",
+          "changed": true
+        },
+        {
+          "field": "cwnd / 예상 송신률",
+          "before": "cwnd 32 / 34.3Mbps",
+          "after": "cwnd 4 / 501kbps (4*1448*8 / 0.0924s)",
+          "changed": true
+        }
       ],
-      "nextCheck": "Fast Retransmit 노드를 더블클릭해 3x Dup ACK 복구 시퀀스(DYN-03)를 따라간다."
+      "nextCheck": "TCP 데이터 전송과 패킷 손실 복구 시퀀스에서 3중 중복 ACK 기반 Fast Retransmit 과정을 따라가 보세요."
     }
   ],
   "quiz": {
@@ -68,10 +151,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "rwnd와 cwnd를 더해서 전송하지 않는다. 두 값은 각각 수신자 버퍼 한계와 네트워크 혼잡 한계를 뜻하는 독립 상한선이다.",
-      "cwnd(20)를 그대로 보내면 수신 측 버퍼(rwnd=10)가 넘쳐 패킷이 폐기되므로 수신 흐름 제어가 깨진다.",
-      "정답이다. TCP는 항상 `min(rwnd, cwnd)`만큼만 비행 중(in-flight) 데이터를 허용해 수신 버퍼 넘침과 네트워크 혼잡을 동시에 막는다.",
-      "CUBIC의 0.7배 감소(30% 축소)는 패킷 손실이 감지되었을 때만 수행되며, 무손실 상태에서는 창을 확장한다."
+      "rwnd와 cwnd를 더해서 전송하지 않습니다. 두 값은 각각 수신자 버퍼 한계와 네트워크 혼잡 한계를 뜻하는 독립 상한선입니다.",
+      "cwnd(20)를 그대로 보내면 수신 측 버퍼(rwnd=10)가 넘쳐 패킷이 폐기되므로 수신 흐름 제어가 깨집니다.",
+      "TCP는 항상 `min(rwnd, cwnd)`만큼만 비행 중(in-flight) 데이터를 허용해 수신 버퍼 넘침과 네트워크 혼잡을 동시에 막습니다.",
+      "CUBIC의 0.7배 감소(30% 축소)는 패킷 손실이 감지되었을 때만 수행되며, 무손실 상태에서는 창을 확장합니다."
     ]
   }
 }

@@ -5,43 +5,122 @@
   "title": "SNAT 주소 변환(conntrack)과 L7 프록시 세션 분리",
   "order": 14,
   "question": "사설 클라이언트에서 출발한 패킷이 NAT 라우터와 L7 리버스 프록시를 거쳐 사설 앱까지 갔다가 어떻게 정확히 되돌아오나요?",
-  "summary": "NAT 라우터는 같은 TCP 세션 안에서 출발지를 192.168.1.10에서 203.0.113.10으로 바꾸고(SNAT) conntrack으로 역변환한다. 반면 L7 리버스 프록시는 DNAT이 아니라 클라이언트 TCP/TLS 세션을 종료한 뒤 사설 앱 서버(10.10.20.11:8080)로 새 백엔드 TCP 연결을 연다.",
-  "analogy": "출구 NAT 라우터는 편지 봉투의 발신 주소만 회사 대표 주소로 바꿔 답장을 돌려주는 교환실(SNAT/conntrack)이고, L7 리버스 프록시는 고객 전화를 직접 받아 내용을 정리한 뒤 내부 담당자에게 새 전화를 걸어 전달하는 상담 센터다.",
-  "detail": "L3/L4 NAT(SNAT/DNAT)는 하나의 TCP 세션 안에서 IP와 포트 헤더만 고쳐 쓰고 conntrack 5-튜플 테이블로 응답을 역변환한다(예: L4 로드밸런서 NAT 모드나 NAT 게이트웨이). 이와 달리 L7 리버스 프록시는 앞단에서 TLS와 TCP를 완전히 종료(Termination)하고 HTTP 요청을 해석한 다음, 백엔드 앱 서버(10.10.20.11:8080)와 완전히 독립된 새 TCP 연결을 수립한다.",
+  "summary": "NAT 라우터는 같은 TCP 세션 안에서 출발지를 192.168.1.10에서 203.0.113.10으로 바꾸고(SNAT) conntrack으로 역변환합니다. 반면 L7 리버스 프록시는 DNAT이 아니라 클라이언트 TCP/TLS 세션을 종료한 뒤 사설 앱 서버(10.10.20.11:8080)로 새 백엔드 TCP 연결을 엽니다.",
+  "analogy": "출구 NAT 라우터는 편지 봉투의 발신 주소만 회사 대표 주소로 바꿔 답장을 돌려주는 교환실(SNAT/conntrack)이고, L7 리버스 프록시는 고객 전화를 직접 받아 내용을 정리한 뒤 내부 담당자에게 새 전화를 걸어 전달하는 상담 센터입니다.",
+  "detail": "L3/L4 NAT(SNAT/DNAT)는 하나의 TCP 세션 안에서 IP와 포트 헤더만 고쳐 쓰고 conntrack 5-튜플 테이블로 응답을 역변환합니다(예: L4 로드밸런서 NAT 모드나 NAT 게이트웨이). 이와 달리 L7 리버스 프록시는 앞단에서 TLS와 TCP를 완전히 종료(Termination)하고 HTTP 요청을 해석한 다음, 백엔드 앱 서버(10.10.20.11:8080)와 완전히 독립된 새 TCP 연결을 수립합니다.",
   "diagram": {
     "kind": "sequence",
-    "participants": ["client", "nat_router", "l7_proxy", "app_server"],
+    "participants": [
+      "client",
+      "nat_router",
+      "l7_proxy",
+      "app_server"
+    ],
     "steps": [
-      { "from": "client", "to": "nat_router", "label": "192.168.1.10 송출", "explanation": "사설 출발지와 공인 목적지(203.0.113.20:443)로 L3 패킷을 보낸다." },
-      { "from": "nat_router", "to": "l7_proxy", "label": "SNAT 203.0.113.10", "explanation": "POSTROUTING에서 출발지를 공인 IP로 바꾸고 원본·변환 쌍을 conntrack에 기록한다." },
-      { "from": "l7_proxy", "to": "app_server", "label": "새 TCP 연결 (8080)", "explanation": "DNAT이 아니라 클라이언트 TCP/TLS를 종료한 뒤 사설 백엔드로 새 HTTP/TCP 세션을 연다." },
-      { "from": "app_server", "to": "l7_proxy", "label": "200 OK 응답", "explanation": "사설 앱 서버가 처리 결과를 백엔드 TCP 세션으로 프록시에 돌려준다." },
-      { "from": "l7_proxy", "to": "nat_router", "label": "203.0.113.10 복귀", "explanation": "프록시가 클라이언트용 앞단 TLS/TCP 세션으로 응답을 공인 SNAT 주소에 보낸다." },
-      { "from": "nat_router", "to": "client", "label": "역변환 192.168.1.10", "explanation": "conntrack 역lookup으로 원래 사설 단말과 포트로 패킷을 복귀시킨다." }
+      {
+        "from": "client",
+        "to": "nat_router",
+        "label": "192.168.1.10 송출",
+        "explanation": "사설 출발지와 공인 목적지(203.0.113.20:443)로 L3 패킷을 보냅니다."
+      },
+      {
+        "from": "nat_router",
+        "to": "l7_proxy",
+        "label": "SNAT 203.0.113.10",
+        "explanation": "POSTROUTING에서 출발지를 공인 IP로 바꾸고 원본·변환 쌍을 conntrack에 기록합니다."
+      },
+      {
+        "from": "l7_proxy",
+        "to": "app_server",
+        "label": "새 TCP 연결 (8080)",
+        "explanation": "DNAT이 아니라 클라이언트 TCP/TLS를 종료한 뒤 사설 백엔드로 새 HTTP/TCP 세션을 엽니다."
+      },
+      {
+        "from": "app_server",
+        "to": "l7_proxy",
+        "label": "200 OK 응답",
+        "explanation": "사설 앱 서버가 처리 결과를 백엔드 TCP 세션으로 프록시에 돌려줍니다."
+      },
+      {
+        "from": "l7_proxy",
+        "to": "nat_router",
+        "label": "203.0.113.10 복귀",
+        "explanation": "프록시가 클라이언트용 앞단 TLS/TCP 세션으로 응답을 공인 SNAT 주소에 보냅니다."
+      },
+      {
+        "from": "nat_router",
+        "to": "client",
+        "label": "역변환 192.168.1.10",
+        "explanation": "conntrack 역lookup으로 원래 사설 단말과 포트로 패킷을 복귀시킵니다."
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "C3-02", "label": "BGP RIB · LPM · conntrack 테이블", "kind": "graph" },
-    { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
-    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
-    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
-    { "mapId": "DYN-01", "label": "ARP 브로드캐스트와 L2 스위칭", "kind": "sequence" },
-    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단", "kind": "sequence" }
+    {
+      "mapId": "C3-02",
+      "label": "BGP RIB · LPM · conntrack 테이블",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "L4 로드밸런서 내부 (NAT vs DSR)",
+      "kind": "graph"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "L2~L7 패킷 헤더 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "ANAT-02",
+      "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-01",
+      "label": "ARP 브로드캐스트와 L2 스위칭",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "DYN-05",
+      "label": "MTU 블랙홀 · PMTUD 진단",
+      "kind": "sequence"
+    }
   ],
   "evidence": [
     {
       "id": "net-dyn-02-nat",
       "label": "conntrack 매핑 · L7 세션 분리",
-      "summary": "NAT 라우터 conntrack에는 정방향과 역방향 주소 튜플이 [ASSURED]로 기록되고, L7 프록시는 앞단·뒷단 두 개의 독립 TCP 세션을 유지한다.",
+      "summary": "NAT 라우터 conntrack에는 정방향과 역방향 주소 튜플이 [ASSURED]로 기록되고, L7 프록시는 앞단·뒷단 두 개의 독립 TCP 세션을 유지합니다.",
       "statusStrip": "상태: 정상 · SNAT 203.0.113.10 · L7 프록시 -> 10.10.20.11:8080",
-      "highlightNodes": ["client", "nat_router", "l7_proxy", "app_server"],
+      "highlightNodes": [
+        "client",
+        "nat_router",
+        "l7_proxy",
+        "app_server"
+      ],
       "terminal": "$ conntrack -L -p tcp --dport 443\ntcp 6 431990 ESTABLISHED src=192.168.1.10 dst=203.0.113.20 sport=52340 dport=443 \\\n  src=203.0.113.20 dst=203.0.113.10 sport=443 dport=52340 [ASSURED]\n$ ss -tn '( dport = :8080 or sport = :443 )'  # L7 프록시에서 서로 다른 두 TCP 세션 확인\nESTAB 0 0 203.0.113.20:443 203.0.113.10:52340\nESTAB 0 0 10.10.1.20:49112 10.10.20.11:8080",
       "diff": [
-        { "field": "Client -> Router Src", "before": "192.168.1.10:52340 (사설)", "after": "192.168.1.10:52340 (변환 전)", "changed": false },
-        { "field": "Router -> Proxy Src", "before": "192.168.1.10:52340", "after": "203.0.113.10:52340 (SNAT)", "changed": true },
-        { "field": "Proxy -> App 연결", "before": "단일 TCP (L4 DNAT)", "after": "새 TCP 세션 (L7 프록시 종료·재연결)", "changed": true }
+        {
+          "field": "Client -> Router Src",
+          "before": "192.168.1.10:52340 (사설)",
+          "after": "192.168.1.10:52340 (변환 전)",
+          "changed": false
+        },
+        {
+          "field": "Router -> Proxy Src",
+          "before": "192.168.1.10:52340",
+          "after": "203.0.113.10:52340 (SNAT)",
+          "changed": true
+        },
+        {
+          "field": "Proxy -> App 연결",
+          "before": "단일 TCP (L4 DNAT)",
+          "after": "새 TCP 세션 (L7 프록시 종료·재연결)",
+          "changed": true
+        }
       ],
-      "nextCheck": "`conntrack -L`과 NAT 경계 양쪽 `tcpdump -nn` 캡처를 나란히 대조하고, L7 프록시의 `ss -tn`에서 앞단·뒷단 TCP 세션이 분리됨을 확인한다."
+      "nextCheck": "`conntrack -L`과 NAT 경계 양쪽 `tcpdump -nn` 캡처를 나란히 대조하고, L7 프록시의 `ss -tn`에서 앞단·뒷단 TCP 세션이 분리됨을 확인합니다."
     }
   ],
   "quiz": {
@@ -54,10 +133,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "TLS 복호화와 HTTP 헤더 처리는 L7 리버스 프록시의 기능이며, L3/L4 DNAT은 페이로드를 복호화하지 않는다.",
-      "정답이다. DNAT은 동일 TCP 연결 안에서 목적지 IP/포트만 변환하지만, L7 리버스 프록시는 앞단 TCP/TLS를 종료하고 백엔드로 새 TCP 세션을 수립한다.",
-      "IP를 건드리지 않고 목적지 MAC만 교체해 넘기는 방식은 L4 로드밸런서의 DSR 모드다.",
-      "NAT 라우터는 기존 TCP 연결의 상태를 conntrack으로 유지하며 패킷 헤더 주소만 변환해 포워딩한다."
+      "TLS 복호화와 HTTP 헤더 처리는 L7 리버스 프록시의 기능이며, L3/L4 DNAT은 페이로드를 복호화하지 않습니다.",
+      "DNAT은 동일 TCP 연결 안에서 목적지 IP/포트만 변환하지만, L7 리버스 프록시는 앞단 TCP/TLS를 종료하고 백엔드로 새 TCP 세션을 수립합니다.",
+      "IP를 건드리지 않고 목적지 MAC만 교체해 넘기는 방식은 L4 로드밸런서의 DSR 모드입니다.",
+      "NAT 라우터는 기존 TCP 연결의 상태를 conntrack으로 유지하며 패킷 헤더 주소만 변환해 포워딩합니다."
     ]
   }
 }

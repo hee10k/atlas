@@ -5,55 +5,118 @@
   "title": "VFS · 페이지 캐시 · 스토리지 스택",
   "order": 6,
   "question": "write()는 빠른데 fsync()만 느려지고, 파일을 지워도 디스크가 비지 않는 이유는 무엇인가요?",
-  "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재된다. 일반 write()는 Dirty 페이지만 만들고 즉시 반환하며, 내구성이 필요할 때 fsync()가 ext4 저널과 blk-mq 큐를 거쳐 NVMe까지 커밋한다.",
-  "analogy": "write()는 택배를 아파트 경비실에 맡기고 바로 돌아오는 것이고, fsync()는 택배 트럭이 목적지 창고에 도착해 정식 수령증을 찍을 때까지 기다리는 것이다.",
-  "detail": "파일 삭제(rm)는 디렉터리 이름(dentry)과 inode의 링크 수(nlink)만 0으로 줄인다. 프로세스가 여전히 FD를 열어 두고 있으면 inode 참조 카운트가 살아 있어 디스크 공간이 풀리지 않으므로 lsof +L1으로 미해제 FD를 찾아야 한다.",
+  "summary": "파일 호출은 VFS를 거쳐 RAM 페이지 캐시에 먼저 적재됩니다. 일반 write()는 Dirty 페이지만 만들고 즉시 반환하며, 내구성이 필요할 때 fsync()가 ext4 저널과 blk-mq 큐를 거쳐 NVMe까지 커밋합니다.",
+  "analogy": "write()는 택배를 아파트 경비실에 맡기고 바로 돌아오는 것이고, fsync()는 택배 트럭이 목적지 창고에 도착해 정식 수령증을 찍을 때까지 기다리는 것입니다.",
+  "detail": "파일 삭제(rm)는 디렉터리 이름(dentry)과 inode의 링크 수(nlink)만 0으로 줄입니다. 프로세스가 여전히 FD를 열어 두고 있으면 inode 참조 카운트가 살아 있어 디스크 공간이 풀리지 않으므로 lsof +L1으로 미해제 FD를 찾아야 합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
-      { "id": "app_io", "x": 0, "y": 0 },
-      { "id": "vfs_layer", "drill": "C3-04", "x": 1, "y": 0 },
-      { "id": "page_cache", "x": 2, "y": 0 },
-      { "id": "journal_fs", "portal": "DYN-05", "x": 3, "y": 0 },
-      { "id": "blk_nvme", "x": 4, "y": 0 }
+      {
+        "id": "app_io",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "vfs_layer",
+        "drill": "C3-04",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "page_cache",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "journal_fs",
+        "portal": "DYN-05",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "blk_nvme",
+        "x": 4,
+        "y": 0
+      }
     ],
     "edges": [
-      { "from": "app_io", "to": "vfs_layer" },
-      { "from": "vfs_layer", "to": "page_cache" },
-      { "from": "page_cache", "to": "journal_fs" },
-      { "from": "journal_fs", "to": "blk_nvme" }
+      {
+        "from": "app_io",
+        "to": "vfs_layer"
+      },
+      {
+        "from": "vfs_layer",
+        "to": "page_cache"
+      },
+      {
+        "from": "page_cache",
+        "to": "journal_fs"
+      },
+      {
+        "from": "journal_fs",
+        "to": "blk_nvme"
+      }
     ]
   },
   "evidence": [
     {
       "id": "os-c2-05-buffered",
       "label": "버퍼링 정상 쓰기",
-      "summary": "write()는 페이지 캐시에 Dirty로 복사된 뒤 반환되고 저널·블록 계층이 비동기 병합한다.",
+      "summary": "write()는 페이지 캐시에 Dirty로 복사된 뒤 반환되고 저널·블록 계층이 비동기 병합합니다.",
       "statusStrip": "상태: 정상 · Dirty 96MiB · NVMe 지연 1.6ms",
-      "highlightNodes": ["app_io", "vfs_layer", "page_cache", "journal_fs", "blk_nvme"],
-      "highlightEdges": ["app_io--vfs_layer", "vfs_layer--page_cache", "page_cache--journal_fs", "journal_fs--blk_nvme"],
+      "highlightNodes": [
+        "app_io",
+        "vfs_layer",
+        "page_cache",
+        "journal_fs",
+        "blk_nvme"
+      ],
+      "highlightEdges": [
+        "app_io--vfs_layer",
+        "vfs_layer--page_cache",
+        "page_cache--journal_fs",
+        "journal_fs--blk_nvme"
+      ],
       "terminal": "$ grep -E 'Dirty|Writeback' /proc/meminfo\nDirty:             98304 kB\nWriteback:          4096 kB",
-      "nextCheck": "삭제 후 열린 파일 사례에서 df/du 불일치 원인을 확인한다."
+      "nextCheck": "삭제 후 열린 파일 사례에서 df/du 불일치 원인을 확인합니다."
     },
     {
       "id": "os-c2-05-unlinked",
       "label": "삭제된 열린 파일",
-      "summary": "rm으로 디렉터리 항목은 사라졌지만 프로세스 FD가 살아 있어 inode 블록이 해제되지 않는다.",
+      "summary": "rm으로 디렉터리 항목은 사라졌지만 프로세스 FD가 살아 있어 inode 블록이 해제되지 않습니다.",
       "statusStrip": "상태: 경고 · df 98% · lsof +L1 미해제 FD 발견",
-      "highlightNodes": ["app_io"],
-      "highlightEdges": ["app_io--vfs_layer"],
-      "faultNodes": ["vfs_layer"],
-      "faultBadges": { "vfs_layer": "FD 점유" },
+      "highlightNodes": [
+        "app_io"
+      ],
+      "highlightEdges": [
+        "app_io--vfs_layer"
+      ],
+      "faultNodes": [
+        "vfs_layer"
+      ],
+      "faultBadges": {
+        "vfs_layer": "FD 점유"
+      },
       "terminal": "$ df -h /var/log\n/dev/nvme0n1p2   50G   49G   1.0G  98% /var/log\n$ lsof +L1 | head -n 3\nCOMMAND   PID USER   FD   TYPE DEVICE    SIZE/OFF NLINK NODE NAME\nnginx    1920 root    4w   REG  259,2 42949672960     0 8124 /var/log/access.log (deleted)",
       "diff": [
-        { "field": "링크 수 (NLINK)", "before": "1", "after": "0 (deleted)", "changed": true },
-        { "field": "열린 FD 참조", "before": "있음", "after": "있음 (해제 지연)", "changed": false }
+        {
+          "field": "링크 수 (NLINK)",
+          "before": "1",
+          "after": "0 (deleted)",
+          "changed": true
+        },
+        {
+          "field": "열린 FD 참조",
+          "before": "있음",
+          "after": "있음 (해제 지연)",
+          "changed": false
+        }
       ],
-      "nextCheck": "VFS 노드를 더블클릭해 FD·dentry·inode 구조와 블록 I/O 경로를 본다."
+      "nextCheck": "VFS의 FD·dentry·inode 객체 사슬과 XArray 페이지 캐시, 블록 I/O 경로를 함께 살펴봅니다."
     }
   ],
   "quiz": {
-    "question": "/var/log에서 40GiB 로그 파일을 rm으로 삭제했는데 df -h 사용률은 여전히 98%이고 du 합계는 작다. 가장 먼저 실행해 원인을 확인해야 할 명령은?",
+    "question": "/var/log에서 40GiB 로그 파일을 rm으로 삭제했는데 df -h 사용률은 여전히 98%이고 du 합계는 작습니다. 가장 먼저 실행해 원인을 확인해야 할 명령은 무엇인가요?",
     "choices": [
       "sync 명령을 여러 번 반복 실행해 커널 페이지 캐시에 남은 Dirty 블록을 즉시 디스크로 비운다",
       "vmstat 1 5 를 실행해 CPU 실행 대기(r)와 인터럽트 불가 I/O 대기(b) 스레드 개수를 측정한다",
@@ -62,10 +125,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "오답: sync는 Dirty 페이지를 디스크에 반영할 뿐, 열린 FD 때문에 유지되는 inode 데이터 블록을 해제하지 못한다.",
-      "오답: vmstat은 CPU·메모리·스왑 추이를 보여 줄 뿐 삭제 후 열린 파일 핸들을 식별할 수 없다.",
-      "오답: free -h는 RAM 사용량 도구이므로 /var/log 블록 파일시스템의 df/du 불일치 원인을 찾지 못한다.",
-      "정답: rm은 디렉터리 링크(nlink)만 0으로 만들며, 프로세스가 FD를 닫기 전까지 블록이 해제되지 않으므로 lsof +L1로 점유 프로세스를 찾는다."
+      "sync는 Dirty 페이지를 디스크에 반영할 뿐, 열린 FD 때문에 유지되는 inode 데이터 블록을 해제하지 못합니다.",
+      "vmstat은 CPU·메모리·스왑 추이를 보여 줄 뿐 삭제 후 열린 파일 핸들을 식별할 수 없습니다.",
+      "free -h는 RAM 사용량 도구이므로 /var/log 블록 파일시스템의 df/du 불일치 원인을 찾지 못합니다.",
+      "rm은 디렉터리 링크(nlink)만 0으로 만들며, 프로세스가 FD를 닫기 전까지 블록이 해제되지 않으므로 lsof +L1로 점유 프로세스를 찾습니다."
     ]
   }
 }

@@ -5,65 +5,116 @@
   "title": "경합 Futex 수면 · 기상과 교착 상태 해소",
   "order": 15,
   "question": "Mutex 경합이 발생하면 스레드는 언제 커널로 내려가 잠들고 어떻게 다시 깨어나나요?",
-  "summary": "빠른 경로 CAS가 실패하면 락 워드를 2로 올린 뒤 FUTEX_WAIT로 커널 대기 큐에 들어가 수면한다. 소유 스레드가 임계 구역을 끝내고 FUTEX_WAKE를 호출해야만 깨어나며, 서로 다른 순서로 락을 잡으면 기상이 영영 오지 않는 교착에 빠진다.",
-  "analogy": "화장실 문이 잠겨 있으면 대기실에 앉아 쉬고 있다가, 앞사람이 나오며 '다음 분 들어가세요'라고 불러야 일어나는 왕복이다. 두 사람이 서로 상대가 먼저 나오기만 기다리면 밤새 못 일어난다.",
-  "detail": "정상 경합에서는 수십~수백 마이크로초 만에 소유 스레드의 FUTEX_WAKE가 도착해 대기 스레드가 런큐(R)로 복귀한다. 교착 상태에서는 어느 스레드도 FUTEX_WAKE를 호출하지 못해 영구히 S(futex_wait_queue)에 고착된다.",
-  "deepNote": "futex 주소(uaddr)는 4바이트 정렬이 필수이며, 깨어난 스레드는 유저 공간에서 xchg(uaddr, 2)로 락을 재획득해야 잔여 대기자를 놓치는 2차 Lost Wakeup을 방지한다.",
+  "summary": "빠른 경로 CAS가 실패하면 락 워드를 2로 올린 뒤 FUTEX_WAIT로 커널 대기 큐에 들어가 수면합니다. 소유 스레드가 임계 구역을 끝내고 FUTEX_WAKE를 호출해야만 깨어나며, 서로 다른 순서로 락을 잡으면 기상이 영영 오지 않는 교착에 빠집니다.",
+  "analogy": "화장실 문이 잠겨 있으면 대기실에 앉아 쉬고 있다가, 앞사람이 나오며 '다음 분 들어가세요'라고 불러야 일어나는 왕복입니다. 두 사람이 서로 상대가 먼저 나오기만 기다리면 밤새 못 일어납니다.",
+  "detail": "정상 경합에서는 수십~수백 마이크로초 만에 소유 스레드의 FUTEX_WAKE가 도착해 대기 스레드가 런큐(R)로 복귀합니다. 교착 상태에서는 어느 스레드도 FUTEX_WAKE를 호출하지 못해 영구히 S(futex_wait_queue)에 고착됩니다.",
+  "deepNote": "futex 주소(uaddr)는 4바이트 정렬이 필수이며, 깨어난 스레드는 유저 공간에서 xchg(uaddr, 2)로 락을 재획득해야 잔여 대기자를 놓치는 2차 Lost Wakeup을 방지합니다.",
   "diagram": {
     "kind": "sequence",
-    "participants": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],
+    "participants": [
+      "worker_threads",
+      "atomic_cas",
+      "futex_uaddr",
+      "wait_queue",
+      "proc_sched"
+    ],
     "steps": [
-      { "from": "worker_threads", "to": "atomic_cas" },
-      { "from": "atomic_cas", "to": "futex_uaddr" },
-      { "from": "futex_uaddr", "to": "wait_queue" },
-      { "from": "wait_queue", "to": "proc_sched" },
-      { "from": "worker_threads", "to": "futex_uaddr" },
+      {
+        "from": "worker_threads",
+        "to": "atomic_cas"
+      },
+      {
+        "from": "atomic_cas",
+        "to": "futex_uaddr"
+      },
+      {
+        "from": "futex_uaddr",
+        "to": "wait_queue"
+      },
+      {
+        "from": "wait_queue",
+        "to": "proc_sched"
+      },
+      {
+        "from": "worker_threads",
+        "to": "futex_uaddr"
+      },
       {
         "from": "futex_uaddr",
         "to": "wait_queue",
         "label": "대기자 추출",
-        "explanation": "소유 스레드의 FUTEX_WAKE(1) 호출을 받은 커널 해시 버킷이 대기 큐 앞쪽의 수면 스레드 1개를 꺼낸다."
+        "explanation": "소유 스레드의 FUTEX_WAKE(1) 호출을 받은 커널 해시 버킷이 대기 큐 앞쪽의 수면 스레드 1개를 꺼냅니다."
       },
       {
         "from": "wait_queue",
         "to": "proc_sched",
         "label": "런큐 R 복귀",
-        "explanation": "대기 큐에서 꺼낸 스레드의 상태를 TASK_RUNNING(R)으로 바꾸어 스케줄러 코어 런큐에 다시 등록한다."
+        "explanation": "대기 큐에서 꺼낸 스레드의 상태를 TASK_RUNNING(R)으로 바꾸어 스케줄러 코어 런큐에 다시 등록합니다."
       },
-      { "from": "proc_sched", "to": "worker_threads" }
+      {
+        "from": "proc_sched",
+        "to": "worker_threads"
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "C4-01", "label": "Futex 빠른 경로 vs 느린 경로", "kind": "graph" },
-    { "mapId": "C3-02", "label": "CAS · Spinlock · Futex 대기 큐", "kind": "graph" }
+    {
+      "mapId": "C4-01",
+      "label": "Futex 빠른 경로 vs 느린 경로",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-02",
+      "label": "CAS · Spinlock · Futex 대기 큐",
+      "kind": "graph"
+    }
   ],
   "evidence": [
     {
       "id": "os-dyn-02-normal",
       "label": "정상 수면 · 기상",
-      "summary": "후발 스레드(3302)가 4바이트 정렬 주소 0x55b010에서 FUTEX_WAIT로 잠든 뒤, 선행 스레드(3303)가 FUTEX_WAKE를 보내 0.42ms 만에 재개된다.",
+      "summary": "후발 스레드(3302)가 4바이트 정렬 주소 0x55b010에서 FUTEX_WAIT로 잠든 뒤, 선행 스레드(3303)가 FUTEX_WAKE를 보내 0.42ms 만에 재개됩니다.",
       "statusStrip": "상태: 정상 · 대기 0.42ms 후 FUTEX_WAKE 기상",
-      "highlightNodes": ["worker_threads", "atomic_cas", "futex_uaddr", "wait_queue", "proc_sched"],
+      "highlightNodes": [
+        "worker_threads",
+        "atomic_cas",
+        "futex_uaddr",
+        "wait_queue",
+        "proc_sched"
+      ],
       "terminal": "$ strace -f -e trace=futex -T ./worker_ok\n[pid  3302] futex(0x55b010, FUTEX_WAIT_PRIVATE, 2, NULL <unfinished ...>\n[pid  3303] futex(0x55b010, FUTEX_WAKE_PRIVATE, 1) = 1 <0.000015>\n[pid  3302] <... futex resumed>) = 0 <0.000420>",
-      "nextCheck": "교착 사례와 futex 반환 여부를 대조한다."
+      "nextCheck": "교착 사례와 futex 반환 여부를 대조합니다."
     },
     {
       "id": "os-dyn-02-hang",
       "label": "순환 대기 Hang",
-      "summary": "서로 상대의 락을 기다려 FUTEX_WAKE가 오지 않으므로 두 스레드 모두 대기 큐에 고착된다.",
+      "summary": "서로 상대의 락을 기다려 FUTEX_WAKE가 오지 않으므로 두 스레드 모두 대기 큐에 고착됩니다.",
       "statusStrip": "상태: Hang · FUTEX_WAKE 미도달 · 교착 2개",
-      "highlightNodes": ["worker_threads", "atomic_cas", "futex_uaddr"],
-      "faultNodes": ["wait_queue"],
-      "faultBadges": { "wait_queue": "영구 대기" },
+      "highlightNodes": [
+        "worker_threads",
+        "atomic_cas",
+        "futex_uaddr"
+      ],
+      "faultNodes": [
+        "wait_queue"
+      ],
+      "faultBadges": {
+        "wait_queue": "영구 대기"
+      },
       "terminal": "$ ps -eLo pid,tid,stat,wchan:20,comm | grep futex\n 3301  3302 Sl   futex_wait_queue     worker-A\n 3301  3303 Sl   futex_wait_queue     worker-B",
       "diff": [
-        { "field": "FUTEX_WAKE", "before": "도달 (0.42ms)", "after": "미도달 (영구 대기)", "changed": true }
+        {
+          "field": "FUTEX_WAKE",
+          "before": "도달 (0.42ms)",
+          "after": "미도달 (영구 대기)",
+          "changed": true
+        }
       ],
-      "nextCheck": "전역 락 순서(A->B)를 적용하고 사용자 공간 ThreadSanitizer(-fsanitize=thread)나 gdb/perf trace -e futex로 락 역순을 검증한다."
+      "nextCheck": "전역 락 순서(A->B)를 적용하고 사용자 공간 ThreadSanitizer(-fsanitize=thread)나 gdb/perf trace -e futex로 락 역순을 검증합니다."
     }
   ],
   "quiz": {
-    "question": "멀티스레드 C/C++ 서비스에서 두 스레드가 서로 역순으로 뮤텍스를 잡아 futex_wait_queue에 영구 고착되었다. 사용자 공간 교착 원인을 분석·예방하는 올바른 도구 조합은?",
+    "question": "멀티스레드 C/C++ 서비스에서 두 스레드가 서로 역순으로 뮤텍스를 잡아 futex_wait_queue에 영구 고착되었습니다. 사용자 공간 교착 원인을 분석·예방하는 올바른 도구 조합은 무엇인가요?",
     "choices": [
       "gdb 스레드 백트레이스와 ThreadSanitizer(-fsanitize=thread), perf trace -e futex",
       "커널 모듈 전용 lockdep 로그를 dmesg에서 조회하고 slabtop으로 dentry 캐시 크기를 줄인다",
@@ -72,10 +123,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답: gdb 백트레이스로 교차 대기 락 고리를 확보하고, 개발·테스트 단계에서 ThreadSanitizer로 락 순서 역전과 데이터 레이스를 검출하며, perf trace -e futex로 경합을 추적한다.",
-      "오답: Linux 커널의 lockdep은 커널 내부 락 전용 검증기이며 사용자 공간 pthread 뮤텍스를 검사하지 못한다.",
-      "오답: iostat과 dirty_ratio는 블록 스토리지 I/O 도구이므로 사용자 공간 뮤텍스 교착과는 무관하다.",
-      "오답: ethtool과 buddyinfo는 각각 NIC DMA 링과 물리 메모리 단편화 점검 도구다."
+      "gdb 백트레이스로 교차 대기 락 고리를 확보하고, 개발·테스트 단계에서 ThreadSanitizer로 락 순서 역전과 데이터 레이스를 검출하며, perf trace -e futex로 경합을 추적합니다.",
+      "Linux 커널의 lockdep은 커널 내부 락 전용 검증기이며 사용자 공간 pthread 뮤텍스를 검사하지 못합니다.",
+      "iostat과 dirty_ratio는 블록 스토리지 I/O 도구이므로 사용자 공간 뮤텍스 교착과는 무관합니다.",
+      "ethtool과 buddyinfo는 각각 NIC DMA 링과 물리 메모리 단편화 점검 도구입니다."
     ]
   }
 }

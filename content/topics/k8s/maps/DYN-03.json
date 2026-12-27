@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "Pod을 노드에 배치하는 순서",
   "order": 14,
-  "summary": "노드가 정해지지 않은 Pod을 스케줄러가 발견하여 큐에 넣고, 필터링과 점수 계산으로 노드를 고른 뒤 API 서버에 기록하면 해당 노드의 kubelet이 Pod을 실행한다.",
+  "summary": "노드가 정해지지 않은 Pod을 스케줄러가 발견하여 큐에 넣고, 필터링과 점수 계산으로 노드를 고른 뒤 API 서버에 기록하면 해당 노드의 kubelet이 Pod을 실행합니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -20,49 +20,49 @@
         "from": "apiserver",
         "to": "scheduler",
         "label": "대기 Pod 알림",
-        "explanation": "노드가 정해지지 않은 Pod이 등록되면 스케줄러가 감시를 통해 이를 알게 된다. Pod은 이때까지 어느 노드에서도 실행되지 않는다."
+        "explanation": "노드가 정해지지 않은 Pod이 등록되면 스케줄러가 감시를 통해 이를 알게 됩니다. Pod은 이때까지 어느 노드에서도 실행되지 않습니다."
       },
       {
         "from": "scheduler",
         "to": "cp_sched_queue",
         "label": "큐에 추가",
-        "explanation": "발견한 Pod은 스케줄 큐에 들어가 차례를 기다린다. 한 번에 노드를 찾지 못한 Pod은 잠시 뒤로 미뤄졌다가 다시 시도한다."
+        "explanation": "발견한 Pod은 스케줄 큐에 들어가 차례를 기다립니다. 한 번에 노드를 찾지 못한 Pod은 잠시 뒤로 미뤄졌다가 다시 시도합니다."
       },
       {
         "from": "cp_sched_queue",
         "to": "cp_filter",
         "label": "필터링 시작",
-        "explanation": "큐에서 나온 Pod은 노드 목록 스냅샷을 놓고 필터링을 거친다. 자원이 부족하거나 taint, 친화성 규칙에 걸리는 노드는 후보에서 빠진다."
+        "explanation": "큐에서 나온 Pod은 노드 목록 스냅샷을 놓고 필터링을 거칩니다. 자원이 부족하거나 taint, 친화성 규칙에 걸리는 노드는 후보에서 빠집니다."
       },
       {
         "from": "cp_filter",
         "to": "cp_score",
         "label": "가능한 노드 전달",
-        "explanation": "필터링을 통과한 노드만 점수 계산으로 넘어간다. 가능한 노드가 없으면 Pod은 큐로 돌아가 나중에 다시 시도한다."
+        "explanation": "필터링을 통과한 노드만 점수 계산으로 넘어갑니다. 가능한 노드가 없으면 Pod은 큐로 돌아가 나중에 다시 시도합니다."
       },
       {
         "from": "cp_score",
         "to": "scheduler",
         "label": "최고 점수 노드 선택",
-        "explanation": "남은 노드마다 자원 여유 등 여러 기준의 점수를 합산하고, 가장 높은 점수의 노드를 배치 노드로 정한다."
+        "explanation": "남은 노드마다 자원 여유 등 여러 기준의 점수를 합산하고, 가장 높은 점수의 노드를 배치 노드로 정합니다."
       },
       {
         "from": "scheduler",
         "to": "apiserver",
         "label": "노드 선택 기록",
-        "explanation": "스케줄러는 선택한 노드를 담은 Binding 객체를 API 서버에 기록하고, API 서버는 그 노드를 Pod의 nodeName에 반영한다."
+        "explanation": "스케줄러는 선택한 노드를 담은 Binding 객체를 API 서버에 기록하고, API 서버는 그 노드를 Pod의 nodeName에 반영합니다."
       },
       {
         "from": "apiserver",
         "to": "kubelet",
         "label": "배정 Pod 알림 (Watch)",
-        "explanation": "Pod의 spec.nodeName이 채워지면 API 서버의 Watch 스트림이 해당 워커 노드의 kubelet에 배정 이벤트를 전달하고, kubelet이 컨테이너 실행을 시작한다."
+        "explanation": "Pod의 spec.nodeName이 채워지면 API 서버의 Watch 스트림이 해당 워커 노드의 kubelet에 배정 이벤트를 전달하고, kubelet이 컨테이너 실행을 시작합니다."
       },
       {
         "from": "kubelet",
         "to": "apiserver",
         "label": "실행 상태 보고",
-        "explanation": "배정된 Pod의 볼륨 마운트와 컨테이너 기동이 끝나면 kubelet이 Pod 상태(Running·Ready)를 API 서버에 보고한다."
+        "explanation": "배정된 Pod의 볼륨 마운트와 컨테이너 기동이 끝나면 kubelet이 Pod 상태(Running·Ready)를 API 서버에 보고합니다."
       }
     ]
   },
@@ -71,7 +71,7 @@
     {
       "id": "dyn03-normal",
       "label": "배치 성공",
-      "summary": "대기 큐에서 꺼낸 Pod이 필터링으로 가용 노드를 추린 뒤 최고 점수 노드에 바인딩되고, kubelet이 즉시 감지해 실행한다.",
+      "summary": "대기 큐에서 꺼낸 Pod이 필터링으로 가용 노드를 추린 뒤 최고 점수 노드에 바인딩되고, kubelet이 즉시 감지해 실행합니다.",
       "statusStrip": "상태: 정상 · 후보 2개 -> worker-2 선택",
       "highlightNodes": [
         "apiserver",
@@ -82,12 +82,12 @@
         "kubelet"
       ],
       "terminal": "$ kubectl get events --field-selector reason=Scheduled\nLAST SEEN   TYPE     REASON      OBJECT      MESSAGE\n4s          Normal   Scheduled   pod/api-4   Successfully assigned default/api-4 to worker-2",
-      "nextCheck": "스케줄러가 바인딩만 끝낸 직후에도 이미지 Pull 전까지는 Pending 상태로 보인다."
+      "nextCheck": "스케줄러가 바인딩만 끝낸 직후에도 이미지 Pull 전까지는 Pending 상태로 보입니다."
     },
     {
       "id": "dyn03-unschedulable",
       "label": "필터링 탈락",
-      "summary": "모든 노드가 CPU 부족이나 taint 조건에 걸려 필터링을 통과하지 못하면 Pod은 대기 큐로 되돌아가 Pending 상태를 유지한다.",
+      "summary": "모든 노드가 CPU 부족이나 taint 조건에 걸려 필터링을 통과하지 못하면 Pod은 대기 큐로 되돌아가 Pending 상태를 유지합니다.",
       "statusStrip": "상태: 대기 · FailedScheduling · 0/2 nodes available",
       "highlightNodes": [
         "apiserver",
@@ -115,11 +115,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "노드별 allocatable 대비 requests 합계와 taint/toleration을 대조한다."
+      "nextCheck": "노드별 allocatable 대비 requests 합계와 taint/toleration을 대조합니다."
     }
   ],
-  "analogy": "대기열에서 접수증을 꺼내 필수 자격 미달 지점을 먼저 제외하고(필터링), 합격 후보 중 여유 좌석과 분산 점수가 가장 높은 지점을 뽑아(점수 계산) 공식 배정표(Binding)에 도장을 찍는 절차와 같다.",
-  "detail": "스케줄러는 클러스터 노드 상태 스냅샷을 메모리에 유지하므로 수천 대 노드 환경에서도 밀리초 단위로 필터링과 점수 계산을 마친다. 모든 노드가 필터링에서 탈락하면 Pod은 백오프 대기 큐로 돌아가며, 새 노드가 추가되거나 기존 Pod이 종료되는 이벤트가 올 때 다시 스케줄링된다.",
+  "analogy": "대기열에서 접수증을 꺼내 필수 자격 미달 지점을 먼저 제외하고(필터링), 합격 후보 중 여유 좌석과 분산 점수가 가장 높은 지점을 뽑아(점수 계산) 공식 배정표(Binding)에 도장을 찍는 절차와 같습니다.",
+  "detail": "스케줄러는 클러스터 노드 상태 스냅샷을 메모리에 유지하므로 수천 대 노드 환경에서도 밀리초 단위로 필터링과 점수 계산을 마칩니다. 모든 노드가 필터링에서 탈락하면 Pod은 백오프 대기 큐로 돌아가며, 새 노드가 추가되거나 기존 Pod이 종료되는 이벤트가 올 때 다시 스케줄링됩니다.",
   "relatedViews": [
     {
       "mapId": "DYN-01",
@@ -138,7 +138,7 @@
     }
   ],
   "quiz": {
-    "question": "DYN-03(Pod을 노드에 배치하는 순서)에서 스케줄러의 필터링 단계를 통과한 노드가 하나도 없을 때 일어나는 동작으로 옳은 것은 무엇인가?",
+    "question": "Pod을 노드에 배치하는 순서에서 스케줄러의 필터링 단계를 통과한 노드가 하나도 없을 때 일어나는 동작으로 옳은 것은 무엇인가요?",
     "choices": [
       "Pod은 점수 계산으로 넘어가지 못하고 스케줄 대기 큐로 되돌아가 나중에 다시 시도된다.",
       "점수 계산 단계가 필터링 조건을 무시하고 현재 CPU 여유가 가장 큰 노드를 강제로 고른다.",
@@ -147,10 +147,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답이다. 필터링을 통과한 후보 노드가 없으면 점수 계산을 생략하고 Pod이 큐로 되돌아가 Pending 상태로 재시도를 기다린다.",
-      "오답이다. 필터링을 통과하지 못한 노드는 필수 조건을 만족하지 못한 노드이므로 점수 계산 단계로 넘어가지 못한다.",
-      "오답이다. 기본 스케줄러는 클러스터 노드를 직접 생성·증설하지 않으며 그 역할은 별도의 오토스케일러가 맡는다.",
-      "오답이다. API 서버는 스케줄링 필터링을 대신 우회하거나 kubelet에 임의 배정하지 않는다."
+      "필터링을 통과한 후보 노드가 없으면 점수 계산을 생략하고 Pod이 큐로 되돌아가 Pending 상태로 재시도를 기다립니다.",
+      "필터링을 통과하지 못한 노드는 필수 조건을 만족하지 못한 노드이므로 점수 계산 단계로 넘어가지 못합니다.",
+      "기본 스케줄러는 클러스터 노드를 직접 생성·증설하지 않으며 그 역할은 별도의 오토스케일러가 맡습니다.",
+      "API 서버는 스케줄링 필터링을 대신 우회하거나 kubelet에 임의 배정하지 않습니다."
     ]
   }
 }

@@ -5,55 +5,130 @@
   "title": "L3 IPv4 라우팅 · NAT(SNAT/DNAT) · MTU/PMTUD",
   "order": 4,
   "question": "라우터는 목적지 IP를 보고 어떤 경로로 내보내며, 주소 변환과 패킷 크기 제한은 어떻게 처리하나요?",
-  "summary": "L3 라우터는 LPM으로 다음 홉을 찾고 TTL을 1 감소시키며, 경계에서는 NAT/conntrack으로 주소를 변환하고 MTU 초과 DF 패킷에 대해 PMTUD를 수행한다.",
-  "analogy": "내비게이션으로 가장 구체적인 출구를 고르고, 회사 대표 번호로 발신지를 바꿔 찍으며, 굴다리 높이 제한을 넘는 화물은 경고 표지판으로 크기를 줄이게 하는 관문이다.",
-  "detail": "L3 라우터는 라우팅 테이블에서 목적지 IP와 가장 길게 일치하는 접두사(LPM)를 골라 다음 홉을 정하고, 루프 방지를 위해 TTL을 1 줄인 뒤 IPv4 헤더 체크섬을 재계산한다. 사설망 경계에서는 conntrack을 기반으로 SNAT/DNAT 변환을 수행하며, 출구 MTU를 넘는 DF=1 패킷은 폐기하면서 ICMP Type 3 Code 4로 PMTUD를 유도한다.",
+  "summary": "L3 라우터는 LPM으로 다음 홉을 찾고 TTL을 1 감소시키며, 경계에서는 NAT/conntrack으로 주소를 변환하고 MTU 초과 DF 패킷에 대해 PMTUD를 수행합니다.",
+  "analogy": "내비게이션으로 가장 구체적인 출구를 고르고, 회사 대표 번호로 발신지를 바꿔 찍으며, 굴다리 높이 제한을 넘는 화물은 경고 표지판으로 크기를 줄이게 하는 관문입니다.",
+  "detail": "L3 라우터는 라우팅 테이블에서 목적지 IP와 가장 길게 일치하는 접두사(LPM)를 골라 다음 홉을 정하고, 루프 방지를 위해 TTL을 1 줄인 뒤 IPv4 헤더 체크섬을 재계산합니다. 사설망 경계에서는 conntrack을 기반으로 SNAT/DNAT 변환을 수행하며, 출구 MTU를 넘는 DF=1 패킷은 폐기하면서 ICMP Type 3 Code 4로 PMTUD를 유도합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "l3_core", "label": "L3 라우팅 · NAT · MTU", "tone": "blue" }
+      {
+        "id": "l3_core",
+        "label": "L3 라우팅 · NAT · MTU",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "ip_packet", "group": "l3_core", "x": 0, "y": 1 },
-      { "id": "routing_eng", "group": "l3_core", "drill": "C3-02", "x": 1, "y": 1 },
-      { "id": "nat_engine", "group": "l3_core", "portal": "DYN-02", "x": 2, "y": 0 },
-      { "id": "pmtud_ctrl", "group": "l3_core", "portal": "DYN-05", "x": 2, "y": 2 },
-      { "id": "next_hop", "x": 3, "y": 1 }
+      {
+        "id": "ip_packet",
+        "group": "l3_core",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "routing_eng",
+        "group": "l3_core",
+        "drill": "C3-02",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "nat_engine",
+        "group": "l3_core",
+        "portal": "DYN-02",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "pmtud_ctrl",
+        "group": "l3_core",
+        "portal": "DYN-05",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "next_hop",
+        "x": 3,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "ip_packet", "to": "routing_eng" },
-      { "from": "routing_eng", "to": "nat_engine" },
-      { "from": "routing_eng", "to": "pmtud_ctrl" },
-      { "from": "nat_engine", "to": "next_hop" },
-      { "from": "pmtud_ctrl", "to": "next_hop" }
+      {
+        "from": "ip_packet",
+        "to": "routing_eng"
+      },
+      {
+        "from": "routing_eng",
+        "to": "nat_engine"
+      },
+      {
+        "from": "routing_eng",
+        "to": "pmtud_ctrl"
+      },
+      {
+        "from": "nat_engine",
+        "to": "next_hop"
+      },
+      {
+        "from": "pmtud_ctrl",
+        "to": "next_hop"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c2-03-route",
       "label": "LPM 경로 조회",
-      "summary": "외부 목적지 203.0.113.20이 기본 경로(0.0.0.0/0)를 타며 게이트웨이 192.168.1.1로 나간다.",
+      "summary": "외부 목적지 203.0.113.20이 기본 경로(0.0.0.0/0)를 타며 게이트웨이 192.168.1.1로 나갑니다.",
       "statusStrip": "상태: 정상 · LPM 매칭 via 192.168.1.1 · dev eth0",
-      "highlightNodes": ["ip_packet", "routing_eng", "nat_engine", "next_hop"],
-      "highlightEdges": ["ip_packet--routing_eng", "routing_eng--nat_engine", "nat_engine--next_hop"],
+      "highlightNodes": [
+        "ip_packet",
+        "routing_eng",
+        "nat_engine",
+        "next_hop"
+      ],
+      "highlightEdges": [
+        "ip_packet--routing_eng",
+        "routing_eng--nat_engine",
+        "nat_engine--next_hop"
+      ],
       "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 192.168.1.1 dev eth0 src 192.168.1.10 uid 1000\n    cache mtu 1500",
-      "nextCheck": "NAT / conntrack 노드를 더블클릭해 SNAT/DNAT 왕복 시퀀스(DYN-02)를 확인한다."
+      "nextCheck": "SNAT 주소 변환(conntrack)과 L7 프록시 세션 분리 왕복 시퀀스에서 원본·변환 주소가 달라지는 지점을 확인해 보세요."
     },
     {
       "id": "net-c2-03-mtu",
       "label": "MTU 블랙홀 징후",
-      "summary": "1500B DF 패킷이 1400B 터널 구간을 만나 폐기되지만 ICMP 알림이 차단되어 크기를 줄이지 못한다.",
+      "summary": "1500B DF 패킷이 1400B 터널 구간을 만나 폐기되지만 ICMP 알림이 차단되어 크기를 줄이지 못합니다.",
       "statusStrip": "상태: 정체 · DF=1 1500B > tunnel MTU 1400B",
-      "highlightNodes": ["ip_packet", "routing_eng"],
-      "highlightEdges": ["ip_packet--routing_eng", "routing_eng--pmtud_ctrl"],
-      "faultNodes": ["pmtud_ctrl"],
-      "faultBadges": { "pmtud_ctrl": "ICMP 차단" },
+      "highlightNodes": [
+        "ip_packet",
+        "routing_eng"
+      ],
+      "highlightEdges": [
+        "ip_packet--routing_eng",
+        "routing_eng--pmtud_ctrl"
+      ],
+      "faultNodes": [
+        "pmtud_ctrl"
+      ],
+      "faultBadges": {
+        "pmtud_ctrl": "ICMP 차단"
+      },
       "terminal": "$ ping -M do -s 1472 -c 2 203.0.113.20\nPING 203.0.113.20 (203.0.113.20) 1472(1500) bytes of data.\n(no answer - 100% packet loss)\n$ ping -M do -s 1372 -c 1 203.0.113.20\nPING 203.0.113.20 (203.0.113.20) 1372(1400) bytes of data.\n1380 bytes from 203.0.113.20: icmp_seq=1 ttl=57 time=12.4 ms  # ICMP 1372+8=1380B, IPv4(20B) 포함 총 1400B",
       "diff": [
-        { "field": "1500B DF ping", "before": "응답 정상", "after": "100% 손실 (블랙홀)", "changed": true },
-        { "field": "1400B DF ping", "before": "응답 정상", "after": "응답 정상 (12.4ms)", "changed": false }
+        {
+          "field": "1500B DF ping",
+          "before": "응답 정상",
+          "after": "100% 손실 (블랙홀)",
+          "changed": true
+        },
+        {
+          "field": "1400B DF ping",
+          "before": "응답 정상",
+          "after": "응답 정상 (12.4ms)",
+          "changed": false
+        }
       ],
-      "nextCheck": "MTU / PMTUD 노드를 더블클릭해 블랙홀 진단 시퀀스(DYN-05)를 확인한다."
+      "nextCheck": "MTU 블랙홀과 PMTUD(ICMP Fragmentation Needed) 진단 시퀀스에서 DF 패킷 드롭과 복구 과정을 확인해 보세요."
     }
   ],
   "quiz": {
@@ -66,10 +141,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "0.0.0.0/0은 접두사 길이가 0으로 가장 낮아 다른 일치 경로가 없을 때만 쓰이며, 일반 L3 라우터는 IP를 바꾸지 않는다.",
-      "10.10.20.0/24가 /16보다 더 길게 일치하므로 우선하고, L2 MAC 주소는 L3 라우터 홉마다 다음 링크 값으로 바뀐다.",
-      "라우터는 무작위가 아니라 LPM 규칙으로 최장 접두사를 고르며, TTL은 증가가 아니라 매 홉 1씩 감소한다.",
-      "정답이다. LPM 규칙에 따라 가장 구체적인 /24 경로를 고르고, 출구 재캡슐화 시 TTL -1, 체크섬 갱신, 새 L2 MAC 교체가 일어난다."
+      "0.0.0.0/0은 접두사 길이가 0으로 가장 낮아 다른 일치 경로가 없을 때만 쓰이며, 일반 L3 라우터는 IP를 바꾸지 않습니다.",
+      "10.10.20.0/24가 /16보다 더 길게 일치하므로 우선하고, L2 MAC 주소는 L3 라우터 홉마다 다음 링크 값으로 바뀝니다.",
+      "라우터는 무작위가 아니라 LPM 규칙으로 최장 접두사를 고르며, TTL은 증가가 아니라 매 홉 1씩 감소합니다.",
+      "LPM 규칙에 따라 가장 구체적인 /24 경로를 고르고, 출구 재캡슐화 시 TTL -1, 체크섬 갱신, 새 L2 MAC 교체가 일어납니다."
     ]
   }
 }

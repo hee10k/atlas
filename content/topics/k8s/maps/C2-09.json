@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "인증과 권한 부여 구성",
   "order": 28,
-  "summary": "API 서버는 모든 요청을 인증, 인가, 어드미션 순서로 검사한다. 권한은 Role과 ClusterRole로 정의하고 RoleBinding으로 사용자나 ServiceAccount에 연결한다.",
+  "summary": "API 서버는 모든 요청을 인증, 인가, 어드미션 순서로 검사합니다. 권한은 Role과 ClusterRole로 정의하고 RoleBinding으로 사용자나 ServiceAccount에 연결합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -101,7 +101,7 @@
     {
       "id": "rbac-ok",
       "label": "허용 통과",
-      "summary": "유효한 신원(인증)과 RoleBinding 권한(인가), 어드미션 검사를 통과한 요청만 저장 단계로 간다.",
+      "summary": "유효한 신원(인증)과 RoleBinding 권한(인가), 어드미션 검사를 통과한 요청만 저장 단계로 갑니다.",
       "statusStrip": "상태: 허용 · 200 OK · RBAC 통과",
       "highlightNodes": [
         "operator",
@@ -121,12 +121,12 @@
         "apiserver--sc_admission"
       ],
       "terminal": "$ kubectl auth can-i get pods --as=system:serviceaccount:default:api-reader\nyes",
-      "nextCheck": "ServiceAccount에 최소 권한 Role만 연결되어 있는지 점검한다."
+      "nextCheck": "ServiceAccount에 최소 권한 Role만 연결되어 있는지 점검합니다."
     },
     {
       "id": "rbac-denied",
       "label": "RBAC 403 거부",
-      "summary": "인증에는 성공했지만 RoleBinding에 허용 규칙이 없으면 인가 단계에서 403 Forbidden으로 거부된다.",
+      "summary": "인증에는 성공했지만 RoleBinding에 허용 규칙이 없으면 인가 단계에서 403 Forbidden으로 거부됩니다.",
       "statusStrip": "상태: 거부 · 403 Forbidden · 인가 실패",
       "highlightNodes": [
         "operator",
@@ -163,13 +163,13 @@
           "changed": true
         }
       ],
-      "nextCheck": "kubectl describe rolebinding으로 대상 주체와 verbs·resources를 대조한다."
+      "nextCheck": "kubectl describe rolebinding으로 대상 주체와 verbs·resources를 대조합니다."
     }
   ],
-  "analogy": "정문 신분증 확인(인증 401) -> 부서 자료실 권한 대장 대조(RBAC 인가 403) -> 규정·예산 최종 감사(어드미션)의 3단 보안 검문소와 같다.",
-  "detail": "API 서버로 들어오는 모든 요청은 인증(AuthN)에서 주체를 확정하고, 인가(AuthZ)에서 RoleBinding·ClusterRoleBinding의 허용 규칙을 대조한 뒤, 쓰기 요청에 한해 어드미션에서 변형·정책 검증을 통과해야 etcd에 저장된다.",
+  "analogy": "정문 신분증 확인(인증 401) -> 부서 자료실 권한 대장 대조(RBAC 인가 403) -> 규정·예산 최종 감사(어드미션)의 3단 보안 검문소와 같습니다.",
+  "detail": "API 서버로 들어오는 모든 요청은 인증(AuthN)에서 주체를 확정하고, 인가(AuthZ)에서 RoleBinding·ClusterRoleBinding의 허용 규칙을 대조한 뒤, 쓰기 요청에 한해 어드미션에서 변형·정책 검증을 통과해야 etcd에 저장됩니다.",
   "quiz": {
-    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았다. 이 오류가 의미하는 단계와 올바른 점검 방법은 무엇인가?",
+    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았습니다. 이 오류가 의미하는 단계와 올바른 점검 방법은 무엇인가요?",
     "choices": [
       "인증(AuthN)에서 토큰이 만료되었으므로 kubeconfig 클라이언트 인증서를 즉시 재발급한다.",
       "인증(AuthN)은 통과했으나 인가(AuthZ) 거부이므로 Role과 RoleBinding을 점검한다.",
@@ -178,10 +178,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. 자격 증명 실패나 토큰 만료로 신원 확인이 거부될 때는 403 Forbidden이 아니라 401 Unauthorized가 반환된다.",
-      "정답이다. 403 Forbidden은 신원은 확인되었으나 RBAC 권한이 부족함을 뜻하므로 kubectl auth can-i와 Role·RoleBinding을 점검해야 한다.",
-      "오답이다. 어드미션 검증은 주로 쓰기 요청의 정책·형식을 검사하며, get 같은 읽기 조회의 403 오류와는 관련이 없다.",
-      "오답이다. etcd 용량 문제는 저장 실패 오류를 유발하며 RBAC 권한 거부를 뜻하는 403 Forbidden의 원인이 아니다."
+      "자격 증명 실패나 토큰 만료로 신원 확인이 거부될 때는 403 Forbidden이 아니라 401 Unauthorized가 반환됩니다.",
+      "403 Forbidden은 신원은 확인되었으나 RBAC 권한이 부족함을 뜻하므로 kubectl auth can-i와 Role·RoleBinding을 점검해야 합니다.",
+      "어드미션 검증은 주로 쓰기 요청의 정책·형식을 검사하며, get 같은 읽기 조회의 403 오류와는 관련이 없습니다.",
+      "etcd 용량 문제는 저장 실패 오류를 유발하며 RBAC 권한 거부를 뜻하는 403 Forbidden의 원인이 아닙니다."
     ]
   },
   "relatedViews": [

@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "Ingress 컨트롤러의 내부 구성",
   "order": 18,
-  "summary": "ingress-nginx를 기준으로 한 Ingress 컨트롤러의 내부 구성이다. 컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만들고, 리버스 프록시(NGINX)가 그 설정으로 요청의 호스트와 경로를 비교해 백엔드 Service의 Pod으로 넘긴다.",
+  "summary": "ingress-nginx를 기준으로 한 Ingress 컨트롤러의 내부 구성입니다. 컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만들고, 리버스 프록시(NGINX)가 그 설정으로 요청의 호스트와 경로를 비교해 백엔드 Service의 Pod으로 넘깁니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -116,12 +116,12 @@
       }
     ]
   },
-  "question": "Ingress 컨트롤러가 Service를 보고도 kube-proxy를 거치지 않고 Pod으로 바로 보내는 이유는?",
+  "question": "Ingress 컨트롤러가 Service를 보고도 kube-proxy를 거치지 않고 Pod으로 바로 보내는 이유는 무엇인가요?",
   "evidence": [
     {
       "id": "ing-normal",
       "label": "정상 라우팅",
-      "summary": "컨트롤러 코어가 Ingress 규칙과 EndpointSlice를 감시해 NGINX 설정에 Pod IP를 직접 반영한다.",
+      "summary": "컨트롤러 코어가 Ingress 규칙과 EndpointSlice를 감시해 NGINX 설정에 Pod IP를 직접 반영합니다.",
       "statusStrip": "상태: 정상 · HTTPS 종단 · Pod 직접 전달",
       "highlightNodes": [
         "user",
@@ -143,12 +143,12 @@
         "nw_proxy--pod"
       ],
       "terminal": "$ curl -i https://api.example.com/healthz\nHTTP/2 200\nserver: nginx",
-      "nextCheck": "Pod 노드를 더블클릭해 외부 요청의 단계별 시퀀스를 확인한다."
+      "nextCheck": "외부 요청이 Ingress 컨트롤러를 거쳐 백엔드 Pod에 도달하는 단계별 흐름을 확인합니다."
     },
     {
       "id": "ing-503",
       "label": "503 백엔드 없음",
-      "summary": "Service는 존재하지만 EndpointSlice에 준비된 Pod IP가 없으면 리버스 프록시가 503을 돌려준다.",
+      "summary": "Service는 존재하지만 EndpointSlice에 준비된 Pod IP가 없으면 리버스 프록시가 503을 돌려줍니다.",
       "statusStrip": "상태: 장애 · 503 Service Unavailable",
       "highlightNodes": [
         "user",
@@ -184,13 +184,13 @@
           "changed": true
         }
       ],
-      "nextCheck": "C2-06 지도에서 Service selector와 Pod 라벨 불일치 여부를 대조한다."
+      "nextCheck": "Service의 종류와 트래픽 경로를 기준으로 selector와 Pod 라벨 불일치 여부를 대조합니다."
     }
   ],
-  "analogy": "안내 규칙표와 보안 문서를 읽어 매뉴얼을 갱신하는 지원팀과, 그 매뉴얼대로 손님을 담당 부서 자리로 직접 안내하는 로비 직원의 분업과 같다.",
-  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 제어부(컨트롤러 코어)와 데이터부(NGINX/Envoy 프록시)로 나뉜다. 제어부가 API 서버에서 Ingress·Service·EndpointSlice·TLS Secret을 감시해 업스트림 Pod IP 목록을 갱신하면, 프록시가 HTTPS를 종단하고 kube-proxy를 생략해 Pod IP로 직접 전달한다.",
+  "analogy": "안내 규칙표와 보안 문서를 읽어 매뉴얼을 갱신하는 지원팀과, 그 매뉴얼대로 손님을 담당 부서 자리로 직접 안내하는 로비 직원의 분업과 같습니다.",
+  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 제어부(컨트롤러 코어)와 데이터부(NGINX/Envoy 프록시)로 나뉩니다. 제어부가 API 서버에서 Ingress·Service·EndpointSlice·TLS Secret을 감시해 업스트림 Pod IP 목록을 갱신하면, 프록시가 HTTPS를 종단하고 kube-proxy를 생략해 Pod IP로 직접 전달합니다.",
   "quiz": {
-    "question": "Ingress 리소스를 새로 생성했는데도 ingress-nginx 컨트롤러가 라우팅 규칙에 전혀 반영하지 않고 404만 반환한다. 가장 먼저 점검해야 할 필드는 무엇인가?",
+    "question": "Ingress 리소스를 새로 생성했는데도 ingress-nginx 컨트롤러가 라우팅 규칙에 전혀 반영하지 않고 404만 반환합니다. 가장 먼저 점검해야 할 필드는 무엇인가요?",
     "choices": [
       "Ingress의 spec.ingressClassName이 설치된 컨트롤러의 클래스 이름과 일치하는지 여부",
       "백엔드 앱 Pod 명세에 선언된 terminationGracePeriodSeconds 종료 유예 시간 값",
@@ -199,10 +199,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답이다. ingressClassName이 컨트롤러가 감시하는 IngressClass와 다르면 규칙이 무시되므로 가장 먼저 확인해야 한다.",
-      "오답이다. terminationGracePeriodSeconds는 Pod 종료 시 유예 시간을 정하는 필드이며 Ingress 라우팅 반영과는 무관하다.",
-      "오답이다. StorageClass의 reclaimPolicy는 영구 볼륨 삭제 정책으로 HTTP 라우팅 규칙 등록 여부와 아무 관련이 없다.",
-      "오답이다. automountServiceAccountToken은 Pod 내부에 API 토큰을 넣을지 정하는 보안 설정이며 Ingress 감시와 무관하다."
+      "ingressClassName이 컨트롤러가 감시하는 IngressClass와 다르면 규칙이 무시되므로 가장 먼저 확인해야 합니다.",
+      "terminationGracePeriodSeconds는 Pod 종료 시 유예 시간을 정하는 필드이며 Ingress 라우팅 반영과는 무관합니다.",
+      "StorageClass의 reclaimPolicy는 영구 볼륨 삭제 정책으로 HTTP 라우팅 규칙 등록 여부와 아무 관련이 없습니다.",
+      "automountServiceAccountToken은 Pod 내부에 API 토큰을 넣을지 정하는 보안 설정이며 Ingress 감시와 무관합니다."
     ]
   },
   "relatedViews": [

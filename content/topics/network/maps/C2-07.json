@@ -5,56 +5,136 @@
   "title": "인터넷 백본 · AS · BGP 라우팅 · Anycast/CDN",
   "order": 19,
   "question": "사내 NAT 라우터를 떠난 패킷은 전 세계 수만 개 자율 시스템(AS) 사이에서 어떻게 최단 경로와 가장 가까운 CDN 엣지를 찾나요?",
-  "summary": "출발지 ISP(Edge AS)는 IXP 직접 피어링이나 Tier-1 트랜짓 백본과 BGP로 경로 접두사를 교환한다. Anycast/CDN은 같은 공인 IP를 전 세계 거점에서 동시 광고해 가장 가까운 엣지로 트래픽을 유도하고, 캐시 미스만 오리진 AS로 회수한다.",
-  "analogy": "지역 공항에서 인접 허브 직항이나 글로벌 연합 항공사의 노선표를 보고 가장 가까운 체인 지점에 들른 뒤, 재고가 없을 때만 본사에 연락하는 구조다.",
-  "detail": "BGP는 TCP 179번 포트 위에서 동작하는 제어 평면 라우팅 프로토콜이며, 단순 홉 수가 아니라 사업자 간 피어링·트랜짓 정책(Local Preference > AS_PATH 길이 > MED)에 따라 최적 경로를 결정한다.",
+  "summary": "출발지 ISP(Edge AS)는 IXP 직접 피어링이나 Tier-1 트랜짓 백본과 BGP로 경로 접두사를 교환합니다. Anycast/CDN은 같은 공인 IP를 전 세계 거점에서 동시 광고해 가장 가까운 엣지로 트래픽을 유도하고, 캐시 미스만 오리진 AS로 회수합니다.",
+  "analogy": "지역 공항에서 인접 허브 직항이나 글로벌 연합 항공사의 노선표를 보고 가장 가까운 체인 지점에 들른 뒤, 재고가 없을 때만 본사에 연락하는 구조입니다.",
+  "detail": "BGP는 TCP 179번 포트 위에서 동작하는 제어 평면 라우팅 프로토콜이며, 단순 홉 수가 아니라 사업자 간 피어링·트랜짓 정책(Local Preference > AS_PATH 길이 > MED)에 따라 최적 경로를 결정합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "internet_core", "label": "인터넷 자율 시스템(AS) · BGP 백본", "tone": "amber" },
-      { "id": "edge_delivery", "label": "글로벌 엣지 · 목적지 AS", "tone": "blue" }
+      {
+        "id": "internet_core",
+        "label": "인터넷 자율 시스템(AS) · BGP 백본",
+        "tone": "amber"
+      },
+      {
+        "id": "edge_delivery",
+        "label": "글로벌 엣지 · 목적지 AS",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "edge_as", "group": "internet_core", "x": 0, "y": 1 },
-      { "id": "ixp_peering", "group": "internet_core", "x": 1, "y": 0 },
-      { "id": "tier1_transit", "group": "internet_core", "portal": "C3-02", "x": 1, "y": 2 },
-      { "id": "anycast_cdn", "group": "edge_delivery", "x": 2, "y": 1 },
-      { "id": "origin_as", "group": "edge_delivery", "portal": "C2-06", "x": 3, "y": 1 }
+      {
+        "id": "edge_as",
+        "group": "internet_core",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "ixp_peering",
+        "group": "internet_core",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "tier1_transit",
+        "group": "internet_core",
+        "portal": "C3-02",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "anycast_cdn",
+        "group": "edge_delivery",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "origin_as",
+        "group": "edge_delivery",
+        "portal": "C2-06",
+        "x": 3,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "edge_as", "to": "ixp_peering" },
-      { "from": "edge_as", "to": "tier1_transit" },
-      { "from": "ixp_peering", "to": "anycast_cdn" },
-      { "from": "tier1_transit", "to": "anycast_cdn" },
-      { "from": "anycast_cdn", "to": "origin_as" }
+      {
+        "from": "edge_as",
+        "to": "ixp_peering"
+      },
+      {
+        "from": "edge_as",
+        "to": "tier1_transit"
+      },
+      {
+        "from": "ixp_peering",
+        "to": "anycast_cdn"
+      },
+      {
+        "from": "tier1_transit",
+        "to": "anycast_cdn"
+      },
+      {
+        "from": "anycast_cdn",
+        "to": "origin_as"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c2-07-bgp",
       "label": "IXP 피어링 · Anycast 최단 도달",
-      "summary": "로컬 LAN 게이트웨이(RFC 1918, 공인 ASN 없음)를 지나 로컬 ISP가 IXP 직접 피어링 경로를 선택해 4.2ms 만에 서울 Anycast 엣지 PoP에 도달한다.",
+      "summary": "로컬 LAN 게이트웨이(RFC 1918, 공인 ASN 없음)를 지나 로컬 ISP가 IXP 직접 피어링 경로를 선택해 4.2ms 만에 서울 Anycast 엣지 PoP에 도달합니다.",
       "statusStrip": "상태: 최적 · IXP 직접 피어링 · Anycast ICN PoP (4.2ms)",
-      "highlightNodes": ["edge_as", "ixp_peering", "anycast_cdn"],
-      "highlightEdges": ["edge_as--ixp_peering", "ixp_peering--anycast_cdn"],
+      "highlightNodes": [
+        "edge_as",
+        "ixp_peering",
+        "anycast_cdn"
+      ],
+      "highlightEdges": [
+        "edge_as--ixp_peering",
+        "ixp_peering--anycast_cdn"
+      ],
       "terminal": "$ mtr -r -c 3 --aslookup 203.0.113.20\nHOST: client                   Loss%   Avg  Last\n  1. AS???   192.168.1.1        0.0%   0.8   0.7  # 사설 LAN 게이트웨이 (RFC 1918, 공인 ASN 없음)\n  2. AS4766  kornet-gw.isp      0.0%   2.4   2.3\n  3. AS13335 ixp-kr-edge.pop    0.0%   4.2   4.1  # Anycast CDN 서울 PoP에서 ICMP/TCP 종료\n$ curl -sI https://api.example.com | grep -i cf-ray\ncf-ray: 8f12ab990c11-ICN",
-      "nextCheck": "Tier-1 트랜짓 노드를 더블클릭해 BGP RIB와 LPM 라우팅 테이블(C3-02)의 관계를 확인한다."
+      "nextCheck": "BGP RIB에 모인 경로가 최적 접두사만 선별되어 커널 LPM 라우팅 테이블(FIB)로 내려가는 관계를 확인해 보세요."
     },
     {
       "id": "net-c2-07-hijack",
       "label": "BGP 경로 우회 · 해외 PoP 지연 급증",
-      "summary": "국내 IXP 세션 장애로 트래픽이 해외 Tier-1 트랜짓을 타고 LA Anycast PoP으로 우회되면서 ICMP/TCP 지연이 146ms로 뛰고, 캐시 미스 시 오리진 회수까지 합쳐 TTFB가 188ms로 급증했다.",
+      "summary": "국내 IXP 세션 장애로 트래픽이 해외 Tier-1 트랜짓을 타고 LA Anycast PoP으로 우회되면서 ICMP/TCP 지연이 146ms로 뛰고, 캐시 미스 시 오리진 회수까지 합쳐 TTFB가 188ms로 급증했습니다.",
       "statusStrip": "경고: IXP 세션 다운 · 해외 트랜짓 우회(LAX PoP 146ms) · 캐시 미스 TTFB 188ms",
-      "highlightNodes": ["edge_as", "tier1_transit", "anycast_cdn", "origin_as"],
-      "highlightEdges": ["edge_as--tier1_transit", "tier1_transit--anycast_cdn", "anycast_cdn--origin_as"],
-      "faultNodes": ["ixp_peering"],
-      "faultBadges": { "ixp_peering": "피어링 단절" },
+      "highlightNodes": [
+        "edge_as",
+        "tier1_transit",
+        "anycast_cdn",
+        "origin_as"
+      ],
+      "highlightEdges": [
+        "edge_as--tier1_transit",
+        "tier1_transit--anycast_cdn",
+        "anycast_cdn--origin_as"
+      ],
+      "faultNodes": [
+        "ixp_peering"
+      ],
+      "faultBadges": {
+        "ixp_peering": "피어링 단절"
+      },
       "terminal": "$ mtr -r -c 3 --aslookup 203.0.113.20\n  1. AS???   192.168.1.1         0.0%    0.8\n  2. AS4766  kornet-gw.isp       0.0%    2.5\n  3. AS3356  lax-transit.tier1   0.0%  142.8\n  4. AS13335 lax-edge.pop        0.0%  146.1  # Anycast 엣지에서 종료 (뒤편 오리진은 mtr에 미노출)\n$ curl -sI -w \"ttfb:%{time_starttransfer}s\\n\" https://api.example.com | grep -iE 'cf-ray|x-cache|ttfb'\ncf-ray: 8f12ab990c12-LAX\nx-cache: MISS\nttfb:0.188s  # LAX 엣지 -> 오리진 AS(AS64496 문서 예시) 백본 회수 지연 포함",
       "diff": [
-        { "field": "BGP AS_PATH", "before": "4766 -> 13335 (국내 IXP)", "after": "4766 -> 3356 -> 13335 (해외 우회)", "changed": true },
-        { "field": "도달 PoP / RTT", "before": "ICN PoP / 4.2 ms", "after": "LAX PoP / 146.1 ms (TTFB 188ms)", "changed": true }
+        {
+          "field": "BGP AS_PATH",
+          "before": "4766 -> 13335 (국내 IXP)",
+          "after": "4766 -> 3356 -> 13335 (해외 우회)",
+          "changed": true
+        },
+        {
+          "field": "도달 PoP / RTT",
+          "before": "ICN PoP / 4.2 ms",
+          "after": "LAX PoP / 146.1 ms (TTFB 188ms)",
+          "changed": true
+        }
       ],
-      "nextCheck": "목적지 AS 노드를 열어 클라우드 VPC/경계 방화벽(C2-06) 인입 경로를 점검한다."
+      "nextCheck": "목적지 AS 인입 이후 클라우드 VPC와 경계 방화벽의 정책 통과 경로를 점검해 보세요."
     }
   ],
   "quiz": {
@@ -67,10 +147,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "ARP와 802.1Q VLAN은 같은 L2 브로드캐스트 도메인 안에서만 동작하며 인터넷 전역 라우팅에 쓰이지 않는다.",
-      "정답이다. 여러 PoP이 같은 IP 접두사를 BGP로 동시 광고하면 각 ISP 라우터가 BGP 경로 선택 정책에 따라 가장 가까운 거점으로 트래픽을 보낸다.",
-      "NAT 라우터의 SNAT은 출발지 사설 IP를 공인 IP로 바꿀 뿐, 전 세계 목적지 거점 선택 기능은 없다.",
-      "Fast Retransmit과 Window Scaling은 단일 TCP 연결의 손실 복구와 버퍼 확장을 위한 L4 메커니즘이다."
+      "ARP와 802.1Q VLAN은 같은 L2 브로드캐스트 도메인 안에서만 동작하며 인터넷 전역 라우팅에 쓰이지 않습니다.",
+      "여러 PoP이 같은 IP 접두사를 BGP로 동시 광고하면 각 ISP 라우터가 BGP 경로 선택 정책에 따라 가장 가까운 거점으로 트래픽을 보냅니다.",
+      "NAT 라우터의 SNAT은 출발지 사설 IP를 공인 IP로 바꿀 뿐, 전 세계 목적지 거점 선택 기능은 없습니다.",
+      "Fast Retransmit과 Window Scaling은 단일 TCP 연결의 손실 복구와 버퍼 확장을 위한 L4 메커니즘입니다."
     ]
   }
 }

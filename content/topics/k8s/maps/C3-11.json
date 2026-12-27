@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "어드미션 컨트롤러의 내부 구성",
   "order": 29,
-  "summary": "어드미션은 객체를 수정하는 변형 단계와 검사하는 검증 단계로 이루어진다. 각 단계는 내장 플러그인과 함께 외부 Webhook을 호출할 수 있다.",
+  "summary": "어드미션은 객체를 수정하는 변형 단계와 검사하는 검증 단계로 이루어집니다. 각 단계는 내장 플러그인과 함께 외부 Webhook을 호출할 수 있습니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -101,14 +101,14 @@
       }
     ]
   },
-  "analogy": "서류가 금고에 들어가기 전 보완 접수로 기본값과 도장을 찍고, 최종 심사에서 사내 규정과 예산 한도를 통과해야 승인되는 2단계 심사대와 같다.",
-  "detail": "어드미션은 항상 Mutating(객체 수정 가능) 단계가 먼저 끝나고 OpenAPI 스키마 검증을 거친 뒤 Validating(허용/거부만 판정) 단계가 실행된다. 외부 HTTPS Webhook은 실패 정책(failurePolicy)과 대상 네임스페이스 필터 설정이 클러스터 안정성에 직결된다.",
+  "analogy": "서류가 금고에 들어가기 전 보완 접수로 기본값과 도장을 찍고, 최종 심사에서 사내 규정과 예산 한도를 통과해야 승인되는 2단계 심사대와 같습니다.",
+  "detail": "어드미션은 항상 Mutating(객체 수정 가능) 단계가 먼저 끝나고 OpenAPI 스키마 검증을 거친 뒤 Validating(허용/거부만 판정) 단계가 실행됩니다. 외부 HTTPS Webhook은 실패 정책(failurePolicy)과 대상 네임스페이스 필터 설정이 클러스터 안정성에 직결됩니다.",
   "question": "어드미션 컨트롤러의 변형(Mutating)과 검증(Validating) 단계는 어떤 순서로 실행되며 외부 Webhook 장애는 어떤 영향을 주나요?",
   "evidence": [
     {
       "id": "c3-11-normal",
       "label": "변형 주입 · 정책 검증 정상 통과",
-      "summary": "Mutating 단계가 ServiceAccount와 사이드카를 주입한 뒤, Validating 단계가 ResourceQuota와 외부 정책 Webhook을 검증해 저장을 승인한다.",
+      "summary": "Mutating 단계가 ServiceAccount와 사이드카를 주입한 뒤, Validating 단계가 ResourceQuota와 외부 정책 Webhook을 검증해 저장을 승인합니다.",
       "statusStrip": "상태: 허용 · Mutating 주입 완료 · Validating 정책·Quota 통과",
       "highlightNodes": [
         "apiserver",
@@ -131,12 +131,12 @@
         "sc_val--sc_quota"
       ],
       "terminal": "$ kubectl apply -f app.yaml\npod/api-1 created\n\n$ kubectl get pod api-1 -o jsonpath='{.spec.containers[*].name}{\"\\n\"}'\napp istio-proxy   # Mutating Webhook이 사이드카를 자동 주입",
-      "nextCheck": "검증 어드미션 노드를 열어 RBAC·Admission·NetworkPolicy 다층 보안 경계 해부도(ANAT-02)를 확인한다."
+      "nextCheck": "RBAC, Admission, NetworkPolicy가 이루는 다층 보안 경계 구조를 함께 확인합니다."
     },
     {
       "id": "c3-11-webhook-timeout",
       "label": "Webhook 타임아웃 · failurePolicy=Fail 차단",
-      "summary": "외부 Webhook 서버가 지연되거나 응답하지 않아 timeoutSeconds(기본 10초)를 넘겼을 때 failurePolicy가 Fail이면 정상 매니페스트 쓰기까지 모두 차단된다.",
+      "summary": "외부 Webhook 서버가 지연되거나 응답하지 않아 timeoutSeconds(기본 10초)를 넘겼을 때 failurePolicy가 Fail이면 정상 매니페스트 쓰기까지 모두 차단됩니다.",
       "statusStrip": "상태: 장애 · Webhook 타임아웃(10s) · failurePolicy=Fail",
       "highlightNodes": [
         "apiserver",
@@ -173,11 +173,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "Webhook Deployment 상태와 Service EndpointSlice를 점검하고, kube-system 제외 namespaceSelector 및 다중 복제본(HA)을 구성한다."
+      "nextCheck": "Webhook Deployment 상태와 Service EndpointSlice를 점검하고, kube-system 제외 namespaceSelector 및 다중 복제본(HA)을 구성합니다."
     }
   ],
   "quiz": {
-    "question": "외부 ValidatingAdmissionWebhook을 운영할 때, Webhook 서버 장애가 kube-system의 핵심 컴포넌트 복구까지 막아 버리는 교착 상태를 예방하는 모범 설정은 무엇인가?",
+    "question": "외부 ValidatingAdmissionWebhook을 운영할 때, Webhook 서버 장애가 kube-system의 핵심 컴포넌트 복구까지 막아 버리는 교착 상태를 예방하는 모범 설정은 무엇인가요?",
     "choices": [
       "namespaceSelector로 kube-system을 제외하고 타임아웃과 HA 복제본을 둔다.",
       "모든 네임스페이스를 빠짐없이 검사하도록 두고 타임아웃을 최대치인 30초로 길게 늘린다.",
@@ -186,10 +186,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답이다. 시스템 네임스페이스를 제외하고 짧은 타임아웃과 HA 복제본을 두어야 Webhook 장애가 클러스터 전체 교착으로 번지지 않는다.",
-      "오답이다. kube-system까지 포함해 30초 타임아웃을 주면 장애 시 핵심 복구 요청이 오래 지연되거나 전면 차단되어 교착에 빠진다.",
-      "오답이다. RBAC 인가를 끄는 것은 치명적인 보안 붕괴이며, Webhook 장애 교착을 해결하는 올바른 설정도 아니다.",
-      "오답이다. etcd WAL을 직접 수정하는 것은 Raft 합의와 MVCC 정합성을 파괴하므로 절대 허용되지 않는 방식이다."
+      "시스템 네임스페이스를 제외하고 짧은 타임아웃과 HA 복제본을 두어야 Webhook 장애가 클러스터 전체 교착으로 번지지 않습니다.",
+      "kube-system까지 포함해 30초 타임아웃을 주면 장애 시 핵심 복구 요청이 오래 지연되거나 전면 차단되어 교착에 빠집니다.",
+      "RBAC 인가를 끄는 것은 치명적인 보안 붕괴이며, Webhook 장애 교착을 해결하는 올바른 설정도 아닙니다.",
+      "etcd WAL을 직접 수정하는 것은 Raft 합의와 MVCC 정합성을 파괴하므로 절대 허용되지 않는 방식입니다."
     ]
   },
   "relatedViews": [
@@ -214,5 +214,5 @@
       "kind": "anatomy"
     }
   ],
-  "deepNote": "외부 Admission Webhook은 API 서버의 동기 쓰기 경로에 직렬 개입하므로, failurePolicy: Fail 설정 시 kube-system 제외 namespaceSelector·짧은 timeoutSeconds(5~10초)·다중 복제본(HA)이 없으면 클러스터 자가 치유 전체가 교착될 수 있다."
+  "deepNote": "외부 Admission Webhook은 API 서버의 동기 쓰기 경로에 직렬 개입하므로, failurePolicy: Fail 설정 시 kube-system 제외 namespaceSelector·짧은 timeoutSeconds(5~10초)·다중 복제본(HA)이 없으면 클러스터 자가 치유 전체가 교착될 수 있습니다."
 }

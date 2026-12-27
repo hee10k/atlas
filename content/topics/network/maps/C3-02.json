@@ -5,61 +5,147 @@
   "title": "LPM 라우팅 테이블 · conntrack NAT 변환 테이블",
   "order": 9,
   "question": "라우터 내부에서 BGP 경로 학습, LPM 조회, conntrack NAT 변환은 어떻게 맞물리나요?",
-  "summary": "BGP RIB에서 고른 최적 접두사는 LPM 라우팅 테이블로 내려가 출력 인터페이스를 결정하고, conntrack 테이블이 SNAT/DNAT 상태 튜플을 유지한 뒤 출구에서 TTL·체크섬·MAC을 갱신한다.",
-  "analogy": "기획실(BGP RIB)이 고른 노선을 고속 분류기(LPM)에 내려보내고, 교환 대장(conntrack)으로 주소를 변환한 뒤 새 겉봉투(출구 재캡슐화)를 씌우는 라우터 내부 흐름이다.",
-  "detail": "라우터의 제어 평면(BGP RIB)은 수많은 후보 경로 중 정책과 AS_PATH로 최적 경로만 선별해 데이터 평면의 고속 LPM 트라이(FIB)로 내려보낸다. 포워딩 시 커널은 LPM으로 출구 인터페이스를 고르고, 경계 NAT 구간에서는 conntrack 5-튜플 해시로 SNAT/DNAT을 수행한 뒤 출구 재캡슐화 단계에서 TTL 감소, 체크섬 갱신, 터널 MTU 및 다음 홉 MAC 검증을 완료한다.",
+  "summary": "BGP RIB에서 고른 최적 접두사는 LPM 라우팅 테이블로 내려가 출력 인터페이스를 결정하고, conntrack 테이블이 SNAT/DNAT 상태 튜플을 유지한 뒤 출구에서 TTL·체크섬·MAC을 갱신합니다.",
+  "analogy": "기획실(BGP RIB)이 고른 노선을 고속 분류기(LPM)에 내려보내고, 교환 대장(conntrack)으로 주소를 변환한 뒤 새 겉봉투(출구 재캡슐화)를 씌우는 라우터 내부 흐름입니다.",
+  "detail": "라우터의 제어 평면(BGP RIB)은 수많은 후보 경로 중 정책과 AS_PATH로 최적 경로만 선별해 데이터 평면의 고속 LPM 트라이(FIB)로 내려보냅니다. 포워딩 시 커널은 LPM으로 출구 인터페이스를 고르고, 경계 NAT 구간에서는 conntrack 5-튜플 해시로 SNAT/DNAT을 수행한 뒤 출구 재캡슐화 단계에서 TTL 감소, 체크섬 갱신, 터널 MTU 및 다음 홉 MAC 검증을 완료합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "router_mem", "label": "라우터 포워딩·상태 표", "tone": "blue" }
+      {
+        "id": "router_mem",
+        "label": "라우터 포워딩·상태 표",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "bgp_rib", "group": "router_mem", "x": 0, "y": 0 },
-      { "id": "lpm_trie", "group": "router_mem", "x": 0, "y": 1 },
-      { "id": "conntrack_tbl", "group": "router_mem", "drill": "DYN-02", "x": 1, "y": 1 },
-      { "id": "egress_encap", "group": "router_mem", "drill": "ANAT-02", "x": 2, "y": 1 }
+      {
+        "id": "bgp_rib",
+        "group": "router_mem",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "lpm_trie",
+        "group": "router_mem",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "conntrack_tbl",
+        "group": "router_mem",
+        "drill": "DYN-02",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "egress_encap",
+        "group": "router_mem",
+        "drill": "ANAT-02",
+        "x": 2,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "bgp_rib", "to": "lpm_trie" },
-      { "from": "lpm_trie", "to": "conntrack_tbl" },
-      { "from": "conntrack_tbl", "to": "egress_encap" }
+      {
+        "from": "bgp_rib",
+        "to": "lpm_trie"
+      },
+      {
+        "from": "lpm_trie",
+        "to": "conntrack_tbl"
+      },
+      {
+        "from": "conntrack_tbl",
+        "to": "egress_encap"
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "DYN-02", "label": "SNAT·DNAT conntrack 왕복 시퀀스", "kind": "sequence" },
-    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
-    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단 시퀀스", "kind": "sequence" }
+    {
+      "mapId": "DYN-02",
+      "label": "SNAT·DNAT conntrack 왕복 시퀀스",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ANAT-02",
+      "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-05",
+      "label": "MTU 블랙홀 · PMTUD 진단 시퀀스",
+      "kind": "sequence"
+    }
   ],
   "evidence": [
     {
       "id": "net-c3-02-ok",
       "label": "정상 LPM 포워딩 · conntrack 여유",
-      "summary": "BGP에서 설치된 /24 경로가 LPM에 적중하고, conntrack 사용률 12%(31,420/262,144) 상태에서 정상 SNAT과 재캡슐화가 완료된다.",
+      "summary": "BGP에서 설치된 /24 경로가 LPM에 적중하고, conntrack 사용률 12%(31,420/262,144) 상태에서 정상 SNAT과 재캡슐화가 완료됩니다.",
       "statusStrip": "상태: 정상 · LPM FIB 매칭 · conntrack 12% · drop=0",
-      "highlightNodes": ["bgp_rib", "lpm_trie", "conntrack_tbl", "egress_encap"],
-      "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl", "conntrack_tbl--egress_encap"],
+      "highlightNodes": [
+        "bgp_rib",
+        "lpm_trie",
+        "conntrack_tbl",
+        "egress_encap"
+      ],
+      "highlightEdges": [
+        "bgp_rib--lpm_trie",
+        "lpm_trie--conntrack_tbl",
+        "conntrack_tbl--egress_encap"
+      ],
       "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 198.51.100.1 dev eth0 src 192.0.2.10 uid 0\n    cache mtu 1500\n$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 31420\nnet.netfilter.nf_conntrack_max = 262144\n$ conntrack -S | head -n 1\ncpu=0  found=981420 invalid=0 insert_failed=0 drop=0",
       "diff": [
-        { "field": "LPM 경로 선택", "before": "0.0.0.0/0 기본 경로", "after": "203.0.113.0/24 (BGP proto)", "changed": true },
-        { "field": "conntrack drop", "before": "0", "after": "0 (사용률 12%)", "changed": false }
+        {
+          "field": "LPM 경로 선택",
+          "before": "0.0.0.0/0 기본 경로",
+          "after": "203.0.113.0/24 (BGP proto)",
+          "changed": true
+        },
+        {
+          "field": "conntrack drop",
+          "before": "0",
+          "after": "0 (사용률 12%)",
+          "changed": false
+        }
       ],
-      "nextCheck": "출구 재캡슐화 노드를 더블클릭해 IPv4/IPv6·NAT·VXLAN/WireGuard MTU 오버헤드 해부도(ANAT-02)를 확인한다."
+      "nextCheck": "IPv4/IPv6·NAT·오버레이 터널링(VXLAN/WireGuard) MTU 오버헤드 해부도에서 실제 페이로드 한도 차이를 확인해 보세요."
     },
     {
       "id": "net-c3-02-ctfull",
       "label": "conntrack 테이블 포화 · 신규 연결 드롭",
-      "summary": "짧은 연결 폭주로 conntrack 테이블이 설정 상한(262,144)에 도달해 새 SYN 패킷이 커널에서 즉시 폐기된다.",
+      "summary": "짧은 연결 폭주로 conntrack 테이블이 설정 상한(262,144)에 도달해 새 SYN 패킷이 커널에서 즉시 폐기됩니다.",
       "statusStrip": "장애: nf_conntrack table full · insert_failed=4,892 · 신규 연결 실패",
-      "highlightNodes": ["bgp_rib", "lpm_trie"],
-      "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl"],
-      "faultNodes": ["conntrack_tbl"],
-      "faultBadges": { "conntrack_tbl": "테이블 포화" },
+      "highlightNodes": [
+        "bgp_rib",
+        "lpm_trie"
+      ],
+      "highlightEdges": [
+        "bgp_rib--lpm_trie",
+        "lpm_trie--conntrack_tbl"
+      ],
+      "faultNodes": [
+        "conntrack_tbl"
+      ],
+      "faultBadges": {
+        "conntrack_tbl": "테이블 포화"
+      },
       "terminal": "$ dmesg | grep nf_conntrack | tail -n 2\n[94120.411] nf_conntrack: nf_conntrack: table full, dropping packet\n[94121.008] nf_conntrack: nf_conntrack: table full, dropping packet\n$ conntrack -S | head -n 1\ncpu=0  found=412090 invalid=12 insert_failed=4892 drop=4892\n$ sysctl -w net.netfilter.nf_conntrack_max=524288  # 상한 및 해시 버킷(hashsize) 동시 증설",
       "diff": [
-        { "field": "conntrack 사용량", "before": "31,420 / 262,144 (12%)", "after": "262,144 / 262,144 (100% 포화)", "changed": true },
-        { "field": "insert_failed / drop", "before": "0 / 0", "after": "4,892 / 4,892 (신규 SYN 드롭)", "changed": true }
+        {
+          "field": "conntrack 사용량",
+          "before": "31,420 / 262,144 (12%)",
+          "after": "262,144 / 262,144 (100% 포화)",
+          "changed": true
+        },
+        {
+          "field": "insert_failed / drop",
+          "before": "0 / 0",
+          "after": "4,892 / 4,892 (신규 SYN 드롭)",
+          "changed": true
+        }
       ],
-      "nextCheck": "conntrack 테이블 노드를 더블클릭해 SNAT/DNAT 응답 역변환 시퀀스(DYN-02)와 세션 수명을 확인한다."
+      "nextCheck": "SNAT/DNAT 주소 변환 시퀀스에서 conntrack 응답 역변환과 세션 수명 동작을 확인해 보세요."
     }
   ],
   "quiz": {
@@ -72,10 +158,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "MAC 테이블(FDB) 포화는 스위치 플러딩을 일으키지, 리눅스 커널 netfilter의 `nf_conntrack: table full` 로그를 만들지 않는다.",
-      "정답이다. 활성 NAT·상태 추적 세션이 `nf_conntrack_max`에 도달하면 커널이 새 연결을 즉시 드롭하므로, 상한과 해시 버킷(hashsize)을 증설하고 과도한 유휴 타임아웃을 점검해야 한다.",
-      "BGP RIB 경로 누락은 라우팅 블랙홀이나 Network Unreachable을 일으키며 conntrack 테이블 포화 오류와는 무관하다.",
-      "IPv4 헤더 체크섬 오류는 패킷을 무음 폐기하며, ICMP Echo 차단으로도 conntrack 엔트리 포화는 해소되지 않는다."
+      "MAC 테이블(FDB) 포화는 스위치 플러딩을 일으키지, 리눅스 커널 netfilter의 `nf_conntrack: table full` 로그를 만들지 않습니다.",
+      "활성 NAT·상태 추적 세션이 `nf_conntrack_max`에 도달하면 커널이 새 연결을 즉시 드롭하므로, 상한과 해시 버킷(hashsize)을 증설하고 과도한 유휴 타임아웃을 점검해야 합니다.",
+      "BGP RIB 경로 누락은 라우팅 블랙홀이나 Network Unreachable을 일으키며 conntrack 테이블 포화 오류와는 무관합니다.",
+      "IPv4 헤더 체크섬 오류는 패킷을 무음 폐기하며, ICMP Echo 차단으로도 conntrack 엔트리 포화는 해소되지 않습니다."
     ]
   }
 }

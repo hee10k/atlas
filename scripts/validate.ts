@@ -47,7 +47,33 @@ function reachable(topic: Topic, maps: Map[]): Set<string> {
 const bothExist = (edge: { from: string; to: string }, nodes: Record<string, NodeInfo>): boolean =>
   Object.hasOwn(nodes, edge.from) && Object.hasOwn(nodes, edge.to);
 
-const BANNED_STALE_PHRASES = ["시뮬레이터", ".pcap 다운로드"] as const;
+const BANNED_STALE_PHRASES = [
+  "시뮬레이터",
+  ".pcap 다운로드",
+  "인지 부하",
+  "참조 칩",
+  "완주 해설서",
+  "10초 예측",
+  "인출 연습",
+  "선행 조직자",
+  "추상화 계층",
+  "포털(",
+  "더블클릭",
+] as const;
+
+const INTERNAL_MAP_ID_RE = /\b(C[1-4]-\d{2}|DYN-\d{2}|ST-\d{2}|ANAT-\d{2})\b/;
+const QUIZ_REDUNDANT_PREFIX_RE = /^(정답|오답)(이다|입니다)?\s*[:.!,\-·]/;
+const PLAIN_ENDING_RE = /(한다|된다|이다|아니다|있다|없다|않는다|나타난다|발생한다|동작한다|전달한다|처리한다|관리한다|유지한다|결정한다|기록한다|수행한다|보장한다|확인한다|살펴본다|보여준다|다룬다|줄어든다|커진다|막는다|거친다|보낸다|받는다|읽는다|쓴다|찾는다|열린다|닫힌다|바뀐다|남는다|끝난다|시작한다|걸린다|생긴다|인가|는가)[.?](\s|$)/;
+
+function checkPoliteAndMeta(text: string | undefined, path: string, errors: string[], checkMapId = false): void {
+  if (!text) return;
+  if (checkMapId && INTERNAL_MAP_ID_RE.test(text)) {
+    errors.push(`${path}: 본문에 내부 지도 ID(${text.match(INTERNAL_MAP_ID_RE)![0]})가 노출되어 있다`);
+  }
+  if (PLAIN_ENDING_RE.test(text)) {
+    errors.push(`${path}: 평서체(해라체) 어미가 남아 있다 ("${text.match(PLAIN_ENDING_RE)![0].trim()}")`);
+  }
+}
 
 function scanProhibited(value: unknown, path: string, errors: string[]): void {
   if (typeof value === "string") {
@@ -89,6 +115,8 @@ function validateEvidence(
     for (const field of ["label", "summary", "terminal", "nextCheck"] as const) {
       if (!ev[field]?.trim()) errors.push(`${mapId}: evidence ${label}에 ${field}이(가) 비어 있다`);
     }
+    checkPoliteAndMeta(ev.summary, `${mapId}.evidence.${label}.summary`, errors, false);
+    checkPoliteAndMeta(ev.nextCheck, `${mapId}.evidence.${label}.nextCheck`, errors, true);
     const hlSet = new Set(ev.highlightNodes ?? []);
     const faultSet = new Set(ev.faultNodes ?? []);
     for (const nodeId of hlSet) {
@@ -152,6 +180,14 @@ function validateChapters(
       if (section.caseId && !mapEvidenceIds.get(section.mapId)?.has(section.caseId)) {
         errors.push(`book(${chapter.id}/${section.id}): 지도 ${section.mapId}에 없는 caseId다: ${section.caseId}`);
       }
+      checkPoliteAndMeta(section.body, `book(${chapter.id}/${section.id}).body`, errors, true);
+      checkPoliteAndMeta(section.callout, `book(${chapter.id}/${section.id}).callout`, errors, true);
+      checkPoliteAndMeta(section.predictQuestion, `book(${chapter.id}/${section.id}).predictQuestion`, errors, true);
+      checkPoliteAndMeta(section.predictHint, `book(${chapter.id}/${section.id}).predictHint`, errors, true);
+    }
+    checkPoliteAndMeta(chapter.question, `book(${chapter.id}).question`, errors, true);
+    for (let i = 0; i < (chapter.learningObjectives?.length ?? 0); i++) {
+      checkPoliteAndMeta(chapter.learningObjectives![i], `book(${chapter.id}).learningObjectives[${i}]`, errors, true);
     }
   }
 }
@@ -168,10 +204,18 @@ export function validate(input: TopicInput): string[] {
   const mapNodes = new BuiltInMap<string, Set<string>>();
   const mapEvidenceIds = new BuiltInMap<string, Set<string>>();
 
+  for (const [term, def] of Object.entries(topic.glossary)) {
+    checkPoliteAndMeta(def, `topic.glossary.${term}`, errors, false);
+  }
   const nodeNameOwner = new BuiltInMap<string, string>();
   for (const [id, node] of Object.entries(elements.nodes)) {
     if (!NODE_ID.test(id)) errors.push(`elements: 노드 ID 형식이 잘못되었다: ${id}`);
     if (!node.name || !node.summary) errors.push(`elements: 노드 ${id}에 name 또는 summary가 없다`);
+    checkPoliteAndMeta(node.summary, `elements.nodes.${id}.summary`, errors, false);
+    checkPoliteAndMeta(node.analogy, `elements.nodes.${id}.analogy`, errors, false);
+    checkPoliteAndMeta(node.detail, `elements.nodes.${id}.detail`, errors, false);
+    checkPoliteAndMeta(node.pitfall, `elements.nodes.${id}.pitfall`, errors, false);
+    checkPoliteAndMeta(node.deepNote, `elements.nodes.${id}.deepNote`, errors, false);
     if (node.name) {
       const normalized = node.name.trim().toLowerCase();
       const prevOwner = nodeNameOwner.get(normalized);
@@ -194,6 +238,7 @@ export function validate(input: TopicInput): string[] {
       if (!Object.hasOwn(elements.nodes, end)) errors.push(`elements: 선 ${id}의 끝 노드가 없다: ${end}`);
     }
     if (!edge.explanation) errors.push(`elements: 선 ${id}에 explanation이 없다`);
+    checkPoliteAndMeta(edge.explanation, `elements.edges.${id}.explanation`, errors, false);
   }
   for (const [key, kind] of Object.entries(topic.edgeKinds)) {
     if (!COLOR.test(kind.color)) errors.push(`topic.edgeKinds: 색은 #rrggbb 형식이어야 한다: ${key}`);
@@ -211,6 +256,11 @@ export function validate(input: TopicInput): string[] {
     if (orders.has(map.order)) errors.push(`${id}: 학습 순번 ${map.order}이 중복된다`);
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
+    checkPoliteAndMeta(map.summary, `${id}.summary`, errors, false);
+    checkPoliteAndMeta(map.question, `${id}.question`, errors, false);
+    checkPoliteAndMeta(map.analogy, `${id}.analogy`, errors, false);
+    checkPoliteAndMeta(map.detail, `${id}.detail`, errors, false);
+    checkPoliteAndMeta(map.deepNote, `${id}.deepNote`, errors, false);
     for (const rv of map.relatedViews ?? []) {
       if (!byId.has(rv.mapId)) {
         errors.push(`${id}: relatedViews가 없는 지도를 가리킨다: ${rv.mapId}`);
@@ -228,8 +278,23 @@ export function validate(input: TopicInput): string[] {
       } else if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.choices.length) {
         errors.push(`${id}: quiz.answer(${q.answer})가 선택지 범위를 벗어났다`);
       }
-      if (q.choiceExplanations && q.choiceExplanations.length !== q.choices.length) {
-        errors.push(`${id}: quiz.choiceExplanations 길이(${q.choiceExplanations.length})가 choices 길이(${q.choices.length})와 다르다`);
+      checkPoliteAndMeta(q.question, `${id}.quiz.question`, errors, true);
+      for (let i = 0; i < (q.choices?.length ?? 0); i++) {
+        if (INTERNAL_MAP_ID_RE.test(q.choices[i]!)) {
+          errors.push(`${id}.quiz.choices[${i}]: 내부 지도 ID(${q.choices[i]!.match(INTERNAL_MAP_ID_RE)![0]})가 노출되어 있다`);
+        }
+      }
+      if (q.choiceExplanations) {
+        if (q.choiceExplanations.length !== q.choices.length) {
+          errors.push(`${id}: quiz.choiceExplanations 길이(${q.choiceExplanations.length})가 choices 길이(${q.choices.length})와 다르다`);
+        }
+        for (let i = 0; i < q.choiceExplanations.length; i++) {
+          const ce = q.choiceExplanations[i]!;
+          if (QUIZ_REDUNDANT_PREFIX_RE.test(ce)) {
+            errors.push(`${id}.quiz.choiceExplanations[${i}]: 중복 접두어(정답이다/오답이다 등)가 남아 있다`);
+          }
+          checkPoliteAndMeta(ce, `${id}.quiz.choiceExplanations[${i}]`, errors, true);
+        }
       }
     }
 
@@ -259,12 +324,18 @@ export function validate(input: TopicInput): string[] {
         if (!st.id || !st.label || !st.summary) errors.push(`${id}: 상태 항목의 필수 필드(id, label, summary)가 비어 있다`);
         if (present.has(st.id)) errors.push(`${id}: 상태 ID가 중복된다: ${st.id}`);
         present.add(st.id);
+        checkPoliteAndMeta(st.summary, `${id}.states.${st.id}.summary`, errors, false);
+        checkPoliteAndMeta(st.analogy, `${id}.states.${st.id}.analogy`, errors, false);
+        checkPoliteAndMeta(st.detail, `${id}.states.${st.id}.detail`, errors, false);
+        checkPoliteAndMeta(st.pitfall, `${id}.states.${st.id}.pitfall`, errors, false);
+        checkPoliteAndMeta(st.deepNote, `${id}.states.${st.id}.deepNote`, errors, false);
       }
       const trIds = new Set<string>();
       for (const tr of diagram.transitions) {
         if (!tr.id || !tr.label || !tr.explanation) errors.push(`${id}: 전이 항목의 필수 필드가 비어 있다: ${tr.id}`);
         if (trIds.has(tr.id)) errors.push(`${id}: 전이 ID가 중복된다: ${tr.id}`);
         trIds.add(tr.id);
+        checkPoliteAndMeta(tr.explanation, `${id}.transitions.${tr.id}.explanation`, errors, false);
         if (!present.has(tr.from) || !present.has(tr.to)) {
           errors.push(`${id}: 전이가 없는 상태를 참조한다: ${tr.id} (${tr.from} -> ${tr.to})`);
         }
@@ -278,6 +349,11 @@ export function validate(input: TopicInput): string[] {
           if (!item.id || !item.label || !item.summary) errors.push(`${id}: 해부도 항목의 필수 필드가 비어 있다: ${item.id}`);
           if (present.has(item.id)) errors.push(`${id}: 해부도 항목 ID가 중복된다: ${item.id}`);
           present.add(item.id);
+          checkPoliteAndMeta(item.summary, `${id}.anatomy.${item.id}.summary`, errors, false);
+          checkPoliteAndMeta(item.analogy, `${id}.anatomy.${item.id}.analogy`, errors, false);
+          checkPoliteAndMeta(item.detail, `${id}.anatomy.${item.id}.detail`, errors, false);
+          checkPoliteAndMeta(item.pitfall, `${id}.anatomy.${item.id}.pitfall`, errors, false);
+          checkPoliteAndMeta(item.deepNote, `${id}.anatomy.${item.id}.deepNote`, errors, false);
         }
       }
     } else {

@@ -16,10 +16,10 @@ function input(): TopicInput {
         c: { name: "C", kind: "k", summary: "설명 c", related: [] },
       },
       edges: {
-        "a--b": { from: "a", to: "b", label: "라벨", kind: "request", explanation: "a가 b에 요청한다" },
-        "b--c": { from: "b", to: "c", label: "라벨", kind: "data", explanation: "b가 c의 데이터를 읽는다" },
-        "a-->b": { from: "a", to: "b", label: "요청", kind: "request", explanation: "a가 b에 메시지를 보낸다" },
-        "b-->a": { from: "b", to: "a", label: "응답", kind: "data", explanation: "b가 a에 응답한다" },
+        "a--b": { from: "a", to: "b", label: "라벨", kind: "request", explanation: "a가 b에 요청합니다." },
+        "b--c": { from: "b", to: "c", label: "라벨", kind: "data", explanation: "b가 c의 데이터를 읽습니다." },
+        "a-->b": { from: "a", to: "b", label: "요청", kind: "request", explanation: "a가 b에 메시지를 보냅니다." },
+        "b-->a": { from: "b", to: "a", label: "응답", kind: "data", explanation: "b가 a에 응답합니다." },
       },
     },
     maps: [
@@ -367,4 +367,35 @@ test("M1 품질 게이트: 중복 노드 이름, 삭제된 문구, highlight/fau
   assert.ok(errors.some((e) => e.includes("highlightNodes와 faultNodes에 동시에")));
   assert.ok(errors.some((e) => e.includes("highlightEdge b--c 끝점이")));
   assert.ok(errors.some((e) => e.includes("choiceExplanations 길이")));
+});
+
+test("문체·메타 용어 게이트: 금지 메타 표현, 중복 퀴즈 접두어, 내부 지도 ID 노출, 평서체 어미를 잡는다", () => {
+  const i = validInput();
+  i.elements.nodes.a!.summary = "요청을 처리한다.";
+  i.maps[0]!.evidence = [{
+    id: "meta-ev",
+    label: "사례",
+    summary: "정상입니다.",
+    terminal: "ok",
+    nextCheck: "C2-01 지도를 더블클릭해 확인합니다.",
+  }];
+  i.maps[0]!.quiz = {
+    question: "C1-01 경계에서 확인해야 할 경로는 무엇인가?",
+    choices: ["1", "2", "3", "4"],
+    answer: 0,
+    choiceExplanations: ["정답이다. 맞습니다.", "오답입니다. 틀립니다.", "관계없습니다.", "관계없습니다."],
+  };
+  i.chapters = [{
+    id: "ch-1",
+    part: "1장",
+    title: "장",
+    question: "어떻게 동작하는가?",
+    sections: [{ id: "s1", title: "절", body: "인지 부하를 줄입니다.", mapId: "C1-01" }],
+  }];
+  const errors = validate(i);
+  assert.ok(errors.some((e) => e.includes("평서체")));
+  assert.ok(errors.some((e) => e.includes("더블클릭")));
+  assert.ok(errors.some((e) => e.includes("내부 지도 ID")));
+  assert.ok(errors.some((e) => e.includes("중복 접두어")));
+  assert.ok(errors.some((e) => e.includes("인지 부하")));
 });

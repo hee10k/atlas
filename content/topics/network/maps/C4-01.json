@@ -5,66 +5,179 @@
   "title": "L4 로드밸런서 내부 구조 (NAT 모드 vs DSR 모드 · conntrack · 해시 분산)",
   "order": 23,
   "question": "L4 로드밸런서는 어떻게 초당 수백만 패킷을 여러 백엔드로 분산하며, NAT 모드와 DSR 모드의 응답 경로는 어떻게 다른가요?",
-  "summary": "VIP 진입점으로 들어온 L3/L4 패킷은 일관 해시(Maglev)로 백엔드가 정해진다. NAT 모드는 L4 세션 테이블(conntrack)을 거쳐 IP를 변환하며 요청·응답 모두 LB를 지나고, 무상태 DSR(XDP/Katran)은 세션 테이블을 우회해 MAC만 교체해 백엔드가 직접 응답한다.",
-  "analogy": "NAT 모드는 주문서와 완성 요리 모두 안내 데스크를 왕복하는 방식이고, DSR 모드는 작은 주문서만 데스크를 거쳐 주방에 넘기고 무거운 요리는 주방 뒷문에서 고객에게 바로 직배송하는 고속 방식이다.",
-  "detail": "L4 로드밸런서는 TLS를 복호화하지 않고 HTTP 헤더를 보거나 TCP 스트림을 재조립하지 않으며, 오직 L3/L4 헤더(5-튜플)만 읽어 전달하므로 L7 프록시보다 지연과 CPU 비용이 훨씬 낮다. 무상태 Maglev 기반 DSR(예: XDP/Katran)은 lb_conntrack 테이블 조회 없이 MAC/IPIP만 교체해 대용량 응답 병목을 없애고, 반대로 상태 유지형 DSR(예: IPVS-DR)은 풀 변경 시 기존 세션을 보호하려고 별도 세션 테이블을 병행하기도 한다.",
+  "summary": "VIP 진입점으로 들어온 L3/L4 패킷은 일관 해시(Maglev)로 백엔드가 정해집니다. NAT 모드는 L4 세션 테이블(conntrack)을 거쳐 IP를 변환하며 요청·응답 모두 LB를 지나고, 무상태 DSR(XDP/Katran)은 세션 테이블을 우회해 MAC만 교체해 백엔드가 직접 응답합니다.",
+  "analogy": "NAT 모드는 주문서와 완성 요리 모두 안내 데스크를 왕복하는 방식이고, DSR 모드는 작은 주문서만 데스크를 거쳐 주방에 넘기고 무거운 요리는 주방 뒷문에서 고객에게 바로 직배송하는 고속 방식입니다.",
+  "detail": "L4 로드밸런서는 TLS를 복호화하지 않고 HTTP 헤더를 보거나 TCP 스트림을 재조립하지 않으며, 오직 L3/L4 헤더(5-튜플)만 읽어 전달하므로 L7 프록시보다 지연과 CPU 비용이 훨씬 낮습니다. 무상태 Maglev 기반 DSR(예: XDP/Katran)은 lb_conntrack 테이블 조회 없이 MAC/IPIP만 교체해 대용량 응답 병목을 없애고, 반대로 상태 유지형 DSR(예: IPVS-DR)은 풀 변경 시 기존 세션을 보호하려고 별도 세션 테이블을 병행하기도 합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "l4_lb_core", "label": "L4 로드밸런서 데이터 평면 (IPVS · XDP)", "tone": "purple" },
-      { "id": "lb_modes", "label": "전달 모드 분기 · 백엔드 풀", "tone": "blue" }
+      {
+        "id": "l4_lb_core",
+        "label": "L4 로드밸런서 데이터 평면 (IPVS · XDP)",
+        "tone": "purple"
+      },
+      {
+        "id": "lb_modes",
+        "label": "전달 모드 분기 · 백엔드 풀",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "vip_ingress", "group": "l4_lb_core", "portal": "k8s:C4-01", "x": 0, "y": 1 },
-      { "id": "hash_sched", "group": "l4_lb_core", "x": 1, "y": 1 },
-      { "id": "lb_conntrack", "group": "l4_lb_core", "x": 2, "y": 0 },
-      { "id": "nat_mode_dnat", "group": "lb_modes", "x": 3, "y": 0 },
-      { "id": "dsr_mode_mac", "group": "lb_modes", "x": 3, "y": 2 },
-      { "id": "backend_pool", "group": "lb_modes", "x": 4, "y": 1 }
+      {
+        "id": "vip_ingress",
+        "group": "l4_lb_core",
+        "portal": "k8s:C4-01",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "hash_sched",
+        "group": "l4_lb_core",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "lb_conntrack",
+        "group": "l4_lb_core",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "nat_mode_dnat",
+        "group": "lb_modes",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "dsr_mode_mac",
+        "group": "lb_modes",
+        "x": 3,
+        "y": 2
+      },
+      {
+        "id": "backend_pool",
+        "group": "lb_modes",
+        "x": 4,
+        "y": 1
+      }
     ],
     "edges": [
-      { "from": "vip_ingress", "to": "hash_sched" },
-      { "from": "hash_sched", "to": "lb_conntrack" },
-      { "from": "lb_conntrack", "to": "nat_mode_dnat" },
-      { "from": "hash_sched", "to": "dsr_mode_mac" },
-      { "from": "nat_mode_dnat", "to": "backend_pool" },
-      { "from": "dsr_mode_mac", "to": "backend_pool" }
+      {
+        "from": "vip_ingress",
+        "to": "hash_sched"
+      },
+      {
+        "from": "hash_sched",
+        "to": "lb_conntrack"
+      },
+      {
+        "from": "lb_conntrack",
+        "to": "nat_mode_dnat"
+      },
+      {
+        "from": "hash_sched",
+        "to": "dsr_mode_mac"
+      },
+      {
+        "from": "nat_mode_dnat",
+        "to": "backend_pool"
+      },
+      {
+        "from": "dsr_mode_mac",
+        "to": "backend_pool"
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" },
-    { "mapId": "DYN-03", "label": "TCP 핸드셰이크 · Fast Retransmit", "kind": "sequence" },
-    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
-    { "mapId": "DYN-02", "label": "SNAT/DNAT conntrack 시퀀스", "kind": "sequence" }
+    {
+      "mapId": "ST-01",
+      "label": "TCP 연결 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "DYN-03",
+      "label": "TCP 핸드셰이크 · Fast Retransmit",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "L2~L7 패킷 헤더 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "DYN-02",
+      "label": "SNAT/DNAT conntrack 시퀀스",
+      "kind": "sequence"
+    }
   ],
   "evidence": [
     {
       "id": "net-c4-01-nat",
       "label": "NAT 모드 (양방향 LB 경유)",
-      "summary": "L4 세션 테이블(conntrack)을 유지한 채 DNAT으로 목적지 VIP를 백엔드 사설 IP로 바꿔 보내며, 백엔드 응답도 LB를 다시 지나 VIP로 역변환된다.",
+      "summary": "L4 세션 테이블(conntrack)을 유지한 채 DNAT으로 목적지 VIP를 백엔드 사설 IP로 바꿔 보내며, 백엔드 응답도 LB를 다시 지나 VIP로 역변환됩니다.",
       "statusStrip": "모드: L4 NAT · 구성 단순 · 응답 대역폭도 LB 경유",
-      "highlightNodes": ["vip_ingress", "hash_sched", "lb_conntrack", "nat_mode_dnat", "backend_pool"],
-      "highlightEdges": ["vip_ingress--hash_sched", "hash_sched--lb_conntrack", "lb_conntrack--nat_mode_dnat", "nat_mode_dnat--backend_pool"],
+      "highlightNodes": [
+        "vip_ingress",
+        "hash_sched",
+        "lb_conntrack",
+        "nat_mode_dnat",
+        "backend_pool"
+      ],
+      "highlightEdges": [
+        "vip_ingress--hash_sched",
+        "hash_sched--lb_conntrack",
+        "lb_conntrack--nat_mode_dnat",
+        "nat_mode_dnat--backend_pool"
+      ],
       "terminal": "$ ipvsadm -Ln\nTCP  203.0.113.20:443 mh\n  -> 10.10.20.11:443  Masq   1  142  0\n  -> 10.10.20.12:443  Masq   1  139  0",
       "diff": [
-        { "field": "요청 Dst IP", "before": "203.0.113.20 (VIP)", "after": "10.10.20.11 (DNAT)", "changed": true },
-        { "field": "응답 경로", "before": "백엔드 -> 클라이언트 직행", "after": "백엔드 -> LB 역변환 -> 클라이언트", "changed": true }
+        {
+          "field": "요청 Dst IP",
+          "before": "203.0.113.20 (VIP)",
+          "after": "10.10.20.11 (DNAT)",
+          "changed": true
+        },
+        {
+          "field": "응답 경로",
+          "before": "백엔드 -> 클라이언트 직행",
+          "after": "백엔드 -> LB 역변환 -> 클라이언트",
+          "changed": true
+        }
       ],
-      "nextCheck": "DSR 모드 사례를 눌러 대용량 응답이 LB를 우회하는 차이를 비교한다."
+      "nextCheck": "DSR 모드 사례를 눌러 대용량 응답이 LB를 우회하는 차이를 비교합니다."
     },
     {
       "id": "net-c4-01-dsr",
       "label": "DSR 모드 (응답 LB 우회)",
-      "summary": "LB는 IP를 건드리지 않고 목적지 MAC만 백엔드로 바꿔 넘기며(무상태 DSR은 conntrack도 우회 가능), 백엔드는 루프백 VIP를 출발지로 클라이언트에 직접 응답한다.",
+      "summary": "LB는 IP를 건드리지 않고 목적지 MAC만 백엔드로 바꿔 넘기며(무상태 DSR은 conntrack도 우회 가능), 백엔드는 루프백 VIP를 출발지로 클라이언트에 직접 응답합니다.",
       "statusStrip": "모드: L4 DSR (Route) · 응답 LB 우회 · 원본 클라이언트 IP 보존",
-      "highlightNodes": ["vip_ingress", "hash_sched", "dsr_mode_mac", "backend_pool"],
-      "highlightEdges": ["vip_ingress--hash_sched", "hash_sched--dsr_mode_mac", "dsr_mode_mac--backend_pool"],
+      "highlightNodes": [
+        "vip_ingress",
+        "hash_sched",
+        "dsr_mode_mac",
+        "backend_pool"
+      ],
+      "highlightEdges": [
+        "vip_ingress--hash_sched",
+        "hash_sched--dsr_mode_mac",
+        "dsr_mode_mac--backend_pool"
+      ],
       "terminal": "$ ipvsadm -Ln\nTCP  203.0.113.20:443 mh\n  -> 10.10.20.11:443  Route  1  8420  0\n$ ip addr show dev lo | grep 203.0.113.20\n    inet 203.0.113.20/32 scope global lo\n$ sysctl net.ipv4.conf.all.arp_ignore net.ipv4.conf.all.arp_announce\nnet.ipv4.conf.all.arp_ignore = 1\nnet.ipv4.conf.all.arp_announce = 2",
       "diff": [
-        { "field": "요청 헤더 변경", "before": "IP DNAT 변환", "after": "Dst IP(VIP) 유지 · Dst MAC만 교체", "changed": true },
-        { "field": "응답 경로", "before": "LB 재경유 (병목)", "after": "백엔드 -> 클라이언트 직접 응답 (DSR)", "changed": true }
+        {
+          "field": "요청 헤더 변경",
+          "before": "IP DNAT 변환",
+          "after": "Dst IP(VIP) 유지 · Dst MAC만 교체",
+          "changed": true
+        },
+        {
+          "field": "응답 경로",
+          "before": "LB 재경유 (병목)",
+          "after": "백엔드 -> 클라이언트 직접 응답 (DSR)",
+          "changed": true
+        }
       ],
-      "nextCheck": "패킷 해부도(ANAT-01)로 전환해 MAC과 IP 헤더가 각각 어떻게 다른지 확인한다."
+      "nextCheck": "패킷 캡슐화 해부도에서 DSR과 NAT 모드에 따라 L2 MAC과 L3 IP 헤더가 어떻게 달라지는지 확인해 보세요."
     }
   ],
   "quiz": {
@@ -77,10 +190,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "TLS 복호화와 HTTP 헤더 조작은 L7 리버스 프록시의 역할이며, L4 LB는 TCP 재조립이나 HTTP 검사를 수행하지 않는다.",
-      "정답이다. DSR은 목적지 IP(VIP)를 보존하고 MAC(또는 IPIP 외곽 헤더)만 교체해 전달하며, 백엔드는 루프백에 VIP를 바인딩하고 `arp_ignore=1`, `arp_announce=2`로 ARP 충돌을 막은 뒤 직접 응답한다.",
-      "클라이언트 IP를 사설 IP로 덮어쓰는 것은 Full-NAT/SNAT 동작이며, DSR은 원본 IP 헤더를 건드리지 않아 클라이언트 IP가 그대로 유지된다.",
-      "DSR 모드는 TCP와 UDP 모두에 널리 쓰이며 특히 대용량 HTTP/미디어 응답 트래픽에서 LB 대역폭 병목을 없애 준다."
+      "TLS 복호화와 HTTP 헤더 조작은 L7 리버스 프록시의 역할이며, L4 LB는 TCP 재조립이나 HTTP 검사를 수행하지 않습니다.",
+      "DSR은 목적지 IP(VIP)를 보존하고 MAC(또는 IPIP 외곽 헤더)만 교체해 전달하며, 백엔드는 루프백에 VIP를 바인딩하고 `arp_ignore=1`, `arp_announce=2`로 ARP 충돌을 막은 뒤 직접 응답합니다.",
+      "클라이언트 IP를 사설 IP로 덮어쓰는 것은 Full-NAT/SNAT 동작이며, DSR은 원본 IP 헤더를 건드리지 않아 클라이언트 IP가 그대로 유지됩니다.",
+      "DSR 모드는 TCP와 UDP 모두에 널리 쓰이며 특히 대용량 HTTP/미디어 응답 트래픽에서 LB 대역폭 병목을 없애 줍니다."
     ]
   }
 }

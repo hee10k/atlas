@@ -5,37 +5,99 @@
   "title": "재귀 DNS 조회와 TLS 1.3 + HTTP 요청 왕복",
   "order": 16,
   "question": "도메인 이름 입력부터 암호화된 HTTP/2 200 OK 응답까지 어떤 L7 왕복이 일어나나요?",
-  "summary": "재귀 DNS가 A 레코드 IP를 돌려주면 클라이언트가 TLS 1.3 1-RTT 핸드셰이크(ClientHello/ServerHello/HKDF/암호화된 인증서·Finished)를 마치고 HTTP/2 요청을 보내 L7 프록시와 앱 서버에서 200 OK를 받는다.",
-  "analogy": "전화번호 안내(DNS)로 번호를 묻고, 상대 신분 확인과 암호 약속(TLS 1.3)을 한 번의 왕복으로 끝낸 뒤, 주문서(HTTP/2)를 매니저(프록시)를 통해 주방(앱 서버)에 전달해 영수증(200 OK)을 받는 전체 흐름이다.",
-  "detail": "HTTPS 요청의 첫 응답 시간(TTFB)은 DNS 해석 시간, TCP 3-Way 1-RTT, TLS 1.3 1-RTT, 그리고 리버스 프록시에서 오리진 앱까지의 HTTP 처리 시간의 합으로 구성된다. `curl -w`의 `time_namelookup`, `time_connect`, `time_appconnect`, `time_starttransfer`를 나란히 측정하면 네 구간 중 어느 단계가 지연을 일으키는지 밀리초 단위로 분리할 수 있다.",
+  "summary": "재귀 DNS가 A 레코드 IP를 돌려주면 클라이언트가 TLS 1.3 1-RTT 핸드셰이크(ClientHello/ServerHello/HKDF/암호화된 인증서·Finished)를 마치고 HTTP/2 요청을 보내 L7 프록시와 앱 서버에서 200 OK를 받습니다.",
+  "analogy": "전화번호 안내(DNS)로 번호를 묻고, 상대 신분 확인과 암호 약속(TLS 1.3)을 한 번의 왕복으로 끝낸 뒤, 주문서(HTTP/2)를 매니저(프록시)를 통해 주방(앱 서버)에 전달해 영수증(200 OK)을 받는 전체 흐름입니다.",
+  "detail": "HTTPS 요청의 첫 응답 시간(TTFB)은 DNS 해석 시간, TCP 3-Way 1-RTT, TLS 1.3 1-RTT, 그리고 리버스 프록시에서 오리진 앱까지의 HTTP 처리 시간의 합으로 구성됩니다. `curl -w`의 `time_namelookup`, `time_connect`, `time_appconnect`, `time_starttransfer`를 나란히 측정하면 네 구간 중 어느 단계가 지연을 일으키는지 밀리초 단위로 분리할 수 있습니다.",
   "diagram": {
     "kind": "sequence",
-    "participants": ["client", "dns_resolver", "l7_proxy", "app_server"],
+    "participants": [
+      "client",
+      "dns_resolver",
+      "l7_proxy",
+      "app_server"
+    ],
     "steps": [
-      { "from": "client", "to": "dns_resolver", "label": "A api.example.com", "explanation": "UDP 53으로 도메인에 매핑된 IPv4 주소를 질의한다." },
-      { "from": "dns_resolver", "to": "client", "label": "203.0.113.20 (TTL 60)", "explanation": "캐시 또는 권한 서버에서 조회한 A 레코드를 반환한다." },
-      { "from": "client", "to": "l7_proxy", "label": "ClientHello (SNI/h2)", "explanation": "TLS 1.3 X25519 KeyShare와 SNI, ALPN(h2) 확장을 담아 보낸다." },
-      { "from": "l7_proxy", "to": "client", "label": "ServerHello + HKDF/Cert", "explanation": "ServerHello 직후 HKDF로 핸드셰이크 키를 유도해 암호화된 Cert·CertificateVerify·Finished를 보낸다." },
-      { "from": "client", "to": "l7_proxy", "label": "GET /health (h2)", "explanation": "클라이언트 Finished 이후 AEAD 암호화 채널 위로 HTTP/2 요청을 전송한다." },
-      { "from": "l7_proxy", "to": "app_server", "label": "GET /health (HTTP)", "explanation": "TLS를 종료한 프록시가 새 백엔드 TCP 연결로 사설 앱 서버 8080에 중계한다." },
-      { "from": "app_server", "to": "l7_proxy", "label": "200 OK", "explanation": "앱 서버가 상태 코드와 응답 본문을 프록시로 반환한다." },
-      { "from": "l7_proxy", "to": "client", "label": "200 OK (h2)", "explanation": "프록시가 응답을 앞단 TLS 1.3/HTTP/2 채널로 암호화해 클라이언트에 전달한다." }
+      {
+        "from": "client",
+        "to": "dns_resolver",
+        "label": "A api.example.com",
+        "explanation": "UDP 53으로 도메인에 매핑된 IPv4 주소를 질의합니다."
+      },
+      {
+        "from": "dns_resolver",
+        "to": "client",
+        "label": "203.0.113.20 (TTL 60)",
+        "explanation": "캐시 또는 권한 서버에서 조회한 A 레코드를 반환합니다."
+      },
+      {
+        "from": "client",
+        "to": "l7_proxy",
+        "label": "ClientHello (SNI/h2)",
+        "explanation": "TLS 1.3 X25519 KeyShare와 SNI, ALPN(h2) 확장을 담아 보냅니다."
+      },
+      {
+        "from": "l7_proxy",
+        "to": "client",
+        "label": "ServerHello + HKDF/Cert",
+        "explanation": "ServerHello 직후 HKDF로 핸드셰이크 키를 유도해 암호화된 Cert·CertificateVerify·Finished를 보냅니다."
+      },
+      {
+        "from": "client",
+        "to": "l7_proxy",
+        "label": "GET /health (h2)",
+        "explanation": "클라이언트 Finished 이후 AEAD 암호화 채널 위로 HTTP/2 요청을 전송합니다."
+      },
+      {
+        "from": "l7_proxy",
+        "to": "app_server",
+        "label": "GET /health (HTTP)",
+        "explanation": "TLS를 종료한 프록시가 새 백엔드 TCP 연결로 사설 앱 서버 8080에 중계합니다."
+      },
+      {
+        "from": "app_server",
+        "to": "l7_proxy",
+        "label": "200 OK",
+        "explanation": "앱 서버가 상태 코드와 응답 본문을 프록시로 반환합니다."
+      },
+      {
+        "from": "l7_proxy",
+        "to": "client",
+        "label": "200 OK (h2)",
+        "explanation": "프록시가 응답을 앞단 TLS 1.3/HTTP/2 채널로 암호화해 클라이언트에 전달합니다."
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "C4-02", "label": "TLS 1.3 키 교환 · 인증서 검증 내부", "kind": "graph" },
-    { "mapId": "DYN-06", "label": "방화벽 443 vs DNS vs 502 장애 추적", "kind": "sequence" },
-    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" }
+    {
+      "mapId": "C4-02",
+      "label": "TLS 1.3 키 교환 · 인증서 검증 내부",
+      "kind": "graph"
+    },
+    {
+      "mapId": "DYN-06",
+      "label": "방화벽 443 vs DNS vs 502 장애 추적",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "L2~L7 패킷 헤더 해부도",
+      "kind": "anatomy"
+    }
   ],
   "evidence": [
     {
       "id": "net-dyn-04-tls",
       "label": "DNS -> TLS 1.3 정상",
-      "summary": "DNS 14ms, TCP 11ms, TLS 1.3 1-RTT 22ms 만에 암호화 채널이 열리고 HTTP 200 OK(62ms)가 반환된다.",
+      "summary": "DNS 14ms, TCP 11ms, TLS 1.3 1-RTT 22ms 만에 암호화 채널이 열리고 HTTP 200 OK(62ms)가 반환됩니다.",
       "statusStrip": "상태: 정상 · DNS 203.0.113.20 · TLSv1.3 · HTTP 200 OK",
-      "highlightNodes": ["client", "dns_resolver", "l7_proxy", "app_server"],
+      "highlightNodes": [
+        "client",
+        "dns_resolver",
+        "l7_proxy",
+        "app_server"
+      ],
       "terminal": "$ dig +noall +answer api.example.com\napi.example.com.\t60\tIN\tA\t203.0.113.20\n$ curl -w \"dns:%{time_namelookup}s tcp:%{time_connect}s tls:%{time_appconnect}s ttfb:%{time_starttransfer}s\\n\" -s -o /dev/null https://api.example.com/health\ndns:0.014s tcp:0.025s tls:0.047s ttfb:0.062s",
-      "nextCheck": "TLS 1.3 내부 구조(C4-02)로 전환해 ECDHE 키 교환과 인증서 체인 검증을 자세히 살펴본다."
+      "nextCheck": "TLS 1.3 내부 구조에서 ECDHE 키 교환과 인증서 체인 검증 과정을 자세히 살펴보세요."
     }
   ],
   "quiz": {
@@ -48,10 +110,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "DNS 해석은 0.014s(14ms)로 정상 수준에서 빠르게 완료되었다.",
-      "TCP 연결 구간(`time_connect - time_namelookup`)은 11ms로 지연이 거의 없다.",
-      "TLS 핸드셰이크(`time_appconnect - time_connect`)도 22ms로 1-RTT 정상 범위다.",
-      "정답이다. TLS 완료(0.047s)부터 첫 응답 바이트(2.560s)까지 2.5초 이상이 걸렸으므로 L7 프록시 업스트림 앱 서버의 응답 지연을 우선 점검해야 한다."
+      "DNS 해석은 0.014s(14ms)로 정상 수준에서 빠르게 완료되었습니다.",
+      "TCP 연결 구간(`time_connect - time_namelookup`)은 11ms로 지연이 거의 없습니다.",
+      "TLS 핸드셰이크(`time_appconnect - time_connect`)도 22ms로 1-RTT 정상 범위입니다.",
+      "TLS 완료(0.047s)부터 첫 응답 바이트(2.560s)까지 2.5초 이상이 걸렸으므로 L7 프록시 업스트림 앱 서버의 응답 지연을 우선 점검해야 합니다."
     ]
   }
 }

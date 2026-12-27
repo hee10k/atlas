@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "워커 노드의 실행 구조",
   "order": 3,
-  "summary": "워커 노드에서는 kubelet이 Pod을 돌보고, kube-proxy가 트래픽을 전달하고, 컨테이너 런타임이 컨테이너를 실행한다.",
+  "summary": "워커 노드에서는 kubelet이 Pod을 돌보고, kube-proxy가 트래픽을 전달하고, 컨테이너 런타임이 컨테이너를 실행합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -67,14 +67,14 @@
       }
     ]
   },
-  "analogy": "현장 반장이 작업 지시를 챙기고, 설비 제어기가 기계를 돌리며, 사내 교환기가 통화를 연결해 주는 작업장 한 층의 구조와 같다.",
-  "detail": "워커 노드는 단순히 컨테이너만 돌리는 서버가 아니라 kubelet(상태 동기화·프로브·볼륨), 컨테이너 런타임(이미지·샌드박스·프로세스 실행), kube-proxy(Service 전달 규칙) 세 핵심 에이전트가 유기적으로 맞물려 Pod 실행과 네트워크 연결을 유지한다.",
+  "analogy": "현장 반장이 작업 지시를 챙기고, 설비 제어기가 기계를 돌리며, 사내 교환기가 통화를 연결해 주는 작업장 한 층의 구조와 같습니다.",
+  "detail": "워커 노드는 단순히 컨테이너만 돌리는 서버가 아니라 kubelet(상태 동기화·프로브·볼륨), 컨테이너 런타임(이미지·샌드박스·프로세스 실행), kube-proxy(Service 전달 규칙) 세 핵심 에이전트가 유기적으로 맞물려 Pod 실행과 네트워크 연결을 유지합니다.",
   "question": "워커 노드에서 kubelet, 컨테이너 런타임, kube-proxy는 어떻게 역할을 나누어 Pod 실행과 네트워크를 유지하나요?",
   "evidence": [
     {
       "id": "c2-02-normal",
       "label": "정상 에이전트 협력",
-      "summary": "kubelet이 배정된 Pod을 런타임(CRI)에 위임해 이미지를 내려받고 볼륨을 마운트하며, kube-proxy가 서비스 트래픽 규칙을 동기화한다.",
+      "summary": "kubelet이 배정된 Pod을 런타임(CRI)에 위임해 이미지를 내려받고 볼륨을 마운트하며, kube-proxy가 서비스 트래픽 규칙을 동기화합니다.",
       "statusStrip": "상태: 정상 · kubelet Ready · CRI 활성 · kube-proxy 동기화 완료",
       "highlightNodes": [
         "kubelet",
@@ -92,12 +92,12 @@
         "kproxy--pod"
       ],
       "terminal": "$ kubectl get node worker-1 -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type==\"Ready\")].status,RUNTIME:.status.nodeInfo.containerRuntimeVersion'\nNAME       READY   RUNTIME\nworker-1   True    containerd://1.7.20\n\n$ kubectl get pods -n kube-system -l k8s-app=kube-proxy --field-selector spec.nodeName=worker-1\nNAME               READY   STATUS    RESTARTS   AGE\nkube-proxy-7x9lm   1/1     Running   0          14d",
-      "nextCheck": "kubelet이나 컨테이너 런타임 노드를 열어 노드 내부 모듈과 커널 격리 계층을 확인한다."
+      "nextCheck": "kubelet과 컨테이너 런타임의 내부 모듈, 그리고 리눅스 커널 격리 계층의 동작을 함께 확인합니다."
     },
     {
       "id": "c2-02-cri-down",
       "label": "컨테이너 런타임 중단",
-      "summary": "워커 노드의 containerd 소켓 응답이 끊기면 kubelet이 컨테이너 상태를 동기화하지 못해 노드가 NotReady로 전환된다.",
+      "summary": "워커 노드의 containerd 소켓 응답이 끊기면 kubelet이 컨테이너 상태를 동기화하지 못해 노드가 NotReady로 전환됩니다.",
       "statusStrip": "상태: 장애 · containerd 응답 없음 · Ready=False (KubeletNotReady)",
       "highlightNodes": [
         "kubelet",
@@ -129,11 +129,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "노드에서 journalctl -u containerd -u kubelet 로그와 /var/lib/containerd 디스크 잔여 용량을 점검한다."
+      "nextCheck": "노드에서 journalctl -u containerd -u kubelet 로그와 /var/lib/containerd 디스크 잔여 용량을 점검합니다."
     }
   ],
   "quiz": {
-    "question": "한 워커 노드에서 kube-proxy가 일시적으로 중단되었지만 kubelet과 컨테이너 런타임은 정상 동작 중이다. 이 워커 노드에서 가장 먼저 나타나는 영향으로 옳은 것은 무엇인가?",
+    "question": "한 워커 노드에서 kube-proxy가 일시적으로 중단되었지만 kubelet과 컨테이너 런타임은 정상 동작 중입니다. 이 워커 노드에서 가장 먼저 나타나는 영향으로 옳은 것은 무엇인가요?",
     "choices": [
       "해당 워커 노드에서 이미 실행 중인 모든 컨테이너 프로세스가 즉시 강제로 종료된다.",
       "컨테이너 런타임이 새 컨테이너 이미지를 레지스트리에서 내려받지 못해 기동이 차단된다.",
@@ -142,10 +142,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답이다. 컨테이너 실행과 유지는 kubelet과 컨테이너 런타임의 책임이며 kube-proxy 중단 때문에 프로세스가 즉시 종료되지 않는다.",
-      "오답이다. 이미지 내려받기는 컨테이너 런타임이 수행하는 작업이므로 kube-proxy 중단이 직접 막는 동작이 아니다.",
-      "정답이다. kube-proxy는 Service 트래픽 전달 규칙을 노드에 반영하는 역할이므로, 중단 시 변경된 라우팅 정보가 갱신되지 않는다.",
-      "오답이다. 볼륨 준비와 마운트는 kubelet이 담당하는 작업이므로 kube-proxy가 멈춰도 자동으로 언마운트되지 않는다."
+      "컨테이너 실행과 유지는 kubelet과 컨테이너 런타임의 책임이며 kube-proxy 중단 때문에 프로세스가 즉시 종료되지 않습니다.",
+      "이미지 내려받기는 컨테이너 런타임이 수행하는 작업이므로 kube-proxy 중단이 직접 막는 동작이 아닙니다.",
+      "kube-proxy는 Service 트래픽 전달 규칙을 노드에 반영하는 역할이므로, 중단 시 변경된 라우팅 정보가 갱신되지 않습니다.",
+      "볼륨 준비와 마운트는 kubelet이 담당하는 작업이므로 kube-proxy가 멈춰도 자동으로 언마운트되지 않습니다."
     ]
   }
 }

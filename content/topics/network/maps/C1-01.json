@@ -5,53 +5,118 @@
   "title": "발신 단말에서 목적지까지의 보편적 네트워크 여정",
   "order": 1,
   "question": "로컬 서버든 온프레미스·클라우드·P2P든, 한 호스트가 보낸 패킷은 어떤 경계와 계층을 건너 응답을 받아 오나요?",
-  "summary": "네트워크는 클라우드 전용 파이프가 아니다. 발신 단말이 보낸 데이터는 같은 LAN 스위치에서 바로 끝나기도 하고, NAT·인터넷/BGP·L4 전송·방화벽·프록시를 거쳐 온프레미스 DC·클라우드·P2P 피어에 도달하기도 한다.",
-  "analogy": "옆 책상 동료에게 서류를 직접 건네는 것부터 우체국·고속도로·보안 검색대를 거쳐 먼 지사에 택배를 보내는 것까지 모두 같은 주소와 포장 규칙 위에서 돌아간다.",
-  "detail": "통신 범위가 같은 서브넷이면 L2 스위치만으로 끝나고, 다른 네트워크로 나가야 할 때만 L3 라우팅·NAT·BGP와 경계 게이트웨이(방화벽·L4/L7 LB)가 개입한다.",
+  "summary": "네트워크는 클라우드 전용 파이프가 아닙니다. 발신 단말이 보낸 데이터는 같은 LAN 스위치에서 바로 끝나기도 하고, NAT·인터넷/BGP·L4 전송·방화벽·프록시를 거쳐 온프레미스 DC·클라우드·P2P 피어에 도달하기도 합니다.",
+  "analogy": "옆 책상 동료에게 서류를 직접 건네는 것부터 우체국·고속도로·보안 검색대를 거쳐 먼 지사에 택배를 보내는 것까지 모두 같은 주소와 포장 규칙 위에서 돌아갑니다.",
+  "detail": "통신 범위가 같은 서브넷이면 L2 스위치만으로 끝나고, 다른 네트워크로 나가야 할 때만 L3 라우팅·NAT·BGP와 경계 게이트웨이(방화벽·L4/L7 LB)가 개입합니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
-      { "id": "client_env", "label": "발신 호스트 영역", "tone": "teal" },
-      { "id": "dest_env", "label": "목적지 영역 (로컬 · 온프레미스 · 클라우드 · P2P)", "tone": "blue" }
+      {
+        "id": "client_env",
+        "label": "발신 호스트 영역",
+        "tone": "teal"
+      },
+      {
+        "id": "dest_env",
+        "label": "목적지 영역 (로컬 · 온프레미스 · 클라우드 · P2P)",
+        "tone": "blue"
+      }
     ],
     "nodes": [
-      { "id": "browser_client", "group": "client_env", "x": 0, "y": 0 },
-      { "id": "network_fabric", "drill": "C2-01", "x": 1, "y": 0 },
-      { "id": "edge_gateway", "group": "dest_env", "x": 2, "y": 0 },
-      { "id": "backend_service", "group": "dest_env", "x": 3, "y": 0 }
+      {
+        "id": "browser_client",
+        "group": "client_env",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "network_fabric",
+        "drill": "C2-01",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "edge_gateway",
+        "group": "dest_env",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "backend_service",
+        "group": "dest_env",
+        "x": 3,
+        "y": 0
+      }
     ],
     "edges": [
-      { "from": "browser_client", "to": "network_fabric" },
-      { "from": "network_fabric", "to": "edge_gateway" },
-      { "from": "edge_gateway", "to": "backend_service" }
+      {
+        "from": "browser_client",
+        "to": "network_fabric"
+      },
+      {
+        "from": "network_fabric",
+        "to": "edge_gateway"
+      },
+      {
+        "from": "edge_gateway",
+        "to": "backend_service"
+      }
     ]
   },
   "evidence": [
     {
       "id": "net-c1-01-ok",
       "label": "정상 왕복 (200 OK)",
-      "summary": "DNS 해석, L3/BGP 경로 전달, TCP 3-Way, TLS 1.3 협상을 마치고 HTTP/1.1 200 OK를 정상 수신한다.",
+      "summary": "DNS 해석, L3/BGP 경로 전달, TCP 3-Way, TLS 1.3 협상을 마치고 HTTP/1.1 200 OK를 정상 수신합니다.",
       "statusStrip": "상태: 정상 · DNS OK · L2~L4/TLS OK · HTTP 200 OK",
-      "highlightNodes": ["browser_client", "network_fabric", "edge_gateway", "backend_service"],
-      "highlightEdges": ["browser_client--network_fabric", "network_fabric--edge_gateway", "edge_gateway--backend_service"],
+      "highlightNodes": [
+        "browser_client",
+        "network_fabric",
+        "edge_gateway",
+        "backend_service"
+      ],
+      "highlightEdges": [
+        "browser_client--network_fabric",
+        "network_fabric--edge_gateway",
+        "edge_gateway--backend_service"
+      ],
       "terminal": "$ curl -v https://api.example.com/health\n* Connected to api.example.com (203.0.113.20) port 443\n* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n> GET /health HTTP/1.1\n< HTTP/1.1 200 OK",
-      "nextCheck": "전달망 (L2·L3·L4·L7) 노드를 더블클릭해 로컬 LAN과 원격 망을 모두 담은 홉 토폴로지(C2-01)를 연다."
+      "nextCheck": "로컬 LAN과 원격 망을 모두 아우르는 보편적 네트워크 홉 경로 토폴로지에서 실제 장비 경계를 따라가 보세요."
     },
     {
       "id": "net-c1-01-drop",
       "label": "경계 차단 (타임아웃)",
-      "summary": "목적지 경계 방화벽이 443 포트를 DROP해 SYN 재전송 후 연결이 시간 초과된다.",
+      "summary": "목적지 경계 방화벽이 443 포트를 DROP해 SYN 재전송 후 연결이 시간 초과됩니다.",
       "statusStrip": "상태: 차단 · 443 SYN 무응답 · Connection timed out",
-      "highlightNodes": ["browser_client", "network_fabric"],
-      "highlightEdges": ["browser_client--network_fabric"],
-      "faultNodes": ["edge_gateway"],
-      "faultBadges": { "edge_gateway": "443 차단" },
+      "highlightNodes": [
+        "browser_client",
+        "network_fabric"
+      ],
+      "highlightEdges": [
+        "browser_client--network_fabric"
+      ],
+      "faultNodes": [
+        "edge_gateway"
+      ],
+      "faultBadges": {
+        "edge_gateway": "443 차단"
+      },
       "terminal": "$ curl -v --max-time 5 https://api.example.com/health\n*   Trying 203.0.113.20:443...\n* Connection timed out after 5001 milliseconds\ncurl: (28) Failed to connect to api.example.com port 443",
       "diff": [
-        { "field": "TCP 연결", "before": "SYN-ACK 수신 (ESTABLISHED)", "after": "SYN 재전송 후 DROP", "changed": true },
-        { "field": "HTTP 결과", "before": "HTTP/1.1 200 OK", "after": "curl: (28) timeout", "changed": true }
+        {
+          "field": "TCP 연결",
+          "before": "SYN-ACK 수신 (ESTABLISHED)",
+          "after": "SYN 재전송 후 DROP",
+          "changed": true
+        },
+        {
+          "field": "HTTP 결과",
+          "before": "HTTP/1.1 200 OK",
+          "after": "curl: (28) timeout",
+          "changed": true
+        }
       ],
-      "nextCheck": "C2-01 지도에서 방화벽·DNS·MTU 블랙홀 중 실제 차단 홉을 좁힌다."
+      "nextCheck": "보편적 네트워크 홉 경로 토폴로지에서 방화벽, DNS, MTU 블랙홀 중 실제 차단 홉을 좁혀 보세요."
     }
   ],
   "quiz": {
@@ -64,10 +129,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답이다. 같은 서브넷 안에서는 ARP로 대상 MAC 주소를 알아낸 뒤 L2 스위치의 MAC 학습 테이블만으로 직접 통신이 끝난다.",
-      "인터넷 BGP 백본과 VPC IGW는 서로 다른 외부 네트워크로 나갈 때만 개입한다.",
-      "IP로 직접 접근하는 같은 LAN 통신에서는 외부 재귀 DNS나 공인 IP SNAT 변환이 필요하지 않다.",
-      "L7 리버스 프록시는 원격 서비스 경계에 놓이는 장비이며, 로컬 NAS 직접 통신의 필수 경로가 아니다."
+      "같은 서브넷 안에서는 ARP로 대상 MAC 주소를 알아낸 뒤 L2 스위치의 MAC 학습 테이블만으로 직접 통신이 끝납니다.",
+      "인터넷 BGP 백본과 VPC IGW는 서로 다른 외부 네트워크로 나갈 때만 개입합니다.",
+      "IP로 직접 접근하는 같은 LAN 통신에서는 외부 재귀 DNS나 공인 IP SNAT 변환이 필요하지 않습니다.",
+      "L7 리버스 프록시는 원격 서비스 경계에 놓이는 장비이며, 로컬 NAS 직접 통신의 필수 경로가 아닙니다."
     ]
   }
 }

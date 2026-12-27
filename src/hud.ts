@@ -203,9 +203,9 @@ export class Hud {
 
     this.legendPopover.replaceChildren(
       html("p", { class: "popover-title" }, "지도 기호 범례"),
-      html("div", { class: "legend-row" }, html("span", { class: "legend-chip drill" }, "+"), html("span", {}, "하위 추상화 계층 진입")),
-      html("div", { class: "legend-row" }, html("span", { class: "legend-chip portal" }, "↗"), html("span", {}, "다른 브랜치 · 타 도메인 참고")),
-      html("div", { class: "legend-row" }, html("span", { class: "legend-chip step" }, "1"), html("span", {}, "활성 사례의 순차 흐름 순서")),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip drill" }, "+"), html("span", {}, "세부 구조로 이동")),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip portal" }, "↗"), html("span", {}, "관련 주제로 이동")),
+      html("div", { class: "legend-row" }, html("span", { class: "legend-chip step" }, "1"), html("span", {}, "사례의 처리 순서")),
       ...(items.length ? [html("p", { class: "legend-sub" }, "연결선 종류"), ...items] : []),
     );
   }

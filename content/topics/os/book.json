@@ -3,15 +3,15 @@
     "id": "ch1-boundary",
     "part": "1장",
     "title": "권한 경계와 Linux 커널 5대 서브시스템",
-    "question": "사용자 프로그램이 하드웨어 자원을 안전하게 나누어 쓰는 보호 경계는 어디에서 성립하며, 커널 내부는 어떤 축으로 나뉘는가?",
+    "question": "사용자 프로그램이 하드웨어 자원을 안전하게 나누어 쓰는 보호 경계는 어디에서 성립하며, 커널 내부는 어떤 축으로 나뉘나요?",
     "learningObjectives": [
-      "Ring 3와 Ring 0 권한 분리 및 시스템 콜 게이트의 보호 원리를 설명할 수 있다.",
-      "Linux 커널 5대 서브시스템이 서로 어떻게 연결되어 장애가 전파되는지 지도로 파악할 수 있다.",
-      "높은 Load Average를 %us, %wa, r, b 네 지표로 분해해 CPU 병목과 I/O 정체를 구분할 수 있다."
+      "Ring 3와 Ring 0 권한 분리 및 시스템 콜 게이트의 보호 원리를 설명할 수 있습니다.",
+      "Linux 커널 5대 서브시스템이 서로 어떻게 연결되어 장애가 전파되는지 전체 흐름을 파악할 수 있습니다.",
+      "높은 Load Average를 %us, %wa, r, b 네 지표로 분해해 CPU 병목과 I/O 정체를 구분할 수 있습니다."
     ],
     "prerequisites": [
-      "CPU, RAM, 디스크 등 컴퓨터 하드웨어 기본 구성 이해",
-      "Linux 셸에서 ps, top 같은 기본 명령을 실행해 본 경험"
+      "CPU·RAM·디스크 기초",
+      "ps·top 기본 명령"
     ],
     "durationMin": 15,
     "sections": [
@@ -31,7 +31,7 @@
         "body": "시스템 콜 게이트 안쪽으로 한 단계 들어가면 Linux 커널은 서로 긴밀히 맞물린 다섯 축으로 구성되어 있습니다. CPU 실행 시간을 분배하는 프로세스·스케줄러, 공유 상태를 안전하게 지키는 병행성·동기화, 주소를 격리하고 회수하는 가상 메모리, 파일과 캐시를 디스크와 잇는 VFS·스토리지, 그리고 이벤트 I/O와 컨테이너 격리·진단을 맡는 계층입니다. 운영 장애는 대부분 한 축의 병목이 다른 축으로 연쇄 파급되며 나타납니다. 다음 절에서는 스토리지 지연이 스케줄러 지표로 드러나는 대표적인 오진 사례를 확인합니다.",
         "mapId": "C2-01",
         "focusNode": "syscall_gate",
-        "callout": "이 5대 서브시스템 지도에서 정상 기준, D-상태 Load 폭증, 페이지 캐시 vs 누수 세 사례를 전환해 보면 한 축의 병목이 다른 축으로 번지는 과정을 바로 비교할 수 있습니다."
+        "callout": "정상 기준, D-상태 Load 폭증, 페이지 캐시 vs 누수 세 사례를 나란히 비교하면 한 축의 병목이 다른 축으로 번지는 과정을 쉽게 파악할 수 있습니다."
       },
       {
         "id": "sec-os-c2-01-dstate",
@@ -49,14 +49,15 @@
     "id": "ch2-process-sched",
     "part": "2장",
     "title": "프로세스·스레드 스케줄링과 상태 머신",
-    "question": "수백 개의 프로세스와 스레드가 적은 CPU 코어를 공평하게 나누고, 상태 전이와 시스템 콜 왕복은 어떻게 이루어지는가?",
+    "question": "수백 개의 프로세스와 스레드가 적은 CPU 코어를 공평하게 나누고, 상태 전이와 시스템 콜 왕복은 어떻게 이루어지나요?",
     "learningObjectives": [
-      "Linux가 프로세스와 스레드를 task_struct와 mm_struct 공유 여부로 구분하는 원리를 설명할 수 있다.",
-      "S, D, TASK_KILLABLE, I, Z 상태의 차이와 Load Average·kill -9 반응 여부를 판별할 수 있다.",
-      "소량 read()/write() 반복 호출이 Ring 3 <-> Ring 0 왕복 비용으로 %sy를 키우는 이유를 설명할 수 있다."
+      "Linux가 프로세스와 스레드를 task_struct와 mm_struct 공유 여부로 구분하는 원리를 설명할 수 있습니다.",
+      "S, D, TASK_KILLABLE, I, Z 상태의 차이와 Load Average·kill -9 반응 여부를 판별할 수 있습니다.",
+      "소량 read()/write() 반복 호출이 Ring 3 <-> Ring 0 왕복 비용으로 %sy를 키우는 이유를 설명할 수 있습니다."
     ],
     "prerequisites": [
-      "1장의 Ring 3 / Ring 0 권한 경계와 Load Average 기본 지표(r, b, %us, %wa)"
+      "1장 권한 경계",
+      "Load Average 지표(r·b·%us·%wa)"
     ],
     "durationMin": 20,
     "sections": [
@@ -102,14 +103,15 @@
     "id": "ch3-sync-futex",
     "part": "3장",
     "title": "병행성, 락과 Futex 동기화",
-    "question": "멀티스레드가 공유 데이터를 안전하게 지키면서도 시스템 콜 오버헤드를 줄이는 원리와 교착 상태(Hang)의 발생 경로는 무엇인가?",
+    "question": "멀티스레드가 공유 데이터를 안전하게 지키면서도 시스템 콜 오버헤드를 줄이는 원리와 교착 상태(Hang)의 발생 경로는 무엇인가요?",
     "learningObjectives": [
-      "Spinlock과 Futex의 선택 기준을 임계 구역 길이와 CPU 코어 수 관점에서 설명할 수 있다.",
-      "Futex의 비경합 빠른 경로(사용자 공간 CAS)와 경합 느린 경로(FUTEX_WAIT/WAKE)를 구분할 수 있다.",
-      "CPU가 0%에 가까운 Hang 상황에서 wchan, gdb, ThreadSanitizer, perf trace -e futex로 교착 원인을 추적할 수 있다."
+      "임계 구역 길이와 CPU 코어 수에 따른 Spinlock과 Futex의 선택 기준을 설명할 수 있습니다.",
+      "Futex의 비경합 빠른 경로(사용자 공간 CAS)와 경합 느린 경로(FUTEX_WAIT/WAKE)를 구분할 수 있습니다.",
+      "CPU가 0%에 가까운 Hang 상황에서 wchan, gdb, ThreadSanitizer, perf trace -e futex로 교착 원인을 추적할 수 있습니다."
     ],
     "prerequisites": [
-      "2장의 스레드 mm_struct 공유와 S/R 상태 전이 개념"
+      "2장 mm_struct 공유",
+      "S/R 상태 전이"
     ],
     "durationMin": 20,
     "sections": [
@@ -155,14 +157,15 @@
     "id": "ch4-virtual-memory",
     "part": "4장",
     "title": "가상 메모리, 4단계 페이지 테이블과 OOM 회수",
-    "question": "프로세스마다 독립된 주소 공간은 어떻게 물리 RAM으로 변환되며, 메모리가 고갈될 때 커널은 어떤 순서로 대응하는가?",
+    "question": "프로세스마다 독립된 주소 공간은 어떻게 물리 RAM으로 변환되며, 메모리가 고갈될 때 커널은 어떤 순서로 대응하나요?",
     "learningObjectives": [
-      "가상 주소 공간 세그먼트와 CR3 -> PGD -> PUD -> PMD -> PTE 4단계 변환 및 TLB 역할을 설명할 수 있다.",
-      "Minor/Major 페이지 폴트와 Copy-on-Write(CoW)가 RSS와 응답 지연에 미치는 차이를 구분할 수 있다.",
-      "free와 available의 차이를 이해하고, kswapd -> Direct Reclaim -> 스왑 스래싱 -> OOM Killer(137) 전이를 진단할 수 있다."
+      "가상 주소 공간 세그먼트와 CR3 -> PGD -> PUD -> PMD -> PTE 4단계 변환 및 TLB 역할을 설명할 수 있습니다.",
+      "Minor/Major 페이지 폴트와 Copy-on-Write(CoW)가 RSS와 응답 지연에 미치는 차이를 구분할 수 있습니다.",
+      "free와 available의 차이를 이해하고, kswapd -> Direct Reclaim -> 스왑 스래싱 -> OOM Killer(137) 전이를 진단할 수 있습니다."
     ],
     "prerequisites": [
-      "1장의 MMU 보호 경계와 2장의 fork/clone 프로세스 생성 개념"
+      "1장 MMU 보호 경계",
+      "2장 fork/clone 생성"
     ],
     "durationMin": 30,
     "sections": [
@@ -224,14 +227,15 @@
     "id": "ch5-vfs-storage",
     "part": "5장",
     "title": "VFS, 페이지 캐시와 NVMe 블록 I/O 계층",
-    "question": "파일 읽기·쓰기 요청은 VFS와 페이지 캐시를 거쳐 어떻게 NVMe 다중 큐와 디스크 저널에 안전하게 안착하는가?",
+    "question": "파일 읽기·쓰기 요청은 VFS와 페이지 캐시를 거쳐 어떻게 NVMe 다중 큐와 디스크 저널에 안전하게 안착하나요?",
     "learningObjectives": [
-      "FD 테이블 -> struct file -> dentry -> inode -> XArray 페이지 캐시 연결 사슬을 설명할 수 있다.",
-      "rm으로 삭제한 파일이 열려 있을 때 df와 du가 불일치하는 원인을 참조 카운트로 설명하고 lsof +L1으로 찾을 수 있다.",
-      "일반 버퍼드 write()와 fsync() 저널 커밋의 차이 및 blk-mq · NVMe SQ/CQ 병목 지표를 해석할 수 있다."
+      "FD 테이블 -> struct file -> dentry -> inode -> XArray 페이지 캐시 연결 사슬을 설명할 수 있습니다.",
+      "rm으로 삭제한 파일이 열려 있을 때 df와 du가 불일치하는 원인을 참조 카운트로 설명하고 lsof +L1으로 찾을 수 있습니다.",
+      "일반 버퍼드 write()와 fsync() 저널 커밋의 차이 및 blk-mq · NVMe SQ/CQ 병목 지표를 해석할 수 있습니다."
     ],
     "prerequisites": [
-      "4장의 RAM 페이지 캐시 개념과 2장의 D-상태(io_schedule, jbd2_log_wait_commit)"
+      "4장 페이지 캐시",
+      "2장 D-상태(io_schedule)"
     ],
     "durationMin": 20,
     "sections": [
@@ -277,14 +281,15 @@
     "id": "ch6-io-isolation-diag",
     "part": "6장",
     "title": "I/O 다중화 epoll, 컨테이너 격리와 실전 장애 진단",
-    "question": "현대 리눅스 서버는 수만 개의 동시 연결과 컨테이너 자원 격리를 어떻게 처리하며, 복합 장애는 어떤 순서로 추적하는가?",
+    "question": "현대 리눅스 서버는 수만 개의 동시 연결과 컨테이너 자원 격리를 어떻게 처리하며, 복합 장애는 어떤 순서로 추적하나요?",
     "learningObjectives": [
-      "epoll의 RB 트리 등록 O(log N) 및 epoll_wait() 수거 O(k) 동작과 DMA 링·NET_RX softirq 분산을 설명할 수 있다.",
-      "Linux 컨테이너가 공유 호스트 커널 위의 Namespace, cgroup v2, OverlayFS, seccomp 조합임을 설명할 수 있다.",
-      "Load, D-상태, 메모리 누수, CPU 유휴 Hang 네 가지 장애를 4단계 표준 트리아지 순서로 진단할 수 있다."
+      "epoll의 RB 트리 등록 O(log N) 및 epoll_wait() 수거 O(k) 동작과 DMA 링·NET_RX softirq 분산을 설명할 수 있습니다.",
+      "Linux 컨테이너가 공유 호스트 커널 위의 Namespace, cgroup v2, OverlayFS, seccomp 조합임을 설명할 수 있습니다.",
+      "Load, D-상태, 메모리 누수, CPU 유휴 Hang 네 가지 장애를 4단계 표준 트리아지 순서로 진단할 수 있습니다."
     ],
     "prerequisites": [
-      "1장~5장의 프로세스, Futex, 가상 메모리, VFS·블록 I/O 핵심 개념"
+      "1~5장 핵심 커널 개념",
+      "ps·top·iostat 기본 명령"
     ],
     "durationMin": 25,
     "sections": [

@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "Pod이 실행되기까지",
   "order": 12,
-  "summary": "운영자가 배포를 요청하면 API 서버가 상태를 저장하고, 스케줄러가 노드를 정하고, kubelet이 그 Pod을 발견하여 컨테이너 런타임에 실행을 맡긴다.",
+  "summary": "운영자가 배포를 요청하면 API 서버가 상태를 저장하고, 스케줄러가 노드를 정하고, kubelet이 그 Pod을 발견하여 컨테이너 런타임에 실행을 맡깁니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -19,37 +19,37 @@
         "from": "apiserver",
         "to": "etcd",
         "label": "Pod 선언 저장",
-        "explanation": "운영자나 상위 컨트롤러가 제출한 Pod 선언이 인증·인가·어드미션을 통과하면 API 서버가 spec.nodeName이 비어 있는 Pending 상태로 etcd에 영속화한다."
+        "explanation": "운영자나 상위 컨트롤러가 제출한 Pod 선언이 인증·인가·어드미션을 통과하면 API 서버가 spec.nodeName이 비어 있는 Pending 상태로 etcd에 영속화합니다."
       },
       {
         "from": "apiserver",
         "to": "scheduler",
         "label": "대기 Pod 알림 (Watch)",
-        "explanation": "API 서버의 Watch 스트림이 아직 노드가 정해지지 않은 새 Pod 생성 이벤트를 구독 중인 스케줄러에 즉시 전달한다."
+        "explanation": "API 서버의 Watch 스트림이 아직 노드가 정해지지 않은 새 Pod 생성 이벤트를 구독 중인 스케줄러에 즉시 전달합니다."
       },
       {
         "from": "scheduler",
         "to": "apiserver",
         "label": "노드 바인딩 기록",
-        "explanation": "스케줄러가 필터링과 점수 계산으로 최적의 워커 노드를 고른 뒤 Binding 요청을 보내 API 서버가 Pod의 spec.nodeName을 확정한다."
+        "explanation": "스케줄러가 필터링과 점수 계산으로 최적의 워커 노드를 고른 뒤 Binding 요청을 보내 API 서버가 Pod의 spec.nodeName을 확정합니다."
       },
       {
         "from": "apiserver",
         "to": "kubelet",
         "label": "배정 Pod 알림 (Watch)",
-        "explanation": "Pod에 자기 노드 이름이 기록되면 API 서버의 Watch 스트림이 해당 워커 노드의 kubelet에 배정 이벤트를 전달한다."
+        "explanation": "Pod에 자기 노드 이름이 기록되면 API 서버의 Watch 스트림이 해당 워커 노드의 kubelet에 배정 이벤트를 전달합니다."
       },
       {
         "from": "kubelet",
         "to": "cri",
         "label": "샌드박스·컨테이너 실행 요청",
-        "explanation": "kubelet이 볼륨 마운트를 준비한 뒤 CRI gRPC로 컨테이너 런타임에 이미지 Pull, Pod 샌드박스·CNI 네트워크 구성, 컨테이너 프로세스 시작을 요청한다."
+        "explanation": "kubelet이 볼륨 마운트를 준비한 뒤 CRI gRPC로 컨테이너 런타임에 이미지 Pull, Pod 샌드박스·CNI 네트워크 구성, 컨테이너 프로세스 시작을 요청합니다."
       },
       {
         "from": "kubelet",
         "to": "apiserver",
         "label": "실행 상태 보고",
-        "explanation": "컨테이너가 기동하고 Probe를 통과하면 kubelet이 Pod의 Running·Ready 상태를 API 서버에 보고하고, API 서버가 이를 etcd에 반영한다."
+        "explanation": "컨테이너가 기동하고 Probe를 통과하면 kubelet이 Pod의 Running·Ready 상태를 API 서버에 보고하고, API 서버가 이를 etcd에 반영합니다."
       }
     ]
   },
@@ -58,7 +58,7 @@
     {
       "id": "dyn01-normal",
       "label": "정상 기동",
-      "summary": "API 서버가 Pod을 etcd에 저장하면 스케줄러가 노드를 기록하고, 해당 노드의 kubelet이 런타임에 실행을 요청해 Running 상태를 보고한다.",
+      "summary": "API 서버가 Pod을 etcd에 저장하면 스케줄러가 노드를 기록하고, 해당 노드의 kubelet이 런타임에 실행을 요청해 Running 상태를 보고합니다.",
       "statusStrip": "상태: 정상 · Pod 생성 -> 스케줄 -> Running",
       "highlightNodes": [
         "apiserver",
@@ -68,12 +68,12 @@
         "cri"
       ],
       "terminal": "$ kubectl get events --field-selector involvedObject.name=api-1\nLAST SEEN   TYPE     REASON      OBJECT      MESSAGE\n12s         Normal   Scheduled   pod/api-1   Successfully assigned default/api-1 to worker-1\n10s         Normal   Pulled      pod/api-1   Container image \"api:1.4\" already present\n9s          Normal   Started     pod/api-1   Started container api",
-      "nextCheck": "컨테이너가 시작된 뒤 Readiness 통과 과정은 DYN-04에서 이어서 확인한다."
+      "nextCheck": "컨테이너가 시작된 뒤 Startup·Readiness·Liveness 헬스 검사를 통과하는 과정을 이어서 확인합니다."
     },
     {
       "id": "dyn01-cri-fail",
       "label": "런타임 실행 실패",
-      "summary": "스케줄러가 노드를 배정해도 컨테이너 런타임이 이미지를 못 받거나 시작에 실패하면 kubelet이 Waiting 상태를 API 서버에 보고한다.",
+      "summary": "스케줄러가 노드를 배정해도 컨테이너 런타임이 이미지를 못 받거나 시작에 실패하면 kubelet이 Waiting 상태를 API 서버에 보고합니다.",
       "statusStrip": "상태: 장애 · ErrImagePull · 컨테이너 기동 중단",
       "highlightNodes": [
         "apiserver",
@@ -102,11 +102,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "kubectl describe pod api-1의 Events에서 이미지 이름·레지스트리 인증 오류를 확인한다."
+      "nextCheck": "kubectl describe pod api-1의 Events에서 이미지 이름·레지스트리 인증 오류를 확인합니다."
     }
   ],
-  "analogy": "점장이 주문서를 본사 게시판에 올리면, 배차 담당이 담당 지점을 적어 넣고, 그 지점 반장이 게시판을 보고 설비 팀을 가동해 완료 보고를 올리는 비동기 협업 절차와 같다.",
-  "detail": "Kubernetes의 모든 핵심 컴포넌트는 서로 직접 RPC를 호출하지 않고 오직 API 서버의 상태를 감시(Watch)하며 자기 역할만 수행한다. 덕분에 스케줄러가 잠시 재시작되거나 kubelet 연결이 순단되어도 API 서버와 etcd에 기록된 선언을 기준으로 다음 단계가 자연스럽게 이어진다.",
+  "analogy": "점장이 주문서를 본사 게시판에 올리면, 배차 담당이 담당 지점을 적어 넣고, 그 지점 반장이 게시판을 보고 설비 팀을 가동해 완료 보고를 올리는 비동기 협업 절차와 같습니다.",
+  "detail": "Kubernetes의 모든 핵심 컴포넌트는 서로 직접 RPC를 호출하지 않고 오직 API 서버의 상태를 감시(Watch)하며 자기 역할만 수행합니다. 덕분에 스케줄러가 잠시 재시작되거나 kubelet 연결이 순단되어도 API 서버와 etcd에 기록된 선언을 기준으로 다음 단계가 자연스럽게 이어집니다.",
   "relatedViews": [
     {
       "mapId": "ST-01",
@@ -130,7 +130,7 @@
     }
   ],
   "quiz": {
-    "question": "DYN-01(Pod이 실행되기까지) 흐름에서 스케줄러가 워커 노드를 선정해 API 서버에 Binding을 기록한 직후, 실제 컨테이너 실행이 시작되기 위해 이어지는 단계는 무엇인가?",
+    "question": "Pod이 실행되는 흐름에서 스케줄러가 워커 노드를 선정해 API 서버에 Binding을 기록한 직후, 실제 컨테이너 실행이 시작되기 위해 이어지는 단계는 무엇인가요?",
     "choices": [
       "etcd가 선택된 워커 노드의 컨테이너 런타임(CRI)을 직접 호출해 이미지 Pull을 시작한다.",
       "스케줄러가 해당 워커 노드의 kubelet에 gRPC로 샌드박스 생성 명령을 직접 전달한다.",
@@ -139,10 +139,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답이다. etcd는 상태 저장소일 뿐 컨테이너 런타임을 직접 호출하거나 실행 명령을 내리지 않는다.",
-      "오답이다. 스케줄러는 API 서버에 Binding을 기록할 뿐 워커 노드의 kubelet을 직접 호출하지 않는다.",
-      "정답이다. Pod의 spec.nodeName이 기록되면 API 서버 Watch 스트림이 해당 노드의 kubelet에 배정 이벤트를 전달해 실행이 이어진다.",
-      "오답이다. kubelet은 etcd에 직접 연결하지 않으며 오직 API 서버의 Watch 스트림을 통해 배정된 Pod을 전달받는다."
+      "etcd는 상태 저장소일 뿐 컨테이너 런타임을 직접 호출하거나 실행 명령을 내리지 않습니다.",
+      "스케줄러는 API 서버에 Binding을 기록할 뿐 워커 노드의 kubelet을 직접 호출하지 않습니다.",
+      "Pod의 spec.nodeName이 기록되면 API 서버 Watch 스트림이 해당 노드의 kubelet에 배정 이벤트를 전달해 실행이 이어집니다.",
+      "kubelet은 etcd에 직접 연결하지 않으며 오직 API 서버의 Watch 스트림을 통해 배정된 Pod을 전달받습니다."
     ]
   }
 }

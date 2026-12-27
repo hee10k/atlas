@@ -5,9 +5,9 @@
   "title": "Pod 샌드박스와 선언형 오브젝트 해부도",
   "order": 33,
   "question": "Pod YAML의 metadata·spec·status는 어떻게 역할을 나누며, 리눅스 노드 위에서 Pause 샌드박스·컨테이너·볼륨·cgroup은 어떤 층으로 조립되나요?",
-  "summary": "선언형 Kubernetes API 오브젝트의 3단 구조(metadata·spec·status)부터 워커 노드 위의 Pause 공유 샌드박스, Init·앱·사이드카 컨테이너, 볼륨·설정 마운트, 리눅스 커널 cgroup·보안 격리까지 Pod의 내부 해부도다.",
-  "analogy": "건축 설계서의 표지·도면·현장 감리 기록이 실제 건물로 지어졌을 때, 공유 외벽과 배선, 각 방의 작업자, 공용 창고, 전기·안전 차단기가 층층이 쌓여 있는 단면도와 같다.",
-  "detail": "Kubernetes에서 Pod을 깊이 이해하려면 두 관점을 함께 보아야 한다. 첫째는 API 서버와 etcd에 저장되는 선언형 오브젝트 구조(원하는 상태 spec과 실제 관찰 상태 status의 분리)이고, 둘째는 리눅스 커널 위에서 Pause 컨테이너가 네트워크·IPC 네임스페이스를 붙잡고 그 위에 개별 컨테이너, 볼륨 마운트, cgroup 자원 제한이 겹쳐지는 실행 해부 구조다.",
+  "summary": "선언형 Kubernetes API 오브젝트의 3단 구조(metadata·spec·status)부터 워커 노드 위의 Pause 공유 샌드박스, Init·앱·사이드카 컨테이너, 볼륨·설정 마운트, 리눅스 커널 cgroup·보안 격리까지 살펴보는 Pod의 내부 해부도입니다.",
+  "analogy": "건축 설계서의 표지·도면·현장 감리 기록이 실제 건물로 지어졌을 때, 공유 외벽과 배선, 각 방의 작업자, 공용 창고, 전기·안전 차단기가 층층이 쌓여 있는 단면도와 같습니다.",
+  "detail": "Kubernetes에서 Pod을 깊이 이해하려면 두 관점을 함께 보아야 합니다. 첫째는 API 서버와 etcd에 저장되는 선언형 오브젝트 구조(원하는 상태 spec과 실제 관찰 상태 status의 분리)이고, 둘째는 리눅스 커널 위에서 Pause 컨테이너가 네트워크·IPC 네임스페이스를 붙잡고 그 위에 개별 컨테이너, 볼륨 마운트, cgroup 자원 제한이 겹쳐지는 실행 해부 구조입니다.",
   "diagram": {
     "kind": "anatomy",
     "layout": "layers",
@@ -25,11 +25,11 @@
             "sublabel": "v1 / Pod",
             "tone": "sky",
             "span": 1,
-            "summary": "이 객체가 어느 API 그룹·버전의 어떤 리소스 종류인지 OpenAPI 스키마와 컨트롤러에 알리는 헤더다.",
-            "analogy": "공문서 맨 위에 찍혀 어느 부서 양식인지 즉시 구분하게 해 주는 문서 분류 코드와 같다.",
-            "detail": "API 서버는 apiVersion과 kind(GVK: Group-Version-Kind)를 기준으로 스키마 검증과 저장 경로(/registry/pods/...)를 결정한다.",
+            "summary": "이 객체가 어느 API 그룹·버전의 어떤 리소스 종류인지 OpenAPI 스키마와 컨트롤러에 알리는 헤더입니다.",
+            "analogy": "공문서 맨 위에 찍혀 어느 부서 양식인지 즉시 구분하게 해 주는 문서 분류 코드와 같습니다.",
+            "detail": "API 서버는 apiVersion과 kind(GVK: Group-Version-Kind)를 기준으로 스키마 검증과 저장 경로(/registry/pods/...)를 결정합니다.",
             "example": "apiVersion: v1\nkind: Pod",
-            "pitfall": "클러스터 업그레이드 후 삭제된 구 API 버전(예: batch/v1beta1 CronJob)을 그대로 적용하면 API 서버가 'no matches for kind' 오류로 거부한다."
+            "pitfall": "클러스터 업그레이드 후 삭제된 구 API 버전(예: batch/v1beta1 CronJob)을 그대로 적용하면 API 서버가 'no matches for kind' 오류로 거부합니다."
           },
           {
             "id": "anat_metadata",
@@ -38,11 +38,11 @@
             "sublabel": "name · namespace · labels · annotations · resourceVersion",
             "tone": "sky",
             "span": 2,
-            "summary": "객체의 이름, 네임스페이스, 선택자 매칭용 라벨, 부가 메모(annotations), 소유자 참조와 동시성 제어용 resourceVersion을 담는다.",
-            "analogy": "서류 표지에 적힌 고유 문서 번호, 부서명, 색인 태그, 최종 수정 판번호와 같다.",
-            "detail": "Service와 ReplicaSet, NetworkPolicy는 모두 metadata.labels의 키-값으로 대상 Pod을 찾는다. metadata.resourceVersion은 etcd의 MVCC Revision과 연결되어 동시 수정 충돌을 방지한다.",
+            "summary": "객체의 이름, 네임스페이스, 선택자 매칭용 라벨, 부가 메모(annotations), 소유자 참조와 동시성 제어용 resourceVersion을 담습니다.",
+            "analogy": "서류 표지에 적힌 고유 문서 번호, 부서명, 색인 태그, 최종 수정 판번호와 같습니다.",
+            "detail": "Service와 ReplicaSet, NetworkPolicy는 모두 metadata.labels의 키-값으로 대상 Pod을 찾습니다. metadata.resourceVersion은 etcd의 MVCC Revision과 연결되어 동시 수정 충돌을 방지합니다.",
             "example": "metadata:\n  name: api-1\n  namespace: prod\n  labels:\n    app: api\n    tier: backend",
-            "pitfall": "Service의 selector와 Pod의 metadata.labels가 한 글자라도 어긋나면 Pod은 1/1 Running이어도 EndpointSlice가 0개가 되어 트래픽이 끊긴다."
+            "pitfall": "Service의 selector와 Pod의 metadata.labels가 한 글자라도 어긋나면 Pod은 1/1 Running이어도 EndpointSlice가 0개가 되어 트래픽이 끊깁니다."
           },
           {
             "id": "anat_spec",
@@ -51,11 +51,11 @@
             "sublabel": "containers · volumes · nodeName · serviceAccountName",
             "tone": "sky",
             "span": 2,
-            "summary": "운영자나 상위 컨트롤러가 '클러스터가 달성해야 할 목표 상태'를 선언하는 핵심 본문이다.",
-            "analogy": "설계사가 시공팀에 전달하는 완성 도면과 자재 명세서와 같다.",
-            "detail": "컨테이너 이미지, 명령, 환경 변수, 프로브, 자원 requests/limits, 볼륨, tolerations, affinity가 모두 spec에 들어간다. kubelet은 이 spec을 목표 삼아 실제 노드 상태를 맞춘다.",
+            "summary": "운영자나 상위 컨트롤러가 '클러스터가 달성해야 할 목표 상태'를 선언하는 핵심 본문입니다.",
+            "analogy": "설계사가 시공팀에 전달하는 완성 도면과 자재 명세서와 같습니다.",
+            "detail": "컨테이너 이미지, 명령, 환경 변수, 프로브, 자원 requests/limits, 볼륨, tolerations, affinity가 모두 spec에 들어갑니다. kubelet은 이 spec을 목표 삼아 실제 노드 상태를 맞춥니다.",
             "example": "spec:\n  serviceAccountName: api-sa\n  containers:\n  - name: app\n    image: api:1.5.0",
-            "pitfall": "이미 생성된 Pod의 spec은 대부분 불변이므로, 운영 중 이미지를 바꾸거나 메모리 한도를 늘리려면 단독 Pod이 아닌 Deployment의 spec.template을 수정해야 한다."
+            "pitfall": "이미 생성된 Pod의 spec은 대부분 불변이므로, 운영 중 이미지를 바꾸거나 메모리 한도를 늘리려면 단독 Pod이 아닌 Deployment의 spec.template을 수정해야 합니다."
           },
           {
             "id": "anat_status",
@@ -64,11 +64,11 @@
             "sublabel": "phase · podIP · conditions · containerStatuses",
             "tone": "sky",
             "span": 2,
-            "summary": "kubelet과 컨트롤러가 실제 현장에서 관찰한 실행 결과(Phase, Pod IP, Ready 조건, 종료 코드)를 기록하는 읽기 전용 상태 영역이다.",
-            "analogy": "현장 감독이 매일 작성해 보고하는 실제 공정률과 설비 점검 일지와 같다.",
-            "detail": "운영자가 직접 고치는 필드가 아니라 API 서버의 /status 서브 리소스로 kubelet의 Status Manager가 갱신한다. 모든 제어 루프는 spec과 status의 차이(diff)를 줄이는 방향으로 동작한다.",
+            "summary": "kubelet과 컨트롤러가 실제 현장에서 관찰한 실행 결과(Phase, Pod IP, Ready 조건, 종료 코드)를 기록하는 읽기 전용 상태 영역입니다.",
+            "analogy": "현장 감독이 매일 작성해 보고하는 실제 공정률과 설비 점검 일지와 같습니다.",
+            "detail": "운영자가 직접 고치는 필드가 아니라 API 서버의 /status 서브 리소스로 kubelet의 Status Manager가 갱신합니다. 모든 제어 루프는 spec과 status의 차이(diff)를 줄이는 방향으로 동작합니다.",
             "example": "kubectl get pod api-1 -o jsonpath='{.status.phase} {.status.podIP} {.status.containerStatuses[0].ready}'",
-            "pitfall": "YAML 파일에 status 블록을 복사해 넣어 kubectl apply해도 API 서버가 무시하므로, 복구 시 status를 수동 수정하려는 시도는 효과가 없다."
+            "pitfall": "YAML 파일에 status 블록을 복사해 넣어 kubectl apply해도 API 서버가 무시하므로, 복구 시 status를 수동 수정하려는 시도는 효과가 없습니다."
           }
         ]
       },
@@ -84,11 +84,11 @@
             "badge": "네임스페이스 고정",
             "sublabel": "registry.k8s.io/pause",
             "tone": "teal",
-            "summary": "Pod 생성 시 가장 먼저 실행되어 Network·IPC 네임스페이스를 붙잡고 대기하는 초경량 인프라 컨테이너다.",
-            "analogy": "팀원이 출근하고 교체되어도 사무실 임대 계약과 IP 주소를 유지해 주는 상주 관리인과 같다.",
-            "detail": "앱 컨테이너가 크래시해 재시작되는 순간에도 Pause 컨테이너가 살아 있으므로 Pod IP와 네트워크 인터페이스가 초기화되지 않고 그대로 보존된다.",
+            "summary": "Pod 생성 시 가장 먼저 실행되어 Network·IPC 네임스페이스를 붙잡고 대기하는 초경량 인프라 컨테이너입니다.",
+            "analogy": "팀원이 출근하고 교체되어도 사무실 임대 계약과 IP 주소를 유지해 주는 상주 관리인과 같습니다.",
+            "detail": "앱 컨테이너가 크래시해 재시작되는 순간에도 Pause 컨테이너가 살아 있으므로 Pod IP와 네트워크 인터페이스가 초기화되지 않고 그대로 보존됩니다.",
             "example": "crictl ps -a --name=pause",
-            "pitfall": "폐쇄망 클러스터에서 containerd의 sandbox_image가 가리키는 pause 이미지를 사내 레지스트리로 변경하지 않으면 모든 Pod이 샌드박스 생성에서 실패한다."
+            "pitfall": "폐쇄망 클러스터에서 containerd의 sandbox_image가 가리키는 pause 이미지를 사내 레지스트리로 변경하지 않으면 모든 Pod이 샌드박스 생성에서 실패합니다."
           },
           {
             "id": "anat_netns",
@@ -96,11 +96,11 @@
             "badge": "단일 Pod IP · localhost",
             "sublabel": "eth0 (CNI 할당) + lo (127.0.0.1)",
             "tone": "teal",
-            "summary": "CNI가 eth0과 고유 Pod IP를 부여하며 Pod 안의 모든 컨테이너가 동일한 IP와 포트 공간, 127.0.0.1을 공유한다.",
-            "analogy": "같은 사무실 팀원들이 동일한 직통 전화번호와 내선 회선을 함께 쓰는 구조와 같다.",
-            "detail": "앱 컨테이너와 Envoy·로그 프록시 사이드카가 별도 네트워크 홉 없이 localhost 포트로 초저지연 통신할 수 있는 원리다.",
+            "summary": "CNI가 eth0과 고유 Pod IP를 부여하며 Pod 안의 모든 컨테이너가 동일한 IP와 포트 공간, 127.0.0.1을 공유합니다.",
+            "analogy": "같은 사무실 팀원들이 동일한 직통 전화번호와 내선 회선을 함께 쓰는 구조와 같습니다.",
+            "detail": "앱 컨테이너와 Envoy·로그 프록시 사이드카가 별도 네트워크 홉 없이 localhost 포트로 초저지연 통신할 수 있는 원리입니다.",
             "example": "kubectl exec api-1 -c app -- ss -tlnp",
-            "pitfall": "같은 Pod의 두 컨테이너가 모두 8080 포트를 열려고 하면 포트 충돌로 두 번째 컨테이너가 CrashLoopBackOff에 빠진다."
+            "pitfall": "같은 Pod의 두 컨테이너가 모두 8080 포트를 열려고 하면 포트 충돌로 두 번째 컨테이너가 CrashLoopBackOff에 빠집니다."
           },
           {
             "id": "anat_ipc_uts",
@@ -108,11 +108,11 @@
             "badge": "공유 메모리 · 호스트명",
             "sublabel": "POSIX shm · hostname = Pod name",
             "tone": "teal",
-            "summary": "Pod 안 컨테이너들이 동일한 호스트명(Pod 이름)과 System V IPC·공유 메모리(/dev/shm)를 함께 쓰도록 묶어 주는 경계다.",
-            "analogy": "같은 팀원들이 같은 간판 이름 아래 공용 화이트보드 메모리를 바로 주고받는 환경과 같다.",
-            "detail": "기본적으로 PID 네임스페이스는 컨테이너마다 분리되어 있지만, 필요 시 spec.shareProcessNamespace: true를 켜면 컨테이너 간 프로세스 시그널 전달과 디버깅도 공유할 수 있다.",
+            "summary": "Pod 안 컨테이너들이 동일한 호스트명(Pod 이름)과 System V IPC·공유 메모리(/dev/shm)를 함께 쓰도록 묶어 주는 경계입니다.",
+            "analogy": "같은 팀원들이 같은 간판 이름 아래 공용 화이트보드 메모리를 바로 주고받는 환경과 같습니다.",
+            "detail": "기본적으로 PID 네임스페이스는 컨테이너마다 분리되어 있지만, 필요 시 spec.shareProcessNamespace: true를 켜면 컨테이너 간 프로세스 시그널 전달과 디버깅도 공유할 수 있습니다.",
             "example": "kubectl exec api-1 -- hostname",
-            "pitfall": "크롬 헤드리스나 머신러닝 작업처럼 /dev/shm을 많이 쓰는 앱은 기본 64MiB 제한에 걸려 크래시할 수 있으므로 emptyDir(medium: Memory)로 /dev/shm을 확장해야 한다."
+            "pitfall": "크롬 헤드리스나 머신러닝 작업처럼 /dev/shm을 많이 쓰는 앱은 기본 64MiB 제한에 걸려 크래시할 수 있으므로 emptyDir(medium: Memory)로 /dev/shm을 확장해야 합니다."
           }
         ]
       },
@@ -128,11 +128,11 @@
             "badge": "순차 선행 실행",
             "sublabel": "spec.initContainers[]",
             "tone": "amber",
-            "summary": "앱 컨테이너가 시작되기 전에 선언된 순서대로 하나씩 실행되어 모두 exit 0으로 완료되어야 다음 단계를 여는 초기화 컨테이너다.",
-            "analogy": "매장 영업 시작 전 식재료 준비와 설비 점검을 마치고 퇴근하는 오픈 준비팀과 같다.",
-            "detail": "앱 이미지에 DB 마이그레이션 도구나 curl·권한 설정 스크립트를 섞어 넣지 않고 깔끔하게 분리할 수 있으며, 완료 후에는 자원을 반납한다.",
+            "summary": "앱 컨테이너가 시작되기 전에 선언된 순서대로 하나씩 실행되어 모두 exit 0으로 완료되어야 다음 단계를 여는 초기화 컨테이너입니다.",
+            "analogy": "매장 영업 시작 전 식재료 준비와 설비 점검을 마치고 퇴근하는 오픈 준비팀과 같습니다.",
+            "detail": "앱 이미지에 DB 마이그레이션 도구나 curl·권한 설정 스크립트를 섞어 넣지 않고 깔끔하게 분리할 수 있으며, 완료 후에는 자원을 반납합니다.",
             "example": "kubectl logs api-1 -c init-config",
-            "pitfall": "Init 컨테이너가 무한 대기하거나 오류가 나면 앱 컨테이너는 시작조차 못 하고 Init:0/1 또는 Init:CrashLoopBackOff에 계속 묶여 있는다."
+            "pitfall": "Init 컨테이너가 무한 대기하거나 오류가 나면 앱 컨테이너는 시작조차 못 하고 Init:0/1 또는 Init:CrashLoopBackOff에 계속 묶여 있습니다."
           },
           {
             "id": "anat_app",
@@ -140,11 +140,11 @@
             "badge": "핵심 워크로드",
             "sublabel": "spec.containers[] · 프로브 대상",
             "tone": "amber",
-            "summary": "실제 서비스 요청을 처리하거나 배치 연산을 수행하는 주 컨테이너로, 고유한 OverlayFS 루트 파일 시스템과 Probe를 가진다.",
-            "analogy": "모든 준비가 끝난 무대 위에서 관객의 요청을 직접 응대하는 주연과 같다.",
-            "detail": "Startup·Readiness·Liveness Probe로 상태를 보고하며, 종료 시 preStop 훅과 SIGTERM을 받아 진행 중인 연결을 정리한 뒤 종료해야 무중단 배포가 완성된다.",
+            "summary": "실제 서비스 요청을 처리하거나 배치 연산을 수행하는 주 컨테이너로, 고유한 OverlayFS 루트 파일 시스템과 Probe를 가집니다.",
+            "analogy": "모든 준비가 끝난 무대 위에서 관객의 요청을 직접 응대하는 주연과 같습니다.",
+            "detail": "Startup·Readiness·Liveness Probe로 상태를 보고하며, 종료 시 preStop 훅과 SIGTERM을 받아 진행 중인 연결을 정리한 뒤 종료해야 무중단 배포가 완성됩니다.",
             "example": "kubectl exec -it api-1 -c app -- sh",
-            "pitfall": "Readiness Probe가 없는 앱 컨테이너는 프로세스가 뜨자마자 아직 초기화가 안 끝난 상태로 Service 트래픽을 받아 배포 직후 502 오류가 튄다."
+            "pitfall": "Readiness Probe가 없는 앱 컨테이너는 프로세스가 뜨자마자 아직 초기화가 안 끝난 상태로 Service 트래픽을 받아 배포 직후 502 오류가 튑니다."
           },
           {
             "id": "anat_sidecar",
@@ -152,11 +152,11 @@
             "badge": "프록시 · 로그 · mTLS",
             "sublabel": "initContainers + restartPolicy: Always",
             "tone": "amber",
-            "summary": "앱 컨테이너와 네트워크·볼륨을 공유하며 서비스 메시 프록시, 로그 수집, 비밀키 자동 갱신 같은 횡단 관심사를 전담한다.",
-            "analogy": "주연 옆에서 통역과 보안, 기록을 대신 처리해 주는 전담 스태프와 같다.",
-            "detail": "Kubernetes 1.29+ 네이티브 사이드카(initContainers에 restartPolicy: Always)를 쓰면 앱보다 먼저 기동해 준비되고, 앱이 종료된 뒤에 마지막으로 내려가도록 순서가 보장된다.",
+            "summary": "앱 컨테이너와 네트워크·볼륨을 공유하며 서비스 메시 프록시, 로그 수집, 비밀키 자동 갱신 같은 횡단 관심사를 전담합니다.",
+            "analogy": "주연 옆에서 통역과 보안, 기록을 대신 처리해 주는 전담 스태프와 같습니다.",
+            "detail": "Kubernetes 1.29+ 네이티브 사이드카(initContainers에 restartPolicy: Always)를 쓰면 앱보다 먼저 기동해 준비되고, 앱이 종료된 뒤에 마지막으로 내려가도록 순서가 보장됩니다.",
             "example": "kubectl get pod api-1 -o jsonpath='{.spec.initContainers[*].restartPolicy}'",
-            "pitfall": "사이드카에 별도의 CPU·메모리 requests/limits를 잡지 않으면 Pod의 총 자원 계산이 어긋나거나, 사이드카가 OOM으로 죽어 앱 트래픽이 전부 막힐 수 있다."
+            "pitfall": "사이드카에 별도의 CPU·메모리 requests/limits를 잡지 않으면 Pod의 총 자원 계산이 어긋나거나, 사이드카가 OOM으로 죽어 앱 트래픽이 전부 막힐 수 있습니다."
           }
         ]
       },
@@ -172,11 +172,11 @@
             "badge": "공유 · 영구 저장소",
             "sublabel": "spec.volumes[] -> volumeMounts[]",
             "tone": "violet",
-            "summary": "Pod 내부 컨테이너 간 파일을 공유하는 임시 공간(emptyDir)과 Pod 삭제 뒤에도 데이터를 보존하는 영구 디스크(PVC) 마운트다.",
-            "analogy": "팀 공용 작업 바구니(emptyDir)와 외부 금고에 연결된 전용 창고 통로(PVC)와 같다.",
-            "detail": "kubelet의 볼륨 관리자가 컨테이너 시작 전에 모든 볼륨을 노드 경로에 마운트하고 각 컨테이너의 mountPath에 바인드 마운트로 연결한다.",
+            "summary": "Pod 내부 컨테이너 간 파일을 공유하는 임시 공간(emptyDir)과 Pod 삭제 뒤에도 데이터를 보존하는 영구 디스크(PVC) 마운트입니다.",
+            "analogy": "팀 공용 작업 바구니(emptyDir)와 외부 금고에 연결된 전용 창고 통로(PVC)와 같습니다.",
+            "detail": "kubelet의 볼륨 관리자가 컨테이너 시작 전에 모든 볼륨을 노드 경로에 마운트하고 각 컨테이너의 mountPath에 바인드 마운트로 연결합니다.",
             "example": "kubectl describe pod api-1 | grep -A12 'Volumes:'",
-            "pitfall": "emptyDir은 Pod이 삭제되거나 다른 노드로 옮겨지면 데이터가 모두 사라지므로 영구 데이터에는 반드시 PVC를 써야 한다."
+            "pitfall": "emptyDir은 Pod이 삭제되거나 다른 노드로 옮겨지면 데이터가 모두 사라지므로 영구 데이터에는 반드시 PVC를 써야 합니다."
           },
           {
             "id": "anat_cm_secret",
@@ -184,11 +184,11 @@
             "badge": "tmpfs · env 주입",
             "sublabel": "환경 변수 또는 파일 투영",
             "tone": "violet",
-            "summary": "이미지 재빌드 없이 설정과 자격 증명을 환경 변수나 읽기 전용 파일(Secret은 메모리 기반 tmpfs)로 주입한다.",
-            "analogy": "기계 본체는 그대로 두고 작업 지침서(ConfigMap)와 암호 카드(Secret)만 현장에 꽂아 넣는 방식과 같다.",
-            "detail": "볼륨 마운트 시 kubelet이 심볼릭 링크를 원자적으로 교체해 주기적으로 자동 갱신하지만, 환경 변수나 subPath 마운트는 Pod 재시작 전까지 바뀌지 않는다.",
+            "summary": "이미지 재빌드 없이 설정과 자격 증명을 환경 변수나 읽기 전용 파일(Secret은 메모리 기반 tmpfs)로 주입합니다.",
+            "analogy": "기계 본체는 그대로 두고 작업 지침서(ConfigMap)와 암호 카드(Secret)만 현장에 꽂아 넣는 방식과 같습니다.",
+            "detail": "볼륨 마운트 시 kubelet이 심볼릭 링크를 원자적으로 교체해 주기적으로 자동 갱신하지만, 환경 변수나 subPath 마운트는 Pod 재시작 전까지 바뀌지 않습니다.",
             "example": "kubectl exec api-1 -- df -h /var/run/secrets",
-            "pitfall": "Secret을 볼륨 마운트할 때 defaultMode를 0644로 넓게 두거나 로그에 환경 변수를 덤프하면 민감 정보가 유출될 수 있다."
+            "pitfall": "Secret을 볼륨 마운트할 때 defaultMode를 0644로 넓게 두거나 로그에 환경 변수를 덤프하면 민감 정보가 유출될 수 있습니다."
           },
           {
             "id": "anat_sa_token",
@@ -196,11 +196,11 @@
             "badge": "단기 JWT 자동 갱신",
             "sublabel": "/var/run/secrets/kubernetes.io/serviceaccount",
             "tone": "violet",
-            "summary": "Pod이 API 서버에 자기 신원을 증명할 때 쓰는 짧은 유효 기간(기본 1시간)의 서명된 JWT 토큰과 클러스터 CA 인증서 마운트다.",
-            "analogy": "1시간마다 자동으로 유효 기간이 갱신되는 Pod 전용 전자 출입증과 같다.",
-            "detail": "kubelet이 TokenRequest API로 해당 Pod에 바인딩된 토큰을 받아 projected 볼륨으로 마운트하고 만료 전에 자동 회전시킨다. Pod이 삭제되면 토큰도 무효화된다.",
+            "summary": "Pod이 API 서버에 자기 신원을 증명할 때 쓰는 짧은 유효 기간(기본 1시간)의 서명된 JWT 토큰과 클러스터 CA 인증서 마운트입니다.",
+            "analogy": "1시간마다 자동으로 유효 기간이 갱신되는 Pod 전용 전자 출입증과 같습니다.",
+            "detail": "kubelet이 TokenRequest API로 해당 Pod에 바인딩된 토큰을 받아 projected 볼륨으로 마운트하고 만료 전에 자동 회전시킵니다. Pod이 삭제되면 토큰도 무효화됩니다.",
             "example": "kubectl exec api-1 -- ls -la /var/run/secrets/kubernetes.io/serviceaccount/",
-            "pitfall": "API 서버를 호출하지 않는 일반 앱 Pod은 automountServiceAccountToken: false로 토큰 마운트를 꺼 두어야 컨테이너 침해 시 권한 상승 경로를 차단할 수 있다."
+            "pitfall": "API 서버를 호출하지 않는 일반 앱 Pod은 automountServiceAccountToken: false로 토큰 마운트를 꺼 두어야 컨테이너 침해 시 권한 상승 경로를 차단할 수 있습니다."
           }
         ]
       },
@@ -216,11 +216,11 @@
             "badge": "CFS Quota · 스로틀링",
             "sublabel": "cpu.weight · cpu.max",
             "tone": "rose",
-            "summary": "requests는 스케줄링 보장과 경합 시 CPU 가중치(cpu.weight)를, limits는 주기당 최대 CPU 사용 시간(cpu.max)을 커널에서 강제한다.",
-            "analogy": "requests는 최소 보장 좌석이고, limits는 고속도로 구간 속도 제한 장치와 같다.",
-            "detail": "CPU는 압축 가능한(compressible) 자원이라 limits를 초과해도 프로세스가 죽지 않고 다음 100ms 주기까지 커널에 의해 스로틀링(대기)된다.",
+            "summary": "requests는 스케줄링 보장과 경합 시 CPU 가중치(cpu.weight)를, limits는 주기당 최대 CPU 사용 시간(cpu.max)을 커널에서 강제합니다.",
+            "analogy": "requests는 최소 보장 좌석이고, limits는 고속도로 구간 속도 제한 장치와 같습니다.",
+            "detail": "CPU는 압축 가능한(compressible) 자원이라 limits를 초과해도 프로세스가 죽지 않고 다음 100ms 주기까지 커널에 의해 스로틀링(대기)됩니다.",
             "example": "kubectl get pod api-1 -o jsonpath='{.spec.containers[0].resources}'",
-            "pitfall": "멀티스레드 앱(JVM·Go)에 너무 낮은 CPU limits를 걸면 스레드들이 100ms 할당량을 순식간에 소진해 심각한 CFS 스로틀링 지연이 발생한다."
+            "pitfall": "멀티스레드 앱(JVM·Go)에 너무 낮은 CPU limits를 걸면 스레드들이 100ms 할당량을 순식간에 소진해 심각한 CFS 스로틀링 지연이 발생합니다."
           },
           {
             "id": "anat_cgroup_mem",
@@ -228,11 +228,11 @@
             "badge": "OOM Killer · Exit 137",
             "sublabel": "memory.max · QoS 클래스",
             "tone": "rose",
-            "summary": "메모리는 압축할 수 없는 자원이라 limits.memory를 초과하는 즉시 리눅스 커널 OOM Killer가 컨테이너 프로세스를 강제 종료한다.",
-            "analogy": "용량이 넘치면 속도를 줄이는 대신 즉시 전원을 차단해 건물 전체를 보호하는 과전류 차단기와 같다.",
-            "detail": "requests와 limits 설정 조합에 따라 Pod의 QoS 클래스가 Guaranteed(requests=limits), Burstable, BestEffort로 자동 결정되어 노드 메모리 부족 시 축출 우선순위가 정해진다.",
+            "summary": "메모리는 압축할 수 없는 자원이라 limits.memory를 초과하는 즉시 리눅스 커널 OOM Killer가 컨테이너 프로세스를 강제 종료합니다.",
+            "analogy": "용량이 넘치면 속도를 줄이는 대신 즉시 전원을 차단해 건물 전체를 보호하는 과전류 차단기와 같습니다.",
+            "detail": "requests와 limits 설정 조합에 따라 Pod의 QoS 클래스가 Guaranteed(requests=limits), Burstable, BestEffort로 자동 결정되어 노드 메모리 부족 시 축출 우선순위가 정해집니다.",
             "example": "kubectl get pod api-1 -o jsonpath='{.status.qosClass}'",
-            "pitfall": "중요한 핵심 서비스에 requests와 limits를 아예 적지 않으면 BestEffort 등급이 되어 노드 메모리 압박 시 가장 먼저 축출된다."
+            "pitfall": "중요한 핵심 서비스에 requests와 limits를 아예 적지 않으면 BestEffort 등급이 되어 노드 메모리 압박 시 가장 먼저 축출됩니다."
           },
           {
             "id": "anat_seccomp",
@@ -240,11 +240,11 @@
             "badge": "최소 권한 보안 경계",
             "sublabel": "runAsNonRoot · readOnlyRootFilesystem · drop ALL",
             "tone": "rose",
-            "summary": "컨테이너 프로세스의 UID/GID, 리눅스 커널 권한(capabilities), 허용 시스템 콜(seccomp), 루트 파일 시스템 쓰기 금지를 강제한다.",
-            "analogy": "작업자에게 꼭 필요한 공구만 쥐여 주고 위험한 중장비 스위치는 아예 잠가 두는 안전 수칙과 같다.",
-            "detail": "Pod 수준과 컨테이너 수준의 securityContext가 OCI 런타임(runc)에 전달되어 커널의 seccomp-bpf 필터와 Linux Capabilities 제한을 적용한다.",
+            "summary": "컨테이너 프로세스의 UID/GID, 리눅스 커널 권한(capabilities), 허용 시스템 콜(seccomp), 루트 파일 시스템 쓰기 금지를 강제합니다.",
+            "analogy": "작업자에게 꼭 필요한 공구만 쥐여 주고 위험한 중장비 스위치는 아예 잠가 두는 안전 수칙과 같습니다.",
+            "detail": "Pod 수준과 컨테이너 수준의 securityContext가 OCI 런타임(runc)에 전달되어 커널의 seccomp-bpf 필터와 Linux Capabilities 제한을 적용합니다.",
             "example": "securityContext:\n  runAsNonRoot: true\n  allowPrivilegeEscalation: false\n  readOnlyRootFilesystem: true\n  capabilities:\n    drop: [\"ALL\"]",
-            "pitfall": "이미지 Dockerfile에 USER 지정이 없고 runAsNonRoot: true만 켜면 컨테이너가 'CreateContainerConfigError: container has runAsNonRoot and image will run as root'로 시작을 거부한다."
+            "pitfall": "이미지 Dockerfile에 USER 지정이 없고 runAsNonRoot: true만 켜면 컨테이너가 'CreateContainerConfigError: container has runAsNonRoot and image will run as root'로 시작을 거부합니다."
           }
         ]
       }
@@ -254,7 +254,7 @@
     {
       "id": "anat01-shared-netns",
       "label": "Pause 공유 네트워크 확인",
-      "summary": "Pause 컨테이너가 Network 네임스페이스를 유지하므로 같은 Pod의 앱과 사이드카가 동일한 IP와 localhost를 공유한다.",
+      "summary": "Pause 컨테이너가 Network 네임스페이스를 유지하므로 같은 Pod의 앱과 사이드카가 동일한 IP와 localhost를 공유합니다.",
       "statusStrip": "상태: 정상 · Pause 샌드박스 활성 · 앱·사이드카 NetNS 공유",
       "highlightNodes": [
         "anat_spec",
@@ -264,12 +264,12 @@
         "anat_sidecar"
       ],
       "terminal": "$ kubectl get pod api-1 -o jsonpath='{.status.podIP}{\" -> \"}{.status.qosClass}{\"\\n\"}'\n10.244.1.18 -> Guaranteed\n\n$ kubectl exec api-1 -c sidecar -- curl -s http://127.0.0.1:8080/healthz\n{\"status\":\"ok\"}",
-      "nextCheck": "앱 컨테이너가 재시작되어도 Pause 컨테이너가 살아 있어 Pod IP(10.244.1.18)가 유지됨을 확인한다."
+      "nextCheck": "앱 컨테이너가 재시작되어도 Pause 컨테이너가 살아 있어 Pod IP(10.244.1.18)가 유지됨을 확인합니다."
     },
     {
       "id": "anat01-seccomp-deny",
       "label": "비루트 보안 정책 충돌",
-      "summary": "runAsNonRoot: true가 켜진 Pod에 root(UID 0)로 실행되는 이미지를 넣으면, 컨테이너가 커널에 진입하기 전 kubelet의 유저 공간 사전 검사 단계에서 CreateContainerConfigError로 기동이 차단된다.",
+      "summary": "runAsNonRoot: true가 켜진 Pod에 root(UID 0)로 실행되는 이미지를 넣으면, 컨테이너가 커널에 진입하기 전 kubelet의 유저 공간 사전 검사 단계에서 CreateContainerConfigError로 기동이 차단됩니다.",
       "statusStrip": "상태: 차단 · CreateContainerConfigError · root 실행 거부",
       "highlightNodes": [
         "anat_spec",
@@ -296,11 +296,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "securityContext.runAsUser에 비루트 UID(예: 10001)를 지정하거나 Dockerfile에 비루트 USER가 선언된 이미지를 사용해 배포한다."
+      "nextCheck": "securityContext.runAsUser에 비루트 UID(예: 10001)를 지정하거나 Dockerfile에 비루트 USER가 선언된 이미지를 사용해 배포합니다."
     }
   ],
   "quiz": {
-    "question": "같은 Pod 안에서 실행 중인 앱 컨테이너가 크래시해 재시작되었는데도 Pod IP 주소가 바뀌지 않고 유지되는 핵심 이유는 무엇인가?",
+    "question": "같은 Pod 안에서 실행 중인 앱 컨테이너가 크래시해 재시작되었는데도 Pod IP 주소가 바뀌지 않고 유지되는 핵심 이유는 무엇인가요?",
     "choices": [
       "kube-proxy가 앱 컨테이너의 내부 포트에 고정된 ClusterIP 주소를 직접 바인딩해 보존하기 때문이다.",
       "Pause 컨테이너가 Pod의 Network 네임스페이스와 eth0을 유지한 채 살아 있기 때문이다.",
@@ -309,10 +309,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. kube-proxy는 Service의 가상 IP(ClusterIP)를 커널 전달 규칙으로 동기화할 뿐 개별 Pod에 ClusterIP를 바인딩하지 않는다.",
-      "정답이다. Pause 컨테이너가 Pod 샌드박스로서 Network 네임스페이스와 eth0을 붙잡고 있으므로 앱 컨테이너만 재시작되어도 IP는 유지된다.",
-      "오답이다. etcd는 클러스터 상태 객체를 저장하지만, Pod IP를 PV에 영구 기록해 컨테이너 재시작 시 복구하는 구조는 아니다.",
-      "오답이다. Init 컨테이너는 Pod 기동 초기에 한 번 성공(exit 0)하고 끝나며, 앱 컨테이너 재시작마다 다시 실행되지 않는다."
+      "kube-proxy는 Service의 가상 IP(ClusterIP)를 커널 전달 규칙으로 동기화할 뿐 개별 Pod에 ClusterIP를 바인딩하지 않습니다.",
+      "Pause 컨테이너가 Pod 샌드박스로서 Network 네임스페이스와 eth0을 붙잡고 있으므로 앱 컨테이너만 재시작되어도 IP는 유지됩니다.",
+      "etcd는 클러스터 상태 객체를 저장하지만, Pod IP를 PV에 영구 기록해 컨테이너 재시작 시 복구하는 구조는 아닙니다.",
+      "Init 컨테이너는 Pod 기동 초기에 한 번 성공(exit 0)하고 끝나며, 앱 컨테이너 재시작마다 다시 실행되지 않습니다."
     ]
   },
   "relatedViews": [
@@ -342,5 +342,5 @@
       "kind": "anatomy"
     }
   ],
-  "deepNote": "Pod은 단일 리눅스 커널 primitive가 아니라 Pause 컨테이너가 붙잡은 공유 Network·IPC 네임스페이스 위에 개별 PID·Mount 네임스페이스, 공유 cgroup 슬라이스, kubelet이 사전 검증하는 SecurityContext가 합성된 추상화다."
+  "deepNote": "Pod은 단일 리눅스 커널 primitive가 아니라 Pause 컨테이너가 붙잡은 공유 Network·IPC 네임스페이스 위에 개별 PID·Mount 네임스페이스, 공유 cgroup 슬라이스, kubelet이 사전 검증하는 SecurityContext가 합성된 추상화입니다."
 }

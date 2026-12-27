@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "스케줄러의 노드 선택",
   "order": 9,
-  "summary": "스케줄러는 대기 중인 Pod을 큐에서 꺼내 필터링으로 실행 가능한 노드를 걸러내고, 점수 계산으로 가장 적합한 노드를 골라 API 서버에 기록한다.",
+  "summary": "스케줄러는 대기 중인 Pod을 큐에서 꺼내 필터링으로 실행 가능한 노드를 걸러내고, 점수 계산으로 가장 적합한 노드를 골라 API 서버에 기록합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -111,10 +111,10 @@
       }
     ]
   },
-  "analogy": "접수 대기열에서 응급 순으로 꺼내 필수 요건 미달을 탈락시키고(필터링), 합격 후보 중 가산점이 가장 높은 곳을 뽑아(점수 계산) 정식 발령(바인딩)하는 배차 절차와 같다.",
-  "detail": "스케줄러는 Scheduling Cycle(큐 -> 필터링 -> 점수 계산)을 메모리에서 빠르게 직렬 처리하고, Binding Cycle은 비동기로 API 서버에 기록해 높은 배치 처리량을 낸다. 필터링에서 탈락한 사유는 FailedScheduling 이벤트에 구체적으로 기록된다.",
+  "analogy": "접수 대기열에서 응급 순으로 꺼내 필수 요건 미달을 탈락시키고(필터링), 합격 후보 중 가산점이 가장 높은 곳을 뽑아(점수 계산) 정식 발령(바인딩)하는 배차 절차와 같습니다.",
+  "detail": "스케줄러는 Scheduling Cycle(큐 -> 필터링 -> 점수 계산)을 메모리에서 빠르게 직렬 처리하고, Binding Cycle은 비동기로 API 서버에 기록해 높은 배치 처리량을 냅니다. 필터링에서 탈락한 사유는 FailedScheduling 이벤트에 구체적으로 기록됩니다.",
   "quiz": {
-    "question": "특정 워커 노드(gpu-1)에 'gpu=true:NoSchedule' Taint를 설정했다. 일반 Pod은 배치를 막고, GPU 학습 Pod만 반드시 gpu-1 노드에 배치되게 하려면 GPU Pod에 무엇을 설정해야 하는가?",
+    "question": "특정 워커 노드(gpu-1)에 'gpu=true:NoSchedule' Taint를 설정했습니다. 일반 Pod은 배치를 막고, GPU 학습 Pod만 반드시 gpu-1 노드에 배치되게 하려면 GPU Pod에 무엇을 설정해야 하나요?",
     "choices": [
       "Toleration만 Pod에 추가하면 스케줄러가 일반 노드를 건너뛰고 gpu-1에만 자동 배치한다.",
       "Toleration과 gpu-1 대상 nodeSelector(또는 nodeAffinity)를 함께 둔다.",
@@ -123,10 +123,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. Toleration은 Taint가 붙은 노드에 배치될 수 있도록 허용할 뿐이므로, 다른 일반 노드로 배치되는 것을 막지 못한다.",
-      "정답이다. Toleration으로 Taint 필터를 통과하게 하고, nodeSelector나 nodeAffinity로 gpu-1 노드를 명시해 선택해야 한다.",
-      "오답이다. nodeSelector로 노드를 지정해도 일치하는 Toleration이 없으면 NoSchedule Taint 때문에 필터링에서 탈락한다.",
-      "오답이다. PriorityClass는 큐 우선순위와 선점에 쓰이며 노드의 Taint 규칙을 무효화하지 않는다."
+      "Toleration은 Taint가 붙은 노드에 배치될 수 있도록 허용할 뿐이므로, 다른 일반 노드로 배치되는 것을 막지 못합니다.",
+      "Toleration으로 Taint 필터를 통과하게 하고, nodeSelector나 nodeAffinity로 gpu-1 노드를 명시해 선택해야 합니다.",
+      "nodeSelector로 노드를 지정해도 일치하는 Toleration이 없으면 NoSchedule Taint 때문에 필터링에서 탈락합니다.",
+      "PriorityClass는 큐 우선순위와 선점에 쓰이며 노드의 Taint 규칙을 무효화하지 않습니다."
     ]
   },
   "question": "스케줄러는 Pending 상태의 Pod을 어떤 필터링 조건과 점수 기준으로 최적의 워커 노드에 바인딩하나요?",
@@ -134,7 +134,7 @@
     {
       "id": "c3-04-normal",
       "label": "필터링·점수 계산 후 바인딩 성공",
-      "summary": "대기 큐에서 꺼낸 Pod이 자원·taint·affinity 필터링을 통과한 후보 노드 중 최고점 노드에 바인딩되어 API 서버에 기록된다.",
+      "summary": "대기 큐에서 꺼낸 Pod이 자원·taint·affinity 필터링을 통과한 후보 노드 중 최고점 노드에 바인딩되어 API 서버에 기록됩니다.",
       "statusStrip": "상태: 정상 · 후보 3개 필터 통과 · worker-2 최고점 선택",
       "highlightNodes": [
         "apiserver",
@@ -158,12 +158,12 @@
         "cp_bind--apiserver"
       ],
       "terminal": "$ kubectl get events --field-selector reason=Scheduled --sort-by=.lastTimestamp | tail -n 2\nLAST SEEN   TYPE     REASON      OBJECT       MESSAGE\n3s          Normal   Scheduled   pod/api-4    Successfully assigned prod/api-4 to worker-2",
-      "nextCheck": "필터링 노드를 열어 Pending Pod 배치 순서도(DYN-03)를 따라가 본다."
+      "nextCheck": "Pending Pod이 필터링과 점수 계산을 거쳐 노드에 배치되는 순서를 따라가 봅니다."
     },
     {
       "id": "c3-04-taint-reject",
       "label": "Taint·자원 필터링 전원 탈락",
-      "summary": "모든 노드가 미허용 Taint나 CPU requests 부족에 걸려 필터링 후보가 0개가 되면 점수 계산으로 넘어가지 못하고 FailedScheduling이 발생한다.",
+      "summary": "모든 노드가 미허용 Taint나 CPU requests 부족에 걸려 필터링 후보가 0개가 되면 점수 계산으로 넘어가지 못하고 FailedScheduling이 발생합니다.",
       "statusStrip": "상태: 대기 · FailedScheduling · 후보 노드 0/3",
       "highlightNodes": [
         "apiserver",
@@ -202,8 +202,8 @@
           "changed": true
         }
       ],
-      "nextCheck": "kubectl describe nodes의 Allocated resources와 Taints를 확인하고 requests 또는 tolerations를 조정한다."
+      "nextCheck": "kubectl describe nodes의 Allocated resources와 Taints를 확인하고 requests 또는 tolerations를 조정합니다."
     }
   ],
-  "deepNote": "kube-scheduler는 Scheduling Framework 플러그인 파이프라인에서 PreFilter/Filter로 불가능 노드를 제거한 뒤, 대규모 클러스터 지연을 막기 위해 percentageOfNodesToScore 비율만큼만 Score 플러그인으로 점수화하고 Optimistic Binding으로 비동기 바인딩한다."
+  "deepNote": "kube-scheduler는 Scheduling Framework 플러그인 파이프라인에서 PreFilter/Filter로 불가능 노드를 제거한 뒤, 대규모 클러스터 지연을 막기 위해 percentageOfNodesToScore 비율만큼만 Score 플러그인으로 점수화하고 Optimistic Binding으로 비동기 바인딩합니다."
 }

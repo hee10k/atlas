@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "kubelet의 내부 구성",
   "order": 10,
-  "summary": "kubelet은 API 서버를 관찰해 Pod을 맡고, Pod 워커가 하나씩 처리하며, 상태 관리자가 결과를 보고한다. 헬스 검사, 볼륨 마운트, 노드 하트비트, 축출도 kubelet이 맡는다.",
+  "summary": "kubelet은 API 서버를 관찰해 Pod을 맡고, Pod 워커가 하나씩 처리하며, 상태 관리자가 결과를 보고합니다. 헬스 검사, 볼륨 마운트, 노드 하트비트, 축출도 kubelet이 맡습니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -116,10 +116,10 @@
       }
     ]
   },
-  "analogy": "현장 반장 밑에 개별 작업 담당자, 자재 담당, 순찰 요원, 품질 점검관, 기록 서기, 비상 안전 담당이 협업하는 구조와 같다.",
-  "detail": "kubelet은 단일 루프가 아니라 Pod 워커, PLEG, 볼륨 관리자, 프로브, 상태 관리자, Lease 갱신기, 축출 관리자가 독립 고루틴으로 협력한다. 노드가 NotReady이거나 Pod이 ContainerCreating·CrashLoopBackOff에 걸렸을 때 어느 내부 모듈이 막혔는지 구분하면 원인이 바로 보인다.",
+  "analogy": "현장 반장 밑에 개별 작업 담당자, 자재 담당, 순찰 요원, 품질 점검관, 기록 서기, 비상 안전 담당이 협업하는 구조와 같습니다.",
+  "detail": "kubelet은 단일 루프가 아니라 Pod 워커, PLEG, 볼륨 관리자, 프로브, 상태 관리자, Lease 갱신기, 축출 관리자가 독립 고루틴으로 협력합니다. 노드가 NotReady이거나 Pod이 ContainerCreating·CrashLoopBackOff에 걸렸을 때 어느 내부 모듈이 막혔는지 구분하면 원인이 바로 보입니다.",
   "quiz": {
-    "question": "애플리케이션이 외부 DB 일시 지연 때문에 30초간 DB 쿼리가 느려졌다. 이때 Liveness Probe와 Readiness Probe에 대한 가장 올바른 설계 원칙은 무엇인가?",
+    "question": "애플리케이션이 외부 DB 일시 지연 때문에 30초간 DB 쿼리가 느려졌습니다. 이때 Liveness Probe와 Readiness Probe에 대한 가장 올바른 설계 원칙은 무엇인가요?",
     "choices": [
       "Liveness Probe에 외부 DB 연결 검사를 넣어 DB가 느려지면 앱 Pod을 즉시 재시작해 복구를 시도한다.",
       "Startup Probe를 함께 설정하면 Readiness Probe 검사가 자동으로 생략되므로 별도로 두지 않는다.",
@@ -128,10 +128,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "오답이다. 외부 DB 장애를 Liveness에 넣으면 DB가 느려질 때마다 멀쩡한 앱 Pod이 모두 재시작되어 장애가 더 크게 번진다.",
-      "오답이다. Startup Probe는 초기 기동이 완료될 때까지만 다른 프로브를 유예하며, 통과한 뒤에는 Readiness와 Liveness가 정상 동작한다.",
-      "정답이다. 외부 의존성 문제는 Readiness로 트래픽을 잠시 차단해 대응하고, Liveness는 프로세스 데드락 등 내부 고장만 검사해야 한다.",
-      "오답이다. Readiness 실패 시에는 EndpointSlice에서 제외되어 트래픽만 끊기며 컨테이너를 재시작하는 것은 Liveness의 역할이다."
+      "외부 DB 장애를 Liveness에 넣으면 DB가 느려질 때마다 멀쩡한 앱 Pod이 모두 재시작되어 장애가 더 크게 번집니다.",
+      "Startup Probe는 초기 기동이 완료될 때까지만 다른 프로브를 유예하며, 통과한 뒤에는 Readiness와 Liveness가 정상 동작합니다.",
+      "외부 의존성 문제는 Readiness로 트래픽을 잠시 차단해 대응하고, Liveness는 프로세스 데드락 등 내부 고장만 검사해야 합니다.",
+      "Readiness 실패 시에는 EndpointSlice에서 제외되어 트래픽만 끊기며 컨테이너를 재시작하는 것은 Liveness의 역할입니다."
     ]
   },
   "question": "kubelet 내부의 Pod 워커, 볼륨 관리자, 프로브, PLEG, 축출 관리자는 어떻게 병렬로 Pod 생존을 관리하나요?",
@@ -139,7 +139,7 @@
     {
       "id": "c3-05-normal",
       "label": "내부 모듈 정상 동기화",
-      "summary": "Pod 워커가 볼륨 마운트와 CRI 기동을 조율하고, 프로브와 PLEG가 실제 상태를 감지해 상태 관리자가 API 서버에 보고한다.",
+      "summary": "Pod 워커가 볼륨 마운트와 CRI 기동을 조율하고, 프로브와 PLEG가 실제 상태를 감지해 상태 관리자가 API 서버에 보고합니다.",
       "statusStrip": "상태: 정상 · Lease 2s 전 갱신 · PLEG healthy · Probe 통과",
       "highlightNodes": [
         "kubelet",
@@ -166,12 +166,12 @@
         "wk_status--apiserver"
       ],
       "terminal": "$ kubectl get lease -n kube-node-lease worker-1\nNAME       HOLDER     AGE\nworker-1   worker-1   14d\n\n$ kubectl get --raw='/api/v1/nodes/worker-1/proxy/healthz'\nok",
-      "nextCheck": "Pod 워커(DYN-01)와 프로브(DYN-04)를 열어 단계별 기동·헬스 검사 시퀀스를 확인한다."
+      "nextCheck": "kubelet의 Pod 기동 단계와 컨테이너 헬스 검사 통과 순서를 함께 확인합니다."
     },
     {
       "id": "c3-05-eviction",
       "label": "디스크 압박 · 축출(Eviction) 발동",
-      "summary": "노드 가용 디스크(nodefs·imagefs)가 임계치 아래로 떨어지면 DiskPressure 조건이 켜지고 축출 관리자가 QoS가 아니라 낮은 Priority와 로컬 ephemeral-storage 사용량이 큰 Pod부터 정리한다.",
+      "summary": "노드 가용 디스크(nodefs·imagefs)가 임계치 아래로 떨어지면 DiskPressure 조건이 켜지고 축출 관리자가 QoS가 아니라 낮은 Priority와 로컬 ephemeral-storage 사용량이 큰 Pod부터 정리합니다.",
       "statusStrip": "상태: 경고 · DiskPressure=True · Pod Evicted 발생",
       "highlightNodes": [
         "kubelet",
@@ -203,7 +203,7 @@
           "changed": true
         }
       ],
-      "nextCheck": "노드의 /var/lib/containerd와 /var/log 사용량을 정리하고, 중요 워크로드에 높은 PriorityClass와 ephemeral-storage limits를 지정한다."
+      "nextCheck": "노드의 /var/lib/containerd와 /var/log 사용량을 정리하고, 중요 워크로드에 높은 PriorityClass와 ephemeral-storage limits를 지정합니다."
     }
   ],
   "relatedViews": [
@@ -213,5 +213,5 @@
       "kind": "graph"
     }
   ],
-  "deepNote": "kubelet의 핵심 SyncLoop는 API 서버 Watch·정적 Pod·PLEG 이벤트를 통합 처리하며, 자원 압박 축출(Eviction) 시 MemoryPressure는 requests 초과·Priority 순으로, DiskPressure는 QoS가 아닌 Priority·ephemeral-storage 사용량 순으로 대상을 선별한다."
+  "deepNote": "kubelet의 핵심 SyncLoop는 API 서버 Watch·정적 Pod·PLEG 이벤트를 통합 처리하며, 자원 압박 축출(Eviction) 시 MemoryPressure는 requests 초과·Priority 순으로, DiskPressure는 QoS가 아닌 Priority·ephemeral-storage 사용량 순으로 대상을 선별합니다."
 }

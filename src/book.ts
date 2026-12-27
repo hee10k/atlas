@@ -134,7 +134,6 @@ export class BookReader {
 
     const bundle = this.model.bundle;
     const totalMaps = bundle.maps.length;
-    const totalNodes = Object.keys(bundle.elements.nodes).length;
     const lensLabel: Record<DepthLens, string> = { beginner: "입문", practitioner: "실무", expert: "심화" };
 
     const expandAllBtn = html(
@@ -243,14 +242,14 @@ export class BookReader {
       html(
         "div",
         { class: "book-header-top" },
-        html("span", { class: "meta" }, `완주 해설서 · ${lensLabel[this.depthLens]} 렌즈 · ${totalMaps}장 · ${totalNodes}요소`),
+        html("span", { class: "meta" }, `전체 해설서 · ${lensLabel[this.depthLens]} 보기 · 지도 ${totalMaps}장`),
         html("button", { type: "button", class: "book-back", onclick: () => this.onBackToMap() }, "지도 보기"),
       ),
       html("h1", {}, `${bundle.topic.title} 아틀라스 해설서`),
       html(
         "p",
         { class: "book-intro" },
-        "상위 추상화부터 내부 원리까지 순서대로 읽습니다. 이미 배운 노드는 1줄 참조 칩으로 압축해 인지 부하를 줄이고, 요소나 사례를 누르면 왼쪽 지도가 즉시 연동됩니다.",
+        "상위 개념부터 내부 원리까지 순서대로 설명합니다. 이미 학습한 항목은 1줄로 접어 두고, 요소나 사례를 클릭하면 설명과 왼쪽 지도가 바로 연동됩니다.",
       ),
       html(
         "div",
@@ -278,7 +277,7 @@ export class BookReader {
         html(
           "div",
           { class: "book-chapter-head" },
-          html("p", { class: "book-part" }, chapter.durationMin ? `${chapter.part} · 예상 강의 약 ${chapter.durationMin}분` : chapter.part),
+          html("p", { class: "book-part" }, chapter.durationMin ? `${chapter.part} · 예상 학습 약 ${chapter.durationMin}분` : chapter.part),
           html("h2", {}, chapter.title),
           html("p", { class: "book-question" }, chapter.question),
         ),
@@ -324,7 +323,7 @@ export class BookReader {
     const box = html("div", { class: "book-organizer" });
     if (hasObj) {
       box.append(
-        html("strong", { class: "book-org-title" }, "이 장을 마치면 답할 수 있는 질문"),
+        html("strong", { class: "book-org-title" }, "이 장의 학습 목표"),
         html("ul", { class: "book-org-list" }, ...chapter.learningObjectives!.map((o) => html("li", {}, o))),
       );
     }
@@ -333,7 +332,7 @@ export class BookReader {
         html(
           "div",
           { class: "book-org-pre" },
-          html("span", { class: "book-org-label" }, "선수 개념"),
+          html("span", { class: "book-org-label" }, "미리 알면 좋은 개념"),
           ...chapter.prerequisites!.map((p) => html("span", { class: "book-pre-chip" }, p)),
         ),
       );
@@ -455,8 +454,8 @@ export class BookReader {
         html(
           "details",
           { class: "book-predict" },
-          html("summary", {}, `10초 예측: ${section.predictQuestion}`),
-          html("p", {}, section.predictHint ?? "아래 본문과 왼쪽 지도에서 답을 확인해 보세요."),
+          html("summary", {}, `먼저 생각해 보기: ${section.predictQuestion}`),
+          html("p", {}, section.predictHint ?? "아래 설명과 왼쪽 지도에서 답을 확인해 보세요."),
         ),
       );
     } else if (map?.question && isPrimaryForMap) {
@@ -465,7 +464,7 @@ export class BookReader {
 
     if (this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
-        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, map.analogy)),
+        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, map.analogy)),
       );
     }
 
@@ -473,7 +472,7 @@ export class BookReader {
 
     if (this.depthLens === "practitioner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
-        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유로 감 잡기"), html("p", {}, map.analogy)),
+        html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, map.analogy)),
       );
     }
 
@@ -483,7 +482,7 @@ export class BookReader {
 
     if (map?.deepNote && isPrimaryForMap && this.depthLens === "expert") {
       secEl.append(
-        html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 스펙 · 트레이드오프"), html("p", {}, map.deepNote)),
+        html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 원리와 설계 배경"), html("p", {}, map.deepNote)),
       );
     }
 
@@ -593,7 +592,7 @@ export class BookReader {
                 type: "button",
                 class: "book-ref-chip",
                 "data-book-ref-id": ref.id,
-                title: `${info.name} (${firstSeen.part}에서 최초 해설) · 클릭 시 왼쪽 지도 포커스`,
+                title: `${info.name} (${firstSeen.part}에서 설명) · 클릭하면 지도에서 강조합니다`,
                 onclick: () => {
                   this.suppressObserverUntil = performance.now() + 300;
                   this.onFocusItem(map.id, { type: "node", id: ref.id });
@@ -611,11 +610,11 @@ export class BookReader {
 
       const wrap = html("div", { class: "book-elements", "data-book-elements": map.id });
       if (freshCards.length) {
-        wrap.append(html("p", { class: "book-subhead" }, `이 절에서 새로 배우는 구성 요소 (${freshCards.length}개)`), ...freshCards);
+        wrap.append(html("p", { class: "book-subhead" }, `이 절의 핵심 구성 요소 (${freshCards.length}개)`), ...freshCards);
       }
       if (refChips.length) {
         wrap.append(
-          html("p", { class: "book-subhead subtle" }, `앞선 장에서 배운 협력 요소 (${refChips.length}개 · 클릭 시 지도 강조)`),
+          html("p", { class: "book-subhead subtle" }, `앞서 살펴본 구성 요소 (${refChips.length}개 · 클릭하면 지도에서 강조)`),
           html("div", { class: "book-ref-list" }, ...refChips),
         );
       }
@@ -693,7 +692,7 @@ export class BookReader {
       return html(
         "div",
         { class: "book-elements", "data-book-elements": map.id },
-        html("p", { class: "book-subhead" }, `계층 · 필드 해부 (${total}개 항목)`),
+        html("p", { class: "book-subhead" }, `상세 구조 (${total}개 항목)`),
         ...groups,
       );
     }
@@ -712,7 +711,7 @@ export class BookReader {
     const body = html("div", { class: "book-item-body" });
     if (this.depthLens === "beginner") {
       if (info.analogy) {
-        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유"), html("p", {}, info.analogy)));
+        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, info.analogy)));
       }
       body.append(html("p", { class: "book-item-summary-full" }, info.summary));
       if (info.detail) {
@@ -728,22 +727,22 @@ export class BookReader {
     } else {
       body.append(html("p", { class: "book-item-summary-full" }, info.summary));
       if (info.analogy && this.depthLens !== "expert") {
-        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "비유"), html("p", {}, info.analogy)));
+        body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, info.analogy)));
       }
       if (info.detail) body.append(html("p", { class: "book-item-detail" }, info.detail));
       if (info.deepNote && this.depthLens === "expert") {
-        body.append(html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 스펙"), html("p", {}, info.deepNote)));
+        body.append(html("div", { class: "explain-card deep book-inline-card" }, html("strong", {}, "심화 원리와 설계 배경"), html("p", {}, info.deepNote)));
       }
       if (info.example) {
         const isCode = info.example.includes("$ ") || info.example.includes("\n") || /^(kubectl|ip |ss |tcpdump|curl|dig |ps |vmstat|cat |ls |strace|perf|kind:|apiVersion:|readlink|ethtool|iostat)/.test(info.example.trim());
         if (isCode) {
           body.append(this.renderCodeBlock(info.example));
         } else {
-          body.append(html("div", { class: "explain-card example book-inline-card" }, html("strong", {}, "실무 관찰 · 예시"), html("p", {}, info.example)));
+          body.append(html("div", { class: "explain-card example book-inline-card" }, html("strong", {}, "실무 예시"), html("p", {}, info.example)));
         }
       }
       if (info.pitfall) {
-        body.append(html("div", { class: "explain-card pitfall book-inline-card" }, html("strong", {}, "자주 겪는 오해 · 장애"), html("p", {}, info.pitfall)));
+        body.append(html("div", { class: "explain-card pitfall book-inline-card" }, html("strong", {}, "자주 헷갈리는 점"), html("p", {}, info.pitfall)));
       }
     }
 
@@ -807,13 +806,13 @@ export class BookReader {
         ),
       );
       box.replaceChildren(
-        html("p", { class: "book-subhead" }, "현장 관찰 사례"),
+        html("p", { class: "book-subhead" }, "실무 사례"),
         pills,
         html("p", { class: "book-evidence-summary" }, current.summary),
         html(
           "details",
           { class: "book-evidence-details" },
-          html("summary", { class: "book-evidence-toggle" }, "터미널 관찰 명령 · 출력 펼치기"),
+          html("summary", { class: "book-evidence-toggle" }, "명령어와 출력 보기"),
           this.renderCodeBlock(current.terminal),
         ),
       );
@@ -853,7 +852,7 @@ export class BookReader {
         }),
       );
       const nodes: HTMLElement[] = [
-        html("p", { class: "book-subhead" }, "인출 연습 · 이해 점검"),
+        html("p", { class: "book-subhead" }, "개념 확인"),
         html("p", { class: "book-quiz-q" }, quiz.question),
         choices,
       ];

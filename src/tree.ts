@@ -64,7 +64,7 @@ export class TreeDrawer {
         {
           type: "button",
           class: "hud-icon-btn",
-          "aria-label": "계층 트리 닫기",
+          "aria-label": "지도 목차 닫기",
           onclick: () => {
             this.close();
             this.onClose();
@@ -75,14 +75,14 @@ export class TreeDrawer {
       this.filterInput = html("input", {
         type: "search",
         class: "tree-filter",
-        placeholder: "지도 이름·ID로 필터...",
-        "aria-label": "추상화 계층 트리 필터",
+        placeholder: "지도 이름이나 키워드로 필터...",
+        "aria-label": "지도 목차 필터",
       });
       this.filterInput.addEventListener("input", () => {
         this.filterQuery = this.filterInput!.value.trim().toLowerCase();
         this.renderList();
       });
-      this.listHost = html("div", { class: "tree-scroll", role: "tree", "aria-label": "아키텍처 지도 계층 트리" });
+      this.listHost = html("div", { class: "tree-scroll", role: "tree", "aria-label": "아키텍처 지도 목차" });
       this.el.replaceChildren(
         html(
           "div",
@@ -90,7 +90,7 @@ export class TreeDrawer {
           html(
             "div",
             { class: "drawer-title-wrap" },
-            html("span", { class: "drawer-eyebrow" }, "추상화 계층 탐색"),
+            html("span", { class: "drawer-eyebrow" }, "지도 목차"),
             html("strong", { class: "drawer-title" }, this.model.bundle.topic.title),
           ),
           closeBtn,
@@ -168,7 +168,7 @@ export class TreeDrawer {
       },
       html("span", { class: `tree-lvl lvl-d${Math.min(this.model.depthOf(map), 5)}` }, this.model.layerCode(map)),
       html("span", { class: "tree-row-title" }, map.title),
-      read && !current ? html("span", { class: "tree-read", "aria-label": "방문함" }, "✓") : html("span", { class: "tree-read-empty", "aria-hidden": "true" }, ""),
+      read && !current ? html("span", { class: "tree-read", "aria-label": "읽음" }, "✓") : html("span", { class: "tree-read-empty", "aria-hidden": "true" }, ""),
     );
 
     const markBtn = html(

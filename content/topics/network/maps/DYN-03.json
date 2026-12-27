@@ -5,37 +5,97 @@
   "title": "TCP 3-Way Handshake · 데이터 전송 · 패킷 손실 복구",
   "order": 15,
   "question": "TCP는 연결을 열고 데이터를 보내던 중 세그먼트가 유실되면 어떻게 빠르게 복구하나요?",
-  "summary": "SYN, SYN-ACK, ACK로 연결을 맺고 데이터를 주고받다가 중간 세그먼트가 빠지면 수신 측의 중복 ACK 3회를 신호로 Fast Retransmit이 누락 구간을 즉시 다시 보낸다.",
-  "analogy": "'여보세요?(SYN) -> 들립니다(SYN-ACK) -> 시작할게요(ACK)'로 통화를 연 뒤 책을 순서대로 읽어 주다가, 상대가 '3쪽이 빠졌어요'라고 세 번 연속 알려 주면 기다리지 않고 즉시 3쪽만 다시 읽어 주는 절차와 같다.",
-  "detail": "3-Way Handshake 단계에서 양 끝단은 초기 시퀀스 번호(ISN), 최대 세그먼트 크기(MSS), Window Scale, SACK 지원 여부를 합의한다. 데이터 전송 중 중간 세그먼트가 유실되면 수신 측은 뒤이어 도착하는 세그먼트마다 누락된 시작 번호의 ACK를 반복 송신하며, 송신 측은 3x Dup ACK 수신 즉시 재전송(Fast Retransmit)을 실행하고 CUBIC 기준 cwnd를 0.7배(30% 감소)로 낮춰 혼잡을 완화한다.",
+  "summary": "SYN, SYN-ACK, ACK로 연결을 맺고 데이터를 주고받다가 중간 세그먼트가 빠지면 수신 측의 중복 ACK 3회를 신호로 Fast Retransmit이 누락 구간을 즉시 다시 보냅니다.",
+  "analogy": "'여보세요?(SYN) -> 들립니다(SYN-ACK) -> 시작할게요(ACK)'로 통화를 연 뒤 책을 순서대로 읽어 주다가, 상대가 '3쪽이 빠졌어요'라고 세 번 연속 알려 주면 기다리지 않고 즉시 3쪽만 다시 읽어 주는 절차와 같습니다.",
+  "detail": "3-Way Handshake 단계에서 양 끝단은 초기 시퀀스 번호(ISN), 최대 세그먼트 크기(MSS), Window Scale, SACK 지원 여부를 합의합니다. 데이터 전송 중 중간 세그먼트가 유실되면 수신 측은 뒤이어 도착하는 세그먼트마다 누락된 시작 번호의 ACK를 반복 송신하며, 송신 측은 3x Dup ACK 수신 즉시 재전송(Fast Retransmit)을 실행하고 CUBIC 기준 cwnd를 0.7배(30% 감소)로 낮춰 혼잡을 완화합니다.",
   "diagram": {
     "kind": "sequence",
-    "participants": ["client", "firewall", "app_server"],
+    "participants": [
+      "client",
+      "firewall",
+      "app_server"
+    ],
     "steps": [
-      { "from": "client", "to": "firewall", "label": "1. SYN (seq=100)", "explanation": "초기 시퀀스 번호(ISN=100)와 MSS(1460) 옵션을 담아 연결을 요청한다." },
-      { "from": "firewall", "to": "app_server", "label": "SYN 통과", "explanation": "상태 추적 방화벽이 새 연결을 ALLOW하고 세션 테이블에 등록한다." },
-      { "from": "app_server", "to": "firewall", "label": "2. SYN-ACK (seq=500, ack=101)", "explanation": "서버 ISN(500)과 클라이언트 ISN+1(101), 수신 윈도우(rwnd)를 응답한다." },
-      { "from": "firewall", "to": "client", "label": "SYN-ACK 복귀", "explanation": "허용된 연결의 응답이므로 방화벽을 자동 통과해 클라이언트에 닿는다." },
-      { "from": "client", "to": "firewall", "label": "3. ACK(501) + DATA(101:1561)", "explanation": "ESTABLISHED 상태로 진입해 첫 1460B 세그먼트(101:1561)를 보낸다." },
-      { "from": "app_server", "to": "firewall", "label": "3x Dup ACK (ack=1561)", "explanation": "seq 1561:3021 유실을 감지해 같은 ACK(1561)와 SACK 범위를 세 번 연속 반환한다." },
-      { "from": "firewall", "to": "client", "label": "3x Dup ACK 전달", "explanation": "방화벽을 통과한 세 번째 Dup ACK(1561)가 송신 측에 도착한다." },
-      { "from": "client", "to": "firewall", "label": "Fast Retransmit (1561:3021)", "explanation": "긴 RTO를 기다리지 않고 누락된 1460B 세그먼트(1561:3021)를 즉시 재전송한다." }
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "1. SYN (seq=100)",
+        "explanation": "초기 시퀀스 번호(ISN=100)와 MSS(1460) 옵션을 담아 연결을 요청합니다."
+      },
+      {
+        "from": "firewall",
+        "to": "app_server",
+        "label": "SYN 통과",
+        "explanation": "상태 추적 방화벽이 새 연결을 ALLOW하고 세션 테이블에 등록합니다."
+      },
+      {
+        "from": "app_server",
+        "to": "firewall",
+        "label": "2. SYN-ACK (seq=500, ack=101)",
+        "explanation": "서버 ISN(500)과 클라이언트 ISN+1(101), 수신 윈도우(rwnd)를 응답합니다."
+      },
+      {
+        "from": "firewall",
+        "to": "client",
+        "label": "SYN-ACK 복귀",
+        "explanation": "허용된 연결의 응답이므로 방화벽을 자동 통과해 클라이언트에 닿습니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "3. ACK(501) + DATA(101:1561)",
+        "explanation": "ESTABLISHED 상태로 진입해 첫 1460B 세그먼트(101:1561)를 보냅니다."
+      },
+      {
+        "from": "app_server",
+        "to": "firewall",
+        "label": "3x Dup ACK (ack=1561)",
+        "explanation": "seq 1561:3021 유실을 감지해 같은 ACK(1561)와 SACK 범위를 세 번 연속 반환합니다."
+      },
+      {
+        "from": "firewall",
+        "to": "client",
+        "label": "3x Dup ACK 전달",
+        "explanation": "방화벽을 통과한 세 번째 Dup ACK(1561)가 송신 측에 도착합니다."
+      },
+      {
+        "from": "client",
+        "to": "firewall",
+        "label": "Fast Retransmit (1561:3021)",
+        "explanation": "긴 RTO를 기다리지 않고 누락된 1460B 세그먼트(1561:3021)를 즉시 재전송합니다."
+      }
     ]
   },
   "relatedViews": [
-    { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" },
-    { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
-    { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" }
+    {
+      "mapId": "ST-01",
+      "label": "TCP 연결 상태 머신",
+      "kind": "state"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "L2~L7 패킷 헤더 해부도",
+      "kind": "anatomy"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "L4 로드밸런서 내부 (NAT vs DSR)",
+      "kind": "graph"
+    }
   ],
   "evidence": [
     {
       "id": "net-dyn-03-retrans",
       "label": "Fast Retransmit 복구",
-      "summary": "seq 101:1561 이후 seq 1561:3021이 유실되자 동일 ack 1561이 3회 연속 도착하고, 직후 Fast Retransmit으로 즉시 복구된다.",
+      "summary": "seq 101:1561 이후 seq 1561:3021이 유실되자 동일 ack 1561이 3회 연속 도착하고, 직후 Fast Retransmit으로 즉시 복구됩니다.",
       "statusStrip": "복구: 3x Dup ACK(1561) 감지 -> Fast Retransmit(1561:3021) 완료",
-      "highlightNodes": ["client", "firewall", "app_server"],
+      "highlightNodes": [
+        "client",
+        "firewall",
+        "app_server"
+      ],
       "terminal": "$ tcpdump -nn 'tcp port 443'\n14:12:01.001 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [S], seq 100, options [mss 1460,sackOK]\n14:12:01.012 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101, options [mss 1460,sackOK]\n14:12:01.013 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], ack 501\n14:12:01.014 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 101:1561, ack 501, length 1460\n14:12:01.080 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:4481}]\n14:12:01.085 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:5941}]\n14:12:01.090 IP 203.0.113.20.443 > 203.0.113.10.52340: Flags [.], ack 1561, options [nop,nop,sack 1 {3021:7401}]\n14:12:01.091 IP 203.0.113.10.52340 > 203.0.113.20.443: Flags [.], seq 1561:3021, ack 501, length 1460",
-      "nextCheck": "TCP 상태 머신(ST-01)으로 전환해 ESTABLISHED, TIME_WAIT, CLOSE_WAIT 전이를 함께 확인한다."
+      "nextCheck": "TCP 연결 상태 머신에서 ESTABLISHED, TIME_WAIT, CLOSE_WAIT 전이를 함께 확인해 보세요."
     }
   ],
   "quiz": {
@@ -48,10 +108,10 @@
     ],
     "answer": 2,
     "choiceExplanations": [
-      "누적 ACK는 빈 구멍(1561:3021)을 건너뛰어 4481을 승인할 수 없다. 이미 받은 뒷부분 범위는 SACK 옵션으로 따로 알린다.",
-      "단순 중간 세그먼트 유실에 RST를 보내지 않으며, TCP는 중복 ACK와 재전송으로 연결을 끊지 않고 복구한다.",
-      "정답이다. 수신 측은 순서가 연속으로 도착한 마지막 바이트 다음 번호(1561)를 계속 ACK하며, SACK으로 3021:4481 등 수신 완료 구간을 함께 통지한다.",
-      "ack 101은 3-Way Handshake 단계의 SYN 확인 번호이며 이미 승인된 101:1561 데이터로 되돌아가지 않는다."
+      "누적 ACK는 빈 구멍(1561:3021)을 건너뛰어 4481을 승인할 수 없습니다. 이미 받은 뒷부분 범위는 SACK 옵션으로 따로 알립니다.",
+      "단순 중간 세그먼트 유실에 RST를 보내지 않으며, TCP는 중복 ACK와 재전송으로 연결을 끊지 않고 복구합니다.",
+      "수신 측은 순서가 연속으로 도착한 마지막 바이트 다음 번호(1561)를 계속 ACK하며, SACK으로 3021:4481 등 수신 완료 구간을 함께 통지합니다.",
+      "ack 101은 3-Way Handshake 단계의 SYN 확인 번호이며 이미 승인된 101:1561 데이터로 되돌아가지 않습니다."
     ]
   }
 }

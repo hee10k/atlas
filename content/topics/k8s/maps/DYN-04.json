@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "컨테이너 시작과 헬스 검사 통과",
   "order": 15,
-  "summary": "kubelet이 볼륨을 준비하고 런타임에 샌드박스와 컨테이너 시작을 맡긴 뒤, 헬스 검사를 통과해야 Pod이 준비됨으로 보고된다.",
+  "summary": "kubelet이 볼륨을 준비하고 런타임에 샌드박스와 컨테이너 시작을 맡긴 뒤, 헬스 검사를 통과해야 Pod이 준비됨으로 보고됩니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -20,55 +20,55 @@
         "from": "kubelet",
         "to": "wk_volmgr",
         "label": "볼륨 마운트 대기",
-        "explanation": "kubelet은 Pod 정의의 볼륨이 노드에 연결되고 마운트될 때까지 기다린다. 준비가 끝나야 컨테이너를 시작한다."
+        "explanation": "kubelet은 Pod 정의의 볼륨이 노드에 연결되고 마운트될 때까지 기다립니다. 준비가 끝나야 컨테이너를 시작합니다."
       },
       {
         "from": "kubelet",
         "to": "cri",
         "label": "샌드박스 생성",
-        "explanation": "kubelet은 런타임에 Pod 샌드박스를 먼저 만들어 달라고 요청한다. 샌드박스는 Pod의 네트워크 환경을 보유한다."
+        "explanation": "kubelet은 런타임에 Pod 샌드박스를 먼저 만들어 달라고 요청합니다. 샌드박스는 Pod의 네트워크 환경을 보유합니다."
       },
       {
         "from": "kubelet",
         "to": "cri",
         "label": "컨테이너 시작",
-        "explanation": "런타임은 이미지가 노드에 없으면 레지스트리에서 내려받은 뒤, 샌드박스 안에 앱 컨테이너를 만들어 실행한다."
+        "explanation": "런타임은 이미지가 노드에 없으면 레지스트리에서 내려받은 뒤, 샌드박스 안에 앱 컨테이너를 만들어 실행합니다."
       },
       {
         "from": "cri",
         "to": "kubelet",
         "label": "시작 완료",
-        "explanation": "컨테이너 프로세스가 뜨면 런타임이 실행 중 상태를 kubelet에 돌려준다."
+        "explanation": "컨테이너 프로세스가 뜨면 런타임이 실행 중 상태를 kubelet에 돌려줍니다."
       },
       {
         "from": "kubelet",
         "to": "wk_probe",
         "label": "헬스 검사 시작",
-        "explanation": "kubelet은 Pod 정의에 있는 검사를 주기적으로 수행한다. startup 검사가 있으면 그것을 먼저 통과해야 활성·준비 검사가 시작된다."
+        "explanation": "kubelet은 Pod 정의에 있는 검사를 주기적으로 수행합니다. startup 검사가 있으면 그것을 먼저 통과해야 활성·준비 검사가 시작됩니다."
       },
       {
         "from": "wk_probe",
         "to": "pod",
         "label": "검사 요청",
-        "explanation": "HTTP 검사는 Pod의 IP로 직접 요청을 보내고, exec 검사는 런타임에 컨테이너 안 명령 실행을 맡긴다. TCP 검사는 연결 확인이고 gRPC 검사는 컨테이너의 상태 조회 프로토콜을 쓴다."
+        "explanation": "HTTP 검사는 Pod의 IP로 직접 요청을 보내고, exec 검사는 런타임에 컨테이너 안 명령 실행을 맡깁니다. TCP 검사는 연결 확인이고 gRPC 검사는 컨테이너의 상태 조회 프로토콜을 씁니다."
       },
       {
         "from": "pod",
         "to": "wk_probe",
         "label": "응답",
-        "explanation": "컨테이너가 정상 응답하면 검사를 통과한다. 응답이 없거나 실패 코드가 반복되면 실패로 기록된다."
+        "explanation": "컨테이너가 정상 응답하면 검사를 통과합니다. 응답이 없거나 실패 코드가 반복되면 실패로 기록됩니다."
       },
       {
         "from": "wk_probe",
         "to": "kubelet",
         "label": "검사 결과",
-        "explanation": "준비 검사를 통과하면 컨테이너는 준비됨 상태가 된다. 활성 검사에 실패하면 kubelet이 컨테이너를 다시 시작한다."
+        "explanation": "준비 검사를 통과하면 컨테이너는 준비됨 상태가 됩니다. 활성 검사에 실패하면 kubelet이 컨테이너를 다시 시작합니다."
       },
       {
         "from": "kubelet",
         "to": "apiserver",
         "label": "Ready 상태 보고",
-        "explanation": "kubelet은 Pod이 준비되었음을 API 서버에 보고한다. 그래야 Service가 이 Pod을 끝점으로 선택해 트래픽을 보낸다."
+        "explanation": "kubelet은 Pod이 준비되었음을 API 서버에 보고합니다. 그래야 Service가 이 Pod을 끝점으로 선택해 트래픽을 보냅니다."
       }
     ]
   },
@@ -77,7 +77,7 @@
     {
       "id": "dyn04-normal",
       "label": "프로브 통과",
-      "summary": "볼륨 마운트와 샌드박스·컨테이너 기동이 끝난 뒤 헬스 검사(Readiness)가 200을 반환해야 kubelet이 Ready를 API 서버에 보고한다.",
+      "summary": "볼륨 마운트와 샌드박스·컨테이너 기동이 끝난 뒤 헬스 검사(Readiness)가 200을 반환해야 kubelet이 Ready를 API 서버에 보고합니다.",
       "statusStrip": "상태: 정상 · 볼륨·기동·Readiness 모두 통과",
       "highlightNodes": [
         "kubelet",
@@ -88,12 +88,12 @@
         "apiserver"
       ],
       "terminal": "$ kubectl get pod api-2 -o jsonpath='{.status.conditions[?(@.type==\"Ready\")]}'\n{\"status\":\"True\",\"type\":\"Ready\"}",
-      "nextCheck": "Readiness는 트래픽 유입 여부를, Liveness는 컨테이너 재시작 여부를 결정한다."
+      "nextCheck": "Readiness는 트래픽 유입 여부를, Liveness는 컨테이너 재시작 여부를 결정합니다."
     },
     {
       "id": "dyn04-probe-fail",
       "label": "Readiness 실패",
-      "summary": "컨테이너는 Running이지만 헬스 검사가 503을 반환하면 Ready가 False로 보고되고 Service Endpoints에서 자동 제외된다.",
+      "summary": "컨테이너는 Running이지만 헬스 검사가 503을 반환하면 Ready가 False로 보고되고 Service Endpoints에서 자동 제외됩니다.",
       "statusStrip": "상태: 제외 · Running 0/1 · Readiness 503",
       "highlightNodes": [
         "kubelet",
@@ -124,11 +124,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "프로브 경로·포트·초기 대기 시간(initialDelaySeconds)과 의존 서비스 연결을 확인한다."
+      "nextCheck": "프로브 경로·포트·초기 대기 시간(initialDelaySeconds)과 의존 서비스 연결을 확인합니다."
     }
   ],
-  "analogy": "현장에 자재를 들여놓고 사무실과 기계를 켠 뒤, 시운전 점검표에서 합격을 받아야 비로소 손님 입장 문을 열어 주는 개업 절차와 같다.",
-  "detail": "컨테이너 프로세스가 Running 상태가 되는 시점과 실제 요청을 받을 준비가 끝난 시점(Ready)은 다르다. Startup Probe가 느린 초기화를 보호하고, Readiness Probe가 Service EndpointSlice 편입을 결정하며, Liveness Probe가 먹통 프로세스 재시작을 담당한다.",
+  "analogy": "현장에 자재를 들여놓고 사무실과 기계를 켠 뒤, 시운전 점검표에서 합격을 받아야 비로소 손님 입장 문을 열어 주는 개업 절차와 같습니다.",
+  "detail": "컨테이너 프로세스가 Running 상태가 되는 시점과 실제 요청을 받을 준비가 끝난 시점(Ready)은 다릅니다. Startup Probe가 느린 초기화를 보호하고, Readiness Probe가 Service EndpointSlice 편입을 결정하며, Liveness Probe가 먹통 프로세스 재시작을 담당합니다.",
   "relatedViews": [
     {
       "mapId": "C2-04",
@@ -152,7 +152,7 @@
     }
   ],
   "quiz": {
-    "question": "DYN-04(컨테이너 시작과 헬스 검사 통과)에서 런타임이 컨테이너 프로세스를 막 시작했지만 아직 Readiness Probe를 통과하지 못했을 때의 상태로 옳은 것은 무엇인가?",
+    "question": "컨테이너 시작과 헬스 검사 통과 흐름에서 런타임이 컨테이너 프로세스를 막 시작했지만 아직 Readiness Probe를 통과하지 못했을 때의 상태로 옳은 것은 무엇인가요?",
     "choices": [
       "kubelet이 이미 Ready=True를 보고했으므로 Service 트래픽이 즉시 해당 Pod으로 유입된다.",
       "컨테이너는 실행 중이지만 준비 검사가 통과되기 전까지 Service 끝점 선택 대상에서 제외된다.",
@@ -161,10 +161,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. Service가 Pod을 끝점으로 선택하려면 단순 실행 중(Running)이 아니라 Readiness 통과 후 Ready 보고가 필요하다.",
-      "정답이다. Readiness Probe를 통과해 kubelet이 API 서버에 Ready 상태를 보고해야 비로소 Service 트래픽이 유입된다.",
-      "오답이다. 컨테이너 재시작 여부를 결정하는 것은 Liveness Probe이며 Readiness 미통과는 재시작 사유가 아니다.",
-      "오답이다. 프로브 통과 대기 중이라고 해서 이미 준비된 Pod 샌드박스와 볼륨 마운트를 해제하지 않는다."
+      "Service가 Pod을 끝점으로 선택하려면 단순 실행 중(Running)이 아니라 Readiness 통과 후 Ready 보고가 필요합니다.",
+      "Readiness Probe를 통과해 kubelet이 API 서버에 Ready 상태를 보고해야 비로소 Service 트래픽이 유입됩니다.",
+      "컨테이너 재시작 여부를 결정하는 것은 Liveness Probe이며 Readiness 미통과는 재시작 사유가 아닙니다.",
+      "프로브 통과 대기 중이라고 해서 이미 준비된 Pod 샌드박스와 볼륨 마운트를 해제하지 않습니다."
     ]
   }
 }

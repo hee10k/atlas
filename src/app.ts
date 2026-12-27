@@ -112,7 +112,7 @@ function syncInspectorLayout(refitCamera = true): void {
 
   sidebarPinBtn.hidden = viewMode !== "map" || isCompactViewport();
   sidebarPinBtn.setAttribute("aria-pressed", String(inspectorPinned));
-  sidebarPinBtn.title = inspectorPinned ? "고정 해제 (자동 닫힘 모드로 전환)" : "패널 고정 (지도 옆에 비겹침 도킹)";
+  sidebarPinBtn.title = inspectorPinned ? "고정 해제 (다른 곳을 클릭하면 자동으로 닫힙니다)" : "패널 고정 (지도 오른쪽에 고정합니다)";
   sidebarPinBtn.setAttribute("aria-label", inspectorPinned ? "패널 고정 해제" : "패널 고정");
 
   if (viewMode === "book") sidebarEyebrowEl.textContent = "책 읽기 해설서";
@@ -928,7 +928,7 @@ function setupSemanticWheelZoom(): void {
       wheelInCount += 1;
       if (wheelInCount === 1) {
         const name = model.bundle.elements.nodes[nodeId]?.name ?? nodeId;
-        hud.showZoomHint(`한 번 더 확대하면 「${name}」 내부 레이어로 진입합니다`);
+        hud.showZoomHint(`한 번 더 확대하면 「${name}」 내부 구조로 이동합니다.`);
       } else if (wheelInCount >= 2) {
         wheelInCount = 0;
         openDrill(nodeId);

@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "CoreDNS의 내부 구성",
   "order": 19,
-  "summary": "Pod의 DNS 질의는 kube-dns Service를 지나 CoreDNS에 닿는다. CoreDNS는 API 서버에서 받은 Service 정보로 내부 이름을 응답하고 외부 이름은 업스트림 DNS에 넘긴다.",
+  "summary": "Pod의 DNS 질의는 kube-dns Service를 지나 CoreDNS에 닿습니다. CoreDNS는 API 서버에서 받은 Service 정보로 내부 이름을 응답하고 외부 이름은 업스트림 DNS에 넘깁니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -104,14 +104,14 @@
       }
     ]
   },
-  "analogy": "직원 전화기의 단축 번호 설정이 사내 안내 대표 번호를 가리키고, 안내 센터가 사내 번호는 직접 답하고 외부 번호는 외부 안내 기관에 묻는 구조와 같다.",
-  "detail": "Pod이 짧은 Service 이름으로 호출하면 /etc/resolv.conf의 search 도메인과 ndots 설정에 따라 FQDN이 완성되어 kube-dns Service ClusterIP로 질의된다. CoreDNS는 API 서버에서 Watch한 Service·EndpointSlice 레코드로 즉시 응답하고 외부 도메인은 업스트림 DNS로 포워딩한다.",
+  "analogy": "직원 전화기의 단축 번호 설정이 사내 안내 대표 번호를 가리키고, 안내 센터가 사내 번호는 직접 답하고 외부 번호는 외부 안내 기관에 묻는 구조와 같습니다.",
+  "detail": "Pod이 짧은 Service 이름으로 호출하면 /etc/resolv.conf의 search 도메인과 ndots 설정에 따라 FQDN이 완성되어 kube-dns Service ClusterIP로 질의됩니다. CoreDNS는 API 서버에서 Watch한 Service·EndpointSlice 레코드로 즉시 응답하고 외부 도메인은 업스트림 DNS로 포워딩합니다.",
   "question": "Pod이 짧은 Service 이름으로 호출할 때 /etc/resolv.conf, kube-dns Service, CoreDNS는 어떻게 도메인을 완성하고 풀이하나요?",
   "evidence": [
     {
       "id": "c3-08-normal",
       "label": "내부·외부 DNS 정상 풀이",
-      "summary": "Pod의 /etc/resolv.conf search 도메인으로 FQDN을 완성해 kube-dns Service로 질의하면 CoreDNS가 내부 레코드는 직접 응답하고 외부 도메인은 업스트림에 포워딩한다.",
+      "summary": "Pod의 /etc/resolv.conf search 도메인으로 FQDN을 완성해 kube-dns Service로 질의하면 CoreDNS가 내부 레코드는 직접 응답하고 외부 도메인은 업스트림에 포워딩합니다.",
       "statusStrip": "상태: 정상 · cluster.local 내부 응답 · 외부 forward 정상",
       "highlightNodes": [
         "kubelet",
@@ -135,12 +135,12 @@
         "nw_dnsrecord--nw_dns"
       ],
       "terminal": "$ kubectl exec api-1 -- cat /etc/resolv.conf\nsearch prod.svc.cluster.local svc.cluster.local cluster.local\nnameserver 10.96.0.10\noptions ndots:5\n\n$ kubectl exec api-1 -- nslookup db\nName:    db.prod.svc.cluster.local\nAddress: 10.96.18.42",
-      "nextCheck": "외부 도메인 호출이 잦은 Pod은 FQDN 끝에 점(.)을 붙여 불필요한 ndots:5 탐색 질의를 줄인다."
+      "nextCheck": "외부 도메인 호출이 잦은 Pod은 FQDN 끝에 점(.)을 붙여 불필요한 ndots:5 탐색 질의를 줄입니다."
     },
     {
       "id": "c3-08-upstream-fail",
       "label": "업스트림 DNS 지연 · 외부 풀이 실패",
-      "summary": "클러스터 내부 Service 이름은 정상 풀이되지만 외부 업스트림 DNS 포워딩이 방화벽에 막히거나 느리면 외부 API 도메인 질의만 SERVFAIL 또는 타임아웃된다.",
+      "summary": "클러스터 내부 Service 이름은 정상 풀이되지만 외부 업스트림 DNS 포워딩이 방화벽에 막히거나 느리면 외부 API 도메인 질의만 SERVFAIL 또는 타임아웃됩니다.",
       "statusStrip": "상태: 부분 장애 · 내부 DNS 정상 · 외부 업스트림 SERVFAIL",
       "highlightNodes": [
         "pod",
@@ -175,11 +175,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "kubectl get cm coredns -n kube-system -o yaml의 forward 대상과 워커 노드의 외부 UDP/TCP 53 방화벽 규칙을 확인한다."
+      "nextCheck": "kubectl get cm coredns -n kube-system -o yaml의 forward 대상과 워커 노드의 외부 UDP/TCP 53 방화벽 규칙을 확인합니다."
     }
   ],
   "quiz": {
-    "question": "Pod 내부 /etc/resolv.conf의 기본 설정인 'options ndots:5' 때문에 외부 도메인(api.example.com) 호출 시 불필요한 DNS 질의가 늘어나는 이유와 해결책으로 옳은 것은 무엇인가?",
+    "question": "Pod 내부 /etc/resolv.conf의 기본 설정인 'options ndots:5' 때문에 외부 도메인(api.example.com) 호출 시 불필요한 DNS 질의가 늘어나는 이유와 해결책으로 옳은 것은 무엇인가요?",
     "choices": [
       "CoreDNS가 캐시하는 내부 Service 개수가 5개로 제한되므로 CoreDNS replicas를 늘려 해결한다.",
       "점이 5개 미만이면 search 도메인을 먼저 붙여 조회하므로 끝 점(.)을 쓰거나 ndots 값을 낮춘다.",
@@ -188,10 +188,10 @@
     ],
     "answer": 1,
     "choiceExplanations": [
-      "오답이다. ndots는 캐시할 Service 개수 제한이 아니라 도메인 이름 안의 점(.) 개수 기준을 뜻하는 리졸버 옵션이다.",
-      "정답이다. 점이 5개 미만이면 search 접미사를 차례로 붙여 먼저 조회하므로, 외부 FQDN 끝에 점을 찍거나 ndots를 낮춰 질의를 줄인다.",
-      "오답이다. ndots 설정은 전송 프로토콜(UDP·TCP) 선택과 무관하며 search 도메인 결합 순서를 결정한다.",
-      "오답이다. ndots는 IPv4·IPv6 주소 패밀리 우선순위를 바꾸는 옵션이 아니다."
+      "ndots는 캐시할 Service 개수 제한이 아니라 도메인 이름 안의 점(.) 개수 기준을 뜻하는 리졸버 옵션입니다.",
+      "점이 5개 미만이면 search 접미사를 차례로 붙여 먼저 조회하므로, 외부 FQDN 끝에 점을 찍거나 ndots를 낮춰 질의를 줄입니다.",
+      "ndots 설정은 전송 프로토콜(UDP·TCP) 선택과 무관하며 search 도메인 결합 순서를 결정합니다.",
+      "ndots는 IPv4·IPv6 주소 패밀리 우선순위를 바꾸는 옵션이 아닙니다."
     ]
   },
   "relatedViews": [

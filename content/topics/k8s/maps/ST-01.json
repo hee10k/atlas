@@ -5,9 +5,9 @@
   "title": "Pod 수명주기와 장애 상태 머신",
   "order": 32,
   "question": "Pod은 생성부터 종료까지 어떤 상태를 거치며, ImagePullBackOff·OOMKilled·CrashLoopBackOff는 어느 지점에서 발생하나요?",
-  "summary": "Pod이 API 서버에 등록된 Pending 시점부터 초기화·컨테이너 생성(ContainerCreating · Init:*), 실행(Running), 장애 상태(ImagePullBackOff·OOMKilled·CrashLoopBackOff), 우아한 종료(Terminating) 후 객체 삭제(Deleted) 또는 완료(Succeeded·Failed)까지 전이되는 전체 상태 머신이다.",
-  "analogy": "작업 지시서가 접수되어 대기하고, 작업장 설비를 준비해 가동하다가, 자재 누락이나 과부하로 멈추거나, 철수 절차를 거쳐 목록에서 완전히 삭제되거나 정상 완료에 이르는 전 과정을 한 장의 상태도로 그린 것과 같다.",
-  "detail": "Kubernetes의 Pod Phase(Pending, Running, Succeeded, Failed, Unknown)만으로는 실제 장애 원인을 바로 알 수 없다. 운영 현장에서 kubectl get pods의 STATUS 열이 보여 주는 ContainerCreating, ImagePullBackOff, OOMKilled, CrashLoopBackOff, Terminating은 각 컨테이너의 Waiting·Terminated reason과 deletionTimestamp를 종합해 보여 주는 실질적 상태다. 각 상태와 전이 조건을 정확히 구분하면 장애 시 Events를 볼지, 이전 컨테이너 로그(--previous)를 볼지, cgroup 메모리 한도를 볼지 즉시 판단할 수 있다.",
+  "summary": "Pod이 API 서버에 등록된 Pending 시점부터 초기화·컨테이너 생성(ContainerCreating · Init:*), 실행(Running), 장애 상태(ImagePullBackOff·OOMKilled·CrashLoopBackOff), 우아한 종료(Terminating) 후 객체 삭제(Deleted) 또는 완료(Succeeded·Failed)까지 전이되는 전체 상태 머신입니다.",
+  "analogy": "작업 지시서가 접수되어 대기하고, 작업장 설비를 준비해 가동하다가, 자재 누락이나 과부하로 멈추거나, 철수 절차를 거쳐 목록에서 완전히 삭제되거나 정상 완료에 이르는 전 과정을 한 장의 상태도로 그린 것과 같습니다.",
+  "detail": "Kubernetes의 Pod Phase(Pending, Running, Succeeded, Failed, Unknown)만으로는 실제 장애 원인을 바로 알 수 없습니다. 운영 현장에서 kubectl get pods의 STATUS 열이 보여 주는 ContainerCreating, ImagePullBackOff, OOMKilled, CrashLoopBackOff, Terminating은 각 컨테이너의 Waiting·Terminated reason과 deletionTimestamp를 종합해 보여 주는 실질적 상태입니다. 각 상태와 전이 조건을 정확히 구분하면 장애 시 Events를 볼지, 이전 컨테이너 로그(--previous)를 볼지, cgroup 메모리 한도를 볼지 즉시 판단할 수 있습니다.",
   "diagram": {
     "kind": "state",
     "states": [
@@ -18,11 +18,11 @@
         "tone": "initial",
         "x": 0,
         "y": 1,
-        "summary": "Pod 객체가 API 서버와 etcd에는 저장되었지만 아직 워커 노드에 스케줄되지 않았거나, 이미지·볼륨 준비 전 대기 중인 초기 상태다.",
-        "analogy": "작업 지시서는 게시판에 올라왔지만 아직 담당 작업장과 작업자가 배정되지 않아 대기열에 머문 상태와 같다.",
-        "detail": "스케줄러가 필터링 단계에서 CPU·메모리 requests 여유 부족, Taint/Toleration 불일치, NodeAffinity 미충족, PVC 미바인딩 등으로 후보 노드를 찾지 못하면 Pod은 Pending에서 벗어나지 못한다.",
+        "summary": "Pod 객체가 API 서버와 etcd에는 저장되었지만 아직 워커 노드에 스케줄되지 않았거나, 이미지·볼륨 준비 전 대기 중인 초기 상태입니다.",
+        "analogy": "작업 지시서는 게시판에 올라왔지만 아직 담당 작업장과 작업자가 배정되지 않아 대기열에 머문 상태와 같습니다.",
+        "detail": "스케줄러가 필터링 단계에서 CPU·메모리 requests 여유 부족, Taint/Toleration 불일치, NodeAffinity 미충족, PVC 미바인딩 등으로 후보 노드를 찾지 못하면 Pod은 Pending에서 벗어나지 못합니다.",
         "example": "kubectl describe pod api-1 | grep -A6 'Events:'\n# Warning  FailedScheduling  0/3 nodes are available: 3 Insufficient cpu.",
-        "pitfall": "Pending 상태에서는 아직 컨테이너가 한 번도 시작되지 않았으므로 kubectl logs는 비어 있다. 로그 대신 반드시 kubectl describe pod의 Events에서 FailedScheduling 원인을 읽어야 한다."
+        "pitfall": "Pending 상태에서는 아직 컨테이너가 한 번도 시작되지 않았으므로 kubectl logs는 비어 있습니다. 로그 대신 반드시 kubectl describe pod의 Events에서 FailedScheduling 원인을 읽어야 합니다."
       },
       {
         "id": "container_creating",
@@ -31,11 +31,11 @@
         "tone": "wait",
         "x": 1,
         "y": 1,
-        "summary": "스케줄러가 노드를 확정한 뒤 해당 노드의 kubelet이 볼륨 마운트, CNI 네트워크 할당, 컨테이너 이미지 Pull을 수행하는 준비 단계다.",
-        "analogy": "배정된 작업장에서 공구를 꺼내고 전선과 인터넷을 연결하며 필요한 자재를 창고에서 옮겨 오는 설치 단계와 같다.",
-        "detail": "kubelet의 볼륨 관리자가 PVC와 ConfigMap·Secret을 마운트하고, CRI 런타임이 Pause 샌드박스 생성 및 CNI IP 할당을 마친 뒤 이미지를 내려받는다. Pod에 Init 컨테이너가 있으면 앱 컨테이너 시작 전에 Init:0/1, Init:CrashLoopBackOff 같은 Init:* 상태를 거쳐 순차 완료(exit 0)되어야 Running으로 넘어간다.",
+        "summary": "스케줄러가 노드를 확정한 뒤 해당 노드의 kubelet이 볼륨 마운트, CNI 네트워크 할당, 컨테이너 이미지 Pull을 수행하는 준비 단계입니다.",
+        "analogy": "배정된 작업장에서 공구를 꺼내고 전선과 인터넷을 연결하며 필요한 자재를 창고에서 옮겨 오는 설치 단계와 같습니다.",
+        "detail": "kubelet의 볼륨 관리자가 PVC와 ConfigMap·Secret을 마운트하고, CRI 런타임이 Pause 샌드박스 생성 및 CNI IP 할당을 마친 뒤 이미지를 내려받습니다. Pod에 Init 컨테이너가 있으면 앱 컨테이너 시작 전에 Init:0/1, Init:CrashLoopBackOff 같은 Init:* 상태를 거쳐 순차 완료(exit 0)되어야 Running으로 넘어갑니다.",
         "example": "kubectl describe pod api-1 | grep -E 'FailedMount|FailedCreatePodSandBox|Pulling'",
-        "pitfall": "ContainerCreating이 수 분 이상 길어지면 이미지 용량이 크거나, 존재하지 않는 Secret/ConfigMap을 참조했거나, 다른 노드에 묶인 RWO PVC의 Multi-Attach 충돌이 발생한 경우가 많다."
+        "pitfall": "ContainerCreating이 수 분 이상 길어지면 이미지 용량이 크거나, 존재하지 않는 Secret/ConfigMap을 참조했거나, 다른 노드에 묶인 RWO PVC의 Multi-Attach 충돌이 발생한 경우가 많습니다."
       },
       {
         "id": "image_pull_backoff",
@@ -44,11 +44,11 @@
         "tone": "fault",
         "x": 1,
         "y": 0,
-        "summary": "컨테이너 런타임이 레지스트리에서 지정된 이미지를 내려받지 못해 kubelet이 지수 백오프(10s -> 20s -> ... -> 5m)로 재시도를 늦추는 장애 상태다.",
-        "analogy": "물류 창고에 부품 번호를 잘못 적었거나 출입 카드가 만료되어 반복해서 빈손으로 돌아와 재요청 간격을 늘리는 상황과 같다.",
-        "detail": "처음 실패 시 ErrImagePull이 기록되고, 재시도가 이어지면 ImagePullBackOff로 전환된다. 이미지 이름·태그 오타, 비공개 레지스트리용 imagePullSecrets 누락, 네트워크 방화벽 차단, Docker Hub Rate Limit 초과가 주요 원인이다.",
+        "summary": "컨테이너 런타임이 레지스트리에서 지정된 이미지를 내려받지 못해 kubelet이 지수 백오프(10s -> 20s -> ... -> 5m)로 재시도를 늦추는 장애 상태입니다.",
+        "analogy": "물류 창고에 부품 번호를 잘못 적었거나 출입 카드가 만료되어 반복해서 빈손으로 돌아와 재요청 간격을 늘리는 상황과 같습니다.",
+        "detail": "처음 실패 시 ErrImagePull이 기록되고, 재시도가 이어지면 ImagePullBackOff로 전환됩니다. 이미지 이름·태그 오타, 비공개 레지스트리용 imagePullSecrets 누락, 네트워크 방화벽 차단, Docker Hub Rate Limit 초과가 주요 원인입니다.",
         "example": "kubectl describe pod api-1 | grep -A4 'Failed to pull image'",
-        "pitfall": "imagePullSecrets를 만들었더라도 Pod과 다른 네임스페이스에 두었거나 ServiceAccount에 연결하지 않으면 인증이 전달되지 않아 계속 401 Unauthorized로 ImagePullBackOff가 반복된다."
+        "pitfall": "imagePullSecrets를 만들었더라도 Pod과 다른 네임스페이스에 두었거나 ServiceAccount에 연결하지 않으면 인증이 전달되지 않아 계속 401 Unauthorized로 ImagePullBackOff가 반복됩니다."
       },
       {
         "id": "running",
@@ -57,11 +57,11 @@
         "tone": "normal",
         "x": 2,
         "y": 1,
-        "summary": "Pod이 노드에 바인딩되어 모든 컨테이너가 생성되었고 하나 이상의 앱 컨테이너가 실행 중이거나 시작 중인 정상 기동 상태다.",
-        "analogy": "작업장 설비의 전원이 정상 가동되어 제품을 생산하고 있으며 무대 감독이 품질을 계속 확인하는 상태와 같다.",
-        "detail": "Running Phase가 곧 트래픽 수신 가능(Ready)을 뜻하지는 않는다. Readiness Probe가 성공해야 READY가 1/1로 바뀌어 Service EndpointSlice에 등록되고, Liveness Probe가 컨테이너 생존을 계속 감시한다.",
+        "summary": "Pod이 노드에 바인딩되어 모든 컨테이너가 생성되었고 하나 이상의 앱 컨테이너가 실행 중이거나 시작 중인 정상 기동 상태입니다.",
+        "analogy": "작업장 설비의 전원이 정상 가동되어 제품을 생산하고 있으며 무대 감독이 품질을 계속 확인하는 상태와 같습니다.",
+        "detail": "Running Phase가 곧 트래픽 수신 가능(Ready)을 뜻하지는 않습니다. Readiness Probe가 성공해야 READY가 1/1로 바뀌어 Service EndpointSlice에 등록되고, Liveness Probe가 컨테이너 생존을 계속 감시합니다.",
         "example": "kubectl get pod api-1 -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,READY:.status.conditions[?(@.type=='Ready')].status",
-        "pitfall": "STATUS가 Running인데 READY가 0/1이면 컨테이너 프로세스는 살아 있지만 Readiness Probe가 실패해 Service 트래픽을 전혀 받지 못하고 있는 상태다."
+        "pitfall": "STATUS가 Running인데 READY가 0/1이면 컨테이너 프로세스는 살아 있지만 Readiness Probe가 실패해 Service 트래픽을 전혀 받지 못하고 있는 상태입니다."
       },
       {
         "id": "oom_killed",
@@ -70,11 +70,11 @@
         "tone": "fault",
         "x": 2,
         "y": 0,
-        "summary": "컨테이너 프로세스가 cgroup 메모리 상한(limits.memory)이나 노드 가용 메모리를 초과해 리눅스 커널 OOM Killer가 SIGKILL(종료 코드 137)로 강제 종료한 상태다.",
-        "analogy": "허용 전력을 넘겨 가전제품을 돌리다 세대 분전함 차단기가 즉시 내려가 전원이 강제 차단된 상황과 같다.",
-        "detail": "종료 코드 137은 128 + 9(SIGKILL)를 의미하며, kubectl describe pod의 Last State 항목에 Reason: OOMKilled로 기록된다. JVM이나 Node.js처럼 힙 크기 상한을 컨테이너 cgroup 메모리 한도에 맞추지 않은 프로세스에서 자주 발생한다.",
+        "summary": "컨테이너 프로세스가 cgroup 메모리 상한(limits.memory)이나 노드 가용 메모리를 초과해 리눅스 커널 OOM Killer가 SIGKILL(종료 코드 137)로 강제 종료한 상태입니다.",
+        "analogy": "허용 전력을 넘겨 가전제품을 돌리다 세대 분전함 차단기가 즉시 내려가 전원이 강제 차단된 상황과 같습니다.",
+        "detail": "종료 코드 137은 128 + 9(SIGKILL)를 의미하며, kubectl describe pod의 Last State 항목에 Reason: OOMKilled로 기록됩니다. JVM이나 Node.js처럼 힙 크기 상한을 컨테이너 cgroup 메모리 한도에 맞추지 않은 프로세스에서 자주 발생합니다.",
         "example": "kubectl describe pod api-1 | grep -A8 'Last State:'",
-        "pitfall": "kubectl top pod의 평균 메모리 그래프만 보면 15초~60초 수집 주기 사이의 순간 메모리 스파이크를 놓치기 쉽다. 종료 코드 137과 dmesg의 커널 OOM 로그를 함께 확인해야 한다."
+        "pitfall": "kubectl top pod의 평균 메모리 그래프만 보면 15초~60초 수집 주기 사이의 순간 메모리 스파이크를 놓치기 쉽습니다. 종료 코드 137과 dmesg의 커널 OOM 로그를 함께 확인해야 합니다."
       },
       {
         "id": "crash_loop",
@@ -83,11 +83,11 @@
         "tone": "fault",
         "x": 3,
         "y": 0,
-        "summary": "컨테이너가 시작 직후 오류 코드로 반복 종료되어 kubelet이 재시작 대기 시간을 10초에서 최대 5분(300초)까지 늘리며 재시도하는 상태다.",
-        "analogy": "시동을 걸자마자 엔진이 꺼지기를 반복하자 정비 시스템이 과열을 막기 위해 재시동 간격을 점점 길게 벌려 놓은 상태와 같다.",
-        "detail": "CrashLoopBackOff 자체가 근본 원인이 아니라 '컨테이너가 자꾸 죽고 있다'는 증상이다. 설정 누락, DB 연결 실패, 잘못된 실행 명령(entrypoint), OOMKilled 반복, 지나치게 짧은 Liveness Probe가 대표적인 원인이다.",
+        "summary": "컨테이너가 시작 직후 오류 코드로 반복 종료되어 kubelet이 재시작 대기 시간을 10초에서 최대 5분(300초)까지 늘리며 재시도하는 상태입니다.",
+        "analogy": "시동을 걸자마자 엔진이 꺼지기를 반복하자 정비 시스템이 과열을 막기 위해 재시동 간격을 점점 길게 벌려 놓은 상태와 같습니다.",
+        "detail": "CrashLoopBackOff 자체가 근본 원인이 아니라 '컨테이너가 자꾸 죽고 있다'는 증상입니다. 설정 누락, DB 연결 실패, 잘못된 실행 명령(entrypoint), OOMKilled 반복, 지나치게 짧은 Liveness Probe가 대표적인 원인입니다.",
         "example": "kubectl logs api-1 --previous --tail=80",
-        "pitfall": "CrashLoopBackOff 중에 그냥 kubectl logs만 치면 방금 재시작된 빈 로그가 보일 수 있다. 반드시 --previous(-p) 옵션을 붙여 직전에 죽은 컨테이너의 스택 트레이스를 확인해야 한다."
+        "pitfall": "CrashLoopBackOff 중에 그냥 kubectl logs만 치면 방금 재시작된 빈 로그가 보일 수 있습니다. 반드시 --previous(-p) 옵션을 붙여 직전에 죽은 컨테이너의 스택 트레이스를 확인해야 합니다."
       },
       {
         "id": "terminating",
@@ -96,11 +96,11 @@
         "tone": "wait",
         "x": 3,
         "y": 1,
-        "summary": "Pod에 deletionTimestamp가 기록되어 EndpointSlice에서 제외되고, preStop 훅과 SIGTERM을 받아 우아한 종료를 진행 중인 과도기 상태다.",
-        "analogy": "폐점 안내 방송을 켜고 새 손님 입장을 막은 뒤, 이미 안에 있는 손님들이 결제를 마치고 나가기를 기다리는 마감 시간과 같다.",
-        "detail": "삭제 요청이 오면 컨트롤 플레인이 EndpointSlice에서 해당 Pod을 제거하는 동시에 kubelet이 preStop 훅과 SIGTERM을 보낸다. 기본 30초(terminationGracePeriodSeconds) 안에 종료되지 않으면 커널에 SIGKILL을 보내 강제 종료한다.",
+        "summary": "Pod에 deletionTimestamp가 기록되어 EndpointSlice에서 제외되고, preStop 훅과 SIGTERM을 받아 우아한 종료를 진행 중인 과도기 상태입니다.",
+        "analogy": "폐점 안내 방송을 켜고 새 손님 입장을 막은 뒤, 이미 안에 있는 손님들이 결제를 마치고 나가기를 기다리는 마감 시간과 같습니다.",
+        "detail": "삭제 요청이 오면 컨트롤 플레인이 EndpointSlice에서 해당 Pod을 제거하는 동시에 kubelet이 preStop 훅과 SIGTERM을 보냅니다. 기본 30초(terminationGracePeriodSeconds) 안에 종료되지 않으면 커널에 SIGKILL을 보내 강제 종료합니다.",
         "example": "kubectl get pod api-1 -o jsonpath='{.metadata.deletionTimestamp} {.metadata.finalizers}'",
-        "pitfall": "EndpointSlice 전파와 kube-proxy 규칙 제거는 비동기이므로 preStop에 짧은 sleep(예: 5초)을 두지 않으면 종료 직전에 들어온 요청이 502 오류로 끊길 수 있으며, Finalizer가 걸려 있으면 Terminating에서 영원히 사라지지 않는다."
+        "pitfall": "EndpointSlice 전파와 kube-proxy 규칙 제거는 비동기이므로 preStop에 짧은 sleep(예: 5초)을 두지 않으면 종료 직전에 들어온 요청이 502 오류로 끊길 수 있으며, Finalizer가 걸려 있으면 Terminating에서 영원히 사라지지 않습니다."
       },
       {
         "id": "succeeded",
@@ -109,11 +109,11 @@
         "tone": "terminal",
         "x": 2,
         "y": 2,
-        "summary": "Pod 안의 모든 컨테이너가 종료 코드 0으로 정상 완료되었으며 restartPolicy에 따라 다시 시작되지 않는 최종 성공 상태다.",
-        "analogy": "지시받은 프로젝트 보고서를 오류 없이 제출 완료하고 공식적으로 임무를 마감한 상태와 같다.",
-        "detail": "Job이나 CronJob처럼 일회성 배치 작업을 수행하는 Pod의 정상 도착점이다. kubectl get pods에서는 보통 STATUS 열에 Completed로 표시된다.",
+        "summary": "Pod 안의 모든 컨테이너가 종료 코드 0으로 정상 완료되었으며 restartPolicy에 따라 다시 시작되지 않는 최종 성공 상태입니다.",
+        "analogy": "지시받은 프로젝트 보고서를 오류 없이 제출 완료하고 공식적으로 임무를 마감한 상태와 같습니다.",
+        "detail": "Job이나 CronJob처럼 일회성 배치 작업을 수행하는 Pod의 정상 도착점입니다. kubectl get pods에서는 보통 STATUS 열에 Completed로 표시됩니다.",
         "example": "kubectl get pods --field-selector=status.phase=Succeeded",
-        "pitfall": "Deployment 아래의 상시 서비스 Pod이 즉시 exit 0으로 끝나 버리면 Succeeded가 되지 않고 restartPolicy: Always 때문에 무한 재시작하며 CrashLoopBackOff에 빠진다."
+        "pitfall": "Deployment 아래의 상시 서비스 Pod이 즉시 exit 0으로 끝나 버리면 Succeeded가 되지 않고 restartPolicy: Always 때문에 무한 재시작하며 CrashLoopBackOff에 빠집니다."
       },
       {
         "id": "failed",
@@ -122,11 +122,11 @@
         "tone": "terminal",
         "x": 3,
         "y": 2,
-        "summary": "하나 이상의 컨테이너가 0이 아닌 종료 코드로 끝나거나 강제 종료·축출되었고, restartPolicy가 Never이거나 재시도 한도를 넘어 종료된 최종 실패 상태다.",
-        "analogy": "정해진 재시도 횟수를 모두 소진하거나 안전 장치에 의해 작업이 최종 중단 처리된 상태와 같다.",
-        "detail": "Job의 backoffLimit 초과, restartPolicy: Never인 Pod의 오류 종료, 노드 자원 부족으로 인한 kubelet Eviction(Evicted)이 여기에 해당한다. 로그와 종료 코드를 분석할 수 있게 객체는 바로 삭제되지 않고 남아 있다.",
+        "summary": "하나 이상의 컨테이너가 0이 아닌 종료 코드로 끝나거나 강제 종료·축출되었고, restartPolicy가 Never이거나 재시도 한도를 넘어 종료된 최종 실패 상태입니다.",
+        "analogy": "정해진 재시도 횟수를 모두 소진하거나 안전 장치에 의해 작업이 최종 중단 처리된 상태와 같습니다.",
+        "detail": "Job의 backoffLimit 초과, restartPolicy: Never인 Pod의 오류 종료, 노드 자원 부족으로 인한 kubelet Eviction(Evicted)이 여기에 해당합니다. 로그와 종료 코드를 분석할 수 있게 객체는 바로 삭제되지 않고 남아 있습니다.",
         "example": "kubectl get pods --field-selector=status.phase=Failed -o custom-columns=NAME:.metadata.name,REASON:.status.reason,EXIT:.status.containerStatuses[0].state.terminated.exitCode",
-        "pitfall": "Failed나 Evicted 상태의 Pod이 네임스페이스에 대량 누적되면 etcd와 API 서버 조회가 느려지므로, Job에는 ttlSecondsAfterFinished를 설정하고 축출 Pod은 주기적으로 정리해야 한다."
+        "pitfall": "Failed나 Evicted 상태의 Pod이 네임스페이스에 대량 누적되면 etcd와 API 서버 조회가 느려지므로, Job에는 ttlSecondsAfterFinished를 설정하고 축출 Pod은 주기적으로 정리해야 합니다."
       },
       {
         "id": "deleted",
@@ -135,11 +135,11 @@
         "tone": "terminal",
         "x": 4,
         "y": 1,
-        "summary": "컨테이너 종료와 Finalizer 정리가 모두 끝나 etcd와 API 서버에서 Pod 객체 자체가 완전히 삭제된 최종 상태다.",
-        "analogy": "폐점 마감이 끝나 영업 명부에서 해당 지점 기록이 완전히 말소된 상태와 같다.",
-        "detail": "kubectl delete pod, 롤링 업데이트 축소, 노드 드레인 등으로 Terminating에 진입한 Pod은 정상 종료(SIGTERM)든 강제 종료(SIGKILL)든 최종적으로 Succeeded나 Failed Phase에 남는 것이 아니라 API 서버에서 객체 자체가 삭제(Deleted)된다.",
+        "summary": "컨테이너 종료와 Finalizer 정리가 모두 끝나 etcd와 API 서버에서 Pod 객체 자체가 완전히 삭제된 최종 상태입니다.",
+        "analogy": "폐점 마감이 끝나 영업 명부에서 해당 지점 기록이 완전히 말소된 상태와 같습니다.",
+        "detail": "kubectl delete pod, 롤링 업데이트 축소, 노드 드레인 등으로 Terminating에 진입한 Pod은 정상 종료(SIGTERM)든 강제 종료(SIGKILL)든 최종적으로 Succeeded나 Failed Phase에 남는 것이 아니라 API 서버에서 객체 자체가 삭제(Deleted)됩니다.",
         "example": "kubectl get pod api-1\n# Error from server (NotFound): pods \"api-1\" not found",
-        "pitfall": "metadata.finalizers 항목이 남아 있으면 컨테이너가 이미 종료되었더라도 Deleted로 넘어가지 못하고 Terminating 상태에 영구 고착된다."
+        "pitfall": "metadata.finalizers 항목이 남아 있으면 컨테이너가 이미 종료되었더라도 Deleted로 넘어가지 못하고 Terminating 상태에 영구 고착됩니다."
       }
     ],
     "transitions": [
@@ -149,7 +149,7 @@
         "to": "container_creating",
         "label": "노드 바인딩 완료",
         "tone": "normal",
-        "explanation": "스케줄러가 필터링과 점수 계산을 마쳐 spec.nodeName을 기록하면, 해당 노드의 kubelet이 Pod을 인수해 볼륨 마운트와 샌드박스 생성을 시작한다.",
+        "explanation": "스케줄러가 필터링과 점수 계산을 마쳐 spec.nodeName을 기록하면, 해당 노드의 kubelet이 Pod을 인수해 볼륨 마운트와 샌드박스 생성을 시작합니다.",
         "example": "kubectl get events --field-selector reason=Scheduled"
       },
       {
@@ -158,7 +158,7 @@
         "to": "image_pull_backoff",
         "label": "이미지 Pull 실패",
         "tone": "fault",
-        "explanation": "존재하지 않는 이미지 태그, 비공개 레지스트리 인증 실패(401), 네트워크 차단 등으로 CRI PullImage가 실패해 백오프 상태로 진입한다.",
+        "explanation": "존재하지 않는 이미지 태그, 비공개 레지스트리 인증 실패(401), 네트워크 차단 등으로 CRI PullImage가 실패해 백오프 상태로 진입합니다.",
         "example": "kubectl describe pod api-1 | grep -A3 'ErrImagePull\\|ImagePullBackOff'"
       },
       {
@@ -168,7 +168,7 @@
         "label": "레지스트리·Secret 복구 재시도",
         "tone": "recovery",
         "curve": 1,
-        "explanation": "일시적인 레지스트리·네트워크 장애가 복구되거나 누락된 imagePullSecrets가 보완되면 kubelet이 백오프 타이머 뒤 기존 Pod에서 Pull을 재시도해 컨테이너 생성을 재개한다. (참고: 이미지 태그 자체를 고치는 kubectl set image deploy/api 명령은 기존 Pod을 수정하는 것이 아니라 새 Pod으로 교체한다.)",
+        "explanation": "일시적인 레지스트리·네트워크 장애가 복구되거나 누락된 imagePullSecrets가 보완되면 kubelet이 백오프 타이머 뒤 기존 Pod에서 Pull을 재시도해 컨테이너 생성을 재개합니다. (참고: 이미지 태그 자체를 고치는 kubectl set image deploy/api 명령은 기존 Pod을 수정하는 것이 아니라 새 Pod으로 교체합니다.)",
         "example": "kubectl get pod api-1 -w  # 레지스트리·Secret 복구 후 백오프 재시도 관찰"
       },
       {
@@ -177,7 +177,7 @@
         "to": "running",
         "label": "컨테이너 기동 완료",
         "tone": "normal",
-        "explanation": "볼륨 마운트, Init 컨테이너 완료, 이미지 준비와 OCI 런타임(runc) 실행이 모두 끝나 앱 프로세스가 기동한다.",
+        "explanation": "볼륨 마운트, Init 컨테이너 완료, 이미지 준비와 OCI 런타임(runc) 실행이 모두 끝나 앱 프로세스가 기동합니다.",
         "example": "kubectl get events --field-selector reason=Started"
       },
       {
@@ -186,7 +186,7 @@
         "to": "oom_killed",
         "label": "메모리 limit 초과 (137)",
         "tone": "fault",
-        "explanation": "컨테이너 메모리 사용량이 cgroup memory.max(limits.memory)를 초과하는 순간 커널 OOM Killer가 프로세스에 SIGKILL을 보내 즉시 종료시킨다.",
+        "explanation": "컨테이너 메모리 사용량이 cgroup memory.max(limits.memory)를 초과하는 순간 커널 OOM Killer가 프로세스에 SIGKILL을 보내 즉시 종료시킵니다.",
         "example": "kubectl get pod api-1 -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason}'"
       },
       {
@@ -195,7 +195,7 @@
         "to": "crash_loop",
         "label": "반복 종료 · 백오프 진입",
         "tone": "fault",
-        "explanation": "restartPolicy: Always에 따라 kubelet이 컨테이너를 다시 띄우지만 같은 메모리 한도에서 반복 종료되면서 지수 백오프 대기(CrashLoopBackOff)에 들어간다.",
+        "explanation": "restartPolicy: Always에 따라 kubelet이 컨테이너를 다시 띄우지만 같은 메모리 한도에서 반복 종료되면서 지수 백오프 대기(CrashLoopBackOff)에 들어갑니다.",
         "example": "kubectl get pod api-1 -w"
       },
       {
@@ -204,7 +204,7 @@
         "to": "crash_loop",
         "label": "앱 오류 · Liveness 실패",
         "tone": "fault",
-        "explanation": "앱 프로세스가 예외로 비정상 종료(exit 1 등)하거나 Liveness Probe가 연속 실패해 kubelet이 반복 재시작하면서 CrashLoopBackOff로 전이한다.",
+        "explanation": "앱 프로세스가 예외로 비정상 종료(exit 1 등)하거나 Liveness Probe가 연속 실패해 kubelet이 반복 재시작하면서 CrashLoopBackOff로 전이합니다.",
         "example": "kubectl logs api-1 --previous --tail=50"
       },
       {
@@ -214,7 +214,7 @@
         "label": "백오프 재시작 성공",
         "tone": "recovery",
         "curve": 1,
-        "explanation": "외부 DB 복구나 볼륨 마운트 ConfigMap 수정 뒤 백오프 타이머가 만료되어 기존 Pod의 컨테이너가 재시작에 성공하고 10분 이상 안정 실행되면 백오프 카운터가 초기화된다. (참고: Deployment 스펙 수정이나 kubectl rollout restart는 기존 Pod을 고치는 것이 아니라 새 Pod을 생성해 교체한다.)",
+        "explanation": "외부 DB 복구나 볼륨 마운트 ConfigMap 수정 뒤 백오프 타이머가 만료되어 기존 Pod의 컨테이너가 재시작에 성공하고 10분 이상 안정 실행되면 백오프 카운터가 초기화됩니다. (참고: Deployment 스펙 수정이나 kubectl rollout restart는 기존 Pod을 고치는 것이 아니라 새 Pod을 생성해 교체합니다.)",
         "example": "kubectl get pod api-1 -w  # 의존성 복구 후 백오프 재시작 성공 시 Running 회복"
       },
       {
@@ -223,7 +223,7 @@
         "to": "terminating",
         "label": "삭제 요청 · SIGTERM",
         "tone": "normal",
-        "explanation": "롤링 업데이트, 스케일 다운, 노드 드레인, kubectl delete가 호출되면 EndpointSlice 제외와 함께 preStop 및 SIGTERM이 전달된다.",
+        "explanation": "롤링 업데이트, 스케일 다운, 노드 드레인, kubectl delete가 호출되면 EndpointSlice 제외와 함께 preStop 및 SIGTERM이 전달됩니다.",
         "example": "kubectl delete pod api-1"
       },
       {
@@ -232,7 +232,7 @@
         "to": "succeeded",
         "label": "배치 정상 완료 (exit 0)",
         "tone": "normal",
-        "explanation": "Job 등 restartPolicy가 Never·OnFailure인 Pod의 모든 컨테이너가 종료 코드 0으로 깔끔하게 작업을 마친다.",
+        "explanation": "Job 등 restartPolicy가 Never·OnFailure인 Pod의 모든 컨테이너가 종료 코드 0으로 깔끔하게 작업을 마칩니다.",
         "example": "kubectl get job db-migrate"
       },
       {
@@ -241,7 +241,7 @@
         "to": "deleted",
         "label": "우아한 종료 · 객체 삭제",
         "tone": "normal",
-        "explanation": "앱이 SIGTERM을 받아 진행 중인 요청을 마무리하고 종료 유예 시간 안에 종료되면, kubelet과 컨트롤 플레인이 정리를 마치고 API 서버에서 Pod 객체를 완전히 삭제(Deleted)한다.",
+        "explanation": "앱이 SIGTERM을 받아 진행 중인 요청을 마무리하고 종료 유예 시간 안에 종료되면, kubelet과 컨트롤 플레인이 정리를 마치고 API 서버에서 Pod 객체를 완전히 삭제(Deleted)합니다.",
         "example": "kubectl logs api-1 | tail -n 10"
       },
       {
@@ -250,7 +250,7 @@
         "to": "deleted",
         "label": "유예 초과 SIGKILL · 삭제",
         "tone": "fault",
-        "explanation": "terminationGracePeriodSeconds(기본 30초)가 지나도록 프로세스가 내려가지 않으면 커널이 SIGKILL(137)로 강제 종료한 뒤 API 서버에서 Pod 객체를 삭제(Deleted)한다.",
+        "explanation": "terminationGracePeriodSeconds(기본 30초)가 지나도록 프로세스가 내려가지 않으면 커널이 SIGKILL(137)로 강제 종료한 뒤 API 서버에서 Pod 객체를 삭제(Deleted)합니다.",
         "example": "kubectl get pod api-1 -o jsonpath='{.spec.terminationGracePeriodSeconds}'",
         "curve": 1
       },
@@ -261,7 +261,7 @@
         "label": "재시도 한도 초과",
         "tone": "fault",
         "curve": 1,
-        "explanation": "Job의 backoffLimit 횟수나 activeDeadlineSeconds 한도에 도달해 더 이상 재시작하지 않고 최종 Failed 상태로 마감된다. (restartPolicy: Never인 Pod은 CrashLoopBackOff를 거치지 않고 Running에서 곧장 Failed로 전이한다.)",
+        "explanation": "Job의 backoffLimit 횟수나 activeDeadlineSeconds 한도에 도달해 더 이상 재시작하지 않고 최종 Failed 상태로 마감됩니다. (restartPolicy: Never인 Pod은 CrashLoopBackOff를 거치지 않고 Running에서 곧장 Failed로 전이합니다.)",
         "example": "kubectl describe job db-migrate | grep -A4 'Events:'"
       },
       {
@@ -270,7 +270,7 @@
         "to": "failed",
         "label": "오류 종료(Never)·축출",
         "tone": "fault",
-        "explanation": "restartPolicy: Never인 Pod의 컨테이너가 0이 아닌 종료 코드로 끝나거나, 노드 자원 고갈로 kubelet이 Pod을 축출(Evicted)하면 CrashLoopBackOff를 거치지 않고 곧장 Failed Phase로 전이한다.",
+        "explanation": "restartPolicy: Never인 Pod의 컨테이너가 0이 아닌 종료 코드로 끝나거나, 노드 자원 고갈로 kubelet이 Pod을 축출(Evicted)하면 CrashLoopBackOff를 거치지 않고 곧장 Failed Phase로 전이합니다.",
         "example": "kubectl get pods --field-selector=status.phase=Failed"
       },
       {
@@ -280,7 +280,7 @@
         "label": "대기 중 삭제 요청",
         "tone": "normal",
         "curve": -1,
-        "explanation": "아직 노드에 스케줄되지 않은 Pending 상태의 Pod이라도 kubectl delete나 컨트롤러 축소 요청이 들어오면 Terminating을 거쳐 Deleted로 정리된다.",
+        "explanation": "아직 노드에 스케줄되지 않은 Pending 상태의 Pod이라도 kubectl delete나 컨트롤러 축소 요청이 들어오면 Terminating을 거쳐 Deleted로 정리됩니다.",
         "example": "kubectl delete pod pending-pod-1"
       },
       {
@@ -290,7 +290,7 @@
         "label": "실행 전 기한 초과·축출",
         "tone": "fault",
         "curve": 1,
-        "explanation": "Pending 상태에서 activeDeadlineSeconds를 초과하거나 노드 압박 정책에 의해 실행 전 실패 처리된 Pod은 Failed Phase로 마감된다.",
+        "explanation": "Pending 상태에서 activeDeadlineSeconds를 초과하거나 노드 압박 정책에 의해 실행 전 실패 처리된 Pod은 Failed Phase로 마감됩니다.",
         "example": "kubectl describe pod batch-1 | grep -A3 'Reason:'"
       }
     ]
@@ -299,7 +299,7 @@
     {
       "id": "st01-oom-crash",
       "label": "OOMKilled -> CrashLoopBackOff",
-      "summary": "메모리 limit(256Mi)을 넘긴 앱 컨테이너가 커널 OOM Killer에 의해 Exit Code 137로 반복 종료되며 CrashLoopBackOff에 진입한다. RESTARTS 열의 (40s ago)는 대기 시간이 아니라 마지막 재시작 경과 시각이다.",
+      "summary": "메모리 limit(256Mi)을 넘긴 앱 컨테이너가 커널 OOM Killer에 의해 Exit Code 137로 반복 종료되며 CrashLoopBackOff에 진입합니다. RESTARTS 열의 (40s ago)는 대기 시간이 아니라 마지막 재시작 경과 시각입니다.",
       "statusStrip": "상태: 장애 · OOMKilled (Exit 137) -> CrashLoopBackOff",
       "highlightNodes": [
         "pending",
@@ -329,12 +329,12 @@
           "changed": true
         }
       ],
-      "nextCheck": "앱 메모리 누수 여부와 JVM/Node 힙 상한을 점검한 뒤 Deployment 스펙의 resources.limits.memory를 512Mi 등으로 상향해 새 Pod으로 교체한다."
+      "nextCheck": "앱 메모리 누수 여부와 JVM/Node 힙 상한을 점검한 뒤 Deployment 스펙의 resources.limits.memory를 512Mi 등으로 상향해 새 Pod으로 교체합니다."
     },
     {
       "id": "st01-image-pull",
       "label": "ImagePullBackOff 정체",
-      "summary": "스케줄링은 성공했지만 잘못된 이미지 태그나 레지스트리 인증 오류로 컨테이너 생성 단계에서 ImagePullBackOff에 멈춘다.",
+      "summary": "스케줄링은 성공했지만 잘못된 이미지 태그나 레지스트리 인증 오류로 컨테이너 생성 단계에서 ImagePullBackOff에 멈춥니다.",
       "statusStrip": "상태: 대기 · Scheduled 완료 · ImagePullBackOff",
       "highlightNodes": [
         "pending",
@@ -361,11 +361,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "kubectl describe pod의 Events에서 이미지 태그 오타와 imagePullSecrets 네임스페이스 일치를 확인한다."
+      "nextCheck": "kubectl describe pod의 Events에서 이미지 태그 오타와 imagePullSecrets 네임스페이스 일치를 확인합니다."
     }
   ],
   "quiz": {
-    "question": "운영 중인 Pod의 STATUS가 CrashLoopBackOff이고 kubectl describe pod의 Last State에 'Reason: OOMKilled, Exit Code: 137'이 기록되어 있다. 가장 정확한 원인과 우선 점검 사항은 무엇인가?",
+    "question": "운영 중인 Pod의 STATUS가 CrashLoopBackOff이고 kubectl describe pod의 Last State에 'Reason: OOMKilled, Exit Code: 137'이 기록되어 있습니다. 가장 정확한 원인과 우선 점검 사항은 무엇인가요?",
     "choices": [
       "스케줄러가 CPU 여유가 남는 노드를 찾지 못해 Pending에 머문 상태이므로 노드를 추가한다.",
       "비공개 이미지 레지스트리 인증 Secret이 누락된 상태이므로 imagePullSecrets를 확인한다.",
@@ -374,10 +374,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "오답이다. 스케줄링 불가 상태는 Pending이며 컨테이너가 기동 후 OOMKilled로 종료되는 CrashLoopBackOff와 다르다.",
-      "오답이다. 레지스트리 인증 Secret 누락은 이미지 내려받기 단계의 ImagePullBackOff를 유발하지 Exit Code 137을 내지 않는다.",
-      "오답이다. Readiness Probe 실패는 Service 트래픽 제외만 유발할 뿐 컨테이너를 Exit 137로 강제 종료시키지 않는다.",
-      "정답이다. Exit Code 137(128+9)과 OOMKilled는 메모리 limits 초과로 커널 OOM Killer가 SIGKILL을 보냈음을 의미한다."
+      "스케줄링 불가 상태는 Pending이며 컨테이너가 기동 후 OOMKilled로 종료되는 CrashLoopBackOff와 다릅니다.",
+      "레지스트리 인증 Secret 누락은 이미지 내려받기 단계의 ImagePullBackOff를 유발하지 Exit Code 137을 내지 않습니다.",
+      "Readiness Probe 실패는 Service 트래픽 제외만 유발할 뿐 컨테이너를 Exit 137로 강제 종료시키지 않습니다.",
+      "Exit Code 137(128+9)과 OOMKilled는 메모리 limits 초과로 커널 OOM Killer가 SIGKILL을 보냈음을 의미합니다."
     ]
   },
   "relatedViews": [
@@ -402,5 +402,5 @@
       "kind": "sequence"
     }
   ],
-  "deepNote": "Pod Phase(Pending/Running/Succeeded/Failed/Unknown)는 거친 요약일 뿐이며, 실제 운영 진단은 containerStatuses[].state/lastState의 Reason(OOMKilled, CreateContainerConfigError, CrashLoopBackOff)과 initContainerStatuses, deletionTimestamp·finalizers를 함께 판독해야 정확하다."
+  "deepNote": "Pod Phase(Pending/Running/Succeeded/Failed/Unknown)는 거친 요약일 뿐이며, 실제 운영 진단은 containerStatuses[].state/lastState의 Reason(OOMKilled, CreateContainerConfigError, CrashLoopBackOff)과 initContainerStatuses, deletionTimestamp·finalizers를 함께 판독해야 정확합니다."
 }

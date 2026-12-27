@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
   "order": 23,
-  "summary": "PVC가 생성되면 프로비저너가 볼륨을 만들어 PV로 등록하고, Pod이 노드에 배정되면 어태처가 볼륨을 노드에 연결한다. kubelet은 연결 상태를 확인한 뒤 노드 플러그인에 마운트를 요청한다.",
+  "summary": "PVC가 생성되면 프로비저너가 볼륨을 만들어 PV로 등록하고, Pod이 노드에 배정되면 어태처가 볼륨을 노드에 연결합니다. kubelet은 연결 상태를 확인한 뒤 노드 플러그인에 마운트를 요청합니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -20,43 +20,43 @@
         "from": "apiserver",
         "to": "st_provisioner",
         "label": "PVC 생성 알림 (Watch)",
-        "explanation": "운영자가 StorageClass를 지정한 PVC를 만들면 API 서버의 Watch 스트림이 external-provisioner 사이드카에 생성 이벤트를 전달한다."
+        "explanation": "운영자가 StorageClass를 지정한 PVC를 만들면 API 서버의 Watch 스트림이 external-provisioner 사이드카에 생성 이벤트를 전달합니다."
       },
       {
         "from": "st_provisioner",
         "to": "st_csi_controller",
         "label": "CreateVolume",
-        "explanation": "external-provisioner가 컨트롤러 플러그인에 볼륨 생성을 요청한다. 컨트롤러 플러그인은 스토리지 시스템 API로 볼륨을 만들고 볼륨 ID를 돌려준다."
+        "explanation": "external-provisioner가 컨트롤러 플러그인에 볼륨 생성을 요청합니다. 컨트롤러 플러그인은 스토리지 시스템 API로 볼륨을 만들고 볼륨 ID를 돌려줍니다."
       },
       {
         "from": "st_provisioner",
         "to": "apiserver",
         "label": "PV 생성",
-        "explanation": "external-provisioner가 새 볼륨을 가리키는 PV를 만든다. 이어서 컨트롤 플레인의 PV 컨트롤러가 이 PV를 PVC와 연결한다."
+        "explanation": "external-provisioner가 새 볼륨을 가리키는 PV를 만듭니다. 이어서 컨트롤 플레인의 PV 컨트롤러가 이 PV를 PVC와 연결합니다."
       },
       {
         "from": "apiserver",
         "to": "st_attacher",
         "label": "VolumeAttachment 생성 알림",
-        "explanation": "Pod이 노드에 배정되면 attach/detach 컨트롤러가 노드와 볼륨을 적은 VolumeAttachment 객체를 만든다. API 서버는 이 변경을 관찰 중인 external-attacher에게 전한다."
+        "explanation": "Pod이 노드에 배정되면 attach/detach 컨트롤러가 노드와 볼륨을 적은 VolumeAttachment 객체를 만듭니다. API 서버는 이 변경을 관찰 중인 external-attacher에게 전합니다."
       },
       {
         "from": "st_attacher",
         "to": "st_csi_controller",
         "label": "ControllerPublishVolume",
-        "explanation": "external-attacher가 컨트롤러 플러그인에 볼륨을 그 노드에 연결하라고 요청한다. 컨트롤러 플러그인은 스토리지 API를 호출해 노드가 볼륨에 접근할 수 있게 한다."
+        "explanation": "external-attacher가 컨트롤러 플러그인에 볼륨을 그 노드에 연결하라고 요청합니다. 컨트롤러 플러그인은 스토리지 API를 호출해 노드가 볼륨에 접근할 수 있게 합니다."
       },
       {
         "from": "apiserver",
         "to": "kubelet",
         "label": "VolumeAttachment 완료 알림 (Watch)",
-        "explanation": "VolumeAttachment의 status.attached가 true로 갱신되면 API 서버 Watch 스트림이 해당 노드의 kubelet에 연결 완료를 알린다."
+        "explanation": "VolumeAttachment의 status.attached가 true로 갱신되면 API 서버 Watch 스트림이 해당 노드의 kubelet에 연결 완료를 알립니다."
       },
       {
         "from": "kubelet",
         "to": "st_csi_node",
         "label": "NodeStage·NodePublish",
-        "explanation": "노드 플러그인은 볼륨을 staging 디렉터리에 마운트한 뒤 Pod의 볼륨 디렉터리에 연결한다. 컨테이너 런타임이 이 경로를 컨테이너의 마운트 경로에 붙이면 Pod은 영구 저장 공간을 쓸 수 있다."
+        "explanation": "노드 플러그인은 볼륨을 staging 디렉터리에 마운트한 뒤 Pod의 볼륨 디렉터리에 연결합니다. 컨테이너 런타임이 이 경로를 컨테이너의 마운트 경로에 붙이면 Pod은 영구 저장 공간을 쓸 수 있습니다."
       }
     ]
   },
@@ -65,7 +65,7 @@
     {
       "id": "dyn06-normal",
       "label": "마운트 완료",
-      "summary": "프로비저너가 PV를 만들고 어태처가 노드에 연결하면, kubelet이 연결 완료를 확인한 뒤 CSI 노드 플러그인에 마운트를 요청한다.",
+      "summary": "프로비저너가 PV를 만들고 어태처가 노드에 연결하면, kubelet이 연결 완료를 확인한 뒤 CSI 노드 플러그인에 마운트를 요청합니다.",
       "statusStrip": "상태: 정상 · Provision -> Attach -> Mount 완료",
       "highlightNodes": [
         "apiserver",
@@ -76,12 +76,12 @@
         "st_csi_node"
       ],
       "terminal": "$ kubectl get volumeattachment\nNAME      ATTACHER         PV           NODE       ATTACHED\ncsi-9f2a  ebs.csi.aws.com  pvc-4a2b91   worker-1   true",
-      "nextCheck": "VolumeAttachment의 ATTACHED가 true인지 확인하면 Attach와 Mount 단계를 분리할 수 있다."
+      "nextCheck": "VolumeAttachment의 ATTACHED가 true인지 확인하면 Attach와 Mount 단계를 분리할 수 있습니다."
     },
     {
       "id": "dyn06-attach-fail",
       "label": "Attach 지연",
-      "summary": "다중 연결이 안 되는 볼륨이 이전 노드에서 아직 분리되지 않으면 어태처가 실패해 Pod이 ContainerCreating에 머문다.",
+      "summary": "다중 연결이 안 되는 볼륨이 이전 노드에서 아직 분리되지 않으면 어태처가 실패해 Pod이 ContainerCreating에 머뭅니다.",
       "statusStrip": "상태: 대기 · FailedAttachVolume · Multi-Attach",
       "highlightNodes": [
         "apiserver",
@@ -111,11 +111,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "이전 노드의 VolumeAttachment 해제 여부와 ReadWriteOnce 접근 모드를 점검한다."
+      "nextCheck": "이전 노드의 VolumeAttachment 해제 여부와 ReadWriteOnce 접근 모드를 점검합니다."
     }
   ],
-  "analogy": "부서가 창고 신청서를 내면 구매팀이 외부 창고를 계약해 자산 대장에 올리고, 배차 확정 후 물류팀이 해당 건물에 화물을 연결하며, 현장 반장과 설치 기사가 작업실 선반에 최종 배치하는 순서와 같다.",
-  "detail": "영구 볼륨 수명 주기는 Provision(생성) -> Attach(노드 디스크 연결) -> Stage/Publish(파일 시스템 포맷 및 Pod 경로 마운트)의 3단계로 나뉜다. 장애 시 PVC 상태, VolumeAttachment의 ATTACHED 값, Pod Events의 FailedMount 메시지를 차례로 보면 어느 단계에서 막혔는지 즉시 가려진다.",
+  "analogy": "부서가 창고 신청서를 내면 구매팀이 외부 창고를 계약해 자산 대장에 올리고, 배차 확정 후 물류팀이 해당 건물에 화물을 연결하며, 현장 반장과 설치 기사가 작업실 선반에 최종 배치하는 순서와 같습니다.",
+  "detail": "영구 볼륨 수명 주기는 Provision(생성) -> Attach(노드 디스크 연결) -> Stage/Publish(파일 시스템 포맷 및 Pod 경로 마운트)의 3단계로 나뉩니다. 장애 시 PVC 상태, VolumeAttachment의 ATTACHED 값, Pod Events의 FailedMount 메시지를 차례로 보면 어느 단계에서 막혔는지 즉시 가려집니다.",
   "relatedViews": [
     {
       "mapId": "C3-09",
@@ -124,7 +124,7 @@
     }
   ],
   "quiz": {
-    "question": "DYN-06(PVC가 PV에 연결되고 Pod에 마운트되기까지)에서 Pod이 특정 워커 노드에 배정된 뒤 볼륨이 실제로 그 노드에 연결(Attach)되도록 요청하는 흐름으로 옳은 것은 무엇인가?",
+    "question": "PVC가 PV에 연결되고 Pod에 마운트되기까지의 흐름에서 Pod이 특정 워커 노드에 배정된 뒤 볼륨이 실제로 그 노드에 연결(Attach)되도록 요청하는 주체와 순서로 옳은 것은 무엇인가요?",
     "choices": [
       "kubelet이 스토리지 시스템 API를 직접 호출해 CreateVolume과 PV 객체 생성을 한꺼번에 끝낸다.",
       "external-provisioner가 Pod의 컨테이너 내부로 들어가 직접 디스크를 포맷하고 마운트한다.",
@@ -133,10 +133,10 @@
     ],
     "answer": 3,
     "choiceExplanations": [
-      "오답이다. 볼륨 생성(CreateVolume)과 PV 등록은 external-provisioner가 담당하며 kubelet이 스토리지 API를 직접 호출하지 않는다.",
-      "오답이다. external-provisioner는 볼륨 생성을 맡으며 노드 내 마운트는 kubelet과 CSI 노드 플러그인의 책임이다.",
-      "오답이다. staging 디렉터리와 Pod 경로 마운트는 VolumeAttachment 완료 후 kubelet이 CSI 노드 플러그인에 요청한다.",
-      "정답이다. Pod 배정 후 VolumeAttachment가 생기면 external-attacher가 CSI 컨트롤러 플러그인에 노드 연결을 요청한다."
+      "볼륨 생성(CreateVolume)과 PV 등록은 external-provisioner가 담당하며 kubelet이 스토리지 API를 직접 호출하지 않습니다.",
+      "external-provisioner는 볼륨 생성을 맡으며 노드 내 마운트는 kubelet과 CSI 노드 플러그인의 책임입니다.",
+      "staging 디렉터리와 Pod 경로 마운트는 VolumeAttachment 완료 후 kubelet이 CSI 노드 플러그인에 요청합니다.",
+      "Pod 배정 후 VolumeAttachment가 생기면 external-attacher가 CSI 컨트롤러 플러그인에 노드 연결을 요청합니다."
     ]
   }
 }

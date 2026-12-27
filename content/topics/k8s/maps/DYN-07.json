@@ -4,7 +4,7 @@
   "depth": 4,
   "title": "롤링 업데이트가 진행되는 순서",
   "order": 26,
-  "summary": "이미지가 바뀌면 Deployment 컨트롤러가 새 ReplicaSet을 조금씩 늘리고 이전 ReplicaSet을 조금씩 줄인다. 새 Pod이 준비되었다는 보고를 받을 때마다 다음 묶음을 교체하여 서비스가 끊기지 않게 한다.",
+  "summary": "이미지가 바뀌면 Deployment 컨트롤러가 새 ReplicaSet을 조금씩 늘리고 이전 ReplicaSet을 조금씩 줄입니다. 새 Pod이 준비되었다는 보고를 받을 때마다 다음 묶음을 교체하여 서비스가 끊기지 않게 합니다.",
   "diagram": {
     "kind": "sequence",
     "participants": [
@@ -20,67 +20,67 @@
         "from": "operator",
         "to": "apiserver",
         "label": "새 이미지 지정",
-        "explanation": "운영자가 kubectl apply나 kubectl set image로 Deployment의 컨테이너 이미지를 v1.5.0으로 갱신한다. API 서버는 변경된 Deployment 선언을 etcd에 저장한다."
+        "explanation": "운영자가 kubectl apply나 kubectl set image로 Deployment의 컨테이너 이미지를 v1.5.0으로 갱신합니다. API 서버는 변경된 Deployment 선언을 etcd에 저장합니다."
       },
       {
         "from": "apiserver",
         "to": "dp_deployctl",
         "label": "Deployment 변경 알림 (Watch)",
-        "explanation": "API 서버의 Watch 스트림이 Deployment 변경을 Deployment 컨트롤러에 전달한다. 컨트롤러는 새 Pod 템플릿이 기존 리비전과 달라졌음을 확인한다."
+        "explanation": "API 서버의 Watch 스트림이 Deployment 변경을 Deployment 컨트롤러에 전달합니다. 컨트롤러는 새 Pod 템플릿이 기존 리비전과 달라졌음을 확인합니다."
       },
       {
         "from": "dp_deployctl",
         "to": "apiserver",
         "label": "새 ReplicaSet 생성·확대 요청",
-        "explanation": "Deployment 컨트롤러가 직접 ReplicaSet을 호출하지 않고 API 서버에 새 템플릿용 ReplicaSet 생성과 maxSurge 범위 내 복제 수 증가를 요청한다."
+        "explanation": "Deployment 컨트롤러가 직접 ReplicaSet을 호출하지 않고 API 서버에 새 템플릿용 ReplicaSet 생성과 maxSurge 범위 내 복제 수 증가를 요청합니다."
       },
       {
         "from": "apiserver",
         "to": "dp_newrs",
         "label": "새 ReplicaSet 객체 반영",
-        "explanation": "API 서버가 새 버전(v1.5.0) ReplicaSet 객체의 목표 replicas를 etcd에 기록해 상태를 확정한다."
+        "explanation": "API 서버가 새 버전(v1.5.0) ReplicaSet 객체의 목표 replicas를 etcd에 기록해 상태를 확정합니다."
       },
       {
         "from": "apiserver",
         "to": "dp_rsctl",
         "label": "새 ReplicaSet 변경 알림 (Watch)",
-        "explanation": "새 ReplicaSet의 목표 복제 수가 증가한 변경 이벤트가 API 서버 Watch를 통해 ReplicaSet 컨트롤러에 전달된다."
+        "explanation": "새 ReplicaSet의 목표 복제 수가 증가한 변경 이벤트가 API 서버 Watch를 통해 ReplicaSet 컨트롤러에 전달됩니다."
       },
       {
         "from": "dp_rsctl",
         "to": "apiserver",
         "label": "새 Pod 생성",
-        "explanation": "ReplicaSet 컨트롤러가 부족한 복제 수만큼 새 버전 Pod 객체를 API 서버에 생성한다. 이후 스케줄러 배치와 kubelet 기동, Readiness Probe 검사가 진행된다."
+        "explanation": "ReplicaSet 컨트롤러가 부족한 복제 수만큼 새 버전 Pod 객체를 API 서버에 생성합니다. 이후 스케줄러 배치와 kubelet 기동, Readiness Probe 검사가 진행됩니다."
       },
       {
         "from": "apiserver",
         "to": "dp_deployctl",
         "label": "새 Pod Ready 수 보고 (Watch)",
-        "explanation": "새 Pod이 Readiness Probe를 통과해 Ready(및 minReadySeconds) 조건을 만족하면 API 서버가 갱신된 가용 복제 수를 Deployment 컨트롤러에 알린다."
+        "explanation": "새 Pod이 Readiness Probe를 통과해 Ready(및 minReadySeconds) 조건을 만족하면 API 서버가 갱신된 가용 복제 수를 Deployment 컨트롤러에 알립니다."
       },
       {
         "from": "dp_deployctl",
         "to": "apiserver",
         "label": "이전 ReplicaSet 축소 요청",
-        "explanation": "새 버전 Pod이 트래픽을 받을 준비가 확인되었으므로 Deployment 컨트롤러가 maxUnavailable 제약 안에서 이전 ReplicaSet의 목표 replicas 감소를 API 서버에 요청한다."
+        "explanation": "새 버전 Pod이 트래픽을 받을 준비가 확인되었으므로 Deployment 컨트롤러가 maxUnavailable 제약 안에서 이전 ReplicaSet의 목표 replicas 감소를 API 서버에 요청합니다."
       },
       {
         "from": "apiserver",
         "to": "dp_oldrs",
         "label": "이전 ReplicaSet 객체 축소 반영",
-        "explanation": "API 서버가 이전 버전(v1.4.0) ReplicaSet 객체의 줄어든 목표 replicas를 etcd에 기록한다."
+        "explanation": "API 서버가 이전 버전(v1.4.0) ReplicaSet 객체의 줄어든 목표 replicas를 etcd에 기록합니다."
       },
       {
         "from": "dp_rsctl",
         "to": "apiserver",
         "label": "이전 Pod 삭제",
-        "explanation": "이전 ReplicaSet의 복제 수 감소를 감지한 ReplicaSet 컨트롤러가 초과된 이전 버전 Pod의 삭제를 API 서버에 요청해 우아하게 종료시킨다."
+        "explanation": "이전 ReplicaSet의 복제 수 감소를 감지한 ReplicaSet 컨트롤러가 초과된 이전 버전 Pod의 삭제를 API 서버에 요청해 우아하게 종료시킵니다."
       },
       {
         "from": "dp_deployctl",
         "to": "apiserver",
         "label": "롤아웃 완료 기록",
-        "explanation": "새 ReplicaSet의 모든 Pod이 Ready·Available 상태가 되고 이전 ReplicaSet이 0으로 줄어들면 Deployment 컨트롤러가 롤아웃 완료 조건을 API 서버에 기록한다."
+        "explanation": "새 ReplicaSet의 모든 Pod이 Ready·Available 상태가 되고 이전 ReplicaSet이 0으로 줄어들면 Deployment 컨트롤러가 롤아웃 완료 조건을 API 서버에 기록합니다."
       }
     ]
   },
@@ -89,7 +89,7 @@
     {
       "id": "dyn07-normal",
       "label": "교체 완료",
-      "summary": "새 ReplicaSet의 Pod이 Ready로 보고된 뒤에야 이전 ReplicaSet의 Pod을 줄이므로 가용 복제 수가 유지된다.",
+      "summary": "새 ReplicaSet의 Pod이 Ready로 보고된 뒤에야 이전 ReplicaSet의 Pod을 줄이므로 가용 복제 수가 유지됩니다.",
       "statusStrip": "상태: 정상 · 새 RS 3/3 · 이전 RS 0/0",
       "highlightNodes": [
         "operator",
@@ -100,12 +100,12 @@
         "dp_rsctl"
       ],
       "terminal": "$ kubectl rollout history deploy/api\nREVISION  CHANGE-CAUSE\n1         image=api:1.4.0\n2         image=api:1.5.0",
-      "nextCheck": "문제가 생기면 kubectl rollout undo deploy/api로 이전 리비전으로 되돌릴 수 있다."
+      "nextCheck": "문제가 생기면 kubectl rollout undo deploy/api로 이전 리비전으로 되돌릴 수 있습니다."
     },
     {
       "id": "dyn07-stuck",
       "label": "롤아웃 정체",
-      "summary": "새 ReplicaSet이 띄운 Pod이 Readiness를 통과하지 못하면 이전 Pod 축소가 멈춰 구버전이 계속 트래픽을 처리한다.",
+      "summary": "새 ReplicaSet이 띄운 Pod이 Readiness를 통과하지 못하면 이전 Pod 축소가 멈춰 구버전이 계속 트래픽을 처리합니다.",
       "statusStrip": "상태: 보호 중 · 새 Pod NotReady · 축소 중단",
       "highlightNodes": [
         "operator",
@@ -136,11 +136,11 @@
           "changed": true
         }
       ],
-      "nextCheck": "새 Pod의 로그·프로브 실패 원인을 수정하거나 이전 리비전으로 롤백한다."
+      "nextCheck": "새 Pod의 로그·프로브 실패 원인을 수정하거나 이전 리비전으로 롤백합니다."
     }
   ],
-  "analogy": "교대 시간에도 매장 좌석 수를 유지하기 위해 신입 직원을 한 명 투입해 업무 준비를 확인한 뒤에야 기존 직원을 한 명 퇴근시키는 무중단 교대 절차와 같다.",
-  "detail": "Deployment 롤링 업데이트는 maxSurge(임시 초과 허용량)와 maxUnavailable(최대 비가용 허용량) 범위 안에서 신구 ReplicaSet의 replicas를 번갈아 조정한다. 새 Pod이 Readiness Probe와 minReadySeconds를 통과하지 못하면 교체가 자동으로 멈춰 구버전이 트래픽을 계속 방어한다.",
+  "analogy": "교대 시간에도 매장 좌석 수를 유지하기 위해 신입 직원을 한 명 투입해 업무 준비를 확인한 뒤에야 기존 직원을 한 명 퇴근시키는 무중단 교대 절차와 같습니다.",
+  "detail": "Deployment 롤링 업데이트는 maxSurge(임시 초과 허용량)와 maxUnavailable(최대 비가용 허용량) 범위 안에서 신구 ReplicaSet의 replicas를 번갈아 조정합니다. 새 Pod이 Readiness Probe와 minReadySeconds를 통과하지 못하면 교체가 자동으로 멈춰 구버전이 트래픽을 계속 방어합니다.",
   "relatedViews": [
     {
       "mapId": "DYN-02",
@@ -154,7 +154,7 @@
     }
   ],
   "quiz": {
-    "question": "DYN-07(롤링 업데이트가 진행되는 순서)에서 Deployment 컨트롤러가 이전 ReplicaSet의 목표 replicas 감소를 API 서버에 요청하는 시점 조건은 무엇인가?",
+    "question": "롤링 업데이트가 진행되는 순서에서 Deployment 컨트롤러가 이전 ReplicaSet의 목표 replicas 감소를 API 서버에 요청하는 시점 조건은 무엇인가요?",
     "choices": [
       "새 Pod이 Readiness·minReadySeconds를 통과해 Ready로 보고된 뒤",
       "운영자가 kubectl apply를 제출해 새 이미지 태그가 etcd에 저장된 직후 바로",
@@ -163,10 +163,10 @@
     ],
     "answer": 0,
     "choiceExplanations": [
-      "정답이다. 새 버전 Pod이 트래픽을 받을 준비(Ready 및 minReadySeconds)가 확인된 뒤에야 maxUnavailable 안에서 이전 Pod을 줄인다.",
-      "오답이다. 배포 제출 직후에 바로 이전 Pod을 줄이면 새 버전이 뜨기 전에 서비스 용량이 급감하거나 중단될 수 있다.",
-      "오답이다. 복제 수 0인 상태에서는 트래픽을 받을 새 Pod이 없으므로 이전 ReplicaSet을 축소할 수 없다.",
-      "오답이다. 이전 Pod을 먼저 다 종료한 뒤 새 Pod을 띄우는 방식은 롤링 업데이트가 아니라 Recreate 전략에 가깝다."
+      "새 버전 Pod이 트래픽을 받을 준비(Ready 및 minReadySeconds)가 확인된 뒤에야 maxUnavailable 안에서 이전 Pod을 줄입니다.",
+      "배포 제출 직후에 바로 이전 Pod을 줄이면 새 버전이 뜨기 전에 서비스 용량이 급감하거나 중단될 수 있습니다.",
+      "복제 수 0인 상태에서는 트래픽을 받을 새 Pod이 없으므로 이전 ReplicaSet을 축소할 수 없습니다.",
+      "이전 Pod을 먼저 다 종료한 뒤 새 Pod을 띄우는 방식은 롤링 업데이트가 아니라 Recreate 전략에 가깝습니다."
     ]
   }
 }
