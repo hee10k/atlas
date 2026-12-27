@@ -42,7 +42,7 @@
             "analogy": "서류 표지에 적힌 고유 문서 번호, 부서명, 색인 태그, 최종 수정 판번호와 같습니다.",
             "detail": "Service와 ReplicaSet, NetworkPolicy는 모두 metadata.labels의 키-값으로 대상 Pod을 찾습니다. metadata.resourceVersion은 etcd의 MVCC Revision과 연결되어 동시 수정 충돌을 방지합니다.",
             "example": "metadata:\n  name: api-1\n  namespace: prod\n  labels:\n    app: api\n    tier: backend",
-            "pitfall": "Service의 selector와 Pod의 metadata.labels가 한 글자라도 어긋나면 Pod은 1/1 Running이어도 EndpointSlice가 0개가 되어 트래픽이 끊깁니다."
+            "pitfall": "Service의 selector와 Pod의 metadata.labels가 한 글자라도 어긋나면 Pod은 1/1 Running이어도 EndpointSlice에 등록된 주소가 0개가 되어 트래픽이 끊깁니다."
           },
           {
             "id": "anat_spec",

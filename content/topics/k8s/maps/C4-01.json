@@ -142,7 +142,7 @@
       "id": "c401-dnat-ok",
       "label": "정상 DNAT 전달",
       "summary": "EndpointSlice의 Ready Pod 3개가 kube-proxy 동기화 루프를 통해 iptables/IPVS 규칙에 반영되고, ClusterIP 패킷이 DNAT과 conntrack을 거쳐 Pod에 도달합니다.",
-      "statusStrip": "상태: 정상 · EndpointSlice 3개 동기화 · DNAT 10.96.42.15:80 -> 10.244.1.11:8080",
+      "statusStrip": "상태: 정상 · EndpointSlice 주소 3개 동기화 · DNAT 10.96.42.15:80 -> 10.244.1.11:8080",
       "highlightNodes": [
         "apiserver",
         "nw_ep",

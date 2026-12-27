@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "Service의 종류와 트래픽 경로",
   "order": 17,
-  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 갑니다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 하며 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착합니다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 합니다.",
+  "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 갑니다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 합니다. 이 세 유형으로 들어온 요청은 노드의 kube-proxy 전달 규칙을 지나 Pod에 도착합니다. Ingress 컨트롤러는 구현과 설정에 따라 경로가 달라집니다. ingress-nginx는 기본 설정에서 EndpointSlice에서 고른 Pod IP로 직접 전달해 kube-proxy를 거치지 않지만, ClusterIP로 보내도록 설정할 수도 있습니다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -126,7 +126,7 @@
     {
       "id": "svc-01-normal",
       "label": "정상",
-      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 EndpointSlice 3개가 채워지고, 내부 ClusterIP 호출과 외부 Ingress 직결 요청이 모두 정상 전달됩니다.",
+      "summary": "Service selector(app=api)와 Pod 라벨(app=api)이 일치해 EndpointSlice 1개에 Pod IP 3개가 등록되고, 내부 ClusterIP 호출과 외부 Ingress 직결 요청이 모두 정상 전달됩니다.",
       "statusStrip": "상태: 정상 · Ready 3/3 · Endpoints 3 · HTTP 200",
       "highlightNodes": [
         "user",
@@ -171,7 +171,7 @@
     {
       "id": "svc-02-label-changed",
       "label": "라벨 변경",
-      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 EndpointSlice가 0개가 됩니다.",
+      "summary": "Pod 라벨이 app=backend로 바뀌었지만 Service selector는 app=api로 남아 Ready 3/3인데 EndpointSlice에 등록된 주소가 0개가 됩니다.",
       "statusStrip": "상태: 단절 · Ready 3/3 · Endpoints 0 · 연결 실패",
       "highlightNodes": [
         "user",
@@ -307,7 +307,7 @@
     }
   ],
   "analogy": "사내 내선 대표 번호, 건물 모든 출입구의 공통 호출벨, 외부 도로 진입 관제소 순으로 접근 범위를 단계적으로 넓히는 구조와 같습니다.",
-  "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조입니다. 어느 경로로 들어오든 결국 EndpointSlice에 등록된 Ready Pod 목록과 kube-proxy의 DNAT 규칙이 살아 있어야 트래픽이 정상 도달합니다.",
+  "detail": "ClusterIP, NodePort, LoadBalancer는 서로 독립된 별개 구현이 아니라 계층적으로 감싸는 구조입니다. ClusterIP 계열 경로와 Ingress 직접 전달 모두 EndpointSlice에 등록된 Ready Pod 목록이 살아 있어야 트래픽이 정상 도달하며, ClusterIP 계열 경로는 추가로 kube-proxy의 DNAT 규칙이 필요합니다. 주소 목록에는 ready: false로 표시된 주소가 남아 있을 수 있지만 정상 트래픽의 대상이 아닙니다. publishNotReadyAddresses: true인 Service만 Ready가 아니어도 주소를 등록합니다.",
   "quiz": {
     "question": "kubectl get pods에서 3개 Pod이 모두 Running(1/1 Ready) 상태인데, Service ClusterIP로 curl을 보내면 Connection refused가 발생합니다. 가장 먼저 실행해야 할 진단 명령과 유력한 원인은 무엇인가요?",
     "choices": [
