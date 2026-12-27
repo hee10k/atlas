@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전환되고 노드 도감·전체 펼치기·본문 복귀가 동작한다", async ({ page }) => {
+test("책 읽기 모드에서 절 이동·노드 도감·전체 펼치기·이전/다음 절·본문 복귀가 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/#/integrated/SYS-01");
+  await page.goto("/#/k8s/C1-01");
   await page.locator("#mode-switch button[data-mode='book']").click();
   await expect(page.locator("#book-pane")).toBeVisible();
   await expect(page.locator("#book-pane .book-progress-text")).toContainText("1 /");
@@ -21,16 +21,16 @@ test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전
   await expandAll.click();
   await expect(expandAll).toHaveAttribute("aria-pressed", "false");
 
-  // 3. 두 번째 절로 이동 -> 왼쪽 지도 자동 전환 + 딥링크 유지
+  // 3. 다음 절 버튼으로 두 번째 절 이동 -> 왼쪽 지도 자동 전환 + 딥링크 유지
   const secondSection = page.locator("#book-pane section.book-sec").nth(1);
   const expectedMap = await secondSection.getAttribute("data-map");
   const expectedChapter = await secondSection.getAttribute("data-chapter");
   const expectedSection = await secondSection.getAttribute("data-section");
   expect(expectedMap).toBeTruthy();
 
-  await secondSection.locator(".book-sec-btn").click();
+  await page.locator("#book-pane section.book-sec").first().locator(".book-nav-btn.next").click();
   await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", expectedMap!);
-  expect(page.url()).toContain(`#/integrated/book/${expectedChapter}/${expectedSection}`);
+  expect(page.url()).toContain(`#/k8s/book/${expectedChapter}/${expectedSection}`);
 
   // 4. 새로고침해도 책 읽기 모드와 같은 절·지도가 복원된다.
   await page.reload();
@@ -52,7 +52,7 @@ test("책 읽기 모드에서 절을 스크롤하면 좌측 지도가 자동 전
   await returnBtn.click();
   await expect(returnBtn).toBeHidden();
   await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", expectedMap!);
-  expect(page.url()).toContain(`#/integrated/book/${expectedChapter}/${expectedSection}`);
+  expect(page.url()).toContain(`#/k8s/book/${expectedChapter}/${expectedSection}`);
 });
 
 test("C2-06 지도에서 책 읽기 모드로 들어가면 C1-01로 튀지 않고 C2-06 절에 머문다", async ({ page }) => {

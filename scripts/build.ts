@@ -7,7 +7,7 @@ import { readTopic } from "./validate.ts";
 import { parsePortalTarget } from "../src/route.ts";
 import type { AtlasData, TopicBundle } from "../src/types.ts";
 
-const PREFERRED_TOPIC_ORDER = ["integrated", "k8s", "network", "os"] as const;
+const PREFERRED_TOPIC_ORDER = ["k8s", "network", "os"] as const;
 
 function sortTopics(names: string[]): string[] {
   return [...names].sort((a, b) => {

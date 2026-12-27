@@ -1,10 +1,13 @@
 {
   "id": "DYN-02",
   "level": "detail",
+  "depth": 4,
   "title": "SNAT·DNAT 주소 변환과 응답 역변환(conntrack)",
   "order": 14,
   "question": "사설 클라이언트에서 출발한 패킷이 공인 IP와 사설 앱 주소를 거쳐 어떻게 정확히 되돌아오나요?",
   "summary": "NAT 라우터가 출발지를 192.168.1.10에서 203.0.113.10으로 바꾸고(SNAT), L7 프록시가 목적지를 10.10.20.11:8080으로 변환하며(DNAT), 돌아오는 응답은 conntrack으로 역변환된다.",
+  "analogy": "사내 직원이 보낸 우편의 발신 주소를 회사 대표 주소로 바꿔 붙이고(SNAT), 도착 건물 안내 데스크가 수신 주소를 담당 부서 호실로 고쳐 배달한 뒤(DNAT), 답장은 양쪽 접수 대장(conntrack)을 보고 원래 발신인에게 정확히 돌려보내는 왕복과 같다.",
+  "detail": "RFC 1918 사설 IP(192.168.x.x, 10.x.x.x)는 공용 인터넷에서 라우팅될 수 없으므로 출구 라우터가 POSTROUTING에서 SNAT을, 목적지 경계 장비가 PREROUTING에서 DNAT을 수행한다. 양쪽 경계의 conntrack 상태 테이블이 정방향과 역방향 5-튜플을 기억하기 때문에 응답 패킷이 별도 규칙 없이도 원래 사설 단말과 소켓으로 정확히 복귀한다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "nat_router", "l7_proxy", "app_server"],
@@ -20,6 +23,7 @@
   "relatedViews": [
     { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
     { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도", "kind": "anatomy" },
+    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
     { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단", "kind": "sequence" }
   ],
   "evidence": [

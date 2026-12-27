@@ -1,6 +1,7 @@
 {
   "id": "ANAT-01",
   "level": "detail",
+  "depth": 4,
   "title": "Pod 샌드박스와 선언형 오브젝트 해부도",
   "order": 33,
   "question": "Pod YAML의 metadata·spec·status는 어떻게 역할을 나누며, 리눅스 노드 위에서 Pause 샌드박스·컨테이너·볼륨·cgroup은 어떤 층으로 조립되나요?",

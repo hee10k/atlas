@@ -69,6 +69,9 @@ let isBookSync = false;
 let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
 let pendingEntrance: "in" | "out" | null = null;
 let pendingPulseNodeId: string | null = null;
+/** 실제 드릴다운 이동 이력 스택. 상위 이동 시 BFS 추정 부모 대신 직전에 내려온 지도로 정확히 복귀한다. */
+let navTrail: { mapId: string; nodeId?: string }[] = [];
+let preserveTrailOnce = false;
 let darkEnabled = store.settings().dark;
 let motionEnabled = store.settings().motion ?? !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let inspectorPinned = Boolean(store.settings().pinnedInspector);
@@ -114,8 +117,6 @@ function syncInspectorLayout(refitCamera = true): void {
       camera?.fit();
       hud.updateMinimapViewport(camera);
     });
-  } else if (refitCamera && sequence) {
-    requestAnimationFrame(() => fitSequence());
   }
 }
 
@@ -190,26 +191,80 @@ function syncPlayButton(playing: boolean): void {
   playButton.replaceChildren(uiIcon(playing ? "pause" : "play", 13), document.createTextNode(playing ? "일시정지" : "재생"));
 }
 
-function fitSequence(): void {
-  if (!sequence) return;
-  const { clientWidth: cw, clientHeight: ch } = canvas;
-  if (cw <= 0 || ch <= 0) return;
-  const padTop = 76;
-  const padBottom = 92;
-  const availW = Math.max(120, cw - 64);
-  const availH = Math.max(120, ch - padTop - padBottom);
-  const fit = Math.min(availW / sequence.size.width, availH / sequence.size.height, 1.35);
-  world.style.transform = `translate(${(cw - sequence.size.width * fit) / 2}px, ${padTop + (availH - sequence.size.height * fit) / 2}px) scale(${fit})`;
+/** 현재 지도에서 상위 복귀 대상을 결정한다. 실제 내려온 navTrail을 최우선 사용하고, 직접 진입(딥링크) 시 정적 트리 부모로 폴백한다. */
+function resolveActiveParent(mapId: string): { map: Map; nodeId?: string; nodeName?: string } | null {
+  if (navTrail.length > 0) {
+    const top = navTrail[navTrail.length - 1]!;
+    try {
+      const parentMap = model.map(top.mapId);
+      const nodeName = top.nodeId ? model.bundle.elements.nodes[top.nodeId]?.name : undefined;
+      return { map: parentMap, nodeId: top.nodeId, nodeName };
+    } catch {
+      navTrail = [];
+    }
+  }
+  const fallback = model.parentOf(mapId);
+  if (!fallback) return null;
+  return {
+    map: fallback.map,
+    nodeId: fallback.node?.id,
+    nodeName: fallback.node ? model.bundle.elements.nodes[fallback.node.id]?.name : undefined,
+  };
 }
 
-/** 현재 지도에서 상위 C4 레이어로 부드럽게 줌아웃한다. */
+/** 실제 이동 경로(navTrail)가 있으면 그 경로를 반영한 브레드크럼을 만들고, 없으면 정적 최단 경로를 돌려준다. */
+function resolveCrumbs(mapId: string): Map[] {
+  if (navTrail.length === 0) return model.crumbs(mapId);
+  try {
+    const headPrefix = model.crumbs(navTrail[0]!.mapId).slice(0, -1);
+    const trailMaps = navTrail.map((entry) => model.map(entry.mapId));
+    const current = model.map(mapId);
+    const combined: Map[] = [];
+    const seen = new Set<string>();
+    for (const m of [...headPrefix, ...trailMaps, current]) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      combined.push(m);
+    }
+    return combined;
+  } catch {
+    navTrail = [];
+    return model.crumbs(mapId);
+  }
+}
+
+/** 연관 시각화(같은 부모 아래 시퀀스/상태/해부도 전환) 이동 시 직전 상위 스택을 유지한다. */
+function switchRelatedView(mapId: string): void {
+  exitBookLock();
+  preserveTrailOnce = true;
+  location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: null });
+}
+
+/** 브레드크럼에서 특정 조상 지도를 클릭하면 navTrail을 그 지점까지 잘라내어 일관성을 유지한다. */
+function goToCrumb(targetMapId: string): void {
+  exitBookLock();
+  const idx = navTrail.findIndex((e) => e.mapId === targetMapId);
+  if (idx >= 0) {
+    navTrail = navTrail.slice(0, idx);
+    preserveTrailOnce = true;
+  } else {
+    navTrail = [];
+  }
+  location.hash = formatHash({ topic: model.bundle.topic.id, mapId: targetMapId, selection: null });
+}
+
+/** 현재 지도에서 직전 상위 레이어로 부드럽게 줌아웃한다. */
 function zoomOutToParent(): void {
   if (!currentMap) return;
-  const parent = model.parentOf(currentMap.id);
+  const parent = resolveActiveParent(currentMap.id);
   if (!parent) return;
   exitBookLock();
+  if (navTrail.length > 0) {
+    navTrail.pop();
+    preserveTrailOnce = true;
+  }
   pendingEntrance = "out";
-  pendingPulseNodeId = parent.node?.id ?? null;
+  pendingPulseNodeId = parent.nodeId ?? null;
   wheelInCount = 0;
   wheelOutCount = 0;
   hud.showZoomHint(null);
@@ -232,6 +287,8 @@ function bindTopic(bundle: TopicBundle): void {
   bookSectionOverlay = null;
   pendingEntrance = null;
   pendingPulseNodeId = null;
+  navTrail = [];
+  preserveTrailOnce = false;
   wheelInCount = 0;
   wheelOutCount = 0;
   viewMode = "map";
@@ -357,6 +414,11 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
   sequence = null;
   stateView = null;
   anatomyView = null;
+  if (preserveTrailOnce) {
+    preserveTrailOnce = false;
+  } else {
+    navTrail = [];
+  }
   currentMap = map;
   canvas.dataset.mapId = map.id;
   wheelInCount = 0;
@@ -382,8 +444,20 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
       });
     });
     world.append(sequence.root);
+    camera = new Camera(canvas, world, sequence.size);
+    camera.onViewChange = (view, fitScale) => hud.syncZoomPercent(view.scale, fitScale);
+    camera.onCanvasClick = () => {
+      overlays.closeUnpinned("outside");
+      if (selection !== null && viewMode === "map") clearSelection();
+    };
+    setupSemanticWheelZoom();
     hud.renderMinimap(null, null);
-    fitSequence();
+    hud.syncZoomPercent(camera.view.scale, camera.fitScale);
+    if (pendingEntrance) {
+      const dir = pendingEntrance;
+      pendingEntrance = null;
+      camera.animateEntrance(dir);
+    }
     sequence.show(selection?.type === "step" ? selection.index : viewMode === "book" ? sequence.steps - 1 : -1);
   } else if (map.diagram.kind === "state") {
     stateView = new StateDiagramView(map, (s) => go(map.id, s));
@@ -422,12 +496,12 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
       camera.animateEntrance(dir);
     }
   } else {
-    const parent = model.parentOf(map.id);
+    const parent = resolveActiveParent(map.id);
     const parentInfo: ParentContextInfo | null = parent
       ? {
           parentMapId: parent.map.id,
           parentMapTitle: parent.map.title,
-          parentNodeName: (parent.node ? bundle.elements.nodes[parent.node.id]?.name : undefined) ?? parent.map.title,
+          parentNodeName: parent.nodeName ?? parent.map.title,
           levelLabel: model.layerName(map),
         }
       : null;
@@ -555,7 +629,12 @@ function syncPlayer(): void {
 
 function syncHud(): void {
   if (!currentMap) return;
-  hud.render(currentMap);
+  hud.render(currentMap, {
+    crumbs: resolveCrumbs(currentMap.id),
+    parent: resolveActiveParent(currentMap.id),
+    onCrumbClick: goToCrumb,
+    onViewSwitch: switchRelatedView,
+  });
   hud.syncMode(viewMode);
   syncCasebar();
   document.title = `${currentMap.title} · Atlas`;
@@ -680,12 +759,21 @@ function syncSide(): void {
 
 const DRILL_MS = 380;
 
-/** 노드의 + 버튼·더블클릭·휠 확대로 하위 C4 지도로 부드럽게 줌인한다. */
+/** 노드의 + 버튼·더블클릭·휠 확대로 하위 지도로 부드럽게 줌인한다. 직전 지도를 navTrail에 기록해 정확한 상위 복귀를 보장한다. */
 function openDrill(nodeId: string): void {
   const target = graph?.drillTarget(nodeId);
-  if (!camera || !graph || !target) return;
+  if (!camera || !graph || !target || !currentMap) return;
   exitBookLock();
   overlays.closeUnpinned("program");
+
+  const existingIdx = navTrail.findIndex((e) => e.mapId === target);
+  if (existingIdx >= 0) {
+    navTrail = navTrail.slice(0, existingIdx);
+  } else {
+    navTrail.push({ mapId: currentMap.id, nodeId });
+  }
+  preserveTrailOnce = true;
+
   pendingEntrance = "in";
   hud.showZoomHint(null);
   const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -785,9 +873,9 @@ function setupSemanticWheelZoom(): void {
       return;
     }
 
-    // 축소 시 상위 레이어 복귀 (2단계 완충: 최소 배율 0.58× 이하에서 한 번 더 축소)
+    // 축소 시 직전 상위 레이어 복귀 (2단계 완충: 최소 배율 0.58× 이하에서 한 번 더 축소)
     wheelInCount = 0;
-    const parent = model.parentOf(currentMap.id);
+    const parent = resolveActiveParent(currentMap.id);
     if (!parent || camera.view.scale > camera.fitScale * 0.58) {
       wheelOutCount = 0;
       return;
@@ -871,7 +959,7 @@ const treeDrawer = new TreeDrawer(
 
 const search = new Search(
   model,
-  (mapId, nodeId) => go(mapId, nodeId ? { type: "node", id: nodeId } : null),
+  (mapId, nextSel) => go(mapId, nextSel ?? null),
   () => searchOpenBtn.focus(),
 );
 
@@ -1034,7 +1122,6 @@ window.addEventListener("hashchange", render);
 window.addEventListener("resize", () => {
   syncInspectorLayout(false);
   if (camera) camera.fit();
-  else if (sequence) fitSequence();
 });
 
 function isTyping(): boolean {
@@ -1063,7 +1150,7 @@ window.addEventListener("keydown", (e) => {
     if (inspectorOpen) closeInspector();
     else openInspector(true);
   } else if (e.key === "Backspace" || e.key === "[") {
-    if (currentMap && model.parentOf(currentMap.id)) {
+    if (currentMap && resolveActiveParent(currentMap.id)) {
       e.preventDefault();
       zoomOutToParent();
     }

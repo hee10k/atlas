@@ -1,6 +1,7 @@
 {
   "id": "DYN-03",
   "level": "detail",
+  "depth": 4,
   "title": "페이지 폴트 (Minor vs Major)와 CoW",
   "order": 15,
   "question": "메모리 접근 중 페이지 폴트가 나면 RAM에서 끝나는 경우와 디스크까지 가는 차이는?",
@@ -22,6 +23,7 @@
   "relatedViews": [
     { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블", "kind": "anatomy" },
     { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" },
+    { "mapId": "ST-02", "label": "메모리 압박 · 회수 · OOM 상태 머신", "kind": "state" },
     { "mapId": "C3-03", "label": "4단계 페이지 테이블 · Buddy/Slab", "kind": "graph" }
   ],
   "evidence": [

@@ -1,0 +1,309 @@
+{
+  "id": "ANAT-02",
+  "level": "detail",
+  "depth": 4,
+  "title": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+  "order": 36,
+  "question": "클러스터에 들어온 API 요청과 Pod 트래픽, 컨테이너 프로세스는 인증·RBAC·어드미션·NetworkPolicy·커널 보안 경계를 어떤 층으로 통과하나요?",
+  "summary": "API 인증(X.509·OIDC·SA 토큰)과 RBAC 인가부터 Admission 제어 파이프라인(Mutating·Validating·PSA), CNI 기반 NetworkPolicy 격리, 컨테이너 실행 경계(securityContext·Capabilities·Seccomp·Secret KMS 암호화)까지 Kubernetes의 심층 방어(Defense-in-Depth) 보안 구조를 4개 층으로 해부한다.",
+  "analogy": "외부 출입구 신분증과 권한 검사(인증·RBAC), 반입 물품 규정 심사대(Admission), 건물 층별 보안 출입문과 방화벽(NetworkPolicy), 개인 작업실의 안전 잠금장치와 금고 암호화(securityContext·Seccomp·KMS)가 겹겹이 보호하는 4중 보안 청사와 같다.",
+  "detail": "Kubernetes 보안은 어느 한 계층의 설정만으로 완성되지 않는다. API 서버 입구에서 신원(AuthN)과 권한(RBAC)을 걸러내고, 쓰기 직전 Admission 파이프라인(Mutating·Validating·Pod Security Admission)으로 위험한 워크로드 정의를 차단하며, 실행 중에는 CNI가 강제하는 NetworkPolicy로 불필요한 동서(East-West)·외부 통신을 끊고, 리눅스 커널 수준에서 비루트 실행·Capabilities 제거·Seccomp·etcd KMS 암호화로 침해 피해를 최소화한다.",
+  "diagram": {
+    "kind": "anatomy",
+    "layout": "layers",
+    "groups": [
+      {
+        "id": "grp_sec_api",
+        "title": "1층 · API 인증 · RBAC 인가 경계",
+        "subtitle": "API 서버 관문에서 요청 주체를 식별하고 최소 권한만 허용하는 1차 방어선",
+        "tone": "sky",
+        "items": [
+          {
+            "id": "sec_authn",
+            "label": "X.509 · OIDC · SA 토큰",
+            "badge": "인증 (AuthN · 401)",
+            "sublabel": "Client Cert · OIDC JWT · TokenRequest",
+            "tone": "sky",
+            "span": 2,
+            "summary": "클라이언트 인증서, 외부 IdP의 OIDC 토큰, Pod에 마운트된 단기 ServiceAccount JWT를 검증해 요청 주체(Username·Groups)를 확정한다.",
+            "analogy": "청사 정문에서 사원증이나 방문자 임시 패스의 위조 여부와 유효 기간을 확인해 신원을 확정하는 신분 확인 절차와 같다.",
+            "detail": "API 서버에 등록된 여러 인증 플러그인 중 하나라도 서명과 만료 시각 검증에 성공하면 신원이 확정된다. 어떤 인증기도 통과하지 못하면 401 Unauthorized로 즉시 거절된다.",
+            "example": "kubectl auth whoami && kubectl create token api-sa -n prod --duration=1h",
+            "pitfall": "만료 기간이 없는 구형 정적 ServiceAccount Secret 토큰을 CI에 하드코딩하면 유출 시 회수가 어려우므로 반드시 단기 Projected Token이나 OIDC 페더레이션을 써야 한다."
+          },
+          {
+            "id": "sec_role",
+            "label": "Role · ClusterRole",
+            "badge": "허용 규칙 집합",
+            "sublabel": "apiGroups · resources · verbs",
+            "tone": "sky",
+            "span": 2,
+            "summary": "특정 네임스페이스(Role) 또는 클러스터 전역(ClusterRole)에서 어떤 리소스에 어떤 동작(get·list·watch·create 등)을 허용할지 선언하는 권한 명세다.",
+            "analogy": "부서별 열람·결재 가능 문서 목록을 정의한 사내 권한 등급표와 같다.",
+            "detail": "RBAC은 명시적 거부(Deny) 규칙이 없는 순수 허용(Additive) 모델이다. 따라서 기본 상태는 모두 거부(403)이며, 꼭 필요한 리소스와 동사만 좁게 나열하는 최소 권한 원칙이 핵심이다.",
+            "example": "kubectl create role pod-reader -n prod --verb=get,list,watch --resource=pods",
+            "pitfall": "편의를 위해 resources: ['*']나 verbs: ['*'], 혹은 secrets 전체 조회 권한을 부여하면 Pod 하나가 탈취되어도 클러스터 전체 자격 증명이 노출된다."
+          },
+          {
+            "id": "sec_binding",
+            "label": "RoleBinding · ClusterRoleBinding",
+            "badge": "인가 (AuthZ · 403)",
+            "sublabel": "subjects <-> roleRef",
+            "tone": "sky",
+            "span": 2,
+            "summary": "Role 또는 ClusterRole을 실제 사용자, 그룹, ServiceAccount 주체(subjects)에 연결해 API 인가 엔진이 허용 여부를 판정하게 한다.",
+            "analogy": "권한 등급표의 특정 등급을 실제 직원이나 팀 명단에 연결해 효력을 발휘하게 하는 발령장과 같다.",
+            "detail": "ClusterRole을 RoleBinding으로 연결하면 권한 범위가 해당 네임스페이스 안으로 한정된다. 반대로 ClusterRoleBinding은 모든 네임스페이스와 클러스터 범위 자원에 효력이 미친다.",
+            "example": "kubectl auth can-i list secrets -n prod --as=system:serviceaccount:prod:api-sa",
+            "pitfall": "네임스페이스용 워크로드에 실수로 RoleBinding 대신 ClusterRoleBinding을 쓰면 다른 팀 네임스페이스의 Secret까지 조회 가능한 심각한 권한 확장이 생긴다."
+          }
+        ]
+      },
+      {
+        "id": "grp_sec_admission",
+        "title": "2층 · Admission 제어 파이프라인 경계",
+        "subtitle": "인증·인가를 통과한 쓰기 요청이 etcd에 저장되기 직전 수정·정책 검증을 수행하는 관문",
+        "tone": "teal",
+        "items": [
+          {
+            "id": "sec_mutating",
+            "label": "MutatingWebhook",
+            "badge": "변형 주입 단계",
+            "sublabel": "JSON Patch · 사이드카 · 기본값",
+            "tone": "teal",
+            "span": 2,
+            "summary": "쓰기 요청의 매니페스트가 저장되기 전에 기본 보안 설정, 필수 라벨, 서비스 메시 프록시 사이드카 컨테이너 등을 JSON Patch로 자동 주입한다.",
+            "analogy": "서류가 최종 심사에 넘어가기 전 누락된 기본 항목과 보안 도장을 자동으로 보완해 주는 사전 접수 창구와 같다.",
+            "detail": "모든 Mutating 어드미션 플러그인과 웹훅이 끝난 뒤 OpenAPI 스키마 검증이 수행되며, 그 결과물이 다음 단계인 Validating 어드미션으로 전달된다.",
+            "example": "kubectl get mutatingwebhookconfigurations -o custom-columns=NAME:.metadata.name,HOOKS:.webhooks[*].name",
+            "pitfall": "Mutating 웹훅이 다른 웹훅의 변경 결과에 의존할 때 reinvocationPolicy를 고려하지 않으면 주입 순서에 따라 예상치 못한 누락이 발생한다."
+          },
+          {
+            "id": "sec_validating",
+            "label": "ValidatingWebhook · CEL",
+            "badge": "정책 최종 차단",
+            "sublabel": "OPA Gatekeeper · Kyverno · ValidatingAdmissionPolicy",
+            "tone": "teal",
+            "span": 2,
+            "summary": "객체를 수정하지 않고 사내 보안 규정(신뢰 레지스트리 강제, privileged 금지, 필수 requests)을 위반한 요청을 etcd 저장 직전에 거부한다.",
+            "analogy": "규정 위반 서류를 금고에 넣기 직전 최종 반려하는 사내 감사 심사실과 같다.",
+            "detail": "외부 HTTPS 웹훅(Kyverno·Gatekeeper)뿐 아니라 Kubernetes 내장 CEL 기반 ValidatingAdmissionPolicy를 쓰면 외부 서버 장애 위험 없이 API 서버 안에서 고속으로 정책을 강제할 수 있다.",
+            "example": "kubectl get validatingwebhookconfigurations,validatingadmissionpolicies",
+            "pitfall": "외부 ValidatingWebhook의 failurePolicy: Fail 설정에 kube-system 네임스페이스 제외 필터가 빠지면 웹훅 Pod이 죽었을 때 클러스터 핵심 컴포넌트 복구까지 막히는 교착 상태가 생긴다."
+          },
+          {
+            "id": "sec_psa",
+            "label": "Pod Security Admission",
+            "badge": "내장 Pod 보안 표준",
+            "sublabel": "privileged · baseline · restricted",
+            "tone": "teal",
+            "span": 2,
+            "summary": "네임스페이스 라벨만으로 Pod Security Standards(privileged·baseline·restricted)를 enforce·audit·warn 모드로 강제하는 내장 어드미션 컨트롤러다.",
+            "analogy": "건물 구역마다 일반·주의·제한 등급 표지판을 붙여 기준 미달 장비의 반입을 자동 차단하는 안전 등급제와 같다.",
+            "detail": "restricted 프로필을 enforce로 걸면 비루트 실행(runAsNonRoot), 권한 상승 금지(allowPrivilegeEscalation: false), Capabilities ALL 제거, Seccomp 프로필 설정이 없는 Pod 생성이 즉시 거부된다.",
+            "example": "kubectl label ns prod pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted",
+            "pitfall": "기존 운영 네임스페이스에 사전 점검 없이 바로 enforce=restricted를 켜면 다음 롤링 업데이트 때 기준 미달 Deployment의 새 Pod 생성이 전면 차단된다. 반드시 dry-run과 warn·audit로 먼저 검증한다."
+          }
+        ]
+      },
+      {
+        "id": "grp_sec_network",
+        "title": "3층 · 네트워크 격리 경계 (NetworkPolicy)",
+        "subtitle": "기본 전체 허용(Flat Network) 구조에서 Pod 간·외부 통신을 화이트리스트로 제한하는 층",
+        "tone": "amber",
+        "items": [
+          {
+            "id": "sec_np_ingress",
+            "label": "NetworkPolicy Ingress",
+            "badge": "수신 트래픽 허용",
+            "sublabel": "podSelector · namespaceSelector · ports",
+            "tone": "amber",
+            "span": 2,
+            "summary": "특정 라벨을 가진 대상 Pod으로 들어오는(Ingress) 연결을 지정된 출발지 Pod·네임스페이스·CIDR과 포트 조합만 허용하도록 제한한다.",
+            "analogy": "부서 출입문에 지정된 팀 사원증과 허용된 문 번호로만 들어오게 하는 수신 출입 통제기기와 같다.",
+            "detail": "특정 Pod을 선택하는 Ingress 타입 NetworkPolicy가 하나라도 적용되면 그 순간부터 명시되지 않은 모든 수신 트래픽이 기본 차단(Default Deny)으로 전환된다.",
+            "example": "kubectl get networkpolicy -n prod -o wide",
+            "pitfall": "NetworkPolicy의 from 블록에서 podSelector와 namespaceSelector를 별도 리스트 항목(- 기호 두 개)으로 쓰면 OR 조건이 되고, 한 항목 안에 같이 쓰면 AND 조건이 되므로 YAML 들여쓰기 실수를 각별히 주의해야 한다."
+          },
+          {
+            "id": "sec_np_egress",
+            "label": "NetworkPolicy Egress",
+            "badge": "송신 트래픽 · DNS 제어",
+            "sublabel": "외부 유출 차단 · UDP/TCP 53 허용",
+            "tone": "amber",
+            "span": 2,
+            "summary": "Pod에서 바깥으로 나가는(Egress) 연결을 허용된 내부 서비스, DB 포트, 특정 외부 CIDR로만 제한해 침해 시 데이터 유출과 C2 통신을 막는다.",
+            "analogy": "중요 자료실에서 허가된 회선과 수신처로만 문서를 발송할 수 있게 막아 두는 외부 발신 통제 장치와 같다.",
+            "detail": "Egress 정책으로 기본 송신 차단을 적용하면 클러스터 내부 서비스 탐색을 위한 CoreDNS 질의(kube-system 네임스페이스 UDP/TCP 53 포트)를 명시적으로 열어 주어야 정상 통신이 유지된다.",
+            "example": "kubectl describe networkpolicy api-egress -n prod",
+            "pitfall": "default-deny-egress 정책을 적용하면서 CoreDNS(UDP/TCP 53) 허용 규칙을 빠뜨리면 모든 내부 Service 이름 풀이가 타임아웃되며 서비스가 마비된다."
+          },
+          {
+            "id": "sec_cni_enforce",
+            "label": "CNI eBPF · iptables 강제",
+            "badge": "커널 L3/L4 패킷 필터",
+            "sublabel": "Cilium eBPF · Calico Felix · kube-router",
+            "tone": "amber",
+            "span": 2,
+            "summary": "API 서버에 선언된 NetworkPolicy 객체를 각 노드의 CNI 에이전트가 감시해 리눅스 커널 eBPF 프로그램이나 iptables 규칙으로 실제 패킷 드롭을 집행한다.",
+            "analogy": "규정집(NetworkPolicy)만 적어 두는 것이 아니라 각 층 출입문에 실제 전자 잠금장치(CNI 커널 필터)를 설치해 통과 여부를 집행하는 구조와 같다.",
+            "detail": "Kubernetes API 서버 자체는 패킷을 필터링하지 않는다. Cilium(eBPF)이나 Calico(iptables/eBPF)처럼 NetworkPolicy를 구현한 CNI 플러그인이 설치되어 있어야 정책이 실제로 작동한다.",
+            "example": "kubectl get pods -n kube-system -l 'k8s-app in (cilium,calico-node)'",
+            "pitfall": "Flannel처럼 NetworkPolicy 집행 기능이 없는 단순 CNI 환경에서는 NetworkPolicy 객체를 오류 없이 생성할 수 있지만 실제 트래픽은 전혀 차단되지 않는다."
+          }
+        ]
+      },
+      {
+        "id": "grp_sec_runtime",
+        "title": "4층 · 컨테이너 실행 · 비밀 보호 경계",
+        "subtitle": "호스트 리눅스 커널 권한 탈출과 저장소 평문 노출을 막는 최후 실행 방어선",
+        "tone": "rose",
+        "items": [
+          {
+            "id": "sec_nonroot",
+            "label": "securityContext · non-root",
+            "badge": "UID/GID · 읽기 전용 루트",
+            "sublabel": "runAsNonRoot · readOnlyRootFilesystem",
+            "tone": "rose",
+            "span": 2,
+            "summary": "컨테이너 프로세스가 root(UID 0)로 뜨지 못하게 강제하고, setuid를 통한 권한 상승과 컨테이너 루트 파일 시스템 변조를 차단한다.",
+            "analogy": "작업자에게 관리자 마스터키를 주지 않고 전용 작업 공간 외에는 손대지 못하게 잠가 두는 현장 안전 규정과 같다.",
+            "detail": "runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true를 조합하고 쓰기가 필요한 임시 경로만 emptyDir 볼륨으로 마운트하면 악성 바이너리 투하와 권한 상승 경로를 크게 줄인다.",
+            "example": "kubectl get pod api-1 -n prod -o jsonpath='{.spec.containers[0].securityContext}'",
+            "pitfall": "readOnlyRootFilesystem: true를 켠 뒤 앱이 /tmp나 캐시 디렉터리에 파일을 쓰려다 CrashLoopBackOff에 빠질 수 있으므로 쓰기 가능 경로에 emptyDir을 함께 마운트해야 한다."
+          },
+          {
+            "id": "sec_caps",
+            "label": "Capabilities Drop",
+            "badge": "커널 특권 최소화",
+            "sublabel": "drop: [\"ALL\"] · 필요 권한만 add",
+            "tone": "rose",
+            "span": 2,
+            "summary": "리눅스 커널이 프로세스에 부여하는 세부 특권(Linux Capabilities)을 모두 제거(drop ALL)하고 꼭 필요한 최소 권한(예: NET_BIND_SERVICE)만 선택적으로 허용한다.",
+            "analogy": "기본 지급된 만능 공구함에서 위험한 절단기와 해체 장비를 전부 회수하고 작업에 꼭 필요한 드라이버 하나만 지급하는 방식과 같다.",
+            "detail": "컨테이너 런타임이 기본 부여하는 NET_RAW, CHOWN 같은 권한을 drop: ['ALL']로 비워 두면 패킷 스푸핑이나 컨테이너 탈출 공격 표면을 획기적으로 줄일 수 있다.",
+            "example": "kubectl exec api-1 -n prod -- grep CapEff /proc/1/status",
+            "pitfall": "SYS_ADMIN이나 privileged: true를 디버깅 편의를 위해 운영 워크로드에 남겨 두면 컨테이너 내부에서 호스트 장치와 cgroup에 접근해 사실상 호스트 root 탈취로 이어진다."
+          },
+          {
+            "id": "sec_seccomp",
+            "label": "Seccomp · AppArmor",
+            "badge": "시스템 콜 · MAC 제한",
+            "sublabel": "RuntimeDefault · 커널 공격 표면 축소",
+            "tone": "rose",
+            "span": 2,
+            "summary": "Seccomp-BPF로 컨테이너 프로세스가 호스트 커널에 호출할 수 있는 시스템 콜을 화이트리스트로 제한하고, AppArmor로 파일·네트워크 접근 행위를 강제 통제한다.",
+            "analogy": "작업자가 중앙 설비실에 요청할 수 있는 명령어 목록 자체를 안전한 수십 개로 제한해 오작동과 침입을 막는 명령 필터와 같다.",
+            "detail": "Kubernetes에서는 seccompProfile.type: RuntimeDefault만 켜도 약 40여 개의 위험한 리눅스 시스템 콜(keyctl, ptrace, mount 등)이 커널 진입 전에 차단되어 커널 제로데이 익스플로잇 위험이 크게 낮아진다.",
+            "example": "kubectl get pod api-1 -n prod -o jsonpath='{.spec.securityContext.seccompProfile}'",
+            "pitfall": "커스텀 Seccomp 프로필을 노드에 배포하지 않고 Localhost 경로만 지정하면 컨테이너 런타임이 프로필 파일을 찾지 못해 Pod이 CreateContainerConfigError로 시작하지 못한다."
+          },
+          {
+            "id": "sec_kms",
+            "label": "Secret KMS 암호화",
+            "badge": "저장 데이터 암호화",
+            "sublabel": "EncryptionConfiguration · KMS v2 Envelope",
+            "tone": "rose",
+            "span": 2,
+            "summary": "API 서버가 Secret을 etcd에 기록하기 전에 KMS(Key Management Service) v2 봉투 암호화로 암호화해 etcd 디스크나 스냅샷 파일이 유출되어도 평문 비밀을 보호한다.",
+            "analogy": "금고(etcd)에 서류를 넣기 전에 외부 은행 금고 열쇠(KMS)로 만든 이중 봉투에 밀봉해 두어 금고 백업본이 도난당해도 내용을 읽지 못하게 하는 보호 방식과 같다.",
+            "detail": "기본 설정의 Secret은 YAML에서 base64 인코딩만 되어 있을 뿐 etcd에는 평문으로 저장된다. kube-apiserver에 --encryption-provider-config로 KMS v2 프로바이더를 연결해야 저장 데이터 암호화(Encryption at Rest)가 활성화된다.",
+            "example": "kubectl get secret db-pass -n prod -o jsonpath='{.metadata.name}'; # API 서버 KMS v2 적용 시 etcd 원본은 k8s:enc:kms:v2 접두사로 저장",
+            "pitfall": "KMS 암호화 설정을 추가하기 전에 이미 생성된 기존 Secret은 자동으로 다시 암호화되지 않으므로, 설정 반영 뒤 모든 기존 Secret을 다시 저장(replace)해 암호화를 적용해야 한다."
+          }
+        ]
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-11",
+      "label": "어드미션 컨트롤러의 내부 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "DYN-09",
+      "label": "API 요청이 거치는 인증, 인가, 어드미션",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C2-09",
+      "label": "인증과 권한 부여 구성",
+      "kind": "graph"
+    },
+    {
+      "mapId": "ANAT-01",
+      "label": "Pod 샌드박스와 선언형 오브젝트 해부도",
+      "kind": "anatomy"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "anat02-defense-ok",
+      "label": "4층 보안 경계 정상 통과",
+      "summary": "최소 권한 RBAC, PSA restricted, NetworkPolicy 허용 목록, 비루트·Capabilities 제거·RuntimeDefault Seccomp을 모두 만족한 Pod이 안전하게 배포되어 통신한다.",
+      "statusStrip": "상태: 정상 · RBAC 허용 · PSA restricted 통과 · CNI 정책 활성",
+      "highlightNodes": [
+        "sec_authn",
+        "sec_role",
+        "sec_binding",
+        "sec_psa",
+        "sec_np_ingress",
+        "sec_cni_enforce",
+        "sec_nonroot",
+        "sec_caps",
+        "sec_seccomp",
+        "sec_kms"
+      ],
+      "terminal": "$ kubectl auth can-i create deployments -n prod --as=ci-deployer\nyes\n\n$ kubectl get ns prod --show-labels\nNAME   STATUS   AGE   LABELS\nprod   Active   30d   pod-security.kubernetes.io/enforce=restricted\n\n$ kubectl get pod api-1 -n prod -o jsonpath='{.spec.containers[0].securityContext.runAsNonRoot}{\" / \"}{.spec.securityContext.seccompProfile.type}{\"\\n\"}'\ntrue / RuntimeDefault",
+      "nextCheck": "네임스페이스에 default-deny NetworkPolicy와 필수 허용 규칙(CoreDNS 53, 허용 서비스 포트)이 함께 배포되어 있는지 확인한다."
+    },
+    {
+      "id": "anat02-psa-egress-block",
+      "label": "PSA 위반 · Egress DNS 차단",
+      "summary": "restricted 네임스페이스에 root·권한 상승 허용 Pod을 제출하면 Admission 단계에서 거부되고, Egress 정책에 DNS(53)가 빠지면 실행 중 이름 풀이가 전면 타임아웃된다.",
+      "statusStrip": "상태: 차단 · PSA restricted 거부 / Egress DNS 미허용",
+      "highlightNodes": [
+        "sec_authn",
+        "sec_binding",
+        "sec_cni_enforce"
+      ],
+      "faultNodes": [
+        "sec_psa",
+        "sec_np_egress",
+        "sec_nonroot"
+      ],
+      "faultBadges": {
+        "sec_psa": "restricted 위반",
+        "sec_np_egress": "UDP 53 누락",
+        "sec_nonroot": "root 실행"
+      },
+      "terminal": "$ kubectl apply -n prod -f legacy-pod.yaml\nError from server (Forbidden): error when creating \"legacy-pod.yaml\": pods \"legacy\" is forbidden: violates PodSecurity \"restricted:latest\": allowPrivilegeEscalation != false, unrestricted capabilities, runAsNonRoot != true, seccompProfile\n\n$ kubectl exec -n prod api-1 -- nslookup db.prod.svc.cluster.local\n;; connection timed out; no servers could be reached",
+      "diff": [
+        {
+          "field": "securityContext",
+          "before": "runAsNonRoot 미지정 · drop ALL 누락",
+          "after": "runAsNonRoot: true · drop: [ALL] · RuntimeDefault",
+          "changed": true
+        },
+        {
+          "field": "NetworkPolicy Egress",
+          "before": "Egress 전체 차단 (DNS 53 누락)",
+          "after": "kube-system UDP/TCP 53 명시 허용",
+          "changed": true
+        }
+      ],
+      "nextCheck": "PSA 위반 메시지에 적힌 4가지 securityContext 필드를 보완하고, Egress NetworkPolicy에 kube-dns(53) 허용 규칙을 추가한다."
+    }
+  ],
+  "quiz": {
+    "question": "prod 네임스페이스에 기본 송신 차단(default-deny-egress) NetworkPolicy를 적용한 직후, 모든 앱 Pod에서 내부 Service 이름(예: db.prod.svc.cluster.local) 접속이 타임아웃되고 있다. 가장 먼저 점검해야 할 원인은?",
+    "choices": [
+      "API 서버의 KMS Secret 암호화가 활성화되어 DNS 패킷이 복호화되지 않았기 때문이다.",
+      "Egress NetworkPolicy에 CoreDNS(kube-system 네임스페이스 UDP/TCP 53 포트)로 나가는 송신 허용 규칙을 추가하지 않았기 때문이다.",
+      "Pod Security Admission의 restricted 정책이 UDP 트래픽을 자동 차단했기 때문이다.",
+      "RoleBinding에 Service 조회 권한(get services)이 빠져서 커널이 패킷을 드롭했기 때문이다."
+    ],
+    "answer": 1
+  }
+}

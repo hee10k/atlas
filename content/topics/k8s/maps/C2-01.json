@@ -1,6 +1,7 @@
 {
   "id": "C2-01",
   "level": "container",
+  "depth": 1,
   "title": "클러스터의 실행 구조",
   "order": 2,
   "summary": "클러스터는 컨트롤 플레인과 워커 노드로 이루어진다. Ingress 컨트롤러는 외부 사용자 트래픽의 입구이고, API 서버는 모든 관리 요청을 받는다.",
@@ -16,12 +17,13 @@
         "id": "ingress",
         "x": 1,
         "y": 0,
-        "drill": "C3-07"
+        "drill": "C2-05"
       },
       {
         "id": "operator",
         "x": 0,
-        "y": 1
+        "y": 1,
+        "drill": "C2-09"
       },
       {
         "id": "controlplane",

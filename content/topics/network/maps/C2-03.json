@@ -1,11 +1,13 @@
 {
   "id": "C2-03",
   "level": "container",
+  "depth": 2,
   "title": "L3 IPv4 라우팅 · NAT(SNAT/DNAT) · MTU/PMTUD",
   "order": 4,
   "question": "라우터는 목적지 IP를 보고 어떤 경로로 내보내며, 주소 변환과 패킷 크기 제한은 어떻게 처리하나요?",
   "summary": "L3 라우터는 LPM으로 다음 홉을 찾고 TTL을 1 감소시키며, 경계에서는 NAT/conntrack으로 주소를 변환하고 MTU 초과 DF 패킷에 대해 PMTUD를 수행한다.",
   "analogy": "내비게이션(LPM)으로 가장 구체적인 출구를 고르고, 회사 대표 번호(NAT)로 발신지를 바꿔 찍으며, 굴다리 높이 제한(MTU)을 넘는 화물은 경고 표지판(ICMP)으로 크기를 줄이게 하는 관문이다.",
+  "detail": "L3 라우터는 라우팅 테이블에서 목적지 IP와 가장 길게 일치하는 접두사(LPM)를 골라 다음 홉을 정하고, 루프 방지를 위해 TTL을 1 줄인 뒤 IPv4 헤더 체크섬을 재계산한다. 사설망 경계에서는 conntrack을 기반으로 SNAT/DNAT 변환을 수행하며, 출구 MTU를 넘는 DF=1 패킷에는 ICMP Type 3 Code 4로 PMTUD를 유도한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -14,8 +16,8 @@
     "nodes": [
       { "id": "ip_packet", "group": "l3_core", "x": 0, "y": 1 },
       { "id": "routing_eng", "group": "l3_core", "drill": "C3-02", "x": 1, "y": 1 },
-      { "id": "nat_engine", "group": "l3_core", "drill": "DYN-02", "x": 2, "y": 0 },
-      { "id": "pmtud_ctrl", "group": "l3_core", "drill": "DYN-05", "x": 2, "y": 2 },
+      { "id": "nat_engine", "group": "l3_core", "portal": "DYN-02", "x": 2, "y": 0 },
+      { "id": "pmtud_ctrl", "group": "l3_core", "portal": "DYN-05", "x": 2, "y": 2 },
       { "id": "next_hop", "x": 3, "y": 1 }
     ],
     "edges": [

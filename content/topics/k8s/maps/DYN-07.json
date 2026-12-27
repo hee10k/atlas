@@ -1,6 +1,7 @@
 {
   "id": "DYN-07",
   "level": "detail",
+  "depth": 4,
   "title": "롤링 업데이트가 진행되는 순서",
   "order": 26,
   "summary": "이미지가 바뀌면 Deployment 컨트롤러가 새 ReplicaSet을 조금씩 늘리고 이전 ReplicaSet을 조금씩 줄인다. 새 Pod이 준비되었다는 보고를 받을 때마다 다음 묶음을 교체하여 서비스가 끊기지 않게 한다.",
@@ -135,5 +136,7 @@
       "label": "Pod 수명주기와 장애 상태 머신",
       "kind": "state"
     }
-  ]
+  ],
+  "analogy": "교대 시간에도 매장 좌석 수를 유지하기 위해 신입 직원(새 ReplicaSet)을 한 명 투입해 업무 준비(Readiness)를 확인한 뒤에야 기존 직원(이전 ReplicaSet)을 한 명 퇴근시키는 무중단 교대 절차와 같다.",
+  "detail": "Deployment 롤링 업데이트는 maxSurge(임시 초과 허용량)와 maxUnavailable(최대 비가용 허용량) 범위 안에서 신구 ReplicaSet의 replicas를 번갈아 조정한다. 새 Pod이 Readiness 프로브와 minReadySeconds를 통과하지 못하면 교체가 자동으로 멈춰 구버전이 트래픽을 계속 방어한다."
 }

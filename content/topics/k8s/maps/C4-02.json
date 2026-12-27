@@ -1,6 +1,7 @@
 {
   "id": "C4-02",
   "level": "detail",
+  "depth": 4,
   "title": "etcd Raft 리더 선출 · WAL · MVCC 스냅샷 · Watch 스트림",
   "order": 35,
   "question": "API 서버가 보낸 쓰기 요청은 etcd 내부에서 Raft 합의, WAL 디스크 영속화, MVCC 버전 부여, Watch 이벤트 전파를 어떤 순서로 거치나요?",
@@ -31,7 +32,7 @@
         "id": "apiserver",
         "x": 0,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "etcd",

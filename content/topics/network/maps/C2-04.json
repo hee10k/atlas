@@ -1,11 +1,13 @@
 {
   "id": "C2-04",
   "level": "container",
+  "depth": 2,
   "title": "L4 TCP/UDP · 3-Way Handshake · 흐름·혼잡 제어",
   "order": 5,
   "question": "TCP는 어떻게 신뢰성을 보장하고, 지연이나 패킷 손실이 생길 때 전송 속도를 조절하나요?",
   "summary": "애플리케이션 소켓은 짧은 비연결 질의(UDP)와 신뢰성 스트림(TCP) 중 하나를 고르며, TCP는 rwnd와 cwnd로 전송량을 조절하고 중복 ACK 3회로 빠른 재전송을 수행한다.",
   "analogy": "수신 확인이 꼭 필요한 등기 택배(TCP)와 빠르지만 확인 없는 엽서(UDP) 중 용도에 맞게 고르고, 등기 택배는 창고 여유(rwnd)와 도로 정체(cwnd)에 맞춰 출하 속도를 실시간 조절한다.",
+  "detail": "L4 전송 계층은 16비트 포트 번호로 호스트 내 프로세스를 식별하며, 비연결·초저지연 데이터그램(UDP)과 순서·신뢰성을 보장하는 바이트 스트림(TCP)을 제공한다. TCP는 수신 측 버퍼 여유(rwnd)와 망 혼잡 추정치(cwnd) 중 작은 값으로 전송량을 제한하고, 중복 ACK 3회 수신 시 타임아웃을 기다리지 않고 즉시 재전송한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -15,7 +17,7 @@
       { "id": "app_socket", "group": "l4_stack", "x": 0, "y": 1 },
       { "id": "tcp_core", "group": "l4_stack", "drill": "C3-03", "x": 1, "y": 1 },
       { "id": "udp_core", "group": "l4_stack", "x": 1, "y": 2 },
-      { "id": "cc_engine", "group": "l4_stack", "drill": "DYN-03", "x": 2, "y": 1 },
+      { "id": "cc_engine", "group": "l4_stack", "portal": "DYN-03", "x": 2, "y": 1 },
       { "id": "nic_queue", "drill": "C3-06", "x": 3, "y": 1 }
     ],
     "edges": [

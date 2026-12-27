@@ -224,10 +224,18 @@
       {
         "id": "sec-net-dyn-05",
         "title": "MTU 블랙홀과 PMTUD(ICMP Fragmentation Needed) 진단",
-        "body": "4장 패킷 해부도에서 확인한 MTU 1500B와 MSS 1460B 지식이 실무에서 가장 빛나는 순간이 바로 MTU 블랙홀 진단입니다. 3-Way Handshake의 작은 SYN/ACK나 짧은 HTTP GET 요청은 1400B 크기의 VPN이나 오버레이 터널을 무리 없이 지나갑니다. 그러나 큰 TLS 인증서나 응답 본문이 DF 비트가 켜진 1500B 패킷으로 송출되면 터널 경계에서 폐기되고, 이를 알려야 할 ICMP Fragmentation Needed(Type 3 Code 4)마저 방화벽에 막히면 연결이 조용히 멈춥니다. 마지막 절에서는 이 모든 증상을 하나의 종합 트리아지 절차로 묶습니다.",
+        "body": "4장 패킷 해부도에서 확인한 MTU 1500B와 MSS 1460B 지식이 실무에서 가장 빛나는 순간이 바로 MTU 블랙홀 진단입니다. 3-Way Handshake의 작은 SYN/ACK나 짧은 HTTP GET 요청은 1400B 크기의 VPN이나 오버레이 터널을 무리 없이 지나갑니다. 그러나 큰 TLS 인증서나 응답 본문이 DF 비트가 켜진 1500B 패킷으로 송출되면 터널 경계에서 폐기되고, 이를 알려야 할 ICMP Fragmentation Needed(Type 3 Code 4)마저 방화벽에 막히면 연결이 조용히 멈춥니다. 다음 절에서는 IPv4와 IPv6 헤더 차이, NAT 변환, VXLAN과 WireGuard 터널이 실제로 MTU를 몇 바이트씩 깎아먹는지 해부도로 정밀 계산해 봅니다.",
         "mapId": "DYN-05",
         "caseId": "net-dyn-05-mtu",
         "callout": "TCP 연결은 ESTABLISHED인데 TLS ServerHello나 대용량 응답만 정체된다면, ping -M do -s 1472로 경로 MTU를 실측하고 경계 라우터의 MSS Clamping을 적용합니다."
+      },
+      {
+        "id": "sec-net-anat-02",
+        "title": "IPv4/IPv6 · NAT · 오버레이 터널링(VXLAN/WireGuard) MTU 오버헤드 해부도",
+        "body": "앞 절에서 확인한 MTU 블랙홀은 클라우드 오버레이와 VPN이 일상화된 현대 인프라에서 더욱 자주 나타납니다. 표준 이더넷 MTU 1500B 위에서 IPv6는 고정 40B 헤더로 IPv4(20B)보다 20B를 더 쓰고 중간 라우터 단편화를 아예 금지합니다. 여기에 Kubernetes CNI가 쓰는 VXLAN(+50B)이나 WireGuard(+60B/+80B), IPsec ESP(+50~73B) 외곽 헤더가 덧씌워지면 실효 내부 MTU는 1420~1450B로, TCP MSS는 1380~1410B로 줄어듭니다. SNAT/DNAT 경계의 conntrack 상태 추적과 터널별 오버헤드 계산을 한 장의 해부도로 정리한 뒤, 마지막 절에서 모든 계층 장애를 하나의 종합 트리아지 절차로 묶습니다.",
+        "mapId": "ANAT-02",
+        "caseId": "net-anat-02-overhead",
+        "callout": "언더레이 1500B 기준 VXLAN은 내부 MTU 1450B(MSS 1410), WireGuard는 IPv6 최악 조건을 반영한 1420B(MSS 1380)로 맞추고 경계 라우터에 TCPMSS Clamping을 걸어 두면 터널 블랙홀을 원천 예방할 수 있습니다."
       },
       {
         "id": "sec-net-dyn-06",

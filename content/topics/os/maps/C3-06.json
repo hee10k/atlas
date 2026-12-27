@@ -1,6 +1,7 @@
 {
   "id": "C3-06",
   "level": "component",
+  "depth": 3,
   "title": "Namespace · cgroup v2 · OverlayFS 컨테이너 격리",
   "order": 19,
   "question": "컨테이너는 가상 머신 없이도 어떻게 독립된 OS처럼 보이고 자원 한도를 강제하나요?",
@@ -15,7 +16,7 @@
       { "id": "res_limit", "label": "자원 · 보안 통제", "tone": "amber" }
     ],
     "nodes": [
-      { "id": "ns_pid_net", "group": "ns_layer", "drill": "ANAT-02", "x": 0, "y": 0 },
+      { "id": "ns_pid_net", "group": "ns_layer", "drill": "ANAT-02", "portal": "k8s:ANAT-01", "x": 0, "y": 0 },
       { "id": "ns_mnt_uts", "group": "ns_layer", "x": 0, "y": 1 },
       { "id": "overlayfs_mnt", "group": "fs_layer", "drill": "ANAT-02", "x": 1, "y": 0 },
       { "id": "cgroup_ctrl", "group": "res_limit", "x": 1, "y": 1 },

@@ -8,6 +8,13 @@
     "component": { "name": "핵심 자료구조", "c4": "Component" },
     "detail": { "name": "동작 시퀀스", "c4": "Detail" }
   },
+  "layers": [
+    { "depth": 0, "code": "L1", "name": "권한 경계", "subtitle": "User ↔ Kernel" },
+    { "depth": 1, "code": "L2", "name": "커널 전체 허브", "subtitle": "5대 서브시스템" },
+    { "depth": 2, "code": "L3", "name": "서브시스템 구조", "subtitle": "CPU·락·메모리·VFS·I/O" },
+    { "depth": 3, "code": "L4", "name": "핵심 자료구조", "subtitle": "커널 내부 구현" },
+    { "depth": 4, "code": "L5", "name": "동작 원리 · 해부", "subtitle": "시퀀스·상태·해부도" }
+  ],
   "edgeKinds": {
     "syscall": { "name": "시스템 콜", "color": "#2563eb", "pattern": "solid" },
     "memory": { "name": "메모리·캐시", "color": "#0d9488", "pattern": "dash" },

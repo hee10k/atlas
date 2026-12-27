@@ -1,6 +1,7 @@
 {
   "id": "C3-05",
   "level": "component",
+  "depth": 3,
   "title": "kubelet의 내부 구성",
   "order": 10,
   "summary": "kubelet은 API 서버를 관찰해 Pod을 맡고, Pod 워커가 하나씩 처리하며, 상태 관리자가 결과를 보고한다. 헬스 검사, 볼륨 마운트, 노드 하트비트, 축출도 kubelet이 맡는다.",
@@ -16,13 +17,13 @@
         "id": "apiserver",
         "x": 1,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "wk_status",
         "x": 2,
         "y": 0,
-        "drill": "ST-01"
+        "portal": "ST-01"
       },
       {
         "id": "wk_eviction",
@@ -44,13 +45,13 @@
         "id": "cri",
         "x": 3,
         "y": 1,
-        "drill": "C3-06"
+        "portal": "C3-06"
       },
       {
         "id": "wk_volmgr",
         "x": 1,
         "y": 2,
-        "drill": "ANAT-01"
+        "portal": "ANAT-01"
       },
       {
         "id": "wk_probe",
@@ -148,5 +149,77 @@
       "Readiness 프로브가 실패하면 kubelet이 컨테이너를 강제 종료하고 새 Pod으로 교체한다."
     ],
     "answer": 1
-  }
+  },
+  "question": "kubelet 내부의 Pod 워커, 볼륨 관리자, 프로브, PLEG, 축출 관리자는 어떻게 병렬로 Pod 생존을 관리하나요?",
+  "evidence": [
+    {
+      "id": "c3-05-normal",
+      "label": "내부 모듈 정상 동기화",
+      "summary": "Pod 워커가 볼륨 마운트와 CRI 기동을 조율하고, 프로브와 PLEG가 실제 상태를 감지해 상태 관리자가 API 서버에 보고한다.",
+      "statusStrip": "상태: 정상 · Lease 2s 전 갱신 · PLEG healthy · Probe 통과",
+      "highlightNodes": [
+        "kubelet",
+        "apiserver",
+        "wk_nodelease",
+        "wk_podworker",
+        "wk_volmgr",
+        "cri",
+        "wk_probe",
+        "wk_pleg",
+        "wk_status"
+      ],
+      "highlightEdges": [
+        "kubelet--apiserver",
+        "kubelet--wk_nodelease",
+        "wk_nodelease--apiserver",
+        "kubelet--wk_podworker",
+        "wk_podworker--wk_volmgr",
+        "wk_podworker--cri",
+        "wk_podworker--wk_probe",
+        "wk_pleg--cri",
+        "wk_pleg--wk_podworker",
+        "wk_podworker--wk_status",
+        "wk_status--apiserver"
+      ],
+      "terminal": "$ kubectl get lease -n kube-node-lease worker-1\nNAME       HOLDER     AGE\nworker-1   worker-1   14d\n\n$ kubectl get --raw='/api/v1/nodes/worker-1/proxy/healthz'\nok",
+      "nextCheck": "Pod 워커(DYN-01)와 프로브(DYN-04)를 열어 단계별 기동·헬스 검사 시퀀스를 확인한다."
+    },
+    {
+      "id": "c3-05-eviction",
+      "label": "디스크 압박 · 축출(Eviction) 발동",
+      "summary": "노드 가용 디스크가 임계치 아래로 떨어지면 DiskPressure 조건이 켜지고 축출 관리자가 BestEffort Pod부터 우선 정리한다.",
+      "statusStrip": "상태: 경고 · DiskPressure=True · Pod Evicted 발생",
+      "highlightNodes": [
+        "kubelet",
+        "apiserver",
+        "wk_status"
+      ],
+      "highlightEdges": [
+        "kubelet--wk_eviction",
+        "wk_status--apiserver"
+      ],
+      "faultNodes": [
+        "wk_eviction"
+      ],
+      "faultBadges": {
+        "wk_eviction": "DiskPressure"
+      },
+      "terminal": "$ kubectl describe node worker-1 | grep -E 'DiskPressure|Evicted'\n  DiskPressure   True   KubeletHasDiskPressure   kubelet has disk pressure\n\n$ kubectl get pods --field-selector=status.phase=Failed\nNAME           READY   STATUS    RESTARTS   AGE\nbatch-log-1    0/1     Evicted   0          4m",
+      "diff": [
+        {
+          "field": "노드 nodefs 가용량",
+          "before": "42% 여유",
+          "after": "8% 미만 (임계치 10% 하회)",
+          "changed": true
+        },
+        {
+          "field": "BestEffort Pod",
+          "before": "Running",
+          "after": "Evicted (축출됨)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드의 /var/lib/containerd와 /var/log 사용량을 정리하고, 중요 Pod에 requests/limits를 지정해 QoS 등급을 높인다."
+    }
+  ]
 }

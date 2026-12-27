@@ -1,6 +1,7 @@
 {
   "id": "C3-03",
   "level": "component",
+  "depth": 3,
   "title": "4단계 페이지 테이블 · TLB · Buddy/Slab",
   "order": 10,
   "question": "가상 주소가 물리 RAM으로 바뀌는 하드웨어·커널 경로와 할당자는 어떻게 맞물리나요?",
@@ -18,7 +19,7 @@
       { "id": "pmd_pte", "group": "addr_walk", "x": 2, "y": 0 },
       { "id": "tlb_cache", "group": "addr_walk", "drill": "DYN-03", "x": 3, "y": 0 },
       { "id": "buddy_alloc", "drill": "DYN-04", "x": 2, "y": 1 },
-      { "id": "slab_cache", "x": 3, "y": 1 }
+      { "id": "slab_cache", "drill": "ST-02", "x": 3, "y": 1 }
     ],
     "edges": [
       { "from": "cr3_reg", "to": "pgd_pud" },
@@ -31,7 +32,8 @@
   "relatedViews": [
     { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블 해부도", "kind": "anatomy" },
     { "mapId": "DYN-03", "label": "페이지 폴트 (Minor/Major/CoW)", "kind": "sequence" },
-    { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" }
+    { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" },
+    { "mapId": "ST-02", "label": "메모리 압박 · 회수 · OOM 상태 머신", "kind": "state" }
   ],
   "evidence": [
     {

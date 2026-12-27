@@ -1,11 +1,13 @@
 {
   "id": "C3-02",
   "level": "component",
+  "depth": 3,
   "title": "LPM 라우팅 테이블 · conntrack NAT 변환 테이블",
   "order": 9,
   "question": "라우터 내부에서 BGP 경로 학습, LPM 조회, conntrack NAT 변환은 어떻게 맞물리나요?",
   "summary": "BGP RIB에서 고른 최적 접두사는 LPM 라우팅 테이블로 내려가 출력 인터페이스를 결정하고, conntrack 테이블이 SNAT/DNAT 상태 튜플을 유지한 뒤 출구에서 TTL·체크섬·MAC을 갱신한다.",
   "analogy": "기획실(BGP RIB)이 고른 노선을 고속 분류기(LPM)에 내려보내고, 교환 대장(conntrack)으로 주소를 변환한 뒤 새 겉봉투(출구 재캡슐화)를 씌우는 라우터 내부 흐름이다.",
+  "detail": "라우터의 제어 평면(BGP RIB)은 수많은 후보 경로 중 정책과 AS_PATH로 최적 경로만 선별해 데이터 평면의 고속 LPM 트라이(FIB)로 내려보낸다. 포워딩 시 커널은 LPM으로 출구 인터페이스를 고르고, 경계 NAT 구간에서는 conntrack 5-튜플 해시로 SNAT/DNAT을 수행한 뒤 출구 재캡슐화 단계에서 TTL 감소, 체크섬 갱신, 터널 MTU 및 다음 홉 MAC 검증을 완료한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -15,12 +17,59 @@
       { "id": "bgp_rib", "group": "router_mem", "x": 0, "y": 0 },
       { "id": "lpm_trie", "group": "router_mem", "x": 0, "y": 1 },
       { "id": "conntrack_tbl", "group": "router_mem", "drill": "DYN-02", "x": 1, "y": 1 },
-      { "id": "egress_encap", "group": "router_mem", "drill": "DYN-05", "x": 2, "y": 1 }
+      { "id": "egress_encap", "group": "router_mem", "drill": "ANAT-02", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "bgp_rib", "to": "lpm_trie" },
       { "from": "lpm_trie", "to": "conntrack_tbl" },
       { "from": "conntrack_tbl", "to": "egress_encap" }
     ]
+  },
+  "relatedViews": [
+    { "mapId": "DYN-02", "label": "SNAT·DNAT conntrack 왕복 시퀀스", "kind": "sequence" },
+    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
+    { "mapId": "DYN-05", "label": "MTU 블랙홀 · PMTUD 진단 시퀀스", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "net-c3-02-ok",
+      "label": "정상 LPM 포워딩 · conntrack 여유",
+      "summary": "BGP에서 설치된 /24 경로가 LPM에 적중하고, conntrack 사용률 12% 상태에서 정상 SNAT과 재캡슐화가 완료된다.",
+      "statusStrip": "상태: 정상 · LPM FIB 매칭 · conntrack 12% · drop=0",
+      "highlightNodes": ["bgp_rib", "lpm_trie", "conntrack_tbl", "egress_encap"],
+      "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl", "conntrack_tbl--egress_encap"],
+      "terminal": "$ ip route get 203.0.113.20\n203.0.113.20 via 198.51.100.1 dev eth0 src 203.0.113.10 uid 0\n    cache mtu 1500\n$ sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max\nnet.netfilter.nf_conntrack_count = 31420\nnet.netfilter.nf_conntrack_max = 262144\n$ conntrack -S | head -n 1\ncpu=0  found=981420 invalid=0 insert_failed=0 drop=0",
+      "diff": [
+        { "field": "LPM 경로 선택", "before": "0.0.0.0/0 기본 경로", "after": "203.0.113.0/24 (BGP proto)", "changed": true },
+        { "field": "conntrack drop", "before": "0", "after": "0 (사용률 12%)", "changed": false }
+      ],
+      "nextCheck": "출구 재캡슐화 노드를 더블클릭해 IPv4/IPv6·NAT·VXLAN/WireGuard MTU 오버헤드 해부도(ANAT-02)를 확인한다."
+    },
+    {
+      "id": "net-c3-02-ctfull",
+      "label": "conntrack 테이블 포화 · 신규 연결 드롭",
+      "summary": "짧은 연결 폭주로 conntrack 테이블이 최대치(65,536)에 도달해 새 SYN 패킷이 커널에서 즉시 폐기된다.",
+      "statusStrip": "장애: nf_conntrack table full · insert_failed=4,892 · 신규 연결 실패",
+      "highlightNodes": ["bgp_rib", "lpm_trie"],
+      "highlightEdges": ["bgp_rib--lpm_trie", "lpm_trie--conntrack_tbl"],
+      "faultNodes": ["conntrack_tbl"],
+      "faultBadges": { "conntrack_tbl": "테이블 포화" },
+      "terminal": "$ dmesg | grep nf_conntrack | tail -n 2\n[94120.411] nf_conntrack: nf_conntrack: table full, dropping packet\n[94121.008] nf_conntrack: nf_conntrack: table full, dropping packet\n$ conntrack -S | head -n 1\ncpu=0  found=412090 invalid=12 insert_failed=4892 drop=4892\n$ sysctl -w net.netfilter.nf_conntrack_max=524288  # 상한 및 해시 버킷 증설",
+      "diff": [
+        { "field": "conntrack 사용량", "before": "31,420 / 262,144 (12%)", "after": "65,536 / 65,536 (100% 포화)", "changed": true },
+        { "field": "insert_failed / drop", "before": "0 / 0", "after": "4,892 / 4,892 (신규 SYN 드롭)", "changed": true }
+      ],
+      "nextCheck": "conntrack_tbl 노드를 더블클릭해 SNAT/DNAT 응답 역변환 시퀀스(DYN-02)와 세션 수명을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "리눅스 NAT 게이트웨이에서 CPU와 대역폭 여유가 충분한데도 갑자기 신규 연결이 무작위로 타임아웃되고 `dmesg`에 `nf_conntrack: table full, dropping packet`이 찍힙니다. 가장 직접적인 원인과 조치는 무엇인가요?",
+    "choices": [
+      "L2 스위치의 MAC 학습 테이블이 가득 찼으므로 VLAN ID를 변경한다",
+      "활성 NAT 세션 추적을 담는 conntrack 테이블이 상한에 도달했으므로 nf_conntrack_max와 해시 버킷을 증설하고 유휴 타임아웃을 조정한다",
+      "BGP RIB가 비어 있으므로 기본 게이트웨이를 삭제한다",
+      "IPv4 헤더 체크섬이 잘못되었으므로 ICMP Echo를 차단한다"
+    ],
+    "answer": 1
   }
 }

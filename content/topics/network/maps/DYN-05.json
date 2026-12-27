@@ -1,10 +1,13 @@
 {
   "id": "DYN-05",
   "level": "detail",
+  "depth": 4,
   "title": "MTU 블랙홀과 PMTUD(ICMP Fragmentation Needed) 진단",
   "order": 17,
   "question": "TCP 3-Way Handshake는 성공했는데 왜 큰 TLS 응답이나 파일 전송만 멈추나요?",
   "summary": "작은 SYN/ACK는 1400B 터널 MTU를 지나지만 1500B DF 패킷이 버려지고 ICMP Fragmentation Needed마저 방화벽에 막히면 블랙홀이 발생하며, MSS Clamping으로 해결한다.",
+  "analogy": "소형 승용차(60B TCP SYN)는 낮은 굴다리(1400B 터널)를 무사히 지나가는데, 대형 화물차(1500B TLS/HTTP 데이터)가 굴다리 앞에서 막혀도 경고 무전(ICMP 3/4)이 차단되어 계속 같은 큰 차만 보내다 도로가 마비되는 상황과 같다.",
+  "detail": "MTU 블랙홀은 연결 수립(3-Way Handshake)과 짧은 ping이 모두 성공하기 때문에 초보자가 놓치기 가장 쉬운 장애다. DF 비트를 강제한 `ping -M do -s <크기>` 이진 탐색으로 실제 통과 MTU를 실측하고, 방화벽에서 ICMP Type 3 Code 4(IPv6는 ICMPv6 Type 2)를 허용하거나 경계 라우터에 `TCPMSS --clamp-mss-to-pmtu`를 걸어 근본적으로 차단한다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "nat_router", "firewall", "l7_proxy"],
@@ -19,6 +22,7 @@
   },
   "relatedViews": [
     { "mapId": "ANAT-01", "label": "L2~L7 패킷 헤더 해부도 (DF·MSS)", "kind": "anatomy" },
+    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
     { "mapId": "DYN-06", "label": "방화벽 443 vs DNS vs 502 장애 추적", "kind": "sequence" },
     { "mapId": "DYN-02", "label": "SNAT/DNAT conntrack 시퀀스", "kind": "sequence" }
   ],
@@ -38,5 +42,15 @@
       ],
       "nextCheck": "상단 시뮬레이터의 'MTU 블랙홀' 시나리오를 실행해 PCAP 프레임을 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "VPN 터널 너머 서버로 SSH 접속 시 TCP 연결은 ESTABLISHED까지 열리는데 큰 출력이나 TLS 인증서 전송 시점에만 연결이 멈춥니다. 가장 정확한 원인과 진단 명령은 무엇인가요?",
+    "choices": [
+      "DNS A 레코드가 사라졌으므로 dig +trace로 권한 네임서버를 재설정한다",
+      "작은 SYN은 터널 MTU를 통과하지만 1500B DF 패킷이 폐기되고 ICMP 3/4가 차단된 MTU 블랙홀이므로 ping -M do -s 크기를 줄여가며 실측하고 MSS Clamping을 적용한다",
+      "서버가 CLOSE_WAIT 상태에 빠졌으므로 ARP 캐시를 비운다",
+      "스위치 802.1Q VLAN 태그가 중복되었으므로 TTL을 128로 올린다"
+    ],
+    "answer": 1
+  }
 }

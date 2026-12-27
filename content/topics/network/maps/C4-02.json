@@ -1,6 +1,7 @@
 {
   "id": "C4-02",
   "level": "detail",
+  "depth": 4,
   "title": "TLS 1.3 내부 구조 (ECDHE 키 교환 · 인증서 체인 검증 · ALPN 협상)",
   "order": 24,
   "question": "TLS 1.3은 단 1-RTT 만에 어떻게 도청 불가능한 세션키를 합의하고 서버 신원과 HTTP/2 프로토콜까지 검증하나요?",
@@ -61,5 +62,15 @@
       ],
       "nextCheck": "Nginx/Envoy의 ssl_certificate 설정이 fullchain.pem을 가리키는지 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "웹 브라우저에서는 사이트가 정상 열리는데 `curl`이나 백엔드 HTTP 클라이언트에서만 `Verify return code: 20 (unable to get local issuer certificate)` 오류가 발생합니다. 가장 정확한 원인과 해결책은 무엇인가요?",
+    "choices": [
+      "TLS 1.3이 X25519 키 교환을 지원하지 않으므로 TLS 1.1로 낮춘다",
+      "서버가 Leaf 인증서만 배포하고 Intermediate CA 체인을 빠뜨렸으므로 fullchain.pem(Leaf + Intermediate)으로 교체한다",
+      "DNS A 레코드의 TTL이 너무 짧으므로 86400초로 늘린다",
+      "ALPN에 h2가 포함되어 있으므로 http/1.1만 허용하도록 바꾼다"
+    ],
+    "answer": 1
+  }
 }

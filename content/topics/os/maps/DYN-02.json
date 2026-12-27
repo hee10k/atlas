@@ -1,6 +1,7 @@
 {
   "id": "DYN-02",
   "level": "detail",
+  "depth": 4,
   "title": "경합 Futex 수면 · 기상과 교착 상태 해소",
   "order": 14,
   "question": "Mutex 경합이 발생하면 스레드는 언제 커널로 내려가 잠들고 어떻게 다시 깨어나나요?",

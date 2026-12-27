@@ -1,6 +1,7 @@
 {
   "id": "C3-02",
   "level": "component",
+  "depth": 3,
   "title": "API 서버의 요청 처리 단계",
   "order": 7,
   "summary": "객체를 만들거나 고치는 쓰기 요청은 인증, 인가, 변경 승인, 스키마 검증, 검증 승인을 차례로 통과해야 etcd에 저장된다. 저장된 변화는 감시 스트림으로 클라이언트에게 전해진다.",
@@ -21,7 +22,7 @@
         "id": "etcd",
         "x": 0,
         "y": 2,
-        "drill": "C4-02"
+        "portal": "C4-02"
       },
       {
         "id": "cp_authn",
@@ -32,7 +33,7 @@
         "id": "cp_authz",
         "x": 2,
         "y": 1,
-        "drill": "C2-09"
+        "portal": "C2-09"
       },
       {
         "id": "cp_mutating",
@@ -48,7 +49,7 @@
         "id": "cp_validating",
         "x": 2,
         "y": 4,
-        "drill": "DYN-09"
+        "portal": "DYN-09"
       },
       {
         "id": "cp_webhook",
@@ -69,7 +70,7 @@
         "id": "kubelet",
         "x": 0,
         "y": 4,
-        "drill": "C3-05"
+        "portal": "C3-05"
       }
     ],
     "edges": [
@@ -139,5 +140,94 @@
       "label": "etcd Raft · WAL · MVCC · Watch 상세",
       "kind": "graph"
     }
-  ]
+  ],
+  "question": "kubectl apply 쓰기 요청은 API 서버의 5단계 파이프라인 중 어디에서 수정·검증·거부되며 언제 etcd에 기록되나요?",
+  "evidence": [
+    {
+      "id": "c3-02-normal",
+      "label": "5단계 파이프라인 통과",
+      "summary": "인증, RBAC 인가, Mutating, OpenAPI 스키마 검증, Validating을 모두 통과한 객체만 etcd에 저장되고 Watch 스트림으로 전파된다.",
+      "statusStrip": "상태: 정상 · AuthN->AuthZ->Mutating->Schema->Validating->etcd",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "cp_authn",
+        "cp_authz",
+        "cp_mutating",
+        "cp_validate",
+        "cp_validating",
+        "etcd",
+        "cp_watch",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--cp_authn",
+        "cp_authn--cp_authz",
+        "cp_authz--cp_mutating",
+        "cp_mutating--cp_validate",
+        "cp_validate--cp_validating",
+        "cp_validating--apiserver",
+        "apiserver--etcd",
+        "apiserver--cp_watch",
+        "cp_watch--kubelet"
+      ],
+      "terminal": "$ kubectl apply -f deploy.yaml -v=6\nPOST https://10.0.0.10:6443/apis/apps/v1/namespaces/prod/deployments 201 Created in 18ms\ndeployment.apps/api created",
+      "nextCheck": "인증·인가(cp_authz)나 etcd 포털로 이동해 각 관문의 세부 동작을 확인한다."
+    },
+    {
+      "id": "c3-02-schema-fail",
+      "label": "OpenAPI 스키마 검증 422 거부",
+      "summary": "인증과 인가를 통과했더라도 필드 타입이 틀리거나 필수 항목이 누락된 매니페스트는 스키마 검증 단계에서 422 Invalid로 차단된다.",
+      "statusStrip": "상태: 거부 · 422 Unprocessable Entity · 스키마 검증 탈락",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "cp_authn",
+        "cp_authz",
+        "cp_mutating",
+        "cp_openapi"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--cp_authn",
+        "cp_authn--cp_authz",
+        "cp_authz--cp_mutating",
+        "cp_mutating--cp_validate",
+        "cp_openapi--cp_validate"
+      ],
+      "faultNodes": [
+        "cp_validate"
+      ],
+      "faultBadges": {
+        "cp_validate": "422 Invalid"
+      },
+      "terminal": "$ kubectl apply -f bad-deploy.yaml\nThe Deployment \"api\" is invalid: spec.replicas: Invalid value: \"three\": must be an integer\n# HTTP 422 Unprocessable Entity (etcd 미저장)",
+      "diff": [
+        {
+          "field": "파이프라인 도달 단계",
+          "before": "etcd 저장 완료",
+          "after": "OpenAPI 스키마 검증에서 중단",
+          "changed": true
+        },
+        {
+          "field": "HTTP 상태 코드",
+          "before": "201 Created",
+          "after": "422 Invalid",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl explain deployment.spec.replicas로 정확한 필드 스키마와 타입을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "kubectl apply로 Pod을 생성할 때 API 서버 내부 파이프라인이 실행되는 정확한 순서는 무엇인가?",
+    "choices": [
+      "인증(AuthN) -> 인가(AuthZ) -> 검증 어드미션(Validating) -> 변형 어드미션(Mutating) -> etcd 저장",
+      "인증(AuthN) -> 인가(AuthZ) -> 변형 어드미션(Mutating) -> 스키마 검증 -> 검증 어드미션(Validating) -> etcd 저장",
+      "변형 어드미션(Mutating) -> 인증(AuthN) -> 인가(AuthZ) -> 검증 어드미션(Validating) -> etcd 저장",
+      "인가(AuthZ) -> 인증(AuthN) -> etcd 저장 -> 변형 어드미션(Mutating)"
+    ],
+    "answer": 1
+  }
 }

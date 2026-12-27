@@ -1,6 +1,7 @@
 {
   "id": "C3-07",
   "level": "component",
+  "depth": 3,
   "title": "Ingress 컨트롤러의 내부 구성",
   "order": 18,
   "summary": "ingress-nginx를 기준으로 한 Ingress 컨트롤러의 내부 구성이다. 컨트롤러 코어가 API 서버에서 Ingress 규칙과 TLS 인증서를 읽어 라우팅 설정을 만들고, 리버스 프록시(NGINX)가 그 설정으로 요청의 호스트와 경로를 비교해 백엔드 Service의 Pod으로 넘긴다.",
@@ -15,7 +16,8 @@
       {
         "id": "nw_ingress",
         "x": 1,
-        "y": 0
+        "y": 0,
+        "portal": "network:C2-05"
       },
       {
         "id": "nw_ingctl",
@@ -41,7 +43,7 @@
         "id": "apiserver",
         "x": 3,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "nw_proxy",
@@ -52,13 +54,13 @@
         "id": "nw_svc",
         "x": 2,
         "y": 2,
-        "drill": "C2-06"
+        "portal": "C2-06"
       },
       {
         "id": "nw_ep",
         "x": 3,
         "y": 2,
-        "drill": "C4-01"
+        "portal": "C4-01"
       },
       {
         "id": "pod",
@@ -205,5 +207,15 @@
       "label": "kube-proxy DNAT · EndpointSlice 상세",
       "kind": "graph"
     }
-  ]
+  ],
+  "quiz": {
+    "question": "Ingress 리소스를 새로 생성했는데도 ingress-nginx 컨트롤러가 라우팅 규칙에 전혀 반영하지 않고 404만 반환한다. 가장 먼저 점검해야 할 필드는?",
+    "choices": [
+      "Pod의 terminationGracePeriodSeconds",
+      "Ingress의 spec.ingressClassName이 클러스터에 설치된 Ingress 컨트롤러의 IngressClass 이름과 일치하는지 여부",
+      "StorageClass의 reclaimPolicy",
+      "ServiceAccount의 automountServiceAccountToken"
+    ],
+    "answer": 1
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "C3-09",
   "level": "component",
+  "depth": 4,
   "title": "CSI 드라이버의 내부 구성",
   "order": 22,
   "summary": "CSI 드라이버는 클러스터 전체를 보는 컨트롤러 플러그인과 각 노드의 노드 플러그인으로 이루어진다. 프로비저너, 어태처 등 보조 컨트롤러가 API 객체를 관찰해 플러그인에 일을 요청하고 결과를 다시 API에 기록한다.",
@@ -11,13 +12,13 @@
         "id": "apiserver",
         "x": 0,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "st_provisioner",
         "x": 1,
         "y": 0,
-        "drill": "DYN-06"
+        "portal": "DYN-06"
       },
       {
         "id": "st_snapshotter",
@@ -33,7 +34,7 @@
         "id": "cm",
         "x": 0,
         "y": 1,
-        "drill": "C3-03"
+        "portal": "C3-03"
       },
       {
         "id": "st_attacher",
@@ -54,7 +55,7 @@
         "id": "kubelet",
         "x": 1,
         "y": 2,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "st_resizer",
@@ -70,7 +71,7 @@
         "id": "st_csi_node",
         "x": 1,
         "y": 3,
-        "drill": "DYN-06"
+        "portal": "DYN-06"
       }
     ],
     "edges": [
@@ -142,5 +143,100 @@
     ]
   },
   "analogy": "API 신청서를 감시하는 여러 전문 접수원(provisioner·attacher·resizer·snapshotter)이 중앙 물류 조정관(CSI 컨트롤러)과 각 현장 설치 기사(CSI 노드)에게 작업을 나누어 맡기는 구조와 같다.",
-  "detail": "CSI 드라이버는 표준 사이드카 컨테이너들이 Kubernetes API 객체(PVC, VolumeAttachment, VolumeSnapshot)를 감시하고, 벤더별 핵심 플러그인은 오직 표준 CSI gRPC 인터페이스만 구현하도록 책임을 깔끔히 분리한다."
+  "detail": "CSI 드라이버는 표준 사이드카 컨테이너들이 Kubernetes API 객체(PVC, VolumeAttachment, VolumeSnapshot)를 감시하고, 벤더별 핵심 플러그인은 오직 표준 CSI gRPC 인터페이스만 구현하도록 책임을 깔끔히 분리한다.",
+  "question": "CSI 드라이버는 왜 컨트롤러 플러그인과 노드 플러그인으로 나뉘며, 프로비저너·어태처 사이드카는 어떤 API 객체를 감시하나요?",
+  "evidence": [
+    {
+      "id": "c3-09-normal",
+      "label": "CSI 생성·연결·마운트 정상",
+      "summary": "프로비저너와 어태처가 CSI 컨트롤러에 볼륨 생성·노드 연결을 위임하고, kubelet이 노드 플러그인을 호출해 파일 시스템을 마운트한다.",
+      "statusStrip": "상태: 정상 · CreateVolume -> ControllerPublish -> NodePublish 완료",
+      "highlightNodes": [
+        "apiserver",
+        "st_provisioner",
+        "st_attacher",
+        "st_csi_controller",
+        "st_backend",
+        "st_va",
+        "kubelet",
+        "st_csi_node"
+      ],
+      "highlightEdges": [
+        "st_provisioner--apiserver",
+        "st_provisioner--st_csi_controller",
+        "st_csi_controller--st_backend",
+        "st_attacher--st_csi_controller",
+        "st_attacher--st_va",
+        "kubelet--st_va",
+        "kubelet--st_csi_node"
+      ],
+      "terminal": "$ kubectl get csinodes worker-1 -o jsonpath='{.spec.drivers[*].name}{\"\\n\"}'\nebs.csi.aws.com\n\n$ kubectl get volumeattachment\nNAME      ATTACHER          PV           NODE       ATTACHED\ncsi-9f2a  ebs.csi.aws.com   pvc-4a2b91   worker-1   true",
+      "nextCheck": "프로비저너 포털(DYN-06)로 이동해 PVC 생성부터 마운트까지의 시간 순서를 추적한다."
+    },
+    {
+      "id": "c3-09-node-mount-fail",
+      "label": "노드 플러그인 등록 누락 · 마운트 실패",
+      "summary": "컨트롤러 플러그인의 볼륨 생성과 Attach는 성공했지만, 해당 노드의 CSI 노드 플러그인 소켓이 kubelet에 등록되지 않아 NodePublishVolume이 실패한다.",
+      "statusStrip": "상태: 장애 · FailedMount · CSI 드라이버 미등록",
+      "highlightNodes": [
+        "apiserver",
+        "st_attacher",
+        "st_csi_controller",
+        "st_va",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "kubelet--st_va",
+        "kubelet--st_csi_node",
+        "st_registrar--kubelet",
+        "st_registrar--st_csi_node"
+      ],
+      "faultNodes": [
+        "st_registrar",
+        "st_csi_node"
+      ],
+      "faultBadges": {
+        "st_registrar": "소켓 미등록",
+        "st_csi_node": "Mount 실패"
+      },
+      "terminal": "$ kubectl describe pod db-0 | grep -A3 'Events:'\nEvents:\n  Warning  FailedMount  kubelet  MountVolume.SetUp failed for volume \"pvc-4a2b91\" : kubernetes.io/csi: mounter.SetUpAt failed to get CSI client: driver name ebs.csi.aws.com not found in the list of registered CSI drivers",
+      "diff": [
+        {
+          "field": "VolumeAttachment",
+          "before": "ATTACHED=true",
+          "after": "ATTACHED=true (연결 완료)",
+          "changed": false
+        },
+        {
+          "field": "CSINode 드라이버 등록",
+          "before": "ebs.csi.aws.com 등록",
+          "after": "미등록 (노드 플러그인 장애)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "해당 노드의 CSI 노드 DaemonSet Pod과 node-driver-registrar 컨테이너 로그를 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "ReadWriteOnce(RWO) 영구 볼륨을 마운트한 StatefulSet Pod이 장애 난 노드에서 다른 노드로 옮겨질 때 'Multi-Attach error for volume'이 발생했다. 이 오류가 일어나는 단계와 담당 컴포넌트는?",
+    "choices": [
+      "CSI 노드 플러그인의 파일 시스템 포맷 단계",
+      "기존 노드의 VolumeAttachment가 아직 분리(Detach)되지 않아 새 노드에 ControllerPublishVolume을 수행할 수 없는 Attach 단계(attachdetach-controller · external-attacher)",
+      "CoreDNS의 Headless Service SRV 레코드 생성 단계",
+      "kube-proxy의 iptables DNAT 규칙 동기화 단계"
+    ],
+    "answer": 1
+  },
+  "relatedViews": [
+    {
+      "mapId": "DYN-06",
+      "label": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C2-07",
+      "label": "스토리지 구성",
+      "kind": "graph"
+    }
+  ]
 }

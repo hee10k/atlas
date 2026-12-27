@@ -1,6 +1,7 @@
 {
   "id": "DYN-08",
   "level": "detail",
+  "depth": 4,
   "title": "장애 난 노드의 Pod을 다른 노드에서 복구하는 순서",
   "order": 27,
   "summary": "노드가 응답하지 않으면 컨트롤 플레인이 그 노드를 Ready Unknown로 표시하고 Pod을 내쫓는다. 삭제된 Pod은 ReplicaSet 컨트롤러가 다시 만들고, 스케줄러가 건강한 노드를 골라 kubelet이 실행한다.",
@@ -134,5 +135,7 @@
       "label": "Pod을 노드에 배치하는 순서",
       "kind": "sequence"
     }
-  ]
+  ],
+  "analogy": "한 지점과 연락이 끊기면 본사 관제팀(Node 컨트롤러)이 일시적 통신 장애를 감안해 잠시 기다린 뒤 출입 금지 표지(unreachable 테인트)를 붙이고, 인사팀(ReplicaSet 컨트롤러)이 정상 지점에 대체 인력을 새로 투입하는 비상 복구 절차와 같다.",
+  "detail": "무상태 워크로드의 노드 장애 복구는 죽은 노드의 컨테이너 프로세스를 옮기는 라이브 마이그레이션이 아니다. Node Lifecycle 컨트롤러가 기본 50초(node-monitor-grace-period) 후 Unknown 및 unreachable 테인트를 부여하고 기본 300초(tolerationSeconds) 뒤 Pod을 축출하면 ReplicaSet 컨트롤러가 건강한 노드에 새 Pod을 생성한다."
 }

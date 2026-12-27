@@ -1,6 +1,7 @@
 {
   "id": "C3-01",
   "level": "component",
+  "depth": 3,
   "title": "EEVDF/CFS 런큐와 task_struct",
   "order": 8,
   "question": "스레드와 프로세스는 커널 자료구조에서 무엇을 공유하고 무엇을 따로 갖나요?",

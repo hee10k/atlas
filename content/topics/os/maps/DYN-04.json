@@ -1,6 +1,7 @@
 {
   "id": "DYN-04",
   "level": "detail",
+  "depth": 4,
   "title": "메모리 회수 (kswapd → Direct → OOM)",
   "order": 16,
   "question": "남는 RAM이 줄어들 때 커널은 어떤 순서로 버티다 결국 OOM Killer를 실행하나요?",
@@ -22,6 +23,7 @@
   "relatedViews": [
     { "mapId": "ANAT-01", "label": "가상 주소 공간 & 4단계 페이지 테이블", "kind": "anatomy" },
     { "mapId": "DYN-03", "label": "페이지 폴트 (Minor/Major/CoW)", "kind": "sequence" },
+    { "mapId": "ST-02", "label": "메모리 압박 · 회수 · OOM 상태 머신", "kind": "state" },
     { "mapId": "C3-03", "label": "4단계 페이지 테이블 · Buddy/Slab", "kind": "graph" }
   ],
   "evidence": [

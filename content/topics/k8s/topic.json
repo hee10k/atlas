@@ -3,6 +3,38 @@
   "title": "Kubernetes",
   "root": "C1-01",
   "levels": {},
+  "layers": [
+    {
+      "depth": 0,
+      "code": "L1",
+      "name": "시스템 맥락",
+      "subtitle": "클러스터 경계"
+    },
+    {
+      "depth": 1,
+      "code": "L2",
+      "name": "클러스터 전체",
+      "subtitle": "핵심 허브"
+    },
+    {
+      "depth": 2,
+      "code": "L3",
+      "name": "영역별 실행 구조",
+      "subtitle": "컨테이너 계층"
+    },
+    {
+      "depth": 3,
+      "code": "L4",
+      "name": "내부 컴포넌트",
+      "subtitle": "세부 모듈"
+    },
+    {
+      "depth": 4,
+      "code": "L5",
+      "name": "동작 원리 · 해부",
+      "subtitle": "시퀀스·상태·구조"
+    }
+  ],
   "edgeKinds": {
     "admin": {
       "name": "관리",

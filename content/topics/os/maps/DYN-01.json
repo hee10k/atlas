@@ -1,6 +1,7 @@
 {
   "id": "DYN-01",
   "level": "detail",
+  "depth": 4,
   "title": "시스템 콜 트랩 왕복 (Ring 3 ↔ Ring 0)",
   "order": 13,
   "question": "앱의 read() 한 번이 커널을 거쳐 다시 사용자 모드로 돌아오는 정확한 순서는?",

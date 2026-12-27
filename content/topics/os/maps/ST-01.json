@@ -1,6 +1,7 @@
 {
   "id": "ST-01",
   "level": "detail",
+  "depth": 4,
   "title": "Linux 프로세스 · 스레드 상태 머신",
   "order": 20,
   "question": "프로세스는 어떤 상태를 오가며, 왜 D(Uninterruptible Sleep) 상태가 Load Average를 폭증시키나요?",

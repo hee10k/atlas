@@ -1,6 +1,7 @@
 {
   "id": "C2-02",
   "level": "container",
+  "depth": 2,
   "title": "워커 노드의 실행 구조",
   "order": 3,
   "summary": "워커 노드에서는 kubelet이 Pod을 돌보고, kube-proxy가 트래픽을 전달하고, 컨테이너 런타임이 컨테이너를 실행한다.",
@@ -11,7 +12,7 @@
         "id": "kubelet",
         "x": 0,
         "y": 0,
-        "drill": "DYN-01"
+        "drill": "C3-05"
       },
       {
         "id": "pod",
@@ -23,13 +24,13 @@
         "id": "cri",
         "x": 1,
         "y": 1,
-        "drill": "C3-06"
+        "drill": "C2-03"
       },
       {
         "id": "kproxy",
         "x": 0,
         "y": 1,
-        "drill": "C2-05"
+        "portal": "C2-05"
       },
       {
         "id": "registry",
@@ -68,5 +69,78 @@
     ]
   },
   "analogy": "현장 반장(kubelet)이 작업 지시를 챙기고, 설비 제어기(컨테이너 런타임)가 기계를 돌리며, 사내 교환기(kube-proxy)가 통화를 연결해 주는 작업장 한 층의 구조와 같다.",
-  "detail": "워커 노드는 단순히 컨테이너만 돌리는 서버가 아니라 kubelet(상태 동기화·프로브·볼륨), 컨테이너 런타임(이미지·샌드박스·프로세스 실행), kube-proxy(Service 전달 규칙) 세 핵심 에이전트가 유기적으로 맞물려 Pod 실행과 네트워크 연결을 유지한다."
+  "detail": "워커 노드는 단순히 컨테이너만 돌리는 서버가 아니라 kubelet(상태 동기화·프로브·볼륨), 컨테이너 런타임(이미지·샌드박스·프로세스 실행), kube-proxy(Service 전달 규칙) 세 핵심 에이전트가 유기적으로 맞물려 Pod 실행과 네트워크 연결을 유지한다.",
+  "question": "워커 노드에서 kubelet, 컨테이너 런타임, kube-proxy는 어떻게 역할을 나누어 Pod 실행과 네트워크를 유지하나요?",
+  "evidence": [
+    {
+      "id": "c2-02-normal",
+      "label": "정상 에이전트 협력",
+      "summary": "kubelet이 배정된 Pod을 런타임(CRI)에 위임해 이미지를 내려받고 볼륨을 마운트하며, kube-proxy가 서비스 트래픽 규칙을 동기화한다.",
+      "statusStrip": "상태: 정상 · kubelet Ready · CRI 활성 · kube-proxy 동기화 완료",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "registry",
+        "pod",
+        "st_pvc",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--registry",
+        "kubelet--pod",
+        "st_pvc--pod",
+        "kproxy--pod"
+      ],
+      "terminal": "$ kubectl get node worker-1 -o custom-columns=NAME:.metadata.name,STATUS:.status.conditions[-1].type,RUNTIME:.status.nodeInfo.containerRuntimeVersion\nNAME       STATUS   RUNTIME\nworker-1   Ready    containerd://1.7.20\n\n$ kubectl get pods -n kube-system -l k8s-app=kube-proxy --field-selector spec.nodeName=worker-1\nNAME               READY   STATUS    RESTARTS   AGE\nkube-proxy-7x9lm   1/1     Running   0          14d",
+      "nextCheck": "kubelet이나 컨테이너 런타임 노드를 열어 노드 내부 모듈과 커널 격리 계층을 확인한다."
+    },
+    {
+      "id": "c2-02-cri-down",
+      "label": "컨테이너 런타임 중단",
+      "summary": "워커 노드의 containerd 소켓 응답이 끊기면 kubelet이 컨테이너 상태를 동기화하지 못해 노드가 NotReady로 전환된다.",
+      "statusStrip": "상태: 장애 · containerd 응답 없음 · ContainerRuntimeReady=False",
+      "highlightNodes": [
+        "kubelet",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "kubelet--cri"
+      ],
+      "faultNodes": [
+        "cri",
+        "pod"
+      ],
+      "faultBadges": {
+        "cri": "소켓 단절",
+        "pod": "기동 불가"
+      },
+      "terminal": "$ kubectl describe node worker-1 | grep -A3 'Conditions:'\n  Ready   False   KubeletNotReady   container runtime status check may not have completed yet\n\n$ systemctl status containerd --no-pager\nActive: failed (Result: exit-code)",
+      "diff": [
+        {
+          "field": "containerd 서비스",
+          "before": "active (running)",
+          "after": "failed (소켓 응답 없음)",
+          "changed": true
+        },
+        {
+          "field": "Node Ready 조건",
+          "before": "True (KubeletReady)",
+          "after": "False (KubeletNotReady)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드에서 journalctl -u containerd -u kubelet 로그와 /var/lib/containerd 디스크 잔여 용량을 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "워커 노드 worker-1에서 kube-proxy Pod이 일시적으로 중단되었지만 kubelet과 containerd는 정상 실행 중이다. 이 순간 worker-1에서 가장 먼저 영향을 받는 동작은?",
+    "choices": [
+      "worker-1에서 실행 중인 모든 컨테이너 프로세스가 즉시 강제 종료된다.",
+      "worker-1의 기존 iptables/IPVS 규칙은 당장 남지만, 이후 새로 추가되거나 교체된 Service·EndpointSlice 변경 사항이 커널 전달 규칙에 반영되지 않는다.",
+      "worker-1의 Lease 하트비트가 끊겨 50초 뒤 노드가 즉시 NotReady로 바뀐다.",
+      "worker-1의 PVC 볼륨이 자동으로 언마운트된다."
+    ],
+    "answer": 1
+  }
 }

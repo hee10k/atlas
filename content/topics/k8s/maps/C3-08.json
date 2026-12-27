@@ -1,6 +1,7 @@
 {
   "id": "C3-08",
   "level": "component",
+  "depth": 3,
   "title": "CoreDNS의 내부 구성",
   "order": 19,
   "summary": "Pod의 DNS 질의는 kube-dns Service를 지나 CoreDNS에 닿는다. CoreDNS는 API 서버에서 받은 Service 정보로 내부 이름을 응답하고 외부 이름은 업스트림 DNS에 넘긴다.",
@@ -11,7 +12,7 @@
         "id": "kubelet",
         "x": 0,
         "y": 0,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "nw_resolv",
@@ -22,7 +23,7 @@
         "id": "pod",
         "x": 2,
         "y": 0,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "nw_upstream",
@@ -33,25 +34,25 @@
         "id": "nw_dnssvc",
         "x": 1,
         "y": 1,
-        "drill": "C4-01"
+        "portal": "C4-01"
       },
       {
         "id": "nw_dns",
         "x": 2,
         "y": 1,
-        "drill": "DYN-05"
+        "portal": "DYN-05"
       },
       {
         "id": "apiserver",
         "x": 3,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "kproxy",
         "x": 1,
         "y": 2,
-        "drill": "C2-05"
+        "portal": "C2-05"
       },
       {
         "id": "nw_dnszone",
@@ -121,5 +122,87 @@
       "label": "kube-proxy DNAT · EndpointSlice 상세",
       "kind": "graph"
     }
-  ]
+  ],
+  "question": "Pod이 짧은 Service 이름으로 호출할 때 /etc/resolv.conf, kube-dns Service, CoreDNS는 어떻게 도메인을 완성하고 풀이하나요?",
+  "evidence": [
+    {
+      "id": "c3-08-normal",
+      "label": "내부·외부 DNS 정상 풀이",
+      "summary": "Pod의 /etc/resolv.conf search 도메인으로 FQDN을 완성해 kube-dns Service로 질의하면 CoreDNS가 내부 레코드는 직접 응답하고 외부 도메인은 업스트림에 포워딩한다.",
+      "statusStrip": "상태: 정상 · cluster.local 내부 응답 · 외부 forward 정상",
+      "highlightNodes": [
+        "kubelet",
+        "nw_resolv",
+        "pod",
+        "nw_dnssvc",
+        "kproxy",
+        "nw_dns",
+        "nw_dnszone",
+        "nw_dnsrecord",
+        "apiserver"
+      ],
+      "highlightEdges": [
+        "kubelet--nw_resolv",
+        "nw_resolv--pod",
+        "pod--nw_dnssvc",
+        "nw_dnssvc--kproxy",
+        "kproxy--nw_dns",
+        "nw_dns--apiserver",
+        "nw_dnszone--nw_dnsrecord",
+        "nw_dnsrecord--nw_dns"
+      ],
+      "terminal": "$ kubectl exec api-1 -- cat /etc/resolv.conf\nsearch prod.svc.cluster.local svc.cluster.local cluster.local\nnameserver 10.96.0.10\noptions ndots:5\n\n$ kubectl exec api-1 -- nslookup db\nName:    db.prod.svc.cluster.local\nAddress: 10.96.18.42",
+      "nextCheck": "외부 도메인 호출이 잦은 Pod은 FQDN 끝에 점(.)을 붙여 불필요한 ndots:5 탐색 질의를 줄인다."
+    },
+    {
+      "id": "c3-08-upstream-fail",
+      "label": "업스트림 DNS 지연 · 외부 풀이 실패",
+      "summary": "클러스터 내부 Service 이름은 정상 풀이되지만 외부 업스트림 DNS 포워딩이 방화벽에 막히거나 느리면 외부 API 도메인 질의만 SERVFAIL 또는 타임아웃된다.",
+      "statusStrip": "상태: 부분 장애 · 내부 DNS 정상 · 외부 업스트림 SERVFAIL",
+      "highlightNodes": [
+        "pod",
+        "nw_dnssvc",
+        "kproxy",
+        "nw_dns"
+      ],
+      "highlightEdges": [
+        "pod--nw_dnssvc",
+        "nw_dnssvc--kproxy",
+        "kproxy--nw_dns",
+        "nw_dns--nw_upstream"
+      ],
+      "faultNodes": [
+        "nw_upstream"
+      ],
+      "faultBadges": {
+        "nw_upstream": "SERVFAIL"
+      },
+      "terminal": "$ kubectl logs -n kube-system -l k8s-app=kube-dns --tail=3\n[ERROR] plugin/errors: 2 api.stripe.com. A: read udp 10.244.0.5:49120->169.254.169.253:53: i/o timeout\n\n$ kubectl exec api-1 -- nslookup api.stripe.com.\n** server can't find api.stripe.com: SERVFAIL",
+      "diff": [
+        {
+          "field": "내부 도메인 (db.prod.svc)",
+          "before": "NOERROR (10.96.18.42)",
+          "after": "NOERROR (정상)",
+          "changed": false
+        },
+        {
+          "field": "외부 도메인 (api.stripe.com)",
+          "before": "NOERROR (2ms)",
+          "after": "SERVFAIL (업스트림 타임아웃)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl get cm coredns -n kube-system -o yaml의 forward 대상과 워커 노드의 외부 UDP/TCP 53 방화벽 규칙을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "Pod 내부 /etc/resolv.conf의 기본 설정인 'options ndots:5' 때문에 외부 도메인(예: api.example.com) 호출 시 불필요한 DNS 질의가 늘어나는 이유와 해결책은?",
+    "choices": [
+      "점이 5개 미만인 이름은 search 도메인(svc.cluster.local 등)을 차례로 붙여 먼저 조회하므로, 외부 도메인 끝에 점(.)을 붙인 FQDN(api.example.com.)을 쓰거나 dnsConfig에서 ndots 값을 낮춘다.",
+      "ndots:5는 CoreDNS가 최대 5개의 Service만 캐시한다는 뜻이므로 CoreDNS replicas를 늘려야 한다.",
+      "ndots:5는 TCP DNS를 강제하므로 UDP 53 포트를 차단해야 해결된다.",
+      "ndots:5는 IPv6 주소만 반환하므로 IPv4를 비활성화해야 한다."
+    ],
+    "answer": 0
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "DYN-05",
   "level": "detail",
+  "depth": 4,
   "order": 20,
   "title": "외부 요청이 Pod에 도달하는 순서",
   "summary": "사용자의 HTTPS 요청은 Ingress 컨트롤러가 받아 TLS를 종단하고 호스트와 경로를 맞춰 본 뒤, Service의 Endpoints에서 Pod을 골라 Pod IP로 직접 보낸다. kube-proxy를 거치지 않는다.",
@@ -115,5 +116,7 @@
       "label": "Ingress 컨트롤러의 내부 구성",
       "kind": "graph"
     }
-  ]
+  ],
+  "analogy": "건물 로비 안내 데스크(Ingress)가 각 부서의 실시간 근무자 내선 명부(EndpointSlice)를 미리 받아 두고, 외부 방문객의 신분과 목적지를 확인한 뒤 대표 교환기(kube-proxy)를 거치지 않고 담당자 자리(Pod IP)로 직통 안내하는 흐름과 같다.",
+  "detail": "ingress-nginx 같은 Ingress 컨트롤러는 Service 객체에서 백엔드 이름과 포트만 참조하고, 실제 라우팅 대상 IP는 EndpointSlice에서 직접 읽어 업스트림 풀을 구성한다. 따라서 외부 HTTPS 요청은 TLS 종단 후 kube-proxy의 추가 DNAT 홉 없이 Pod IP로 곧장 전달되어 지연과 conntrack 부담을 줄인다."
 }

@@ -1,6 +1,7 @@
 {
   "id": "C3-06",
   "level": "component",
+  "depth": 4,
   "title": "컨테이너 런타임의 내부 구성",
   "order": 11,
   "summary": "컨테이너 런타임은 이미지를 내려받아 저장하고, Pod 샌드박스를 만들고, OCI 런타임으로 컨테이너 프로세스를 띄운다. 격리와 자원 제한은 커널의 네임스페이스와 cgroup으로 적용된다.",
@@ -11,7 +12,7 @@
         "id": "kubelet",
         "x": 0,
         "y": 0,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "cri",
@@ -37,19 +38,19 @@
         "id": "wk_sandbox",
         "x": 2,
         "y": 1,
-        "drill": "DYN-04"
+        "portal": "DYN-04"
       },
       {
         "id": "wk_task",
         "x": 3,
         "y": 1,
-        "drill": "DYN-04"
+        "portal": "DYN-04"
       },
       {
         "id": "wk_ns",
         "x": 3,
         "y": 2,
-        "drill": "ANAT-01"
+        "portal": "ANAT-01"
       },
       {
         "id": "wk_runc",
@@ -60,7 +61,7 @@
         "id": "wk_cgroup",
         "x": 4,
         "y": 3,
-        "drill": "ST-01"
+        "portal": "os:C3-06"
       }
     ],
     "edges": [
@@ -124,5 +125,90 @@
       "label": "컨테이너 시작과 헬스 검사 순서도",
       "kind": "sequence"
     }
-  ]
+  ],
+  "question": "kubelet의 CRI 요청을 받은 containerd는 이미지 레이어, OverlayFS 스냅샷, Pause 샌드박스, runc를 어떤 순서로 조립하나요?",
+  "evidence": [
+    {
+      "id": "c3-06-normal",
+      "label": "CRI -> 스냅샷 -> runc 정상 실행",
+      "summary": "이미지 서비스가 레이어를 받고 스냅샷터가 OverlayFS 루트를 준비하면, 샌드박스(네임스페이스) 안에서 runc가 cgroup이 적용된 프로세스를 띄운다.",
+      "statusStrip": "상태: 정상 · 이미지 캐시 적중 · OverlayFS 마운트 · runc 기동 완료",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_ims",
+        "wk_snapshot",
+        "wk_sandbox",
+        "wk_task",
+        "wk_ns",
+        "wk_runc",
+        "wk_cgroup"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_ims",
+        "wk_ims--wk_snapshot",
+        "wk_snapshot--wk_task",
+        "cri--wk_sandbox",
+        "wk_sandbox--wk_ns",
+        "cri--wk_task",
+        "wk_task--wk_runc",
+        "wk_task--wk_cgroup"
+      ],
+      "terminal": "$ crictl pods --name api-1\nPOD ID        CREATED        STATE   NAME    NAMESPACE\n9f2b1c4d8e1a  2 minutes ago  Ready   api-1   prod\n\n$ crictl ps --pod 9f2b1c4d8e1a\nCONTAINER     IMAGE         STATE     NAME\n4a8d2f1c9b0e  api:1.5.0     Running   app",
+      "nextCheck": "cgroup 노드의 포털(os:C3-06)로 이동해 Linux 커널의 Namespace·cgroup v2·OverlayFS 내부 구조를 확인한다."
+    },
+    {
+      "id": "c3-06-runc-fail",
+      "label": "runc 컨테이너 실행 명령 오류",
+      "summary": "이미지 Pull과 OverlayFS 스냅샷 준비는 끝났지만 존재하지 않는 실행 바이너리나 권한 문제로 runc 프로세스 생성이 실패하면 RunContainerError가 발생한다.",
+      "statusStrip": "상태: 장애 · StartError · runc exec 파일 없음",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_ims",
+        "wk_snapshot",
+        "wk_sandbox"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_task",
+        "wk_task--wk_runc"
+      ],
+      "faultNodes": [
+        "wk_task",
+        "wk_runc"
+      ],
+      "faultBadges": {
+        "wk_task": "시작 실패",
+        "wk_runc": "no such file"
+      },
+      "terminal": "$ kubectl describe pod api-bad | grep -A3 'Last State\\|State\\|Events'\n    State:          Waiting\n      Reason:       CreateContainerError\nEvents:\n  Warning  Failed  kubelet  Error: failed to create containerd task: OCI runtime create failed: runc create failed: exec: \"/app/server\": stat /app/server: no such file or directory",
+      "diff": [
+        {
+          "field": "이미지 Pull / 스냅샷",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "runc OCI 프로세스 시작",
+          "before": "Running (PID 1)",
+          "after": "CreateContainerError",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Pod spec의 command·args 경로와 컨테이너 이미지 내부 ENTRYPOINT·실행 권한(+x)을 대조한다."
+    }
+  ],
+  "quiz": {
+    "question": "Kubernetes 워커 노드에서 kubelet이 containerd와 통신해 Pod 샌드박스와 컨테이너를 제어할 때 사용하는 표준 인터페이스와, 실제 리눅스 프로세스·네임스페이스 생성을 맡는 저수준 OCI 런타임 조합은?",
+    "choices": [
+      "CNI / kube-proxy",
+      "CSI / external-attacher",
+      "CRI (gRPC) / runc",
+      "OIDC / CoreDNS"
+    ],
+    "answer": 2
+  }
 }

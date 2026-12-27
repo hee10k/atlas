@@ -178,29 +178,6 @@ test("전체 16개 Network 그래프 지도에서 라벨·노드 겹침과 텍�
   expect(errors).toEqual([]);
 });
 
-const INTEGRATED_GRAPH_MAPS = [
-  "SYS-01",
-  "L2-01", "L2-02", "L2-03", "L2-04",
-  "L3-01", "L3-02", "L3-03", "L3-04", "L3-05", "L3-06",
-  "L4-01", "L4-02", "L4-03", "L4-04",
-];
-
-test("전체 15개 Integrated 풀스택 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
-  test.setTimeout(30_000);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  for (const mapId of INTEGRATED_GRAPH_MAPS) {
-    await page.goto(`/#/integrated/${mapId}`);
-    await expect(page.locator("#world svg g.node rect.node-box").first()).toBeVisible();
-    const collisions = await collectCollisions(page);
-    expect(collisions, `integrated/${mapId} 충돌`).toEqual([]);
-    const overflows = await collectTextOverflows(page);
-    expect(overflows, `integrated/${mapId} 텍스트 폭 초과`).toEqual([]);
-  }
-  expect(errors).toEqual([]);
-});
-
 test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·포털·오류 배지가 정상 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });

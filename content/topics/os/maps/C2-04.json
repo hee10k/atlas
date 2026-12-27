@@ -1,6 +1,7 @@
 {
   "id": "C2-04",
   "level": "container",
+  "depth": 2,
   "title": "가상 메모리 · 페이징 · 커널 할당",
   "order": 5,
   "question": "free -h의 free가 거의 0인데도 정상인 경우와 실제 OOM 직전 상태는 어떻게 구별하나요?",
@@ -12,9 +13,9 @@
     "nodes": [
       { "id": "va_space", "x": 0, "y": 1 },
       { "id": "page_table", "drill": "C3-03", "x": 1, "y": 1 },
-      { "id": "page_fault", "drill": "DYN-03", "x": 2, "y": 0 },
+      { "id": "page_fault", "portal": "DYN-03", "x": 2, "y": 0 },
       { "id": "ram_frame", "x": 2, "y": 2 },
-      { "id": "reclaim_oom", "drill": "DYN-04", "x": 3, "y": 2 }
+      { "id": "reclaim_oom", "portal": "DYN-04", "x": 3, "y": 2 }
     ],
     "edges": [
       { "from": "va_space", "to": "page_table" },

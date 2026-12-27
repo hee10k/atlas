@@ -1,10 +1,13 @@
 {
   "id": "DYN-01",
   "level": "detail",
+  "depth": 4,
   "title": "ARP 브로드캐스트와 L2 MAC 프레임 전달",
   "order": 13,
   "question": "목적지 IP는 아는데 게이트웨이 MAC을 모를 때 L2 프레임은 어떻게 학습되고 전달되나요?",
   "summary": "클라이언트가 브로드캐스트 ARP 요청을 보내면 스위치가 출발지 MAC을 학습해 플러딩하고, 라우터가 MAC을 응답하면 이후 프레임은 유니캐스트로 즉시 스위칭된다.",
+  "analogy": "강의실에서 '192.168.1.1번 학생 어디 있나요?'라고 크게 외쳐(브로드캐스트) 손을 들게 한 뒤, 조교(스위치)가 좌석표에 두 사람의 자리를 적어 다음부터는 쪽지를 직접 전달(유니캐스트)하는 과정과 같다.",
+  "detail": "ARP 요청은 목적지 MAC을 `ff:ff:ff:ff:ff:ff`로 채워 같은 VLAN 브로드캐스트 도메인 전체에 퍼뜨리며, 스위치 CAM 테이블이 발신자 MAC과 게이트웨이 MAC을 차례로 학습하는 순간부터 불필요한 플러딩이 사라진다. 리눅스 호스트는 학습한 이웃 항목을 `ip neigh` 테이블에 `REACHABLE`로 캐시하고 일정 시간 뒤 `STALE` -> `PROBE`로 갱신한다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "switch", "nat_router"],

@@ -17,8 +17,8 @@ function flattenTree(nodes: C4TreeNode[]): C4TreeNode[] {
   return out;
 }
 
-for (const topicId of ["integrated", "k8s", "os", "network"]) {
-  test(`${topicId} 주제의 model.tree()는 모든 지도를 중복 없이 계층 트리로 구성한다`, () => {
+for (const topicId of ["k8s", "os", "network"]) {
+  test(`${topicId} 주제의 model.tree()는 모든 지도를 중복 없이 5단계 단일 부모 계층 트리로 구성한다`, () => {
     const bundle = readTopic(resolve(process.cwd(), "content", "topics", topicId));
     const model = new Model(bundle);
     const roots = model.tree();
@@ -30,9 +30,7 @@ for (const topicId of ["integrated", "k8s", "os", "network"]) {
     const ids = flat.map((n) => n.map.id);
     assert.equal(new Set(ids).size, bundle.maps.length, `${topicId}: 중복 없는 전체 지도 수 일치`);
     assert.equal(ids.length, bundle.maps.length);
-    if (topicId === "integrated") {
-      assert.ok(Math.max(...flat.map((n) => n.depth)) >= 4, "integrated: 5단계(depth 4) 이상 계층 깊이 확보");
-    }
+    assert.ok(Math.max(...flat.map((n) => n.depth)) >= 4, `${topicId}: 5단계(depth 4) 계층 깊이 확보`);
   });
 }
 

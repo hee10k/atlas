@@ -1,6 +1,7 @@
 {
   "id": "C2-09",
   "level": "container",
+  "depth": 2,
   "title": "인증과 권한 부여 구성",
   "order": 28,
   "summary": "API 서버는 모든 요청을 인증, 인가, 어드미션 순서로 검사한다. 권한은 Role과 ClusterRole로 정의하고 RoleBinding으로 사용자나 ServiceAccount에 연결한다.",
@@ -16,7 +17,7 @@
         "id": "apiserver",
         "x": 1,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "sc_authn",
@@ -52,7 +53,8 @@
       {
         "id": "sc_sa",
         "x": 4,
-        "y": 1
+        "y": 1,
+        "drill": "C3-12"
       }
     ],
     "edges": [

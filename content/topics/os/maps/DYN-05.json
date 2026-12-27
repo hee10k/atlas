@@ -1,6 +1,7 @@
 {
   "id": "DYN-05",
   "level": "detail",
+  "depth": 4,
   "title": "버퍼 쓰기 (write → Dirty → fsync)",
   "order": 17,
   "question": "write()가 즉시 끝났는데 전원이 나가면 데이터가 유실되는 이유와 fsync()의 역할은?",

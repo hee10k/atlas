@@ -1,6 +1,7 @@
 {
   "id": "C3-12",
   "level": "component",
+  "depth": 3,
   "title": "ConfigMap과 Secret의 구성",
   "order": 30,
   "summary": "ConfigMap과 Secret은 API 서버에 저장되는 키-값 데이터다. Pod는 이를 환경 변수나 볼륨 파일로 받으며, Secret은 저장 암호화로 보호할 수 있다.",
@@ -11,7 +12,7 @@
         "id": "apiserver",
         "x": 0,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "sc_cm",
@@ -27,7 +28,7 @@
         "id": "pod",
         "x": 3,
         "y": 0,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "sc_secret",
@@ -38,19 +39,19 @@
         "id": "sc_vol",
         "x": 2,
         "y": 1,
-        "drill": "ANAT-01"
+        "portal": "ANAT-01"
       },
       {
         "id": "kubelet",
         "x": 3,
         "y": 1,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "etcd",
         "x": 0,
         "y": 2,
-        "drill": "C4-02"
+        "portal": "C4-02"
       },
       {
         "id": "sc_enc",
@@ -146,5 +147,86 @@
       "label": "etcd Raft · WAL · MVCC · Watch 상세",
       "kind": "graph"
     }
-  ]
+  ],
+  "question": "ConfigMap과 Secret은 환경 변수와 볼륨 마운트로 전달될 때 갱신 방식과 저장 보안이 어떻게 달라지나요?",
+  "evidence": [
+    {
+      "id": "c3-12-normal",
+      "label": "볼륨 자동 갱신 · KMS 암호화 정상",
+      "summary": "ConfigMap과 Secret이 API 서버의 저장 암호화를 거쳐 etcd에 보관되고, kubelet이 tmpfs 볼륨 마운트로 Pod에 전달해 변경 시 주기적으로 자동 갱신한다.",
+      "statusStrip": "상태: 정상 · Secret tmpfs 마운트 · etcd KMS 암호화 활성",
+      "highlightNodes": [
+        "apiserver",
+        "sc_cm",
+        "sc_secret",
+        "sc_enc",
+        "etcd",
+        "sc_vol",
+        "kubelet",
+        "pod"
+      ],
+      "highlightEdges": [
+        "apiserver--sc_cm",
+        "apiserver--sc_secret",
+        "apiserver--sc_enc",
+        "sc_enc--etcd",
+        "sc_cm--sc_vol",
+        "sc_secret--sc_vol",
+        "kubelet--sc_vol",
+        "sc_vol--pod"
+      ],
+      "terminal": "$ kubectl exec api-1 -- df -T /etc/secrets\nFilesystem     Type   1K-blocks  Used Available Use% Mounted on\ntmpfs          tmpfs    4096000    12   4095988   1% /etc/secrets\n\n$ kubectl get secret db-creds -o jsonpath='{.type}{\"\\n\"}'\nOpaque",
+      "nextCheck": "환경 변수(sc_env)나 subPath 마운트를 쓴 경우에는 Secret 갱신 후 Pod을 롤링 재시작해야 반영된다."
+    },
+    {
+      "id": "c3-12-secret-missing",
+      "label": "필수 Secret 누락 · 기동 차단",
+      "summary": "Pod이 참조한 Secret이나 키가 네임스페이스에 없으면 kubelet이 환경 변수 구성이나 볼륨 마운트를 완료하지 못해 CreateContainerConfigError가 발생한다.",
+      "statusStrip": "상태: 장애 · CreateContainerConfigError · Secret 미존재",
+      "highlightNodes": [
+        "apiserver",
+        "kubelet",
+        "pod"
+      ],
+      "highlightEdges": [
+        "sc_secret--sc_env",
+        "sc_env--pod",
+        "kubelet--sc_vol"
+      ],
+      "faultNodes": [
+        "sc_secret",
+        "sc_env"
+      ],
+      "faultBadges": {
+        "sc_secret": "NotFound",
+        "sc_env": "주입 실패"
+      },
+      "terminal": "$ kubectl get pod api-1\nNAME    READY   STATUS                       RESTARTS   AGE\napi-1   0/1     CreateContainerConfigError   0          20s\n\nEvents:\n  Warning  Failed  kubelet  Error: secret \"db-creds\" not found",
+      "diff": [
+        {
+          "field": "Secret 참조 (db-creds)",
+          "before": "prod 네임스페이스 존재",
+          "after": "NotFound (누락 또는 다른 네임스페이스)",
+          "changed": true
+        },
+        {
+          "field": "컨테이너 상태",
+          "before": "Running",
+          "after": "CreateContainerConfigError",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Secret이 Pod과 동일한 네임스페이스에 있는지 확인하고, 선택적 설정이라면 optional: true 사용 여부를 검토한다."
+    }
+  ],
+  "quiz": {
+    "question": "실행 중인 Pod에 연결된 ConfigMap의 값을 수정했을 때, Pod을 재시작하지 않아도 kubelet에 의해 주기적으로 자동 반영되는 주입 방식은?",
+    "choices": [
+      "envFrom을 사용한 환경 변수 주입",
+      "env.valueFrom.configMapKeyRef를 사용한 개별 환경 변수 주입",
+      "subPath 없이 디렉터리 전체를 마운트한 볼륨 마운트(volumeMounts)",
+      "volumeMounts에 subPath를 지정해 단일 파일만 마운트한 방식"
+    ],
+    "answer": 2
+  }
 }

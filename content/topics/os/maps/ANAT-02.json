@@ -1,6 +1,7 @@
 {
   "id": "ANAT-02",
   "level": "detail",
+  "depth": 4,
   "title": "Linux 컨테이너 격리 해부도",
   "order": 22,
   "question": "공유 호스트 커널 위에서 Namespace, cgroup v2, OverlayFS, seccomp가 어떻게 겹쳐 하나의 컨테이너를 만드나요?",

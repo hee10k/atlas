@@ -1,6 +1,7 @@
 {
   "id": "C3-06",
   "level": "component",
+  "depth": 3,
   "title": "커널 네트워크 스택 · NIC · Ring Buffer · NAPI · sk_buff · 소켓",
   "order": 20,
   "question": "랜선으로 들어온 전기 신호가 리눅스 커널을 통과해 애플리케이션의 `recv()` 버퍼에 도달하기까지 메모리와 CPU에서는 무슨 일이 일어나나요?",
@@ -17,7 +18,7 @@
       { "id": "ring_buffer", "group": "kernel_rx", "x": 1, "y": 1 },
       { "id": "napi_softirq", "group": "kernel_rx", "x": 2, "y": 0 },
       { "id": "sk_buff_core", "group": "kernel_rx", "drill": "ANAT-01", "x": 2, "y": 2 },
-      { "id": "socket_buf", "group": "kernel_rx", "drill": "ST-01", "x": 3, "y": 1 }
+      { "id": "socket_buf", "group": "kernel_rx", "portal": "os:C3-05", "x": 3, "y": 1 }
     ],
     "edges": [
       { "from": "nic_dma", "to": "ring_buffer" },

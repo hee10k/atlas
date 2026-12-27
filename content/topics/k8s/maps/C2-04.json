@@ -1,6 +1,7 @@
 {
   "id": "C2-04",
   "level": "container",
+  "depth": 3,
   "title": "Pod의 실행 구조",
   "order": 5,
   "summary": "Pod은 Pause 컨테이너가 떠받치는 샌드박스 안에서 앱·사이드카·초기화 컨테이너가 함께 실행되는 구조다. 컨테이너들은 네임스페이스와 볼륨을 공유한다.",
@@ -11,7 +12,7 @@
         "id": "worker",
         "x": 0,
         "y": 0,
-        "drill": "C2-03"
+        "portal": "C2-03"
       },
       {
         "id": "wk_manifest",
@@ -22,13 +23,13 @@
         "id": "kubelet",
         "x": 2,
         "y": 0,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "cri",
         "x": 3,
         "y": 0,
-        "drill": "C3-06"
+        "portal": "C3-06"
       },
       {
         "id": "wk_volume",

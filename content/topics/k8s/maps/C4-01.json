@@ -1,6 +1,7 @@
 {
   "id": "C4-01",
   "level": "detail",
+  "depth": 4,
   "title": "kube-proxy(iptables·IPVS DNAT)와 EndpointSlice 패킷 전달",
   "order": 34,
   "question": "가상 주소인 ClusterIP로 보낸 패킷은 kube-proxy와 리눅스 커널 안에서 어떤 과정을 거쳐 실제 Pod IP로 변환·전달되나요?",
@@ -26,7 +27,7 @@
         "id": "apiserver",
         "x": 0,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "nw_ep",
@@ -38,7 +39,7 @@
         "x": 1,
         "y": 0,
         "group": "grp_kp_control",
-        "drill": "C2-05"
+        "portal": "network:C4-01"
       },
       {
         "id": "kp_informer",
@@ -86,7 +87,7 @@
         "id": "pod",
         "x": 5,
         "y": 2,
-        "drill": "C2-04"
+        "portal": "C2-04"
       }
     ],
     "edges": [

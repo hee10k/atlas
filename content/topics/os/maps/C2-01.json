@@ -1,6 +1,7 @@
 {
   "id": "C2-01",
   "level": "container",
+  "depth": 1,
   "title": "Linux 커널 5대 서브시스템",
   "order": 2,
   "question": "시스템 콜 게이트 안쪽의 Linux 커널은 어떤 서브시스템으로 나뉘고 병목은 어디에 드러나나요?",

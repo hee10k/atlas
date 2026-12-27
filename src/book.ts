@@ -232,7 +232,8 @@ export class BookReader {
         ...chapter.sections.map((section) => {
           const isPrimaryForMap = !renderedMaps.has(section.mapId);
           renderedMaps.add(section.mapId);
-          return this.renderSection(chapter, section, isPrimaryForMap);
+          const flatIdx = entries.findIndex((e) => e.chapter.id === chapter.id && e.section.id === section.id);
+          return this.renderSection(chapter, section, isPrimaryForMap, entries[flatIdx - 1] ?? null, entries[flatIdx + 1] ?? null);
         }),
       ),
     );
@@ -253,7 +254,13 @@ export class BookReader {
     return chosen;
   }
 
-  private renderSection(chapter: BookChapter, section: BookSection, isPrimaryForMap: boolean): HTMLElement {
+  private renderSection(
+    chapter: BookChapter,
+    section: BookSection,
+    isPrimaryForMap: boolean,
+    prevEntry: ActiveBookEntry | null,
+    nextEntry: ActiveBookEntry | null,
+  ): HTMLElement {
     const map = this.tryMap(section.mapId);
     const depth = map ? this.model.depthOf(map) : 0;
     const layerCode = map ? this.model.layerCode(map) : section.mapId;
@@ -340,6 +347,29 @@ export class BookReader {
 
     if (map?.quiz && isPrimaryForMap) {
       secEl.append(this.renderInlineQuiz(map.quiz));
+    }
+
+    if (prevEntry || nextEntry) {
+      const navRow = html("div", { class: "book-sec-nav" });
+      if (prevEntry) {
+        navRow.append(
+          html(
+            "button",
+            { type: "button", class: "book-nav-btn", onclick: () => this.jumpToSection(prevEntry.chapter, prevEntry.section) },
+            `← 이전: ${prevEntry.section.title}`,
+          ),
+        );
+      }
+      if (nextEntry) {
+        navRow.append(
+          html(
+            "button",
+            { type: "button", class: "book-nav-btn next", onclick: () => this.jumpToSection(nextEntry.chapter, nextEntry.section) },
+            `다음: ${nextEntry.section.title} →`,
+          ),
+        );
+      }
+      secEl.append(navRow);
     }
 
     return secEl;
@@ -555,7 +585,12 @@ export class BookReader {
         html("p", { class: "book-subhead" }, "현장 관찰 사례"),
         pills,
         html("p", { class: "book-evidence-summary" }, current.summary),
-        html("pre", { class: "evidence-term compact" }, html("code", {}, current.terminal)),
+        html(
+          "details",
+          { class: "book-evidence-details" },
+          html("summary", { class: "book-evidence-toggle" }, "터미널 관찰 명령 · 출력 펼치기"),
+          html("pre", { class: "evidence-term compact" }, html("code", {}, current.terminal)),
+        ),
       );
     };
 

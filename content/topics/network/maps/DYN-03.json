@@ -1,10 +1,13 @@
 {
   "id": "DYN-03",
   "level": "detail",
+  "depth": 4,
   "title": "TCP 3-Way Handshake · 데이터 전송 · 패킷 손실 복구",
   "order": 15,
   "question": "TCP는 연결을 열고 데이터를 보내던 중 세그먼트가 유실되면 어떻게 빠르게 복구하나요?",
   "summary": "SYN, SYN-ACK, ACK로 연결을 맺고 데이터를 주고받다가 중간 패킷이 빠지면 수신 측의 중복 ACK 3회를 신호로 Fast Retransmit이 누락 구간을 즉시 다시 보낸다.",
+  "analogy": "'여보세요?(SYN) -> 들립니다(SYN-ACK) -> 시작할게요(ACK)'로 통화를 연 뒤 책을 순서대로 읽어 주다가, 상대가 '3쪽이 빠졌어요'라고 세 번 연속 알려 주면 기다리지 않고 즉시 3쪽만 다시 읽어 주는 절차와 같다.",
+  "detail": "3-Way Handshake 단계에서 양 끝단은 초기 시퀀스 번호(ISN), 최대 세그먼트 크기(MSS), Window Scale, SACK 지원 여부를 합의한다. 데이터 전송 중 중간 세그먼트가 유실되면 수신 측은 뒤이어 도착하는 패킷마다 누락된 시작 번호의 ACK를 반복 송신하며, 송신 측은 3x Dup ACK 수신 즉시 재전송(Fast Retransmit)을 실행하고 cwnd를 줄여 혼잡을 완화한다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "firewall", "app_server"],

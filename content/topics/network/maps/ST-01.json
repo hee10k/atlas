@@ -1,6 +1,7 @@
 {
   "id": "ST-01",
   "level": "detail",
+  "depth": 4,
   "title": "TCP 연결 상태 머신 (3-Way 수립 · 4-Way 종료 · RST)",
   "order": 21,
   "question": "TCP 소켓은 연결 시작부터 종료, 비정상 리셋까지 어떤 상태를 거치며 TIME_WAIT와 CLOSE_WAIT는 왜 쌓이나요?",
@@ -267,5 +268,15 @@
       "terminal": "$ ss -tanp state close-wait | head -n 4\nCLOSE-WAIT 0 0 10.10.20.11:44912 10.10.30.5:8080 users:((\"api-server\",pid=2144,fd=819))\n$ ls /proc/2144/fd | wc -l\n4182  # ulimit -n(4096) 초과 시 accept() 실패",
       "nextCheck": "해당 PID의 HTTP 클라이언트 코드에서 응답 Body close() 누락 지점을 수정한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "프록시 서버에서 `TIME_WAIT` 소켓이 28,000개까지 폭증해 업스트림 연결 시 임시 포트가 고갈되고 있습니다. 프로토콜 안전성을 해치지 않는 가장 올바른 해결책은 무엇인가요?",
+    "choices": [
+      "SO_LINGER로 모든 연결을 강제 RST 종료해 TIME_WAIT 자체를 없앤다",
+      "업스트림 HTTP Keep-Alive 커넥션 풀을 활성화해 연결을 재사용하고, 필요 시 임시 포트 범위 확장과 tcp_tw_reuse를 검토한다",
+      "방화벽에서 FIN 패킷을 차단해 연결이 종료되지 않게 막는다",
+      "TCP 대신 ARP 브로드캐스트로 HTTP 요청을 전송한다"
+    ],
+    "answer": 1
+  }
 }

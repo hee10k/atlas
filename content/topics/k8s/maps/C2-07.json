@@ -1,6 +1,7 @@
 {
   "id": "C2-07",
   "level": "container",
+  "depth": 3,
   "title": "스토리지 구성",
   "order": 21,
   "summary": "Pod은 PVC로 저장 공간을 요청하고, PVC는 PV와 연결되며, PV는 스토리지 시스템의 실제 볼륨을 가리킨다. StorageClass와 CSI 드라이버가 새 볼륨을 만드는 방식을 정한다.",
@@ -32,7 +33,7 @@
         "id": "apiserver",
         "x": 0,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "st_vol",
@@ -54,19 +55,19 @@
         "id": "kubelet",
         "x": 0,
         "y": 2,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "pod",
         "x": 1,
         "y": 2,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "scheduler",
         "x": 2,
         "y": 2,
-        "drill": "C3-04"
+        "portal": "C3-04"
       }
     ],
     "edges": [

@@ -215,11 +215,30 @@ export class Sidebar {
 
     if (selection?.type === "edge") {
       const info = bundle.elements.edges[selection.id]!;
+      const fromNode = bundle.elements.nodes[info.from]!;
+      const toNode = bundle.elements.nodes[info.to]!;
+      const kindMeta = { ...bundle.topic.edgeKinds }[info.kind];
       targetEl.append(
         heading(info.label),
-        para(`${bundle.elements.nodes[info.from]!.name} → ${bundle.elements.nodes[info.to]!.name}`),
-        html("p", { class: "meta" }, `선 · ${map.title}`),
-        para(info.explanation),
+        html("p", {}, html("span", { class: "tag" }, kindMeta?.name ?? info.kind)),
+        html("p", { class: "meta" }, `연결 관계 · ${map.title}`),
+        html(
+          "div",
+          { class: "edge-endpoints" },
+          html(
+            "button",
+            { type: "button", class: "primary", onclick: () => this.navigate({ mapId, selection: { type: "node", id: info.from } }) },
+            `출발: ${fromNode.name}`,
+          ),
+          html("span", { class: "edge-arrow", "aria-hidden": "true" }, "→"),
+          html(
+            "button",
+            { type: "button", class: "primary", onclick: () => this.navigate({ mapId, selection: { type: "node", id: info.to } }) },
+            `도착: ${toNode.name}`,
+          ),
+        ),
+        html("h2", { class: "guide-subhead" }, "연결 동작 설명"),
+        html("p", { class: "guide-detail" }, info.explanation),
       );
       return;
     }

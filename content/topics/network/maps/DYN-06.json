@@ -1,10 +1,13 @@
 {
   "id": "DYN-06",
   "level": "detail",
+  "depth": 4,
   "title": "방화벽 443 차단 vs DNS 실패 vs L7 502 장애 추적",
   "order": 18,
   "question": "서비스 접속 불가 장애가 들어왔을 때 DNS 실패, 방화벽 443 차단, 프록시 502를 어떻게 단번에 가르나요?",
   "summary": "dig로 DNS 해석 여부(NXDOMAIN)를 먼저 확인하고, tcpdump/curl -v로 TCP 443 SYN 드롭(타임아웃)인지, TLS 통과 후 업스트림 502인지 계층별로 원인을 확정한다.",
+  "analogy": "집에 물이 안 나올 때 감으로 배관을 뜯지 않고, 수도 주소 확인(DNS) -> 외부 밸브 개방 여부(방화벽 443) -> 건물 펌프와 보일러 작동(리버스 프록시와 앱 서버) 순서로 밸브를 하나씩 점검하는 트리아지와 같다.",
+  "detail": "실전 네트워크 장애 대응의 황금 원칙은 낮은 계층부터가 아니라 실패 신호가 멈춘 경계에서 이진 탐색하는 것이다. `curl (6)`은 DNS 해석 실패, `curl (28)` 타임아웃은 방화벽/NACL DROP, `Connection refused`는 대상 포트 미오픈(RST), `curl (60)`은 TLS 인증서 체인·SNI 오류, `HTTP 502`는 프록시 뒤 업스트림 앱 장애로 단번에 갈라진다.",
   "diagram": {
     "kind": "sequence",
     "participants": ["client", "dns_resolver", "firewall", "l7_proxy", "app_server"],

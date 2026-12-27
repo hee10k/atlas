@@ -1,6 +1,7 @@
 {
   "id": "ST-01",
   "level": "detail",
+  "depth": 4,
   "title": "Pod 수명주기와 장애 상태 머신",
   "order": 32,
   "question": "Pod은 생성부터 종료까지 어떤 상태를 거치며, ImagePullBackOff·OOMKilled·CrashLoopBackOff는 어느 지점에서 발생하나요?",

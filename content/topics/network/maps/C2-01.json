@@ -1,6 +1,7 @@
 {
   "id": "C2-01",
   "level": "container",
+  "depth": 1,
   "title": "보편적 네트워크 홉 경로 토폴로지 (LAN · BGP · L4 · L7)",
   "order": 2,
   "question": "패킷이 로컬 LAN 직접 통신으로 끝날 때와 인터넷·온프레미스·VPC를 건너 L4·L7까지 도달할 때, 각 홉은 무엇을 바꾸나요?",
@@ -23,7 +24,7 @@
       { "id": "firewall", "group": "vpc_zone", "drill": "C2-06", "x": 3, "y": 1 },
       { "id": "l4_transport", "group": "vpc_zone", "drill": "C2-04", "x": 4, "y": 0 },
       { "id": "l7_proxy", "group": "vpc_zone", "drill": "C2-05", "x": 4, "y": 1 },
-      { "id": "app_server", "group": "vpc_zone", "drill": "C3-06", "x": 5, "y": 1 }
+      { "id": "app_server", "group": "vpc_zone", "portal": "C3-06", "x": 5, "y": 1 }
     ],
     "edges": [
       { "from": "client", "to": "switch" },

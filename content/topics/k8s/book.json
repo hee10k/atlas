@@ -272,10 +272,18 @@
       {
         "id": "sec-dyn-09",
         "title": "API 쓰기 요청이 etcd 저장 직전까지 통과하는 순서",
-        "body": "인증, 인가, 어드미션 세 보안 관문이 실제 쓰기 요청에서 작동하는 전체 순서를 정리합니다. 운영자가 매니페스트를 적용하면 API 서버는 인증으로 신원을 확인하고, 인가로 RBAC 권한을 검증한 뒤, 어드미션에서 기본값 채움과 보안·할당량 검사를 마칩니다. 만약 어드미션 단계에서 privileged 허용 금지나 필수 라벨 누락 같은 정책 위반이 발견되면 요청은 etcd에 닿기 전에 즉시 거부됩니다. 이제 다음 장에서는 워커 노드와 Pod 런타임 내부로 내려갑니다.",
+        "body": "인증, 인가, 어드미션 세 보안 관문이 실제 쓰기 요청에서 작동하는 전체 순서를 정리합니다. 운영자가 매니페스트를 적용하면 API 서버는 인증으로 신원을 확인하고, 인가로 RBAC 권한을 검증한 뒤, 어드미션에서 기본값 채움과 보안·할당량 검사를 마칩니다. 만약 어드미션 단계에서 privileged 허용 금지나 필수 라벨 누락 같은 정책 위반이 발견되면 요청은 etcd에 닿기 전에 즉시 거부됩니다. 이제 이 관문들과 네트워크·커널 격리까지 하나로 묶어 다층 보안 경계 전체를 해부해 봅니다.",
         "mapId": "DYN-09",
         "caseId": "dyn09-admission-deny",
         "callout": "kubectl apply가 거부되었을 때 오류 메시지에 Webhook, PodSecurity, ResourceQuota가 보이면 RBAC이 아니라 어드미션 검증 단계에서 차단된 것입니다."
+      },
+      {
+        "id": "sec-anat-02",
+        "title": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+        "body": "Kubernetes 보안은 API 인증과 최소 권한 RBAC만으로 끝나지 않습니다. 쓰기 시점에는 Mutating·Validating Webhook과 Pod Security Admission이 위험한 매니페스트를 사전 차단하고, 실행 중에는 CNI(Cilium·Calico)가 강제하는 NetworkPolicy로 Pod 간 수신·송신 트래픽을 화이트리스트로 제한합니다. 마지막으로 컨테이너 런타임 계층의 비루트 실행(runAsNonRoot), Linux Capabilities ALL 제거, Seccomp 프로필, 그리고 etcd 저장 데이터의 KMS 암호화까지 4개 층이 겹쳐 심층 방어를 완성합니다. 이제 다음 장에서는 워커 노드와 Pod 런타임 내부로 내려갑니다.",
+        "mapId": "ANAT-02",
+        "caseId": "anat02-defense-ok",
+        "callout": "default-deny Egress NetworkPolicy를 적용할 때는 CoreDNS(UDP/TCP 53) 송신 허용 규칙을 함께 열어야 내부 서비스 이름 풀이가 끊기지 않습니다."
       }
     ]
   },

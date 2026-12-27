@@ -1,6 +1,7 @@
 {
   "id": "DYN-09",
   "level": "detail",
+  "depth": 4,
   "title": "API 요청이 거치는 인증, 인가, 어드미션",
   "order": 31,
   "summary": "API 요청은 인증으로 누구인지, 인가로 해도 되는지, 어드미션으로 객체가 적절한지를 차례로 확인된 뒤에야 etcd에 저장된다.",
@@ -131,6 +132,13 @@
       "mapId": "C3-02",
       "label": "API 서버의 요청 처리 단계",
       "kind": "graph"
+    },
+    {
+      "mapId": "ANAT-02",
+      "label": "RBAC · Admission · NetworkPolicy 다층 보안 경계 해부도",
+      "kind": "anatomy"
     }
-  ]
+  ],
+  "analogy": "결재 요청이 접수되면 정문 신분 확인(인증 401), 권한 대장 대조(RBAC 인가 403), 규정 보완 및 감사 심사(어드미션)라는 세 겹의 검문소를 모두 통과해야 금고(etcd)에 공식 등기되는 보안 절차와 같다.",
+  "detail": "API 서버의 보안 관문은 앞 단계에서 탈락하면 뒤 단계를 아예 실행하지 않는 단락(short-circuit) 구조다. 읽기(GET/LIST) 요청은 인증과 인가만 통과하면 되지만, 쓰기(CREATE/UPDATE/PATCH) 요청은 반드시 Mutating과 Validating 어드미션까지 통과해야 etcd에 기록된다."
 }

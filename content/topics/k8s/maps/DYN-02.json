@@ -1,6 +1,7 @@
 {
   "id": "DYN-02",
   "level": "detail",
+  "depth": 4,
   "title": "Deployment 변경이 Pod에 전달되는 순서",
   "order": 13,
   "summary": "Deployment가 수정되면 Deployment 컨트롤러가 새 ReplicaSet을 만들고 크기를 조정하며, ReplicaSet 컨트롤러가 Pod을 만들고 스케줄러가 노드를 정한 뒤 kubelet이 실행한다.",
@@ -125,5 +126,7 @@
       "label": "롤링 업데이트가 진행되는 순서",
       "kind": "sequence"
     }
-  ]
+  ],
+  "analogy": "본사 기획팀(Deployment 컨트롤러)이 새 메뉴판(새 ReplicaSet)의 수량을 올리면, 매장 배치팀(ReplicaSet 컨트롤러)이 부족한 인원(Pod)을 채용하고 배차팀(스케줄러)과 지점 반장(kubelet)이 차례로 현장에 투입하는 다단계 릴레이와 같다.",
+  "detail": "Deployment 변경이 곧바로 Pod 수정으로 이어지지 않고 Deployment -> ReplicaSet -> Pod 계층을 거치는 이유는 리비전 이력 보관과 점진적 교체, 즉각적인 롤백을 선언형으로 분리하기 위해서다. 각 컨트롤러는 앞 단계가 API 서버에 남긴 객체 변경 이벤트에만 반응한다."
 }

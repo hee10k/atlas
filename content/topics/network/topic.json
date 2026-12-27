@@ -8,6 +8,13 @@
     "component": { "name": "핵심 테이블·엔진", "c4": "Component" },
     "detail": { "name": "동작 원리 · 해부", "c4": "Detail" }
   },
+  "layers": [
+    { "depth": 0, "code": "L1", "name": "전체 경로", "subtitle": "발신~목적지" },
+    { "depth": 1, "code": "L2", "name": "보편 토폴로지", "subtitle": "LAN·인터넷·L4/L7" },
+    { "depth": 2, "code": "L3", "name": "계층별 구조", "subtitle": "L2·L3·L4·L7·BGP·VPC" },
+    { "depth": 3, "code": "L4", "name": "내부 엔진·테이블", "subtitle": "스위치·라우터·커널" },
+    { "depth": 4, "code": "L5", "name": "동작 원리 · 해부", "subtitle": "시퀀스·상태·해부도" }
+  ],
   "edgeKinds": {
     "l2": { "name": "L2 프레임", "color": "#0d9488", "pattern": "solid" },
     "l3": { "name": "L3 IP·NAT·BGP", "color": "#2563eb", "pattern": "solid" },

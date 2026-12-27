@@ -1,6 +1,7 @@
 {
   "id": "DYN-04",
   "level": "detail",
+  "depth": 4,
   "title": "컨테이너 시작과 헬스 검사 통과",
   "order": 15,
   "summary": "kubelet이 볼륨을 준비하고 런타임에 샌드박스와 컨테이너 시작을 맡긴 뒤, 헬스 검사를 통과해야 Pod이 준비됨으로 보고된다.",
@@ -142,5 +143,7 @@
       "label": "Pod이 실행되기까지 순서도",
       "kind": "sequence"
     }
-  ]
+  ],
+  "analogy": "현장에 자재를 들여놓고(볼륨 마운트) 사무실과 기계를 켠 뒤(샌드박스·컨테이너 시작), 시운전 점검표(Readiness 프로브)에서 합격을 받아야 비로소 손님 입장 문(Service Endpoints)을 열어 주는 개업 절차와 같다.",
+  "detail": "컨테이너 프로세스가 Running 상태가 되는 시점과 실제 요청을 받을 준비가 끝난 시점(Ready)은 다르다. Startup 프로브가 느린 초기화를 보호하고, Readiness 프로브가 Service EndpointSlice 편입을 결정하며, Liveness 프로브가 먹통 프로세스 재시작을 담당한다."
 }

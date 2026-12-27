@@ -147,6 +147,9 @@ export function validate(input: TopicInput): string[] {
   const errors: string[] = [];
   const kinds: Record<string, unknown> = { ...DEFAULT_EDGE_KINDS, ...topic.edgeKinds };
   const byId = new Set(maps.map((m) => m.id));
+  const depthOfMap = (m: Map): number => m.depth ?? ({ context: 0, container: 1, component: 2, detail: 3 }[m.level]);
+  const mapById = new BuiltInMap(maps.map((m) => [m.id, m] as const));
+  const drillParentByTarget = new BuiltInMap<string, string>();
   const orders = new Set<number>();
   const mapNodes = new BuiltInMap<string, Set<string>>();
   const mapEvidenceIds = new BuiltInMap<string, Set<string>>();
@@ -249,6 +252,19 @@ export function validate(input: TopicInput): string[] {
         present.add(node.id);
         if (node.drill && !byId.has(node.drill)) {
           errors.push(`${id}: 노드 ${node.id}의 drill 대상 지도가 없다: ${node.drill}`);
+        } else if (node.drill && map.depth !== undefined) {
+          const targetMap = mapById.get(node.drill);
+          if (targetMap) {
+            if (depthOfMap(targetMap) <= depthOfMap(map)) {
+              errors.push(`${id}: 노드 ${node.id}의 drill(${node.drill})은 더 깊은 계층이어야 한다 (수평·상위 이동은 portal 사용)`);
+            }
+            const existingParent = drillParentByTarget.get(node.drill);
+            if (existingParent && existingParent !== id) {
+              errors.push(`${id}: 지도 ${node.drill}에 여러 상위 지도(${existingParent}, ${id})가 drill하고 있다 (정식 부모 1곳만 drill, 나머지는 portal 사용)`);
+            } else {
+              drillParentByTarget.set(node.drill, id);
+            }
+          }
         }
         if (node.portal) {
           const parsedPortal = parsePortalTarget(node.portal);

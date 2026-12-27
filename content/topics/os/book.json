@@ -152,10 +152,18 @@
       {
         "id": "sec-os-dyn-04",
         "title": "메모리 회수 시퀀스: kswapd에서 Direct Reclaim, OOM Killer까지",
-        "body": "익명 메모리 누수로 가용 물리 RAM이 계속 줄어들면 커널은 세 단계에 걸쳐 시스템을 방어합니다. 먼저 여유 메모리가 낮은 워터마크 아래로 내려가면 백그라운드 데몬 kswapd가 깨어나 클린 페이지 캐시를 조용히 회수합니다. 그래도 누수 속도를 따라잡지 못해 비울 캐시가 바닥나면, 메모리를 요청한 앱 스레드 스스로가 직접 회수(Direct Reclaim)에 말려들어 응답 지연이 급격히 치솟습니다. 끝내 물리 프레임을 확보할 수 없는 최후의 순간에 OOM Killer가 oom_score가 가장 높은 프로세스에 SIGKILL을 내려 커널 전체 붕괴를 막습니다. 이제 5장에서 VFS와 NVMe 스토리지 계층으로 내려갑니다.",
+        "body": "익명 메모리 누수로 가용 물리 RAM이 계속 줄어들면 커널은 세 단계에 걸쳐 시스템을 방어합니다. 먼저 여유 메모리가 낮은 워터마크 아래로 내려가면 백그라운드 데몬 kswapd가 깨어나 클린 페이지 캐시를 조용히 회수합니다. 그래도 누수 속도를 따라잡지 못해 비울 캐시가 바닥나면, 메모리를 요청한 앱 스레드 스스로가 직접 회수(Direct Reclaim)에 말려들어 응답 지연이 급격히 치솟습니다. 끝내 물리 프레임을 확보할 수 없는 최후의 순간에 OOM Killer가 oom_score가 가장 높은 프로세스에 SIGKILL을 내려 커널 전체 붕괴를 막습니다. 다음 절에서는 이 메모리 압박 전이 전체를 워터마크 기반 상태 머신으로 한눈에 정리합니다.",
         "mapId": "DYN-04",
         "caseId": "os-dyn-04-oom",
         "callout": "/proc/vmstat의 pgsteal_direct 증가가 보이면 이미 앱 지연이 시작된 것이며, OOM 직후에는 dmesg -T에서 oom-kill 기록과 anon-rss 수치를 가장 먼저 확인해야 합니다."
+      },
+      {
+        "id": "sec-os-st-02",
+        "title": "메모리 압박 상태 머신: 워터마크, 스래싱, OOM Killer(137)",
+        "body": "앞 절의 회수 시퀀스를 워터마크 기준의 상태 머신으로 펼쳐 보면 메모리 장애가 어느 지점에서 악화되는지 정확히 짚어낼 수 있습니다. 정상 여유와 페이지 캐시 활용 구간에서는 free가 줄어도 available이 충분하므로 앱 지연이 전혀 없으며, 여유 프레임이 low 워터마크 아래로 내려가도 kswapd가 백그라운드에서 클린 캐시를 정리해 high 수위를 복구합니다. 그러나 할당 속도가 회수를 압도해 min 워터마크가 무너지면 앱 스레드가 직접 회수에 멈춰 서는 Direct Reclaim과 익명 페이지를 디스크로 밀고 당기는 Swap/IO 스래싱으로 번지고, 끝내 스왑까지 고갈되면 OOM Killer가 SIGKILL(137)과 oom_reaper로 페이지를 되찾아 시스템을 살립니다. 이제 5장에서 VFS와 NVMe 스토리지 계층으로 내려갑니다.",
+        "mapId": "ST-02",
+        "caseId": "os-st-02-direct-oom",
+        "callout": "free -h의 available, /proc/zoneinfo의 high·low·min 워터마크, vmstat의 si/so, /proc/vmstat의 pgsteal_direct를 함께 보면 OOM(137) 직전의 Direct Reclaim과 스래싱 징후를 조기에 잡을 수 있습니다."
       }
     ]
   },

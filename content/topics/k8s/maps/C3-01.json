@@ -1,6 +1,7 @@
 {
   "id": "C3-01",
   "level": "component",
+  "depth": 2,
   "title": "컨트롤 플레인의 내부 구성",
   "order": 6,
   "summary": "API 서버가 모든 요청의 입구다. etcd는 상태를 보관하고, 스케줄러와 컨트롤러 매니저는 API 서버를 통해 상태를 읽고 쓴다.",

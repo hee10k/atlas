@@ -1,6 +1,7 @@
 {
   "id": "C2-03",
   "level": "container",
+  "depth": 3,
   "title": "워커 노드의 실행 구성 요소",
   "order": 4,
   "summary": "워커 노드는 kubelet, 컨테이너 런타임, kube-proxy가 주요 구성 요소다. CNI 플러그인이 Pod 네트워크를 꾸미고, 커널의 네임스페이스와 cgroup이 격리와 자원 제한을 적용한다.",
@@ -11,13 +12,13 @@
         "id": "apiserver",
         "x": 0,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "kubelet",
         "x": 1,
         "y": 0,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "cri",
@@ -39,7 +40,7 @@
         "id": "pod",
         "x": 1,
         "y": 1,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "wk_ns",
@@ -50,7 +51,7 @@
         "id": "kproxy",
         "x": 0,
         "y": 2,
-        "drill": "C2-05"
+        "portal": "C2-05"
       },
       {
         "id": "wk_cgroup",
@@ -115,5 +116,84 @@
     ]
   },
   "analogy": "같은 건물 골조(리눅스 커널) 안에 방 칸막이(네임스페이스), 전기 차단기(cgroup), 사내 랜선(CNI)을 조합해 독립된 사무실(Pod)을 꾸미는 구조와 같다.",
-  "detail": "컨테이너가 별도의 가상 머신 없이 가볍게 격리되는 이유는 호스트 리눅스 커널의 네임스페이스(시야 격리)와 cgroup(CPU·메모리 상한) 덕분이다. 런타임이 이를 조합해 프로세스를 띄우고 CNI 플러그인이 Pod IP와 가상 네트워크 인터페이스를 연결한다."
+  "detail": "컨테이너가 별도의 가상 머신 없이 가볍게 격리되는 이유는 호스트 리눅스 커널의 네임스페이스(시야 격리)와 cgroup(CPU·메모리 상한) 덕분이다. 런타임이 이를 조합해 프로세스를 띄우고 CNI 플러그인이 Pod IP와 가상 네트워크 인터페이스를 연결한다.",
+  "question": "컨테이너 런타임은 리눅스 커널의 CNI, 네임스페이스, cgroup을 어떻게 조합해 가벼운 Pod 실행 경계를 만드나요?",
+  "evidence": [
+    {
+      "id": "c2-03-normal",
+      "label": "커널 격리 정상 적용",
+      "summary": "런타임이 이미지를 받아 네임스페이스로 시야를 분리하고 cgroup으로 CPU·메모리 상한을 걸며, CNI가 Pod IP와 veth를 연결한다.",
+      "statusStrip": "상태: 정상 · CNI IP 할당 · Net/PID 네임스페이스·cgroup v2 활성",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_cni",
+        "wk_ns",
+        "wk_cgroup",
+        "wk_kernel",
+        "pod"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_cni",
+        "wk_cni--pod",
+        "cri--wk_ns",
+        "wk_ns--pod",
+        "cri--wk_cgroup",
+        "wk_cgroup--wk_kernel"
+      ],
+      "terminal": "$ kubectl get pod api-1 -o wide\nNAME    READY   STATUS    IP            NODE\napi-1   1/1     Running   10.244.1.18   worker-1\n\n$ kubectl exec api-1 -- cat /sys/fs/cgroup/memory.max\n536870912",
+      "nextCheck": "컨테이너 런타임(cri)을 열어 containerd 스냅샷터와 runc 호출 구조를 살펴본다."
+    },
+    {
+      "id": "c2-03-cni-fail",
+      "label": "CNI IP 풀 고갈",
+      "summary": "노드의 CNI IPAM 풀에 남은 IP가 없거나 CNI 플러그인이 실패하면 샌드박스 네트워크를 붙이지 못해 Pod이 ContainerCreating에 멈춘다.",
+      "statusStrip": "상태: 장애 · FailedCreatePodSandBox · CNI IP 할당 실패",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "wk_kernel"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--wk_cni",
+        "wk_cni--pod"
+      ],
+      "faultNodes": [
+        "wk_cni",
+        "pod"
+      ],
+      "faultBadges": {
+        "wk_cni": "IP 고갈",
+        "pod": "네트워크 실패"
+      },
+      "terminal": "$ kubectl describe pod api-9\nEvents:\n  Warning  FailedCreatePodSandBox  kubelet  Failed to create pod sandbox: networkPlugin cni failed to set up pod \"api-9\" network: no IP addresses available in range set: 10.244.1.0/24",
+      "diff": [
+        {
+          "field": "CNI IPAM 할당",
+          "before": "10.244.1.18 부여",
+          "after": "실패 (서브넷 IP 고갈)",
+          "changed": true
+        },
+        {
+          "field": "Pod 상태",
+          "before": "Running",
+          "after": "ContainerCreating (정체)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드의 podCIDR 크기, 종료되지 않은 좀비 Pod 수, CNI DaemonSet(Calico·Cilium) 로그를 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "Pod 안의 컨테이너가 CPU limits(예: 500m)를 초과해 연산을 시도할 때와 Memory limits(예: 256Mi)를 초과해 메모리를 할당할 때 리눅스 커널 cgroup의 반응 차이로 옳은 것은?",
+    "choices": [
+      "CPU와 메모리 모두 초과 즉시 커널 OOM Killer가 프로세스를 SIGKILL로 종료한다.",
+      "CPU는 압축 가능 자원이므로 CFS 스로틀링으로 실행 속도만 제한되고, 메모리는 비압축 자원이므로 OOM Killer가 프로세스를 강제 종료(OOMKilled, Exit 137)한다.",
+      "메모리는 자동으로 스왑으로 스로틀링되고, CPU 초과 시에만 컨테이너가 재시작된다.",
+      "limits 설정은 스케줄러의 노드 배치 판단에만 쓰이며 리눅스 커널은 관여하지 않는다."
+    ],
+    "answer": 1
+  }
 }

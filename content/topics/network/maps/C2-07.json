@@ -1,6 +1,7 @@
 {
   "id": "C2-07",
   "level": "container",
+  "depth": 2,
   "title": "인터넷 백본 · AS · BGP 라우팅 · Anycast/CDN",
   "order": 19,
   "question": "사내 NAT 라우터를 떠난 패킷은 전 세계 수만 개 자율 시스템(AS) 사이에서 어떻게 최단 경로와 가장 가까운 CDN 엣지를 찾나요?",
@@ -16,9 +17,9 @@
     "nodes": [
       { "id": "edge_as", "group": "internet_core", "x": 0, "y": 1 },
       { "id": "ixp_peering", "group": "internet_core", "x": 1, "y": 0 },
-      { "id": "tier1_transit", "group": "internet_core", "drill": "C3-02", "x": 1, "y": 2 },
+      { "id": "tier1_transit", "group": "internet_core", "portal": "C3-02", "x": 1, "y": 2 },
       { "id": "anycast_cdn", "group": "edge_delivery", "x": 2, "y": 1 },
-      { "id": "origin_as", "group": "edge_delivery", "drill": "C2-06", "x": 3, "y": 1 }
+      { "id": "origin_as", "group": "edge_delivery", "portal": "C2-06", "x": 3, "y": 1 }
     ],
     "edges": [
       { "from": "edge_as", "to": "ixp_peering" },

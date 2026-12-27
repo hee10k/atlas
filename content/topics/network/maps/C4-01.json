@@ -1,6 +1,7 @@
 {
   "id": "C4-01",
   "level": "detail",
+  "depth": 4,
   "title": "L4 로드밸런서 내부 구조 (NAT 모드 vs DSR 모드 · conntrack · 해시 분산)",
   "order": 23,
   "question": "L4 로드밸런서는 어떻게 초당 수백만 패킷을 여러 백엔드로 분산하며, NAT 모드와 DSR 모드의 응답 경로는 어떻게 다른가요?",
@@ -14,7 +15,7 @@
       { "id": "lb_modes", "label": "전달 모드 분기 · 백엔드 풀", "tone": "blue" }
     ],
     "nodes": [
-      { "id": "vip_ingress", "group": "l4_lb_core", "x": 0, "y": 1 },
+      { "id": "vip_ingress", "group": "l4_lb_core", "portal": "k8s:C4-01", "x": 0, "y": 1 },
       { "id": "hash_sched", "group": "l4_lb_core", "x": 1, "y": 1 },
       { "id": "lb_conntrack", "group": "l4_lb_core", "x": 2, "y": 0 },
       { "id": "nat_mode_dnat", "group": "lb_modes", "x": 3, "y": 0 },
@@ -65,5 +66,15 @@
       ],
       "nextCheck": "패킷 해부도(ANAT-01)로 전환해 MAC과 IP 헤더가 각각 어떻게 다른지 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "L4 로드밸런서를 DSR(Direct Server Return) 모드로 운영할 때 NAT 모드와 가장 크게 달라지는 패킷 처리 방식과 백엔드 필수 설정은 무엇인가요?",
+    "choices": [
+      "LB가 TLS를 복호화해 HTTP 헤더를 바꾼 뒤 백엔드에 전달하며, 응답도 반드시 LB를 거친다",
+      "LB는 목적지 IP(VIP)를 유지하고 목적지 MAC만 교체해 넘기며, 백엔드는 루프백에 VIP를 바인딩하고 arp_ignore/arp_announce로 ARP 충돌을 막은 뒤 클라이언트에 직접 응답한다",
+      "LB가 출발지 IP를 사설 IP로 SNAT하므로 백엔드는 원본 클라이언트 IP를 알 수 없다",
+      "DSR 모드는 UDP 트래픽에만 사용할 수 있고 TCP 연결은 지원하지 않는다"
+    ],
+    "answer": 1
+  }
 }

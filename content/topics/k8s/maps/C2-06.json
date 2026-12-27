@@ -1,6 +1,7 @@
 {
   "id": "C2-06",
   "level": "container",
+  "depth": 3,
   "title": "Service의 종류와 트래픽 경로",
   "order": 17,
   "summary": "Service는 ClusterIP, NodePort, LoadBalancer 순서로 접근 범위를 넓혀 간다. ClusterIP는 클러스터 안에서만, NodePort는 노드 IP로, LoadBalancer는 외부 IP로 접근하게 하며 어느 경로로 들어와도 kube-proxy의 전달 규칙을 지나 Pod에 도착한다. ExternalName은 트래픽을 받지 않고 다른 이름에 연결만 한다.",
@@ -16,7 +17,7 @@
         "id": "ingress",
         "x": 1,
         "y": 0,
-        "drill": "C3-07"
+        "portal": "C3-07"
       },
       {
         "id": "nw_clusterip",
@@ -37,19 +38,19 @@
         "id": "kproxy",
         "x": 2,
         "y": 1,
-        "drill": "C2-05"
+        "portal": "C2-05"
       },
       {
         "id": "pod",
         "x": 3,
         "y": 1,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "apiserver",
         "x": 2,
         "y": 2,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "nw_ep",
@@ -61,7 +62,7 @@
         "id": "cm",
         "x": 3,
         "y": 3,
-        "drill": "C3-03"
+        "portal": "C3-03"
       }
     ],
     "edges": [

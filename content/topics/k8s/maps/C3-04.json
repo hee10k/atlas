@@ -1,6 +1,7 @@
 {
   "id": "C3-04",
   "level": "component",
+  "depth": 3,
   "title": "스케줄러의 노드 선택",
   "order": 9,
   "summary": "스케줄러는 대기 중인 Pod을 큐에서 꺼내 필터링으로 실행 가능한 노드를 걸러내고, 점수 계산으로 가장 적합한 노드를 골라 API 서버에 기록한다.",
@@ -31,7 +32,7 @@
         "id": "cp_sched_queue",
         "x": 2,
         "y": 1,
-        "drill": "DYN-03"
+        "portal": "DYN-03"
       },
       {
         "id": "cp_filter",
@@ -43,13 +44,13 @@
         "id": "cp_score",
         "x": 4,
         "y": 1,
-        "drill": "DYN-03"
+        "portal": "DYN-03"
       },
       {
         "id": "cp_bind",
         "x": 5,
         "y": 1,
-        "drill": "DYN-03"
+        "portal": "DYN-03"
       },
       {
         "id": "worker",
@@ -60,7 +61,7 @@
         "id": "apiserver",
         "x": 1,
         "y": 3,
-        "drill": "C3-02"
+        "portal": "C3-02"
       }
     ],
     "edges": [
@@ -128,5 +129,81 @@
       "Pod의 PriorityClass를 높이면 Taint가 자동 해제된다."
     ],
     "answer": 2
-  }
+  },
+  "question": "스케줄러는 Pending 상태의 Pod을 어떤 필터링 조건과 점수 기준으로 최적의 워커 노드에 바인딩하나요?",
+  "evidence": [
+    {
+      "id": "c3-04-normal",
+      "label": "필터링·점수 계산 후 바인딩 성공",
+      "summary": "대기 큐에서 꺼낸 Pod이 자원·taint·affinity 필터링을 통과한 후보 노드 중 최고점 노드에 바인딩되어 API 서버에 기록된다.",
+      "statusStrip": "상태: 정상 · 후보 3개 필터 통과 · worker-2 최고점 선택",
+      "highlightNodes": [
+        "apiserver",
+        "scheduler",
+        "cp_sched_queue",
+        "cp_filter",
+        "cp_score",
+        "cp_bind",
+        "cp_node_res",
+        "worker"
+      ],
+      "highlightEdges": [
+        "apiserver--scheduler",
+        "scheduler--cp_sched_queue",
+        "cp_sched_queue--cp_filter",
+        "worker--cp_filter",
+        "cp_node_res--cp_filter",
+        "cp_filter--cp_score",
+        "cp_node_res--cp_score",
+        "cp_score--cp_bind",
+        "cp_bind--apiserver"
+      ],
+      "terminal": "$ kubectl get events --field-selector reason=Scheduled --sort-by=.lastTimestamp | tail -n 2\nLAST SEEN   TYPE     REASON      OBJECT       MESSAGE\n3s          Normal   Scheduled   pod/api-4    Successfully assigned prod/api-4 to worker-2",
+      "nextCheck": "필터링 노드를 열어 Pending Pod 배치 순서도(DYN-03)를 따라가 본다."
+    },
+    {
+      "id": "c3-04-taint-reject",
+      "label": "Taint·자원 필터링 전원 탈락",
+      "summary": "모든 노드가 미허용 Taint나 CPU requests 부족에 걸려 필터링 후보가 0개가 되면 점수 계산으로 넘어가지 못하고 FailedScheduling이 발생한다.",
+      "statusStrip": "상태: 대기 · FailedScheduling · 후보 노드 0/3",
+      "highlightNodes": [
+        "apiserver",
+        "scheduler",
+        "cp_sched_queue"
+      ],
+      "highlightEdges": [
+        "apiserver--scheduler",
+        "scheduler--cp_sched_queue",
+        "cp_sched_queue--cp_filter",
+        "cp_taint--cp_filter",
+        "cp_node_res--cp_filter"
+      ],
+      "faultNodes": [
+        "cp_filter",
+        "cp_taint",
+        "cp_node_res"
+      ],
+      "faultBadges": {
+        "cp_filter": "후보 0개",
+        "cp_taint": "NoSchedule",
+        "cp_node_res": "CPU 부족"
+      },
+      "terminal": "$ kubectl describe pod gpu-train-1 | grep -A3 'Events:'\nEvents:\n  Warning  FailedScheduling  default-scheduler  0/3 nodes are available: 1 node(s) had untolerated taint {gpu: true}, 2 Insufficient cpu.",
+      "diff": [
+        {
+          "field": "필터링 통과 노드",
+          "before": "3/3",
+          "after": "0/3 (전원 탈락)",
+          "changed": true
+        },
+        {
+          "field": "spec.nodeName",
+          "before": "worker-2",
+          "after": "<none> (Pending 유지)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl describe nodes의 Allocated resources와 Taints를 확인하고 requests 또는 tolerations를 조정한다."
+    }
+  ]
 }

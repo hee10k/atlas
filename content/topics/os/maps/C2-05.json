@@ -1,6 +1,7 @@
 {
   "id": "C2-05",
   "level": "container",
+  "depth": 2,
   "title": "VFS · 페이지 캐시 · 스토리지 스택",
   "order": 6,
   "question": "write()는 빠른데 fsync()만 느려지고, 파일을 지워도 디스크가 비지 않는 이유는 무엇인가요?",
@@ -13,7 +14,7 @@
       { "id": "app_io", "x": 0, "y": 0 },
       { "id": "vfs_layer", "drill": "C3-04", "x": 1, "y": 0 },
       { "id": "page_cache", "x": 2, "y": 0 },
-      { "id": "journal_fs", "drill": "DYN-05", "x": 3, "y": 0 },
+      { "id": "journal_fs", "portal": "DYN-05", "x": 3, "y": 0 },
       { "id": "blk_nvme", "x": 4, "y": 0 }
     ],
     "edges": [

@@ -1,6 +1,7 @@
 {
   "id": "C3-03",
   "level": "component",
+  "depth": 3,
   "title": "컨트롤러 매니저의 제어 루프",
   "order": 8,
   "summary": "컨트롤러 매니저의 여러 컨트롤러가 공유 인포머를 통해 클러스터 상태를 관찰하고, 원하는 상태와 다르면 API 서버에 쓰기를 통해 조치한다.",
@@ -21,7 +22,7 @@
         "id": "pod",
         "x": 0,
         "y": 3,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "worker",
@@ -43,7 +44,7 @@
         "id": "cp_rs_ctrl",
         "x": 2,
         "y": 1,
-        "drill": "DYN-02"
+        "portal": "DYN-02"
       },
       {
         "id": "cp_node_ctrl",
@@ -59,7 +60,7 @@
         "id": "apiserver",
         "x": 3,
         "y": 2,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "cm",
@@ -140,5 +141,85 @@
     ]
   },
   "analogy": "공용 게시판(공유 인포머)을 함께 보며 각 담당자(Deployment·ReplicaSet·Node·Endpoint 컨트롤러)가 자기 기준과 다른 부분만 찾아 즉시 보정하는 자율 조정실과 같다.",
-  "detail": "컨트롤러 매니저 내부의 여러 컨트롤러는 API 서버에 제각각 폴링하지 않고 SharedInformer 캐시와 Workqueue를 공유한다. 각 컨트롤러는 자신의 책임 범위만 멱등적으로 수렴(reconcile)시키므로 부분 장애에도 스스로 복구된다."
+  "detail": "컨트롤러 매니저 내부의 여러 컨트롤러는 API 서버에 제각각 폴링하지 않고 SharedInformer 캐시와 Workqueue를 공유한다. 각 컨트롤러는 자신의 책임 범위만 멱등적으로 수렴(reconcile)시키므로 부분 장애에도 스스로 복구된다.",
+  "question": "컨트롤러 매니저의 여러 컨트롤러는 API 서버에 과부하를 주지 않으면서 어떻게 상태 차이를 동시에 조정하나요?",
+  "evidence": [
+    {
+      "id": "c3-03-normal",
+      "label": "공유 인포머 정상 수렴",
+      "summary": "API 서버의 Watch 스트림을 SharedInformer 로컬 캐시로 공유하고, 각 컨트롤러가 상태 차이를 감지할 때만 보정 쓰기를 전송한다.",
+      "statusStrip": "상태: 정상 · 리더 선출 활성 · SharedInformer 동기화 완료",
+      "highlightNodes": [
+        "cm",
+        "apiserver",
+        "cp_informers",
+        "cp_deploy",
+        "cp_rs",
+        "cp_deploy_ctrl",
+        "cp_rs_ctrl",
+        "cp_node_ctrl",
+        "cp_endpoint_ctrl"
+      ],
+      "highlightEdges": [
+        "cm--apiserver",
+        "apiserver--cp_informers",
+        "cp_deploy--cp_informers",
+        "cp_rs--cp_informers",
+        "cp_informers--cp_deploy_ctrl",
+        "cp_informers--cp_rs_ctrl",
+        "cp_deploy_ctrl--apiserver",
+        "cp_rs_ctrl--apiserver"
+      ],
+      "terminal": "$ kubectl get lease -n kube-system kube-controller-manager\nNAME                      HOLDER                        AGE\nkube-controller-manager   cp-1_8f21a9c0-4d3e-4b11       14d\n\n$ kubectl get deploy,rs -l app=api\nNAME                  READY   UP-TO-DATE   AVAILABLE\ndeployment.apps/api   3/3     3            3",
+      "nextCheck": "Deployment 컨트롤러를 열어 변경 전파 순서(DYN-02)를 확인한다."
+    },
+    {
+      "id": "c3-03-cm-down",
+      "label": "컨트롤러 매니저 정지 · 자가 치유 중단",
+      "summary": "컨트롤러 매니저가 중단되거나 리더 선출에 실패하면 기존 Pod은 계속 돌지만, Pod 삭제 복구나 스케일 조정이 전혀 진행되지 않는다.",
+      "statusStrip": "상태: 중단 · 리더 Lease 만료 · ReplicaSet 보정 미동작",
+      "highlightNodes": [
+        "apiserver",
+        "pod"
+      ],
+      "highlightEdges": [
+        "cm--apiserver",
+        "cp_rs_ctrl--apiserver"
+      ],
+      "faultNodes": [
+        "cm",
+        "cp_rs_ctrl"
+      ],
+      "faultBadges": {
+        "cm": "CrashLoop",
+        "cp_rs_ctrl": "루프 정지"
+      },
+      "terminal": "$ kubectl get pods -n kube-system -l component=kube-controller-manager\nNAME                           READY   STATUS             RESTARTS   AGE\nkube-controller-manager-cp-1   0/1     CrashLoopBackOff   6          4m\n\n$ kubectl scale deploy/api --replicas=5 && kubectl get rs -l app=api\nNAME             DESIRED   CURRENT   READY\napi-6c7b9d4f58   3         3         3   # 5로 갱신되지 않음",
+      "diff": [
+        {
+          "field": "Deployment replicas",
+          "before": "3 (수렴 완료)",
+          "after": "5 선언 / RS 3 고정 (미반영)",
+          "changed": true
+        },
+        {
+          "field": "실행 중 Pod 트래픽",
+          "before": "정상 처리",
+          "after": "정상 처리 (자가 치유만 정지)",
+          "changed": false
+        }
+      ],
+      "nextCheck": "kube-controller-manager 정적 Pod 매니페스트와 인증서(/etc/kubernetes/controller-manager.conf)를 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "kube-controller-manager 안의 수십 개 컨트롤러가 API 서버에 개별적으로 주기적 폴링(List)을 보내지 않고 SharedInformer를 사용하는 핵심 이유는?",
+    "choices": [
+      "SharedInformer가 etcd에 직접 SQL 쿼리를 실행해 API 서버를 완전히 우회하기 때문이다.",
+      "단일 List/Watch 스트림과 로컬 인메모리 캐시를 여러 컨트롤러가 공유해 API 서버와 etcd 부하를 크게 줄이고 변경 이벤트를 즉시 수신하기 위해서다.",
+      "SharedInformer가 워커 노드의 kubelet 대신 컨테이너 이미지를 미리 내려받기 때문이다.",
+      "컨트롤러 매니저가 네트워크 없이 오프라인 모드에서도 Pod을 배포할 수 있게 하기 때문이다."
+    ],
+    "answer": 1
+  }
 }

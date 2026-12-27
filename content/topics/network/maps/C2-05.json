@@ -1,11 +1,13 @@
 {
   "id": "C2-05",
   "level": "container",
+  "depth": 2,
   "title": "L7 DNS · TLS 1.3 · HTTP · 리버스 프록시",
   "order": 6,
   "question": "도메인 해석부터 TLS 1.3 암호화, HTTP 요청, 리버스 프록시 502 오류까지는 어떻게 연결되나요?",
   "summary": "L7 계층은 재귀 DNS로 IP를 확보한 뒤 TLS 1.3(SNI/ALPN)으로 안전한 채널을 열고, HTTP 요청을 리버스 프록시를 통해 오리진 앱에 전달한다.",
   "analogy": "전화번호부(DNS)로 번호를 찾고, 암호 수첩(TLS 1.3)을 맞춘 뒤, 주문서(HTTP)를 홀 매니저(리버스 프록시)에게 건네 주방(오리진 앱)에서 처리하게 하는 흐름이다.",
+  "detail": "L7 응용 계층은 도메인을 IP로 푸는 DNS, 1-RTT 키 교환과 인증서 체인 검증을 수행하는 TLS 1.3, 멀티플렉싱을 지원하는 HTTP/2, 그리고 앞단에서 TLS를 종료하고 업스트림으로 분기하는 리버스 프록시가 맞물려 동작한다. 장애 시 DNS 오류(NXDOMAIN), TLS 검증 실패, 업스트림 502를 단계별로 분리하는 것이 핵심이다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -13,7 +15,7 @@
     ],
     "nodes": [
       { "id": "dns_client", "group": "l7_edge", "drill": "C3-04", "x": 0, "y": 0 },
-      { "id": "tls_layer", "group": "l7_edge", "drill": "DYN-04", "x": 1, "y": 1 },
+      { "id": "tls_layer", "group": "l7_edge", "portal": "DYN-04", "x": 1, "y": 1 },
       { "id": "http_codec", "group": "l7_edge", "x": 2, "y": 1 },
       { "id": "rev_proxy", "group": "l7_edge", "x": 3, "y": 1 },
       { "id": "origin_app", "x": 4, "y": 1 }

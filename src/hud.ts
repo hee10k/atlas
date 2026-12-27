@@ -185,28 +185,52 @@ export class Hud {
     }, 1500);
   }
 
-  render(map: Map): void {
+  render(
+    map: Map,
+    options?: {
+      crumbs?: Map[];
+      parent?: { map: Map; nodeName?: string } | null;
+      onCrumbClick?: (mapId: string) => void;
+      onViewSwitch?: (mapId: string) => void;
+    },
+  ): void {
     const topicId = this.model.bundle.topic.id;
-    const crumbs = this.model.crumbs(map.id);
+    const crumbs = options?.crumbs ?? this.model.crumbs(map.id);
     const parts: (HTMLAnchorElement | HTMLSpanElement)[] = [];
     crumbs.forEach((m, i) => {
       if (i > 0) parts.push(html("span", { class: "sep", "aria-hidden": "true" }, "›"));
       const current = i === crumbs.length - 1;
-      parts.push(
-        current
-          ? html("span", { "aria-current": "page" }, m.title)
-          : html("a", { href: `#/${topicId}/${m.id}` }, m.title),
-      );
+      const isMiddle = crumbs.length >= 4 && i > 0 && i < crumbs.length - 1;
+      if (current) {
+        parts.push(html("span", { class: "crumb-current", "aria-current": "page", title: m.title }, m.title));
+      } else {
+        const a = html(
+          "a",
+          {
+            class: isMiddle ? "crumb-mid" : "crumb-link",
+            href: `#/${topicId}/${m.id}`,
+            title: m.title,
+            onclick: options?.onCrumbClick
+              ? (e: Event) => {
+                  e.preventDefault();
+                  options.onCrumbClick!(m.id);
+                }
+              : undefined,
+          },
+          m.title,
+        );
+        parts.push(a);
+      }
     });
     this.crumb.replaceChildren(...parts);
     this.scope.textContent = this.model.layerName(map);
 
-    const parent = this.model.parentOf(map.id);
+    const parent = options?.parent !== undefined ? options.parent : this.model.parentOf(map.id);
     if (parent) {
       this.upBtn.hidden = false;
       this.upBtn.replaceChildren(uiIcon("up", 13), html("span", {}, "상위"));
-      this.upBtn.title = `${parent.map.title}로 줌아웃 (Backspace)`;
-      this.upBtn.setAttribute("aria-label", `상위 지도(${parent.map.title})로 줌아웃`);
+      this.upBtn.title = `${parent.map.title}로 돌아가기 (Backspace)`;
+      this.upBtn.setAttribute("aria-label", `상위 지도(${parent.map.title})로 돌아가기`);
     } else {
       this.upBtn.hidden = true;
     }
@@ -242,7 +266,7 @@ export class Hud {
               type: "button",
               class: "view-pill",
               "aria-current": v.mapId === map.id ? "page" : undefined,
-              onclick: v.mapId === map.id ? undefined : () => this.go(v.mapId),
+              onclick: v.mapId === map.id ? undefined : () => (options?.onViewSwitch ? options.onViewSwitch(v.mapId) : this.go(v.mapId)),
             },
             html("span", { class: "view-pill-kind" }, kindBadge[v.kind] ?? v.kind),
             html("span", {}, v.label),

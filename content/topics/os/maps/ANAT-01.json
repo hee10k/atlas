@@ -1,6 +1,7 @@
 {
   "id": "ANAT-01",
   "level": "detail",
+  "depth": 4,
   "title": "프로세스 가상 주소 공간 & 4단계 페이지 테이블",
   "order": 21,
   "question": "프로세스의 가상 메모리 영역(Stack·mmap·Heap·Data·Text)은 어떤 4단계 테이블을 거쳐 물리 RAM으로 변환되나요?",
@@ -209,6 +210,7 @@
   "relatedViews": [
     { "mapId": "DYN-03", "label": "페이지 폴트 (Minor/Major/CoW)", "kind": "sequence" },
     { "mapId": "DYN-04", "label": "메모리 회수 & OOM Killer", "kind": "sequence" },
+    { "mapId": "ST-02", "label": "메모리 압박 · 회수 · OOM 상태 머신", "kind": "state" },
     { "mapId": "C3-03", "label": "4단계 페이지 테이블 · Buddy/Slab", "kind": "graph" }
   ],
   "evidence": [

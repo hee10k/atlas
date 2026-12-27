@@ -1,6 +1,7 @@
 {
   "id": "C2-08",
   "level": "container",
+  "depth": 2,
   "title": "워크로드 실행 구성",
   "order": 24,
   "summary": "운영자는 Deployment, StatefulSet, DaemonSet, Job 같은 워크로드 객체로 원하는 상태를 API 서버에 선언한다. 각 컨트롤러가 그 선언을 지키도록 Pod을 만들고 지우며, 노드의 kubelet이 Pod을 실제로 실행한다.",
@@ -16,7 +17,7 @@
         "id": "apiserver",
         "x": 1,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "dp_deploy",
@@ -48,19 +49,19 @@
         "id": "dp_rs",
         "x": 3,
         "y": 0,
-        "drill": "C3-10"
+        "portal": "C3-10"
       },
       {
         "id": "pod",
         "x": 4,
         "y": 1,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "kubelet",
         "x": 5,
         "y": 1,
-        "drill": "C3-05"
+        "portal": "C3-05"
       }
     ],
     "edges": [

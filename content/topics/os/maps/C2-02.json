@@ -1,6 +1,7 @@
 {
   "id": "C2-02",
   "level": "container",
+  "depth": 2,
   "title": "프로세스 · 스레드 · CPU 스케줄링",
   "order": 3,
   "question": "실행 대기(r) 태스크가 코어 수를 넘으면 스케줄러와 CPU 지표는 어떻게 변하나요?",
@@ -13,7 +14,7 @@
       { "id": "proc_ctx", "x": 0, "y": 1 },
       { "id": "task_struct", "drill": "C3-01", "x": 1, "y": 0 },
       { "id": "run_queue", "x": 2, "y": 0 },
-      { "id": "syscall_trap", "drill": "DYN-01", "x": 1, "y": 2 },
+      { "id": "syscall_trap", "portal": "DYN-01", "x": 1, "y": 2 },
       { "id": "cpu_core", "x": 3, "y": 1 }
     ],
     "edges": [

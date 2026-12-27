@@ -924,702 +924,686 @@
       "to": "network_fabric",
       "label": "패킷 송출",
       "kind": "l7",
-      "explanation": "발신 단말이 로컬 LAN 또는 외부 망을 향해 DNS·TCP/UDP·TLS/HTTP 패킷을 내보낸다."
+      "explanation": "발신 단말이 애플리케이션 요청을 L7(DNS·TLS·HTTP), L4(TCP/UDP), L3(IP), L2 이더넷 프레임으로 차례로 캡슐화해 로컬 LAN 또는 외부 전달망으로 송출한다."
     },
     "network_fabric--edge_gateway": {
       "from": "network_fabric",
       "to": "edge_gateway",
       "label": "경로 전달",
       "kind": "l3",
-      "explanation": "L2 스위치, L3 라우팅·BGP, L4 전송 제어를 거쳐 목적지 망의 경계 게이트웨이에 도달한다."
+      "explanation": "패킷이 로컬 L2 스위치, NAT 라우터, ISP/BGP 백본과 L4 전송 제어를 통과하며 매 홉 MAC과 TTL을 갱신해 목적지 서비스망 경계 게이트웨이에 도달한다."
     },
     "edge_gateway--backend_service": {
       "from": "edge_gateway",
       "to": "backend_service",
       "label": "내부 전달",
       "kind": "l7",
-      "explanation": "방화벽 검사와 L4/L7 분산, TLS 종료를 통과한 요청이 최종 목적지 호스트나 서비스로 전달된다."
+      "explanation": "경계 방화벽 정책 검사와 L4 로드밸런서 분산, L7 리버스 프록시의 TLS 종료와 DNAT 중계를 모두 통과한 요청이 최종 목적지 앱 서버나 피어 프로세스로 전달된다."
     },
-
     "client--switch": {
       "from": "client",
       "to": "switch",
       "label": "L2 프레임",
       "kind": "l2",
-      "explanation": "출발지 MAC과 다음 홉(로컬 피어 또는 게이트웨이) MAC을 담은 이더넷 프레임을 스위치로 송출한다."
+      "explanation": "출발지 호스트 NIC가 자신의 MAC과 다음 홉(같은 서브넷 피어 또는 기본 게이트웨이) MAC을 L2 헤더에 채운 이더넷 프레임을 액세스 스위치 포트로 송출한다."
     },
     "switch--local_peer": {
       "from": "switch",
       "to": "local_peer",
       "label": "LAN 직접 전달",
       "kind": "l2",
-      "explanation": "같은 서브넷 목적지라면 라우터·NAT·인터넷을 거치지 않고 L2 스위치만으로 직접 통신이 끝난다."
+      "explanation": "목적지 IP가 같은 서브넷(192.168.1.0/24)에 속하면 라우터·NAT·인터넷 백본을 전혀 거치지 않고 L2 스위치의 MAC 학습 테이블만으로 로컬 피어에 직접 배달된다."
     },
     "switch--nat_router": {
       "from": "switch",
       "to": "nat_router",
       "label": "게이트웨이 전달",
       "kind": "l2",
-      "explanation": "다른 서브넷으로 향하는 프레임은 MAC 학습 테이블에 따라 기본 게이트웨이(NAT 라우터) 포트로 스위칭된다."
+      "explanation": "목적지 IP가 외부 서브넷일 때 클라이언트가 기본 게이트웨이 MAC을 목적지로 적어 보낸 프레임을 스위치가 CAM 테이블 조회로 NAT 라우터 포트로 스위칭한다."
     },
     "nat_router--dns_resolver": {
       "from": "nat_router",
       "to": "dns_resolver",
       "label": "DNS 53",
       "kind": "l7",
-      "explanation": "호스트명을 IP로 해석하기 위해 UDP/TCP 53번으로 재귀 DNS에 질의한다."
+      "explanation": "애플리케이션이 도메인 이름을 IP 주소로 해석하기 위해 UDP 53(대용량 응답이나 DNSSEC 시 TCP 53)으로 재귀 DNS 리졸버에 A/AAAA 레코드를 질의한다."
     },
     "nat_router--isp_bgp": {
       "from": "nat_router",
       "to": "isp_bgp",
       "label": "BGP 인터넷 경유",
       "kind": "l3",
-      "explanation": "SNAT된 공인 패킷이 ISP와 자율 시스템(AS) 간 BGP 백본 경로를 따라 원격 망으로 이동한다."
+      "explanation": "출구 라우터가 사설 출발지 IP를 공인 IP로 SNAT 변환하고 TTL을 1 줄인 뒤, 로컬 ISP의 Edge AS와 글로벌 BGP 백본 경로를 따라 원격 목적지 망으로 송출한다."
     },
     "isp_bgp--firewall": {
       "from": "isp_bgp",
       "to": "firewall",
       "label": "원격 망 인입",
       "kind": "l3",
-      "explanation": "인터넷 백본과 Anycast/CDN 경로를 지난 패킷이 목적지 서비스망 경계 방화벽에 도착한다."
+      "explanation": "글로벌 AS 간 BGP 피어링과 Anycast/CDN 최단 경로를 타고 이동한 공인 IP 패킷이 목적지 온프레미스나 클라우드 VPC의 경계 방화벽 인입 인터페이스에 도착한다."
     },
     "nat_router--firewall": {
       "from": "nat_router",
       "to": "firewall",
       "label": "SNAT 송출",
       "kind": "l3",
-      "explanation": "사설 IP를 공인 IP로 SNAT하고 TTL을 줄여 방화벽 경계(또는 전용선/VPN 터널)로 전달한다."
+      "explanation": "사설 IP를 공인 IP로 SNAT하고 헤더 체크섬을 재계산한 패킷이 전용선, 사이트 간 VPN 터널 또는 인터넷 경로를 거쳐 목적지 경계 방화벽의 인입 검문소로 들어간다."
     },
     "firewall--l4_transport": {
       "from": "firewall",
       "to": "l4_transport",
       "label": "L4 포트·세션",
       "kind": "l4",
-      "explanation": "방화벽을 통과한 패킷이 L4 전송 계층(TCP/UDP 포트·핸드셰이크·L4 LB)에서 세션 단위로 제어된다."
+      "explanation": "경계 방화벽의 포트 허용 규칙과 상태 추적 검사를 통과한 패킷이 L4 전송 계층(TCP/UDP 포트 매핑, 3-Way Handshake, L4 로드밸런서)에서 세션 단위로 처리된다."
     },
     "l4_transport--l7_proxy": {
       "from": "l4_transport",
       "to": "l7_proxy",
       "label": "TCP 스트림 전달",
       "kind": "l4",
-      "explanation": "L4에서 수립·분산된 TCP 연결 스트림이 L7 프록시로 넘어가 TLS 종료와 HTTP 라우팅을 거친다."
+      "explanation": "L4 로드밸런서가 5-튜플 일관 해시로 분산하고 TCP 신뢰성 스트림으로 조립한 연결이 L7 리버스 프록시로 넘어가 TLS 종료와 HTTP 경로 기반 라우팅을 거친다."
     },
     "firewall--l7_proxy": {
       "from": "firewall",
       "to": "l7_proxy",
       "label": "443 허용",
       "kind": "control",
-      "explanation": "TCP 443 정책과 상태 추적 검사를 통과한 패킷만 L7 프록시로 들어간다."
+      "explanation": "TCP 443 인바운드 허용 규칙과 상태 추적 테이블 검사를 통과한 클라이언트 트래픽만 경계 방화벽 안쪽의 L7 리버스 프록시 리슨 소켓으로 안전하게 진입한다."
     },
     "l7_proxy--app_server": {
       "from": "l7_proxy",
       "to": "app_server",
       "label": "DNAT 8080",
       "kind": "l7",
-      "explanation": "TLS를 종료한 프록시가 사설 IP 10.10.20.11:8080 백엔드로 HTTP를 중계한다."
+      "explanation": "앞단에서 TLS 1.3 암호화를 종료한 리버스 프록시가 Host와 URL 경로를 해석한 뒤, 사설 백엔드 앱 서버(10.10.20.11:8080)로 HTTP 요청을 DNAT/프록시 중계한다."
     },
-
     "host_nic--l2_switch": {
       "from": "host_nic",
       "to": "l2_switch",
       "label": "이더넷 송출",
       "kind": "l2",
-      "explanation": "NIC가 IP 패킷을 프레임에 담아 액세스 스위치로 보낸다."
+      "explanation": "호스트 NIC가 커널에서 내려온 IP 패킷 앞에 출발지·목적지 MAC과 EtherType(0x0800)을 붙이고 4B FCS 체크섬을 계산해 이더넷 프레임으로 액세스 스위치에 송출한다."
     },
     "l2_switch--arp_proto": {
       "from": "l2_switch",
       "to": "arp_proto",
       "label": "ARP 질의",
       "kind": "l2",
-      "explanation": "목적지 MAC을 모를 때 브로드캐스트 도메인 전체에 ARP 요청을 퍼뜨린다."
+      "explanation": "호스트가 다음 홉 IP의 MAC 주소를 모를 때 목적지 MAC을 ff:ff:ff:ff:ff:ff로 채운 ARP 요청을 보내면 스위치가 같은 VLAN 브로드캐스트 도메인 전체로 플러딩한다."
     },
     "l2_switch--vlan_trunk": {
       "from": "l2_switch",
       "to": "vlan_trunk",
       "label": "VID 태깅",
       "kind": "l2",
-      "explanation": "802.1Q 태그를 붙여 같은 VLAN 트래픽만 트렁크 링크로 격리 전송한다."
+      "explanation": "액세스 스위치 간 트렁크 링크를 지날 때 4바이트 802.1Q VLAN 태그(TPID 0x8100, 12비트 VID)를 붙여 동일 가상 LAN 트래픽만 논리적으로 격리해 전송한다."
     },
     "vlan_trunk--gw_port": {
       "from": "vlan_trunk",
       "to": "gw_port",
       "label": "L3 인계",
       "kind": "l3",
-      "explanation": "다른 서브넷으로 가야 할 프레임은 게이트웨이 포트에서 IP 헤더를 연다."
+      "explanation": "트렁크 링크를 타고 기본 게이트웨이(L3 라우터) 포트에 도착한 프레임은 802.1Q 태그와 L2 이더넷 헤더가 벗겨진 뒤 L3 IPv4 라우팅 엔진으로 인계된다."
     },
-
     "ip_packet--routing_eng": {
       "from": "ip_packet",
       "to": "routing_eng",
       "label": "헤더 조회",
       "kind": "l3",
-      "explanation": "목적지 IP와 TTL, DF 플래그를 검사해 경로 결정 단계로 넘긴다."
+      "explanation": "L2 헤더가 제거된 IPv4 패킷의 목적지 IP, TTL 생존 횟수, DF 단편화 금지 플래그와 헤더 체크섬을 검증한 뒤 LPM 라우팅 테이블 조회 단계로 넘긴다."
     },
     "routing_eng--nat_engine": {
       "from": "routing_eng",
       "to": "nat_engine",
       "label": "주소 변환",
       "kind": "l3",
-      "explanation": "필요 시 SNAT/DNAT 규칙과 conntrack 상태를 적용해 주소를 바꾼다."
+      "explanation": "LPM 조회로 사설망과 공인망 경계를 넘는 트래픽임이 확인되면 netfilter의 SNAT/DNAT 규칙과 conntrack 5-튜플 상태 테이블을 적용해 IP와 포트를 치환한다."
     },
     "routing_eng--pmtud_ctrl": {
       "from": "routing_eng",
       "to": "pmtud_ctrl",
       "label": "MTU 검사",
       "kind": "control",
-      "explanation": "패킷 크기가 출구 링크 MTU를 넘는지 확인하고 DF면 ICMP 알림을 생성한다."
+      "explanation": "출구 인터페이스가 정해진 패킷의 전체 길이가 링크 또는 터널 MTU(예: 1500B, 1400B)를 초과하는지 검사하고, DF=1이면 폐기 후 ICMP Type 3 Code 4 알림을 생성한다."
     },
     "nat_engine--next_hop": {
       "from": "nat_engine",
       "to": "next_hop",
       "label": "변환 송출",
       "kind": "l3",
-      "explanation": "변환된 IP 헤더의 체크섬을 갱신하고 다음 홉 인터페이스로 전달한다."
+      "explanation": "SNAT/DNAT 주소 변환이 끝난 패킷의 IPv4 헤더 체크섬과 L4 의사 헤더 체크섬을 재계산하고, TTL을 1 줄여 다음 홉 인터페이스의 출력 큐로 넘긴다."
     },
     "pmtud_ctrl--next_hop": {
       "from": "pmtud_ctrl",
       "to": "next_hop",
       "label": "크기 통과",
       "kind": "l3",
-      "explanation": "MTU 제한 이하인 패킷만 다음 홉 MAC으로 재캡슐화해 송출한다."
+      "explanation": "출구 링크 MTU 제한 이하로 통과 판정을 받은 패킷에 ARP로 확보한 다음 홉 게이트웨이 MAC 주소를 새 L2 헤더로 재캡슐화해 물리 링크로 송출한다."
     },
-
     "app_socket--tcp_core": {
       "from": "app_socket",
       "to": "tcp_core",
       "label": "바이트 스트림",
       "kind": "l4",
-      "explanation": "HTTP/TLS처럼 신뢰성과 순서 보장이 필요한 트래픽을 TCP로 보낸다."
+      "explanation": "HTTPS, 데이터베이스, RPC처럼 바이트 순서 보장과 무손실 재전송이 필수인 애플리케이션 트래픽이 소켓 write() 호출을 통해 커널 TCP 프로토콜 엔진으로 들어간다."
     },
     "app_socket--udp_core": {
       "from": "app_socket",
       "to": "udp_core",
       "label": "데이터그램",
       "kind": "l4",
-      "explanation": "DNS 질의나 QUIC처럼 지연에 민감한 트래픽을 핸드셰이크 없는 UDP로 전송한다."
+      "explanation": "DNS 질의(53), NTP(123), WireGuard, QUIC(HTTP/3)처럼 3-Way 지연 없이 즉시 전송해야 하는 트래픽이 8바이트 초경량 헤더만 붙는 UDP 엔진으로 전달된다."
     },
     "tcp_core--cc_engine": {
       "from": "tcp_core",
       "to": "cc_engine",
       "label": "전송량 제어",
       "kind": "l4",
-      "explanation": "min(rwnd, cwnd)만큼만 세그먼트를 내보내고 ACK와 손실을 감시한다."
+      "explanation": "TCP 엔진이 매 RTT마다 수신 측 버퍼 여유(rwnd)와 네트워크 혼잡 추정치(cwnd) 중 작은 값(min(rwnd, cwnd)) 한도 안에서만 세그먼트를 내보내고 ACK·손실을 추적한다."
     },
     "cc_engine--nic_queue": {
       "from": "cc_engine",
       "to": "nic_queue",
       "label": "세그먼트 적재",
       "kind": "l2",
-      "explanation": "전송 허가된 TCP 세그먼트를 IP/이더넷 헤더와 함께 송신 큐에 넣는다."
+      "explanation": "혼잡 제어와 페이싱 허가를 통과한 TCP 세그먼트에 IP와 이더넷 헤더가 덧씌워져 리눅스 qdisc 트래픽 제어 큐와 NIC TX Ring Buffer에 차례로 적재된다."
     },
     "udp_core--nic_queue": {
       "from": "udp_core",
       "to": "nic_queue",
       "label": "즉시 전송",
       "kind": "l2",
-      "explanation": "별도 혼잡 제어 큐잉 없이 UDP 데이터그램을 바로 송신 큐로 넘긴다."
+      "explanation": "별도의 연결 수립이나 커널 혼잡 제어 윈도우 대기 없이 8바이트 UDP 헤더와 IP/L2 헤더만 덧붙인 데이터그램을 즉시 qdisc와 NIC 송신 큐로 내려보낸다."
     },
-
     "dns_client--tls_layer": {
       "from": "dns_client",
       "to": "tls_layer",
       "label": "IP 확정",
       "kind": "l7",
-      "explanation": "A 레코드를 받은 뒤 해당 서버 IP로 TCP와 TLS 1.3 연결을 시작한다."
+      "explanation": "재귀 DNS로부터 A/AAAA 레코드 IP를 응답받으면 클라이언트가 해당 서버 IP의 443 포트로 TCP 3-Way Handshake를 완료하고 즉시 TLS 1.3 암호화 협상을 시작한다."
     },
     "tls_layer--http_codec": {
       "from": "tls_layer",
       "to": "http_codec",
       "label": "암호화 채널",
       "kind": "l7",
-      "explanation": "세션키와 ALPN 협상을 마친 보안 채널 위로 HTTP 프레임을 교환한다."
+      "explanation": "ECDHE 1-RTT 키 교환과 인증서 체인 검증, ALPN(h2) 협상을 마친 AEAD 암호화 채널 위로 HTTP/2 이진 프레임(HEADERS, DATA) 또는 HTTP/1.1 메시지를 교환한다."
     },
     "http_codec--rev_proxy": {
       "from": "http_codec",
       "to": "rev_proxy",
       "label": "요청 라우팅",
       "kind": "l7",
-      "explanation": "Host와 경로 헤더를 기준으로 리버스 프록시가 업스트림을 고른다."
+      "explanation": "복호화된 HTTP 요청의 Host 헤더, URL 경로, 메서드와 쿠키를 파싱한 리버스 프록시가 라우팅 규칙과 헬스 체크 상태를 기준으로 적합한 업스트림 풀을 선택한다."
     },
     "rev_proxy--origin_app": {
       "from": "rev_proxy",
       "to": "origin_app",
       "label": "업스트림 전달",
       "kind": "l7",
-      "explanation": "내부 풀의 오리진 앱으로 요청을 보내고 응답 실패 시 502를 반환한다."
+      "explanation": "선택된 내부 오리진 앱 서버(예: 10.10.20.11:8080)로 Keep-Alive 커넥션 풀을 통해 요청을 중계하며, 연결 거부(RST)나 읽기 타임아웃 시 502/504를 반환한다."
     },
-
     "igw_edge--nacl_gate": {
       "from": "igw_edge",
       "to": "nacl_gate",
       "label": "서브넷 진입",
       "kind": "l3",
-      "explanation": "IGW를 통과한 패킷이 먼저 서브넷 경계의 stateless NACL을 거친다."
+      "explanation": "클라우드 인터넷 게이트웨이(IGW)에서 1:1 공인-사설 주소 변환을 마친 인바운드 패킷이 퍼블릭 서브넷 경계의 stateless NACL 규칙 번호 순서대로 첫 검사를 받는다."
     },
     "nacl_gate--sg_filter": {
       "from": "nacl_gate",
       "to": "sg_filter",
       "label": "규칙 통과",
       "kind": "control",
-      "explanation": "NACL을 지난 트래픽이 인스턴스 단위 stateful SG에서 최종 허용된다."
+      "explanation": "서브넷 NACL의 허용 규칙을 통과한 트래픽이 워크로드 ENI 앞단에 붙은 인스턴스 단위 stateful Security Group의 인바운드 포트·소스 CIDR 검사를 거친다."
     },
     "sg_filter--priv_workload": {
       "from": "sg_filter",
       "to": "priv_workload",
       "label": "포트 허용",
       "kind": "l4",
-      "explanation": "SG를 통과한 인바운드 연결이 워크로드 소켓으로 도달한다."
+      "explanation": "Security Group에서 허용된 인바운드 연결이 세션 추적 테이블에 자동 등록되면서 목적지 인스턴스의 NIC와 리슨 소켓(443/8080)으로 안전하게 도달한다."
     },
     "priv_workload--nat_gw": {
       "from": "priv_workload",
       "to": "nat_gw",
       "label": "외부 호출",
       "kind": "l3",
-      "explanation": "사설 인스턴스의 외부 요청은 라우트 테이블에 따라 NAT GW로 향한다."
+      "explanation": "공인 IP가 없는 프라이빗 서브넷 워크로드가 외부 API나 패키지 저장소를 호출하면 서브넷 라우트 테이블의 0.0.0.0/0 기본 경로에 따라 NAT Gateway로 전달된다."
     },
     "nat_gw--igw_edge": {
       "from": "nat_gw",
       "to": "igw_edge",
       "label": "SNAT 출구",
       "kind": "l3",
-      "explanation": "NAT GW가 공인 IP로 SNAT한 패킷을 IGW를 통해 인터넷으로 보낸다."
+      "explanation": "퍼블릭 서브넷에 배치된 NAT Gateway가 사설 출발지 IP와 포트를 Elastic IP로 SNAT 변환한 뒤 conntrack에 기록하고 IGW를 통해 외부 인터넷으로 내보낸다."
     },
-
     "edge_as--ixp_peering": {
       "from": "edge_as",
       "to": "ixp_peering",
       "label": "직접 피어링",
       "kind": "l3",
-      "explanation": "로컬 ISP가 IXP 스위치 패브릭을 통해 CDN·클라우드 AS와 트래픽을 직접 교환한다."
+      "explanation": "로컬 ISP(Edge AS)가 국내외 인터넷 교환소(IXP)의 L2 스위치 패브릭을 통해 주요 CDN·클라우드 사업자 AS와 유료 트랜짓 없이 직접 BGP 피어링으로 트래픽을 교환한다."
     },
     "edge_as--tier1_transit": {
       "from": "edge_as",
       "to": "tier1_transit",
       "label": "트랜짓 중계",
       "kind": "l3",
-      "explanation": "직접 피어링이 없는 원격 대륙이나 외부 AS로는 상위 Tier-1 트랜짓 백본을 경유한다."
+      "explanation": "직접 IXP 피어링이 없는 원격 대륙이나 타 사업자 자율 시스템으로 향할 때, 로컬 ISP가 상위 글로벌 Tier-1 트랜짓 백본을 경유하는 BGP 경로를 선택해 중계한다."
     },
     "ixp_peering--anycast_cdn": {
       "from": "ixp_peering",
       "to": "anycast_cdn",
       "label": "최단 BGP 경로",
       "kind": "l3",
-      "explanation": "Anycast로 광고된 동일 공인 IP 중 AS_PATH가 가장 짧은 인근 엣지 PoP으로 패킷이 유도된다."
+      "explanation": "전 세계 수백 개 PoP이 동일한 공인 IP 접두사를 BGP Anycast로 동시 광고하므로, IXP 피어링을 통해 AS_PATH가 가장 짧은 인근 엣지 PoP으로 패킷이 자동 유도된다."
     },
     "tier1_transit--anycast_cdn": {
       "from": "tier1_transit",
       "to": "anycast_cdn",
       "label": "AS_PATH 전파",
       "kind": "l3",
-      "explanation": "전 세계 BGP 테이블에 전파된 경로를 따라 가장 가까운 가용 엣지 PoP에 도달한다."
+      "explanation": "인근 IXP 세션이 다운되거나 피어링이 없을 때 글로벌 Tier-1 BGP 라우팅 테이블에 전파된 차선 경로를 따라 가용한 최근접 Anycast 엣지 PoP에 도달한다."
     },
     "anycast_cdn--origin_as": {
       "from": "anycast_cdn",
       "to": "origin_as",
       "label": "캐시 미스 회수",
       "kind": "l7",
-      "explanation": "엣지에 캐시되지 않은 동적 API 요청이나 만료 콘텐츠만 오리진 DC/클라우드로 회수한다."
+      "explanation": "Anycast 엣지 캐시에 적중하지 않은 동적 API 호출이나 만료된 정적 자산만 최적화된 백본 터널과 연결 풀을 통해 최종 오리진 데이터센터·클라우드 AS로 회수한다."
     },
-
     "frame_parser--mac_table": {
       "from": "frame_parser",
       "to": "mac_table",
       "label": "MAC 학습",
       "kind": "l2",
-      "explanation": "수신 프레임의 출발지 MAC과 포트를 테이블에 기록하고 목적지를 찾는다."
+      "explanation": "스위치 프레임 파서가 프리앰블과 FCS 체크섬을 검증한 정상 프레임에서 출발지 MAC·입력 포트를 CAM 테이블에 학습하고 목적지 MAC의 출력 포트를 고속 조회한다."
     },
     "frame_parser--arp_cache": {
       "from": "frame_parser",
       "to": "arp_cache",
       "label": "이웃 갱신",
       "kind": "l2",
-      "explanation": "ARP 응답을 받아 IP와 MAC 매핑을 캐시에 갱신한다."
+      "explanation": "EtherType이 0x0806(ARP)인 프레임이 수신되면 ARP 프로토콜 핸들러로 넘겨 이웃 IP와 MAC 주소 매핑을 호스트·게이트웨이 ARP 캐시(REACHABLE)에 갱신한다."
     },
     "mac_table--tag_8021q": {
       "from": "mac_table",
       "to": "tag_8021q",
       "label": "포트 선택",
       "kind": "l2",
-      "explanation": "선택된 출력 포트가 트렁크인지 액세스인지에 따라 VLAN 태그를 다룬다."
+      "explanation": "MAC 테이블 조회로 결정된 출력 포트가 액세스 포트면 802.1Q 태그를 벗겨 내보내고, 스위치 간 트렁크 포트면 4바이트 VID 태그를 유지·삽입해 가상 LAN을 격리한다."
     },
     "arp_cache--tag_8021q": {
       "from": "arp_cache",
       "to": "tag_8021q",
       "label": "MAC 채움",
       "kind": "l2",
-      "explanation": "확정된 다음 홉 MAC 주소와 VLAN ID로 프레임을 완성한다."
+      "explanation": "ARP 캐시에서 확정된 다음 홉 목적지 MAC 주소와 소속 서브넷의 802.1Q VLAN ID를 프레임 헤더에 최종 조합해 지정된 물리 스위치 포트로 송출한다."
     },
-
     "bgp_rib--lpm_trie": {
       "from": "bgp_rib",
       "to": "lpm_trie",
       "label": "최적 경로",
       "kind": "l3",
-      "explanation": "BGP 정책 비교로 뽑은 최적 접두사를 고속 LPM 포워딩 표에 설치한다."
+      "explanation": "제어 평면의 BGP RIB가 수많은 피어에서 받은 경로 중 Local Preference·AS_PATH·MED 정책으로 뽑은 최적 접두사만 데이터 평면의 고속 LPM 트라이(FIB)에 설치한다."
     },
     "lpm_trie--conntrack_tbl": {
       "from": "lpm_trie",
       "to": "conntrack_tbl",
       "label": "세션 매칭",
       "kind": "l3",
-      "explanation": "경로 결정 전후로 conntrack 5-튜플을 조회해 NAT 변환 여부를 확인한다."
+      "explanation": "LPM 트라이 조회로 목적지 출력 인터페이스와 다음 홉이 정해지면, 커널 netfilter가 conntrack 5-튜플 해시 테이블을 조회해 기존 세션 매칭 및 SNAT/DNAT 적용 여부를 결정한다."
     },
     "conntrack_tbl--egress_encap": {
       "from": "conntrack_tbl",
       "to": "egress_encap",
       "label": "헤더 갱신",
       "kind": "l3",
-      "explanation": "변환된 IP/포트와 체크섬을 반영하고 출구 MTU를 검증해 보낸다."
+      "explanation": "conntrack이 IP와 포트 변환을 끝낸 패킷을 출구 재캡슐화 단계로 넘겨 IPv4/L4 체크섬 갱신, TTL 1 감소, 터널 오버헤드·MTU 검사와 새 MAC 헤더 부착을 마친다."
     },
-
     "tcp_fsm--rwnd_buf": {
       "from": "tcp_fsm",
       "to": "rwnd_buf",
       "label": "버퍼 통지",
       "kind": "l4",
-      "explanation": "수신 측 버퍼 여유를 ACK의 Window 필드로 상대방에 알린다."
+      "explanation": "ESTABLISHED 상태의 TCP 상태 머신이 수신 소켓 버퍼의 남은 여유 공간을 계산해 상대방에게 보내는 매 ACK 헤더의 Window(rwnd) 필드에 실시간으로 통지한다."
     },
     "tcp_fsm--cwnd_ctrl": {
       "from": "tcp_fsm",
       "to": "cwnd_ctrl",
       "label": "혼잡 갱신",
       "kind": "l4",
-      "explanation": "RTT와 ACK 도착 패턴에 따라 cwnd를 늘리거나 절반 이하로 줄인다."
+      "explanation": "TCP 상태 머신이 수신한 ACK 간격, RTT 변화, 패킷 손실 신호를 혼잡 제어 알고리즘(CUBIC/BBR)에 전달해 혼잡 윈도우(cwnd)를 확장하거나 절반 이하로 축소한다."
     },
     "rwnd_buf--dup_ack_det": {
       "from": "rwnd_buf",
       "to": "dup_ack_det",
       "label": "누락 감지",
       "kind": "l4",
-      "explanation": "빈 시퀀스 구멍 뒤 세그먼트가 쌓이면 동일 ACK가 연속 반환된다."
+      "explanation": "수신 버퍼에 중간 시퀀스 번호가 비어 있는 채 뒤쪽 세그먼트가 도착하면, 수신 측이 빈 구멍의 시작 번호를 요구하는 동일 ACK(Dup ACK)를 연속 반환해 손실을 알린다."
     },
     "cwnd_ctrl--dup_ack_det": {
       "from": "cwnd_ctrl",
       "to": "dup_ack_det",
       "label": "빠른 복구",
       "kind": "l4",
-      "explanation": "3x Dup ACK 수신 시 즉시 재전송하고 혼잡 창을 조정한다."
+      "explanation": "중복 ACK 감지기가 3x Dup ACK를 포착하면 긴 RTO 타임아웃을 기다리지 않고 누락 세그먼트를 즉시 재전송(Fast Retransmit)하며 혼잡 창(cwnd)을 빠르게 복구 구간으로 조정한다."
     },
-
     "dns_cache--auth_zone": {
       "from": "dns_cache",
       "to": "auth_zone",
       "label": "캐시 미스",
       "kind": "l7",
-      "explanation": "TTL 만료나 미등록 도메인이면 권한 DNS 서버에 최종 레코드를 묻는다."
+      "explanation": "재귀 DNS 캐시에 해당 도메인이 없거나 TTL이 만료(캐시 미스)되면 루트 -> TLD 네임서버 위임을 따라 최종 권한 네임서버 존에서 원본 A/AAAA/CNAME 레코드를 조회한다."
     },
     "auth_zone--http2_mux": {
       "from": "auth_zone",
       "to": "http2_mux",
       "label": "접속 대상",
       "kind": "l7",
-      "explanation": "확정된 서버 IP로 보안 연결을 맺고 다중 요청 스트림을 연다."
+      "explanation": "권한 네임서버에서 확인되어 캐시된 최종 목적지 IP 주소로 TCP와 TLS 연결을 수립한 뒤, 그 위에서 다수의 HTTP/2 요청 스트림을 병렬 멀티플렉싱할 준비를 마친다."
     },
     "tls_kex--sni_alpn": {
       "from": "tls_kex",
       "to": "sni_alpn",
       "label": "확장 협상",
       "kind": "control",
-      "explanation": "키 교환 중 SNI로 인증서를 선택하고 ALPN으로 h2 사용을 합의한다."
+      "explanation": "TLS 1.3 ClientHello 키 교환 단계에서 SNI 확장으로 접속할 가상 호스트 인증서를 선택하고, ALPN 확장으로 암호화 채널 위에서 쓸 앱 프로토콜(h2, http/1.1)을 동시 합의한다."
     },
     "sni_alpn--http2_mux": {
       "from": "sni_alpn",
       "to": "http2_mux",
       "label": "h2 활성화",
       "kind": "l7",
-      "explanation": "ALPN이 h2로 결정되면 단일 TLS 세션에서 멀티플렉싱이 시작된다."
+      "explanation": "SNI 인증서 검증을 마치고 ALPN 협상 결과가 h2로 확정되면, 단일 TCP/TLS 세션 안에서 여러 요청과 응답을 프레임 단위로 섞어 보내는 HTTP/2 멀티플렉싱이 활성화된다."
     },
-
     "vpc_rt--nacl_stateless": {
       "from": "vpc_rt",
       "to": "nacl_stateless",
       "label": "경로 검사",
       "kind": "control",
-      "explanation": "서브넷 출구 경로를 따라 나가는 트래픽이 먼저 NACL 규칙을 탄다."
+      "explanation": "VPC 라우트 테이블이 패킷의 다음 홉(IGW, NAT GW, 피어링 등)을 정하면 서브넷 경계의 stateless NACL이 인바운드와 아웃바운드 양방향 규칙을 번호순으로 각각 평가한다."
     },
     "vpc_rt--sg_stateful": {
       "from": "vpc_rt",
       "to": "sg_stateful",
       "label": "호스트 검사",
       "kind": "control",
-      "explanation": "경로가 맞아도 인스턴스 SG가 닫혀 있으면 연결이 타임아웃된다."
+      "explanation": "라우트 테이블과 NACL을 통과해 대상 서브넷에 들어온 패킷이 목적지 ENI에 연결된 stateful Security Group에서 허용 포트·소스 검사와 세션 상태 추적을 거친다."
     },
     "nacl_stateless--pkt_probe": {
       "from": "nacl_stateless",
       "to": "pkt_probe",
       "label": "드롭 관측",
       "kind": "diag",
-      "explanation": "tcpdump로 SYN 응답이 NACL 임시 포트 규칙에 막혔는지 확인한다."
+      "explanation": "호스트에서 tcpdump로 SYN 수신과 SYN-ACK 송신은 보이는데 클라이언트가 타임아웃된다면, NACL 아웃바운드 임시 포트(1024-65535) 차단이나 ICMP 드롭을 패킷 캡처로 확정한다."
     },
     "sg_stateful--pkt_probe": {
       "from": "sg_stateful",
       "to": "pkt_probe",
       "label": "상태 확인",
       "kind": "diag",
-      "explanation": "ss -ti와 캡처로 SG 차단과 앱 포트 미오픈(RST)을 구분한다."
+      "explanation": "패킷이 아예 tcpdump에 찍히지 않으면 앞단 SG/NACL 차단을, SYN 직후 서버가 즉시 RST를 보내고 ss -lntp에 리스너가 없으면 앱 포트 미오픈으로 원인을 명확히 가른다."
     },
-
     "nic_dma--ring_buffer": {
       "from": "nic_dma",
       "to": "ring_buffer",
       "label": "DMA 프레임 적재",
       "kind": "l2",
-      "explanation": "NIC가 수신한 이더넷 프레임을 CPU 개입 없이 RAM의 RX Ring Buffer 디스크립터에 복사한다."
+      "explanation": "NIC 하드웨어가 물리 회선에서 수신한 이더넷 프레임을 CPU 복사 개입 없이 PCIe DMA 엔진으로 RAM의 RX Ring Buffer 디스크립터 슬롯에 직접 적재한다."
     },
     "ring_buffer--napi_softirq": {
       "from": "ring_buffer",
       "to": "napi_softirq",
       "label": "IRQ · NAPI 폴링",
       "kind": "control",
-      "explanation": "하드웨어 IRQ가 NAPI를 깨우면 SoftIRQ가 인터럽트를 끄고 링 버퍼의 패킷을 배치로 꺼낸다."
+      "explanation": "첫 프레임 적재 시 NIC가 하드웨어 IRQ를 올리면 커널 NAPI가 인터럽트를 일시 마스킹하고 NET_RX SoftIRQ 폴링 루프로 전환해 링 버퍼의 패킷을 배치 단위로 고속 수거한다."
     },
     "napi_softirq--sk_buff_core": {
       "from": "napi_softirq",
       "to": "sk_buff_core",
       "label": "sk_buff 파싱",
       "kind": "l3",
-      "explanation": "드라이버가 sk_buff를 구성해 커널 프로토콜 스택으로 올리면 포인터 이동만으로 L2/L3/L4 헤더를 해석한다."
+      "explanation": "NIC 드라이버가 수거한 프레임 메모리를 sk_buff 구조체로 감싸 커널 네트워크 스택에 올리면, 페이로드 복사 없이 헤더 포인터(pull/push)만 이동하며 L2·L3·L4를 고속 파싱한다."
     },
     "sk_buff_core--socket_buf": {
       "from": "sk_buff_core",
       "to": "socket_buf",
       "label": "소켓 큐 전달",
       "kind": "l4",
-      "explanation": "포트와 5-튜플에 매칭되는 소켓의 수신 버퍼(sk_rmem)에 페이로드를 넣고 epoll로 앱을 깨운다."
+      "explanation": "프로토콜 스택이 목적지 포트와 5-튜플에 일치하는 소켓을 찾아 수신 버퍼(sk_rmem) 큐에 데이터를 연결한 뒤, epoll/recv() 대기 큐에서 잠들어 있던 애플리케이션 프로세스를 깨운다."
     },
-
     "vip_ingress--hash_sched": {
       "from": "vip_ingress",
       "to": "hash_sched",
       "label": "5-튜플 해시",
       "kind": "l4",
-      "explanation": "VIP로 들어온 패킷의 5-튜플을 일관 해시(Maglev)로 계산해 담당 백엔드 후보를 선정한다."
+      "explanation": "L4 로드밸런서의 공인 VIP 인터페이스로 들어온 패킷의 5-튜플(Proto, Src/Dst IP·Port)을 Maglev 일관 해시로 계산해 백엔드 증감 시에도 세션 재배치를 최소화하며 후보를 선정한다."
     },
     "hash_sched--lb_conntrack": {
       "from": "hash_sched",
       "to": "lb_conntrack",
       "label": "세션 조회·등록",
       "kind": "l4",
-      "explanation": "기존 활성 세션이면 저장된 백엔드를 유지하고, 새 SYN이면 세션 테이블에 매핑을 등록한다."
+      "explanation": "해시 스케줄러가 고른 백엔드에 대해 L4 세션 테이블(IPVS/conntrack)을 조회해 기존 ESTABLISHED 연결이면 동일 백엔드를 유지하고, 새 SYN이면 매핑 항목을 등록한다."
     },
     "lb_conntrack--nat_mode_dnat": {
       "from": "lb_conntrack",
       "to": "nat_mode_dnat",
       "label": "NAT 모드 분기",
       "kind": "l3",
-      "explanation": "목적지 VIP를 백엔드 사설 IP로 DNAT하고 응답 패킷도 LB를 다시 경유해 역변환한다."
+      "explanation": "NAT 모드에서는 LB가 요청 패킷의 목적지 VIP를 백엔드 사설 IP로 DNAT 변환해 전달하고, 돌아오는 백엔드 응답 패킷 역시 LB를 다시 경유해 출발지를 VIP로 역변환한다."
     },
     "hash_sched--dsr_mode_mac": {
       "from": "hash_sched",
       "to": "dsr_mode_mac",
       "label": "DSR 모드 분기",
       "kind": "l2",
-      "explanation": "목적지 IP(VIP)는 유지한 채 목적지 MAC(또는 IPIP 외곽 헤더)만 교체해 고속 전달한다."
+      "explanation": "DSR(Direct Server Return) 모드에서는 LB가 목적지 IP(VIP)를 건드리지 않고 목적지 MAC 주소(또는 IPIP 외곽 터널 헤더)만 선택된 백엔드로 교체해 초고속으로 넘긴다."
     },
     "nat_mode_dnat--backend_pool": {
       "from": "nat_mode_dnat",
       "to": "backend_pool",
       "label": "IP 변환 전달",
       "kind": "l3",
-      "explanation": "DNAT된 사설 IP로 백엔드에 요청을 보내고 응답을 다시 LB로 회수한다."
+      "explanation": "목적지가 백엔드 사설 IP로 치환된 요청 패킷이 내부 서브넷을 통해 앱 서버 풀로 전달되며, 응답 트래픽도 반드시 LB를 기본 게이트웨이로 거쳐 클라이언트에 회수된다."
     },
     "dsr_mode_mac--backend_pool": {
       "from": "dsr_mode_mac",
       "to": "backend_pool",
       "label": "MAC 교체 직행",
       "kind": "l2",
-      "explanation": "백엔드가 루프백 VIP로 패킷을 수신한 뒤 LB를 거치지 않고 클라이언트로 직접 응답한다."
+      "explanation": "백엔드 서버가 루프백(lo)에 바인딩된 VIP로 패킷을 수신하고, 대용량 응답은 LB를 거치지 않고 기본 라우터를 통해 클라이언트로 직접 반환해 LB 대역폭 병목을 없앤다."
     },
-
     "tls_client_hello--ecdhe_keyshare": {
       "from": "tls_client_hello",
       "to": "ecdhe_keyshare",
       "label": "KeyShare 전송",
       "kind": "control",
-      "explanation": "ClientHello에 선제 동봉된 X25519 공개키와 서버 KeyShare로 1-RTT 만에 세션키를 유도한다."
+      "explanation": "TLS 1.3 클라이언트가 첫 ClientHello에 X25519 임시 공개키(KeyShare)를 선제 동봉해 보내면, 서버 KeyShare와 결합해 단 1-RTT 만에 전방 비밀성(PFS)을 갖춘 세션키를 유도한다."
     },
     "tls_client_hello--alpn_sni_ext": {
       "from": "tls_client_hello",
       "to": "alpn_sni_ext",
       "label": "SNI · ALPN 제안",
       "kind": "l7",
-      "explanation": "접속 호스트명(SNI)과 선호 프로토콜 목록(h2, http/1.1)을 핸드셰이크 초기에 전달한다."
+      "explanation": "클라이언트가 ClientHello 확장 필드에 접속 도메인(SNI)과 선호 앱 프로토콜 목록(ALPN: h2, http/1.1)을 함께 실어 보내 1-RTT 안에 가상 호스트와 HTTP/2를 동시 결정한다."
     },
     "ecdhe_keyshare--cert_chain_verify": {
       "from": "ecdhe_keyshare",
       "to": "cert_chain_verify",
       "label": "암호화 인증서 수신",
       "kind": "control",
-      "explanation": "도출된 핸드셰이크 키로 암호화된 서버 인증서 체인을 복호화해 신뢰 체인을 검증한다."
+      "explanation": "ECDHE 키 교환으로 유도된 핸드셰이크 트래픽 키를 사용해 TLS 1.3에서 암호화된 상태로 내려오는 서버 X.509 인증서 체인을 복호화하고 신뢰된 Root CA까지 서명 사슬을 검증한다."
     },
     "alpn_sni_ext--cert_chain_verify": {
       "from": "alpn_sni_ext",
       "to": "cert_chain_verify",
       "label": "호스트 SAN 대조",
       "kind": "l7",
-      "explanation": "SNI로 요청한 호스트명이 서버 인증서의 SAN 항목과 일치하는지 대조한다."
+      "explanation": "클라이언트가 SNI로 요청한 호스트명이 서버가 제시한 Leaf 인증서의 SAN(Subject Alternative Name) 항목과 정확히 일치하는지 대조해 도메인 위조나 설정 누락을 걸러낸다."
     },
     "cert_chain_verify--cert_verify_sig": {
       "from": "cert_chain_verify",
       "to": "cert_verify_sig",
       "label": "공개키 서명 검증",
       "kind": "control",
-      "explanation": "신뢰된 인증서의 공개키로 서버의 CertificateVerify 전자서명을 검증해 개인키 소유를 확정한다."
+      "explanation": "유효한 체인 검증을 통과한 Leaf 인증서의 공개키로 서버가 보낸 CertificateVerify 전자서명을 검증해, 상대 서버가 실제 개인키를 보유한 정품 호스트임을 암호학적으로 확정한다."
     },
     "cert_verify_sig--aead_record_pipe": {
       "from": "cert_verify_sig",
       "to": "aead_record_pipe",
       "label": "Finished · 통신 개시",
       "kind": "l7",
-      "explanation": "양측 Finished MAC 검증이 끝나면 AEAD 암호화 파이프로 HTTP/2 애플리케이션 데이터를 교환한다."
+      "explanation": "서버와 클라이언트가 핸드셰이크 전체 해시를 담은 Finished MAC 검증을 끝내면, AES-GCM 또는 ChaCha20-Poly1305 AEAD 암호화 파이프를 열어 HTTP/2 애플리케이션 데이터를 교환한다."
     },
-
     "client-->switch": {
       "from": "client",
       "to": "switch",
       "label": "ARP/프레임",
       "kind": "l2",
-      "explanation": "클라이언트가 브로드캐스트 ARP 요청 또는 유니캐스트 프레임을 보낸다."
+      "explanation": "게이트웨이 MAC을 모르는 클라이언트가 목적지 MAC을 브로드캐스트(ff:ff:ff:ff:ff:ff)로 채운 ARP 요청을 보내거나, 캐시 적중 뒤 실제 IP 프레임을 유니캐스트로 스위치에 송출한다."
     },
     "switch-->nat_router": {
       "from": "switch",
       "to": "nat_router",
       "label": "플러딩 전달",
       "kind": "l2",
-      "explanation": "스위치가 출발지 MAC을 학습하고 게이트웨이 포트로 프레임을 전달한다."
+      "explanation": "스위치가 수신된 프레임의 출발지 MAC을 포트 번호와 함께 CAM 테이블에 학습한 뒤, 미지·브로드캐스트 ARP 요청을 같은 VLAN의 게이트웨이 포트로 플러딩 전달한다."
     },
     "nat_router-->switch": {
       "from": "nat_router",
       "to": "switch",
       "label": "ARP 응답",
       "kind": "l2",
-      "explanation": "라우터가 자신의 인터페이스 MAC 주소를 ARP Reply로 돌려준다."
+      "explanation": "자신의 IP(192.168.1.1)를 묻는 ARP 요청을 받은 기본 게이트웨이 라우터가 인터페이스 MAC 주소(00:50:56:c0:00:01)를 담아 클라이언트 MAC 앞으로 유니캐스트 ARP 응답을 보낸다."
     },
     "switch-->client": {
       "from": "switch",
       "to": "client",
       "label": "유니캐스트",
       "kind": "l2",
-      "explanation": "학습된 MAC 테이블을 이용해 해당 포트로만 정확히 응답을 전달한다."
+      "explanation": "스위치가 응답 프레임에서 게이트웨이 MAC의 포트를 학습한 뒤, 앞서 기억해 둔 클라이언트 포트로만 불필요한 플러딩 없이 정확하게 유니캐스트 스위칭해 전달한다."
     },
     "client-->nat_router": {
       "from": "client",
       "to": "nat_router",
       "label": "사설 송출",
       "kind": "l3",
-      "explanation": "192.168.1.10 출발지 패킷이 기본 게이트웨이(NAT 라우터)로 도착한다."
+      "explanation": "사설 호스트(192.168.1.10)가 외부 목적지(203.0.113.20:443)로 가기 위해 목적지 MAC만 기본 게이트웨이로 채운 L3 IPv4 패킷을 출구 NAT 라우터로 보낸다."
     },
     "nat_router-->l7_proxy": {
       "from": "nat_router",
       "to": "l7_proxy",
       "label": "SNAT 전달",
       "kind": "l3",
-      "explanation": "출발지 IP가 203.0.113.10으로 변환된 패킷이 L7 프록시에 도달한다."
+      "explanation": "NAT 라우터가 출발지 사설 IP와 임시 포트를 공인 주소(203.0.113.10)로 SNAT 치환하고 conntrack에 원본·변환 튜플을 기록한 뒤 원격 L7 프록시로 송출한다."
     },
     "l7_proxy-->app_server": {
       "from": "l7_proxy",
       "to": "app_server",
       "label": "DNAT 중계",
       "kind": "l7",
-      "explanation": "목적지가 10.10.20.11:8080으로 변환된 요청이 앱 서버로 전달된다."
+      "explanation": "공인 VIP로 요청을 받아 TLS를 종료한 리버스 프록시가 목적지 IP와 포트를 사설 앱 서버(10.10.20.11:8080)로 DNAT/프록시 변환해 내부 백엔드로 중계한다."
     },
     "app_server-->l7_proxy": {
       "from": "app_server",
       "to": "l7_proxy",
       "label": "HTTP 응답",
       "kind": "l7",
-      "explanation": "앱 서버가 처리 결과(200 OK 또는 502)를 프록시로 돌려준다."
+      "explanation": "요청을 처리한 내부 앱 서버가 HTTP 200 OK 응답 본문을 반환하거나, 프로세스 다운·포트 미오픈 시 RST를 돌려보내 프록시가 502 Bad Gateway를 판정하게 한다."
     },
     "l7_proxy-->nat_router": {
       "from": "l7_proxy",
       "to": "nat_router",
       "label": "역방향 응답",
       "kind": "l3",
-      "explanation": "프록시가 응답 패킷을 NAT 라우터 쪽으로 되돌린다."
+      "explanation": "리버스 프록시가 백엔드 응답을 클라이언트의 공인 SNAT 주소(203.0.113.10)와 포트 앞으로 다시 감싸 인터넷 경로를 거쳐 NAT 라우터 외부 인터페이스로 되돌린다."
     },
     "nat_router-->client": {
       "from": "nat_router",
       "to": "client",
       "label": "역변환 복귀",
       "kind": "l3",
-      "explanation": "conntrack 역변환으로 목적지 IP를 192.168.1.10으로 되돌려 전달한다."
+      "explanation": "NAT 라우터가 돌아온 응답 패킷의 5-튜플을 conntrack 해시 테이블에서 역조회해 목적지 IP와 포트를 원래 사설 단말(192.168.1.10)로 자동 역변환해 배달한다."
     },
     "client-->firewall": {
       "from": "client",
       "to": "firewall",
       "label": "TCP SYN",
       "kind": "l4",
-      "explanation": "클라이언트가 목적지 443 포트로 TCP 연결 시작(SYN)을 보낸다."
+      "explanation": "클라이언트가 초기 시퀀스 번호(ISN)와 MSS(1460B)·Window Scale 옵션을 담은 TCP SYN 또는 데이터 세그먼트를 목적지 443 포트로 보내며 방화벽 경계에 도달한다."
     },
     "firewall-->app_server": {
       "from": "firewall",
       "to": "app_server",
       "label": "443 통과",
       "kind": "l4",
-      "explanation": "방화벽을 통과한 세그먼트가 서버 소켓으로 전달된다."
+      "explanation": "경계 방화벽의 TCP 443 허용 규칙과 상태 추적 테이블 검사를 통과한 SYN·ACK·데이터 세그먼트가 목적지 서버의 리슨 소켓과 TCP 엔진으로 안전하게 전달된다."
     },
     "app_server-->firewall": {
       "from": "app_server",
       "to": "firewall",
       "label": "SYN-ACK",
       "kind": "l4",
-      "explanation": "서버가 시퀀스 번호와 수신 윈도우를 담아 SYN-ACK로 응답한다."
+      "explanation": "서버가 자신의 ISN과 수신 버퍼 여유(rwnd)를 담은 SYN-ACK를 응답하거나, 중간 패킷 유실 시 누락 번호를 알리는 3x Dup ACK를 방화벽 경로로 되돌린다."
     },
     "firewall-->client": {
       "from": "firewall",
       "to": "client",
       "label": "ACK 복귀",
       "kind": "l4",
-      "explanation": "응답 세그먼트 또는 차단/드롭 판정 결과가 클라이언트 경로로 이어진다."
+      "explanation": "상태 추적 방화벽이 허용된 세션의 SYN-ACK 응답을 클라이언트로 자동 복귀시키거나, 443 차단 정책일 경우 패킷을 조용히 DROP해 클라이언트 SYN 재전송·타임아웃을 유발한다."
     },
     "client-->dns_resolver": {
       "from": "client",
       "to": "dns_resolver",
       "label": "DNS 질의",
       "kind": "l7",
-      "explanation": "api.example.com의 IPv4 주소(A 레코드)를 UDP 53으로 질의한다."
+      "explanation": "클라이언트가 접속할 도메인(api.example.com)의 IPv4 주소(A 레코드)를 알아내기 위해 로컬 리졸버 설정(/etc/resolv.conf)에 따라 UDP 53으로 재귀 DNS에 질의한다."
     },
     "dns_resolver-->client": {
       "from": "dns_resolver",
       "to": "client",
       "label": "DNS 응답",
       "kind": "l7",
-      "explanation": "A 레코드 IP 또는 NXDOMAIN 오류 코드를 클라이언트에 반환한다."
+      "explanation": "재귀 DNS가 캐시 또는 권한 네임서버에서 조회한 A 레코드 IP(203.0.113.20, TTL 60)를 반환하거나, 존에 이름이 없으면 NXDOMAIN 오류 코드를 돌려준다."
     },
     "client-->l7_proxy": {
       "from": "client",
       "to": "l7_proxy",
       "label": "TLS·HTTP",
       "kind": "l7",
-      "explanation": "ClientHello(SNI)로 TLS 1.3 세션을 열고 HTTP/2 요청을 전송한다."
+      "explanation": "확보한 IP로 TCP 연결을 연 클라이언트가 SNI·ALPN(h2)·X25519 KeyShare를 담은 TLS 1.3 ClientHello를 보내 암호화 채널을 열고 HTTP/2 GET 요청을 전송한다."
     },
     "l7_proxy-->client": {
       "from": "l7_proxy",
       "to": "client",
       "label": "200 OK",
       "kind": "l7",
-      "explanation": "TLS 인증서·ServerHello 또는 최종 HTTP 응답 본문을 돌려준다."
+      "explanation": "L7 리버스 프록시가 ServerHello·암호화된 인증서 체인·Finished로 1-RTT 핸드셰이크를 마친 뒤, 업스트림 처리 결과인 HTTP/2 200 OK 또는 502 응답을 돌려준다."
     },
     "nat_router-->firewall": {
       "from": "nat_router",
       "to": "firewall",
       "label": "DF 패킷",
       "kind": "control",
-      "explanation": "1500B DF 패킷이 1400B 터널 제한을 만나 폐기되거나 ICMP가 차단된다."
+      "explanation": "60B SYN은 무사히 지나간 1400B 터널·경계 구간에 DF=1이 켜진 1500B 대용량 TLS/HTTP 패킷이 진입했다가 출구 MTU 한도를 초과해 중간에서 조용히 폐기된다."
     },
     "firewall-->nat_router": {
       "from": "firewall",
       "to": "nat_router",
       "label": "ICMP 차단",
       "kind": "control",
-      "explanation": "Fragmentation Needed 메시지가 정책상 막혀 송신 측이 MTU를 모른다."
+      "explanation": "패킷을 버린 라우터가 보내야 할 ICMP Fragmentation Needed(Type 3 Code 4) 알림이 방화벽 정책에 차단되어 송신 측이 경로 MTU 1400B를 끝내 알지 못한다."
     },
     "firewall-->l7_proxy": {
       "from": "firewall",
       "to": "l7_proxy",
       "label": "MSS 보정",
       "kind": "diag",
-      "explanation": "MSS Clamping(1360) 적용 후 큰 TLS 레코드도 분할 없이 통과한다."
+      "explanation": "경계 라우터에 TCP SYN MSS Clamping(예: 1360B)을 적용해 핸드셰이크 단계부터 세그먼트 크기를 낮추면, 대용량 TLS 인증서와 HTTP 본문도 분할 없이 통과한다."
     }
   }
 }

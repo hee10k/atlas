@@ -1,6 +1,7 @@
 {
   "id": "ANAT-01",
   "level": "detail",
+  "depth": 4,
   "title": "패킷 캡슐화 해부도 (L2 이더넷 · L3 IPv4 · L4 TCP/UDP · L7 TLS/HTTP)",
   "order": 22,
   "question": "와이어를 타고 흐르는 한 장의 이더넷 프레임 안에는 L2, L3, L4, L7 헤더가 어떤 순서와 바이트 크기로 중첩되어 있나요?",
@@ -306,6 +307,7 @@
     ]
   },
   "relatedViews": [
+    { "mapId": "ANAT-02", "label": "IPv4/IPv6 · NAT · 터널 MTU 해부도", "kind": "anatomy" },
     { "mapId": "ST-01", "label": "TCP 연결 상태 머신", "kind": "state" },
     { "mapId": "DYN-03", "label": "TCP 핸드셰이크 · Fast Retransmit", "kind": "sequence" },
     { "mapId": "C4-01", "label": "L4 로드밸런서 내부 (NAT vs DSR)", "kind": "graph" },
@@ -330,5 +332,15 @@
       "terminal": "# 표준 이더넷 링크: MTU 1500B -> MSS 1460B (TS 옵션 12B 포함 시 페이로드 1448B)\n# VPN/VXLAN 터널:  MTU 1400B -> MSS 1360B (MSS Clamping 권장)",
       "nextCheck": "MTU 블랙홀 시퀀스(DYN-05)로 이동해 1500B DF 패킷이 1400B 터널에서 멈추는 과정을 본다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "NAT가 없는 일반 L3 라우터 홉을 하나 통과할 때 패킷 헤더에서 반드시 변경되는 필드 묶음으로 옳은 것은 무엇인가요?",
+    "choices": [
+      "출발지 IP, 목적지 IP, TCP 포트 번호",
+      "L2 출발지·목적지 MAC 주소, IPv4 TTL(1 감소), IPv4 Header Checksum",
+      "TCP 시퀀스 번호, TLS SNI 호스트명, HTTP 경로",
+      "EtherType, IPv4 Protocol 번호, TCP Window 크기"
+    ],
+    "answer": 1
+  }
 }

@@ -1,6 +1,7 @@
 {
   "id": "DYN-06",
   "level": "detail",
+  "depth": 4,
   "title": "Linux 장애 진단 (Load · D상태 · 누수 · Hang)",
   "order": 18,
   "question": "운영 서버가 느리거나 멈췄을 때 네 가지 대표 병목을 어떤 순서로 가려내나요?",

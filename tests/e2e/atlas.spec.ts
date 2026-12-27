@@ -16,13 +16,13 @@ async function selectTopic(page: Page, topicId: string): Promise<void> {
   await page.locator(`#topic-menu button[data-topic-id="${topicId}"]`).click();
 }
 
-test("초기 진입 시 통합 풀스택 아틀라스(L1~L5) 100% 풀스크린 캔버스가 열리고 시뮬레이션 모드는 없다", async ({ page }) => {
+test("초기 진입 시 Kubernetes 5단계 아틀라스 100% 풀스크린 캔버스가 열리고 시뮬레이션 모드는 없다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "SYS-01");
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
   await expect(page.locator('#mode-switch button[data-mode="sim"]')).toHaveCount(0);
   await expect(page.locator("#level-pills button")).toHaveCount(5);
-  await expect(page.locator("#world .node")).toHaveCount(5);
+  await expect(page.locator("#world .node")).toHaveCount(4);
   await expect(page.locator("#sidebar")).toBeHidden();
   await expect(page.locator("#tree-drawer")).toBeHidden();
   await expect(page.locator("#minimap svg")).toBeVisible();
@@ -33,40 +33,40 @@ test("초기 진입 시 통합 풀스택 아틀라스(L1~L5) 100% 풀스크린 �
   expect(canvasBox!.height).toBeGreaterThanOrEqual(890);
 });
 
-test("노드 + 버튼 원클릭으로 N-단계 하위 레이어 진입·상위 복귀 및 크로스-토픽 포털 이동이 동작한다", async ({ page }) => {
+test("navTrail 정확한 상위 복귀: 5단계 연속 드릴·연관 뷰 전환 뒤 상위 이동 시 항상 직전 지도로 돌아간다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/k8s/C1-01");
 
-  // + 배지 원클릭으로 즉시 L2 진입
+  // L1(C1-01) -> L2(C2-01) -> L3(C2-05) -> L4(C2-06) -> L5(C4-01) 연속 드릴
   await drillBtn(page, "cluster").click();
   await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
-  await expect(page.locator("#scope")).toHaveText("실행 구조 · Container");
   await expect(page.locator("#world g.parent-frame")).toBeVisible();
-  await expect(page.locator("#world g.parent-up-btn")).toBeVisible();
   await expect(page.locator("#zoom-out-parent")).toBeVisible();
 
-  // 캔버스 내부 ↑ 상위로 버튼으로 L1 복귀
-  await page.locator("#world g.parent-up-btn").click();
-  await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
-  await expect(page.locator("#zoom-out-parent")).toBeHidden();
+  await drillBtn(page, "ingress").click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-05$/);
+  await drillBtn(page, "nw_svc").click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+  await drillBtn(page, "nw_ep").click();
+  await expect(page).toHaveURL(/#\/k8s\/C4-01$/);
 
-  // 더블클릭 진입 후 Backspace로 복귀
-  await node(page, "cluster").dblclick();
+  // L5 -> L4 -> L3 -> L2 -> L1 역순 정확 복귀 검증
+  await page.locator("#zoom-out-parent").click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-06$/);
+  await page.keyboard.press("Backspace");
+  await expect(page).toHaveURL(/#\/k8s\/C2-05$/);
+  await page.locator("#world g.parent-up-btn").click();
   await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
   await page.keyboard.press("Backspace");
   await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+  await expect(page.locator("#zoom-out-parent")).toBeHidden();
 
-  // 통합 아틀라스 L1 -> L2 -> L3 -> L4 -> L5(시퀀스) 5단계 연속 드릴 및 크로스-토픽 포털 검증
-  await page.goto("/#/integrated/SYS-01");
-  await drillBtn(page, "k8s_cluster").click();
-  await expect(page).toHaveURL(/#\/integrated\/L2-02$/);
-  await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L2");
-
-  // 크로스-토픽 포털 배지 클릭 시 k8s 전문 아틀라스로 이동
-  const portalBadge = page.locator("#world g.portal-badge").first();
-  await expect(portalBadge).toBeVisible();
-  await portalBadge.click();
-  await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
+  // 크로스-토픽 포털 점프: k8s/C3-06 (wk_cgroup) -> os/C3-06
+  await page.goto("/#/k8s/C3-06");
+  const crossPortal = page.locator('#world g.portal-badge[data-node-id="wk_cgroup"]');
+  await expect(crossPortal).toBeVisible();
+  await crossPortal.click();
+  await expect(page).toHaveURL(/#\/os\/C3-06$/);
 });
 
 test("양방향 휠 시맨틱 줌: 2단계 축소로 상위 레이어 복귀 및 빈 캔버스 클릭으로 선택 해제", async ({ page }) => {
@@ -154,24 +154,26 @@ test("선 선택, 경로 브레드크럼, 검색, 다크 모드, 순서 다이�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/k8s/C3-01");
 
-  // 선 선택 -> 양 끝 노드 강조 + 인스펙터 자동 열림
+  // 선 선택 -> 양 끝 노드 강조 + 출발/도착 버튼 포함 인스펙터 자동 열림
   await clickEdge(page, "apiserver--etcd");
   await expect(page.locator("#world .edge.lit")).toHaveCount(1);
   await expect(page.locator("#world .node.lit")).toHaveCount(2);
   await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar .edge-endpoints button")).toHaveCount(2);
   await expect(page.locator("#sidebar")).toContainText("상태 저장");
 
   // 브레드크럼으로 상위 이동
   await page.locator("#crumb a", { hasText: "클러스터 전체 구성" }).click();
   await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
 
-  // 검색 모달(/ 단축키)로 노드 찾아 이동
+  // 통합 검색(/ 단축키): 노드뿐 아니라 상태 머신 상태(CrashLoopBackOff)까지 키보드로 검색 이동
   await page.keyboard.press("/");
   await expect(page.locator("#search")).toBeVisible();
-  await page.locator("#search-input").fill("etcd");
-  await page.locator("#search-results button", { hasText: "etcd" }).first().click();
-  await expect(page).toHaveURL(/#\/k8s\/C3-01\/node\/etcd$/);
-  await expect(page.locator("#sidebar h1")).toHaveText("etcd");
+  await page.locator("#search-input").fill("CrashLoopBackOff");
+  await expect(page.locator('#search-results button[data-hit-kind="state"]').first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/k8s\/ST-01\/state\//);
+  await expect(page.locator("#sidebar .explain-card.analogy")).toBeVisible();
 
   // 1클릭 다크 모드 전환 및 새로고침 유지
   await page.locator("#theme-toggle").click();
@@ -180,9 +182,12 @@ test("선 선택, 경로 브레드크럼, 검색, 다크 모드, 순서 다이�
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.locator("#theme-toggle").click();
 
-  // L4 순서 다이어그램 단계 재생
+  // L5 순서 다이어그램 단계 재생 + Camera 줌 동작
   await page.goto("/#/k8s/DYN-01");
   await expect(page.locator("#player")).toBeVisible();
+  await page.locator("#zoom-in").click();
+  await expect(page.locator("#zoom-fit")).not.toHaveText("100%");
+  await page.locator("#zoom-fit").click();
   await page.locator("#step-range").fill("3");
   await expect(page).toHaveURL(/#\/k8s\/DYN-01\/step\/3$/);
   await expect(page.locator("#step-label")).toHaveText("3 / 5");
@@ -211,7 +216,7 @@ test("진단 사례 전환, 관찰 증거 터미널·Diff 표, 확인·실습 �
   await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L1");
 });
 
-test("실제 4개 주제(integrated·k8s·os·network) 전환, 책 읽기 렌즈, 뒤로·앞으로 가기, lastTopic 복원이 동작한다", async ({ page }) => {
+test("실제 3개 주제(k8s·os·network) 전환, 책 읽기 렌즈, 뒤로·앞으로 가기, lastTopic 복원이 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -219,7 +224,6 @@ test("실제 4개 주제(integrated·k8s·os·network) 전환, 책 읽기 렌즈
   await page.goto("/");
   await expect(page.locator('#mode-switch button[data-mode="sim"]')).toHaveCount(0);
   const topics = [
-    { id: "integrated", rootId: "SYS-01", nodeCount: 5 },
     { id: "k8s", rootId: "C1-01", nodeCount: 4 },
     { id: "os", rootId: "C1-01", nodeCount: 4 },
     { id: "network", rootId: "C1-01", nodeCount: 4 },
@@ -260,7 +264,7 @@ test("실제 4개 주제(integrated·k8s·os·network) 전환, 책 읽기 렌즈
     location.hash = "#/unknown/C1-01";
   });
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "SYS-01");
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
 
   expect(errors).toEqual([]);
 });
@@ -302,7 +306,7 @@ test("신규 L4 상태 머신·해부도·5단 직관 해설·연관 뷰 전환�
   await page.goto("/#/os/ANAT-02");
   await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
 
-  // 4. K8s ST-01 (Pod 상태 머신) & ANAT-01 (Pod 샌드박스 해부도) + 퀴즈 탭 동작 확인
+  // 4. K8s ST-01/ANAT-01/ANAT-02 + Network ANAT-02 + OS ST-02 신규 시각화 및 퀴즈 탭 동작 확인
   await page.goto("/#/k8s/ST-01");
   await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
   await page.locator("#detail-open").click();
@@ -310,6 +314,12 @@ test("신규 L4 상태 머신·해부도·5단 직관 해설·연관 뷰 전환�
   await expect(page.locator("#sidebar .quiz-choice").first()).toBeVisible();
   await page.goto("/#/k8s/ANAT-01");
   await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+  await page.goto("/#/k8s/ANAT-02");
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+  await page.goto("/#/network/ANAT-02");
+  await expect(page.locator("#world svg.anatomy-svg g.anat-item").first()).toBeVisible();
+  await page.goto("/#/os/ST-02");
+  await expect(page.locator("#world svg.state-svg g.state-node").first()).toBeVisible();
 
   expect(errors).toEqual([]);
 });

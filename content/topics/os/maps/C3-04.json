@@ -1,6 +1,7 @@
 {
   "id": "C3-04",
   "level": "component",
+  "depth": 3,
   "title": "FD 테이블 · dentry · inode · 페이지 캐시",
   "order": 11,
   "question": "프로세스가 정수 FD 3번을 읽을 때 커널 안에서는 어떤 객체 사슬을 타나요?",
@@ -55,5 +56,15 @@
       ],
       "nextCheck": "XArray 페이지 캐시 노드를 더블클릭해 write -> Dirty -> fsync 시퀀스(DYN-05)를 확인한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "두 프로세스가 같은 경로의 파일을 각각 open()으로 열었을 때, 커널 내부 VFS 객체 중 프로세스마다 따로 생성되어 독립적인 읽기/쓰기 오프셋을 관리하는 구조체는 무엇인가요?",
+    "choices": [
+      "inode (파일 크기와 데이터 블록 위치 메타데이터)",
+      "struct file (열린 파일 세션과 현재 파일 오프셋 pos)",
+      "XArray 페이지 캐시 (파일 내용 RAM 캐시)",
+      "dentry (경로 이름과 inode 매핑 캐시)"
+    ],
+    "answer": 1
+  }
 }

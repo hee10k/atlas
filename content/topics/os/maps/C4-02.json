@@ -1,6 +1,7 @@
 {
   "id": "C4-02",
   "level": "detail",
+  "depth": 4,
   "title": "블록 I/O · I/O 스케줄러 · NVMe SQ/CQ & DMA",
   "order": 24,
   "question": "파일시스템의 블록 요청(bio)은 blk-mq와 NVMe Submission/Completion 큐, DMA를 거쳐 어떻게 완료되나요?",
@@ -63,5 +64,15 @@
       ],
       "nextCheck": "write -> fsync 시퀀스(DYN-05)로 이동해 저널 커밋과 Dirty 플러시 흐름을 함께 점검한다."
     }
-  ]
+  ],
+  "quiz": {
+    "question": "iostat -xz 1 출력에서 NVMe 장치의 aqu-sz(평균 큐 깊이)가 128까지 차고 w_await이 85ms로 치솟았으며, ps wchan에서 다수 스레드가 blk_mq_get_tag에 D-상태로 묶여 있다. 가장 정확한 원인은?",
+    "choices": [
+      "CPU 코어의 TLB 미스가 급증해 페이지 워크가 지연되고 있다",
+      "블록 계층 하드웨어 큐(hctx)의 요청 태그가 모두 소진될 만큼 NVMe 쓰기 큐가 포화되었다",
+      "파일이 rm으로 삭제되어 inode 링크가 0이 되었다",
+      "Futex 락 워드가 2로 고정되어 교착 상태가 발생했다"
+    ],
+    "answer": 1
+  }
 }

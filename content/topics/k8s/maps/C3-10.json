@@ -1,6 +1,7 @@
 {
   "id": "C3-10",
   "level": "component",
+  "depth": 3,
   "title": "Deployment 컨트롤러의 내부 구성",
   "order": 25,
   "summary": "Deployment 컨트롤러는 Pod 템플릿이 바뀌면 새 ReplicaSet을 늘리고 이전 ReplicaSet을 줄여 교체한다. 전략이 교체 속도를 정하고, 끝난 롤아웃은 리비전으로 남아 롤백에 쓰인다.",
@@ -27,13 +28,13 @@
         "id": "dp_newrs",
         "x": 2,
         "y": 0,
-        "drill": "DYN-07"
+        "portal": "DYN-07"
       },
       {
         "id": "apiserver",
         "x": 2,
         "y": 1,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "dp_oldrs",
@@ -55,7 +56,7 @@
         "id": "pod",
         "x": 4,
         "y": 1,
-        "drill": "C2-04"
+        "portal": "C2-04"
       },
       {
         "id": "dp_rollback",
@@ -120,5 +121,88 @@
     ]
   },
   "analogy": "교대 감독관(Deployment 컨트롤러)이 교체 속도 규정(전략)에 따라 신입 팀(새 ReplicaSet)을 한 명씩 투입하고, 준비 확인 뒤 기존 팀(이전 ReplicaSet)을 철수시키되 비상 복귀용 기록(리비전 이력)을 남기는 구조와 같다.",
-  "detail": "Deployment 롤링 업데이트의 핵심은 Deployment 컨트롤러가 ReplicaSet의 목표 숫자만 조정하고 실제 Pod 생성·삭제는 ReplicaSet 컨트롤러에 맡긴다는 점이다. 덕분에 롤아웃 중 중단·재개·롤백이 모두 선언형 숫자 조정으로 안전하게 이뤄진다."
+  "detail": "Deployment 롤링 업데이트의 핵심은 Deployment 컨트롤러가 ReplicaSet의 목표 숫자만 조정하고 실제 Pod 생성·삭제는 ReplicaSet 컨트롤러에 맡긴다는 점이다. 덕분에 롤아웃 중 중단·재개·롤백이 모두 선언형 숫자 조정으로 안전하게 이뤄진다.",
+  "question": "Deployment 컨트롤러는 왜 Pod을 직접 만들지 않고 새·이전 ReplicaSet의 숫자만 교차 조정하며 리비전을 유지하나요?",
+  "evidence": [
+    {
+      "id": "c3-10-normal",
+      "label": "무중단 롤링 교체 · 리비전 보존",
+      "summary": "maxSurge·maxUnavailable 전략에 맞춰 새 ReplicaSet을 늘리고 Ready 확인 뒤 이전 ReplicaSet을 0으로 줄이되 리비전 이력으로 보존한다.",
+      "statusStrip": "상태: 정상 · Revision 2 완료 · 이전 RS(Rev 1) 롤백용 보존",
+      "highlightNodes": [
+        "dp_deployctl",
+        "dp_strategy",
+        "dp_rollout",
+        "dp_newrs",
+        "dp_oldrs",
+        "dp_rsctl",
+        "dp_revhist",
+        "pod"
+      ],
+      "highlightEdges": [
+        "dp_deployctl--dp_strategy",
+        "dp_deployctl--dp_rollout",
+        "dp_deployctl--dp_newrs",
+        "dp_deployctl--dp_oldrs",
+        "dp_newrs--dp_rsctl",
+        "dp_rsctl--pod",
+        "dp_oldrs--dp_revhist"
+      ],
+      "terminal": "$ kubectl get rs -l app=api\nNAME             DESIRED   CURRENT   READY   AGE\napi-6c7b9d4f58   3         3         3       2m\napi-54d8f7b9c2   0         0         0       6d\n\n$ kubectl rollout history deploy/api\nREVISION  CHANGE-CAUSE\n1         image=api:1.4.0\n2         image=api:1.5.0",
+      "nextCheck": "롤아웃(DYN-07)이나 ReplicaSet 컨트롤러(DYN-08)를 열어 교체·복구 순서를 확인한다."
+    },
+    {
+      "id": "c3-10-rollback",
+      "label": "새 버전 장애 감지 · 즉시 롤백",
+      "summary": "새 ReplicaSet Pod이 오류로 Ready가 되지 않아 롤아웃이 멈추면, 보관된 이전 ReplicaSet 리비전 템플릿으로 즉시 되돌려 서비스를 보호한다.",
+      "statusStrip": "상태: 복구 · ProgressDeadlineExceeded -> rollout undo 실행",
+      "highlightNodes": [
+        "dp_deployctl",
+        "dp_oldrs",
+        "dp_revhist",
+        "dp_rollback",
+        "dp_deploy"
+      ],
+      "highlightEdges": [
+        "dp_oldrs--dp_revhist",
+        "dp_revhist--dp_rollback",
+        "dp_rollback--dp_deploy",
+        "dp_deployctl--dp_oldrs"
+      ],
+      "faultNodes": [
+        "dp_newrs",
+        "dp_rollout"
+      ],
+      "faultBadges": {
+        "dp_newrs": "0/1 Ready",
+        "dp_rollout": "진행 초과"
+      },
+      "terminal": "$ kubectl rollout status deploy/api\nerror: deployment \"api\" exceeded its progress deadline\n\n$ kubectl rollout undo deploy/api\ndeployment.apps/api rolled back",
+      "diff": [
+        {
+          "field": "활성 리비전",
+          "before": "Rev 2 (v1.5.0, 0/1 Ready)",
+          "after": "Rev 3 (v1.4.0 복원, 3/3 Ready)",
+          "changed": true
+        },
+        {
+          "field": "서비스 가용성",
+          "before": "이전 RS 3/3 유지",
+          "after": "3/3 정상 회복",
+          "changed": false
+        }
+      ],
+      "nextCheck": "spec.revisionHistoryLimit(기본 10)과 progressDeadlineSeconds 설정이 운영 기준에 맞는지 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "replicas가 4인 Deployment에 maxSurge: 1, maxUnavailable: 0 롤링 업데이트 전략을 적용했다. 배포 진행 중 동시에 존재할 수 있는 최대 Pod 수와 최소 Ready Pod 수는?",
+    "choices": [
+      "최대 4개, 최소 3개",
+      "최대 5개, 최소 4개",
+      "최대 8개, 최소 0개",
+      "최대 5개, 최소 2개"
+    ],
+    "answer": 1
+  }
 }

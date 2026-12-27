@@ -1,6 +1,7 @@
 {
   "id": "DYN-06",
   "level": "detail",
+  "depth": 4,
   "title": "PVC가 PV에 연결되고 Pod에 마운트되기까지",
   "order": 23,
   "summary": "PVC가 생성되면 프로비저너가 볼륨을 만들어 PV로 등록하고, Pod이 노드에 배정되면 어태처가 볼륨을 노드에 연결한다. kubelet은 연결 상태를 확인한 뒤 노드 플러그인에 마운트를 요청한다.",
@@ -124,5 +125,7 @@
       "label": "컨테이너 시작과 헬스 검사 순서도",
       "kind": "sequence"
     }
-  ]
+  ],
+  "analogy": "부서가 창고 신청서(PVC)를 내면 구매팀(프로비저너)이 외부 창고를 계약해 자산 대장(PV)에 올리고, 배차 확정 후 물류팀(어태처)이 해당 건물에 화물을 연결하며, 현장 반장(kubelet)과 설치 기사(CSI 노드)가 작업실 선반에 최종 배치하는 순서와 같다.",
+  "detail": "영구 볼륨 수명 주기는 Provision(생성) -> Attach(노드 디스크 연결) -> Stage/Publish(파일 시스템 포맷 및 Pod 경로 마운트)의 3단계로 나뉜다. 장애 시 PVC 상태, VolumeAttachment의 ATTACHED 값, Pod Events의 FailedMount 메시지를 차례로 보면 어느 단계에서 막혔는지 즉시 가려진다."
 }

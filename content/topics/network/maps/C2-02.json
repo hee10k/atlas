@@ -1,19 +1,21 @@
 {
   "id": "C2-02",
   "level": "container",
+  "depth": 2,
   "title": "L1/L2 이더넷 · MAC 학습 · ARP · VLAN(802.1Q)",
   "order": 3,
   "question": "같은 서브넷 안에서 IP 패킷은 어떻게 MAC 주소와 VLAN 태그를 얻어 스위치 포트를 찾나요?",
   "summary": "호스트 NIC는 ARP로 게이트웨이 MAC을 조회한 뒤 이더넷 프레임을 만들고, 액세스 스위치는 MAC 학습 테이블과 802.1Q VLAN 태그로 격리된 브로드캐스트 도메인 안에서 전달한다.",
   "analogy": "같은 층 사무실 안에서 이름(IP)만 알고 자리(MAC)를 모를 때 전체 방송(ARP)으로 자리를 물어본 뒤, 스위치 교환원이 명찰(VLAN)과 자리표(MAC 테이블)를 보고 정확히 배달하는 구조다.",
+  "detail": "L2 이더넷은 같은 브로드캐스트 도메인 안에서 48비트 MAC 주소만으로 프레임을 전달하며 IP 헤더는 전혀 수정하지 않는다. 목적지 IP가 같은 서브넷이면 대상 호스트의 MAC을, 외부 서브넷이면 기본 게이트웨이의 MAC을 ARP로 얻어 채우고, 802.1Q VLAN 태그로 물리 스위치 하나를 여러 논리 망으로 격리한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
       { "id": "l2_domain", "label": "L2 브로드캐스트 도메인", "tone": "teal" }
     ],
     "nodes": [
-      { "id": "host_nic", "group": "l2_domain", "drill": "C3-06", "x": 0, "y": 1 },
-      { "id": "arp_proto", "group": "l2_domain", "drill": "DYN-01", "x": 1, "y": 0 },
+      { "id": "host_nic", "group": "l2_domain", "portal": "C3-06", "x": 0, "y": 1 },
+      { "id": "arp_proto", "group": "l2_domain", "portal": "DYN-01", "x": 1, "y": 0 },
       { "id": "l2_switch", "group": "l2_domain", "drill": "C3-01", "x": 1, "y": 1 },
       { "id": "vlan_trunk", "group": "l2_domain", "x": 2, "y": 1 },
       { "id": "gw_port", "x": 3, "y": 1 }

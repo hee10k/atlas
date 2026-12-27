@@ -1,6 +1,7 @@
 {
   "id": "C2-03",
   "level": "container",
+  "depth": 2,
   "title": "병행성 · 동기화 · 교착 상태",
   "order": 4,
   "question": "CPU 사용률이 낮은데 서비스가 멈추는(Hang) 교착 상태는 어떻게 생기고 풀리나요?",
@@ -13,7 +14,7 @@
       { "id": "worker_threads", "x": 0, "y": 1 },
       { "id": "race_cond", "x": 1, "y": 1 },
       { "id": "mutex_lock", "drill": "C3-02", "x": 2, "y": 1 },
-      { "id": "deadlock_cycle", "drill": "DYN-02", "x": 3, "y": 0 },
+      { "id": "deadlock_cycle", "portal": "DYN-02", "x": 3, "y": 0 },
       { "id": "lock_order", "x": 3, "y": 2 }
     ],
     "edges": [

@@ -1,6 +1,7 @@
 {
   "id": "C2-05",
   "level": "container",
+  "depth": 2,
   "title": "클러스터 네트워킹 구성",
   "order": 16,
   "summary": "외부 요청은 Ingress 컨트롤러가 Service의 Endpoints에서 Pod을 골라 직접 전달하고, 클러스터 안의 요청은 Service와 kube-proxy의 전달 규칙으로 Pod에 닿는다. CNI는 Pod에 네트워크를 붙이고 CoreDNS는 이름을 푼다.",
@@ -22,19 +23,19 @@
         "id": "apiserver",
         "x": 3,
         "y": 0,
-        "drill": "C3-02"
+        "portal": "C3-02"
       },
       {
         "id": "kubelet",
         "x": 1,
         "y": 1,
-        "drill": "C3-05"
+        "portal": "C3-05"
       },
       {
         "id": "kproxy",
         "x": 3,
         "y": 1,
-        "drill": "C4-01"
+        "portal": "C4-01"
       },
       {
         "id": "nw_dns",
@@ -62,7 +63,7 @@
         "id": "pod",
         "x": 2,
         "y": 2,
-        "drill": "C2-04"
+        "portal": "C2-04"
       }
     ],
     "edges": [
@@ -134,5 +135,83 @@
       "label": "외부 요청이 Pod에 도달하는 순서",
       "kind": "sequence"
     }
-  ]
+  ],
+  "question": "외부 요청과 클러스터 내부 Service 호출은 Ingress, CoreDNS, kube-proxy, CNI 사이를 어떻게 다르게 지나가나요?",
+  "evidence": [
+    {
+      "id": "c2-05-normal",
+      "label": "내부·외부 경로 정상",
+      "summary": "내부 Pod 호출은 CoreDNS 이름 풀이와 kube-proxy DNAT으로 전달되고, 외부 요청은 Ingress가 Pod IP로 직접 라우팅한다.",
+      "statusStrip": "상태: 정상 · CoreDNS 풀이 성공 · ClusterIP·Ingress 라우팅 활성",
+      "highlightNodes": [
+        "user",
+        "ingress",
+        "pod",
+        "nw_dns",
+        "nw_svc",
+        "kproxy",
+        "nw_cni",
+        "nw_podnet"
+      ],
+      "highlightEdges": [
+        "user--ingress",
+        "ingress--pod",
+        "pod--nw_dns",
+        "pod--nw_svc",
+        "nw_svc--kproxy",
+        "kproxy--pod",
+        "nw_cni--pod",
+        "nw_cni--nw_podnet"
+      ],
+      "terminal": "$ kubectl exec client-1 -- nslookup api.default.svc.cluster.local\nServer:    10.96.0.10\nAddress:   10.96.0.10:53\nName:      api.default.svc.cluster.local\nAddress:   10.96.42.15\n\n$ kubectl exec client-1 -- curl -s -o /dev/null -w '%{http_code}\\n' http://api/healthz\n200",
+      "nextCheck": "Service(nw_svc), Ingress(ingress), CoreDNS(nw_dns) 노드를 열어 각 계층 내부를 확인한다."
+    },
+    {
+      "id": "c2-05-dns-outage",
+      "label": "CoreDNS 장애로 이름 풀이 실패",
+      "summary": "CoreDNS Pod이 모두 내려가거나 kube-dns Endpoint가 비면 ClusterIP 직접 호출은 되더라도 Service 이름으로 호출하는 모든 통신이 실패한다.",
+      "statusStrip": "상태: 장애 · CoreDNS 0/2 Ready · DNS 이름 풀이 타임아웃",
+      "highlightNodes": [
+        "pod",
+        "nw_svc",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "pod--nw_dns",
+        "nw_dns--apiserver"
+      ],
+      "faultNodes": [
+        "nw_dns"
+      ],
+      "faultBadges": {
+        "nw_dns": "0/2 Ready"
+      },
+      "terminal": "$ kubectl get pods -n kube-system -l k8s-app=kube-dns\nNAME                       READY   STATUS             RESTARTS   AGE\ncoredns-5dd5756b68-4k2m9   0/1     CrashLoopBackOff   5          3m\n\n$ kubectl exec client-1 -- curl -s http://api/healthz\ncurl: (6) Could not resolve host: api",
+      "diff": [
+        {
+          "field": "DNS 질의 (api)",
+          "before": "10.96.42.15 반환",
+          "after": "Could not resolve host",
+          "changed": true
+        },
+        {
+          "field": "ClusterIP 직접 호출",
+          "before": "HTTP 200",
+          "after": "HTTP 200 (정상 유지)",
+          "changed": false
+        }
+      ],
+      "nextCheck": "CoreDNS 노드를 열어 Corefile 구문 오류나 업스트림 루프 감지(loop plugin) 로그를 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "클러스터 내부의 한 Pod에서 다른 네임스페이스(payments)에 있는 Service(billing)를 DNS로 호출할 때, 어느 네임스페이스에서나 모호함 없이 가장 정확하게 통하는 DNS 이름은?",
+    "choices": [
+      "billing",
+      "billing.default",
+      "billing.payments.svc.cluster.local",
+      "payments.billing.pod.cluster.local"
+    ],
+    "answer": 2
+  }
 }

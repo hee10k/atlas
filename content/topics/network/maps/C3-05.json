@@ -1,11 +1,13 @@
 {
   "id": "C3-05",
   "level": "component",
+  "depth": 3,
   "title": "VPC 라우트 테이블 · NACL vs Security Group · tcpdump/ss",
   "order": 12,
   "question": "VPC 안의 라우트 테이블, stateless NACL, stateful SG를 tcpdump와 ss로 어떻게 검증하나요?",
   "summary": "라우트 테이블이 경로를 정한 뒤 NACL과 SG가 패킷을 각각 양방향 명시(stateless) 또는 세션 추적(stateful)으로 검사하며, tcpdump와 ss가 실제 통과·드롭 증거를 남긴다.",
   "analogy": "방향 표지판(라우트 테이블), 양방향 검문소(NACL), 도장 기억형 출입문(SG)을 거쳐 가는 동안 블랙박스(tcpdump/ss)로 어디서 막혔는지 촬영해 확인하는 구조다.",
+  "detail": "VPC 네트워크 장애를 추적할 때는 패킷이 거쳐 가는 네 관문(서브넷 라우트 테이블 -> stateless NACL -> stateful Security Group -> 호스트 소켓)을 순서대로 대조해야 한다. NACL은 규칙 번호가 낮은 순으로 평가되며 상태를 기억하지 않으므로 인바운드 443과 별개로 아웃바운드 임시 포트(1024-65535)를 열어야 하고, `tcpdump`에 SYN이 찍히는데 클라이언트가 타임아웃된다면 아웃바운드 NACL이나 비대칭 라우팅을 즉시 의심한다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -15,7 +17,7 @@
       { "id": "vpc_rt", "group": "vpc_ctrl", "x": 0, "y": 1 },
       { "id": "nacl_stateless", "group": "vpc_ctrl", "drill": "DYN-05", "x": 1, "y": 0 },
       { "id": "sg_stateful", "group": "vpc_ctrl", "drill": "DYN-06", "x": 1, "y": 2 },
-      { "id": "pkt_probe", "group": "vpc_ctrl", "drill": "ANAT-01", "x": 2, "y": 1 }
+      { "id": "pkt_probe", "group": "vpc_ctrl", "portal": "ANAT-01", "x": 2, "y": 1 }
     ],
     "edges": [
       { "from": "vpc_rt", "to": "nacl_stateless" },
@@ -23,5 +25,47 @@
       { "from": "nacl_stateless", "to": "pkt_probe" },
       { "from": "sg_stateful", "to": "pkt_probe" }
     ]
+  },
+  "evidence": [
+    {
+      "id": "net-c3-05-ok",
+      "label": "정상 VPC 정책 통과 · tcpdump/ss 검증",
+      "summary": "서브넷 라우트 테이블, 양방향 NACL, stateful SG를 모두 통과해 인스턴스 NIC에서 3-Way Handshake가 완료되고 ESTAB 소켓이 수립된다.",
+      "statusStrip": "상태: 정상 · RT OK · NACL 양방향 OK · SG 443 허용 · ESTAB",
+      "highlightNodes": ["vpc_rt", "nacl_stateless", "sg_stateful", "pkt_probe"],
+      "highlightEdges": ["vpc_rt--nacl_stateless", "vpc_rt--sg_stateful", "nacl_stateless--pkt_probe", "sg_stateful--pkt_probe"],
+      "terminal": "$ ip route show default\ndefault via 10.10.20.1 dev eth0 proto dhcp metric 100\n$ tcpdump -nn -c 3 'tcp port 443'\n14:40:01.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:40:01.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:40:01.012 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [.], ack 501\n$ ss -tanp state established 'sport = :443'\nESTAB 0 0 10.10.20.11:443 203.0.113.10:52340 users:((\"envoy\",pid=1024,fd=18))",
+      "diff": [
+        { "field": "NACL Inbound / Outbound", "before": "443 허용 / 1024-65535 허용", "after": "양방향 정상 통과", "changed": false },
+        { "field": "소켓 상태", "before": "LISTEN", "after": "ESTAB (3-Way 11ms 완료)", "changed": true }
+      ],
+      "nextCheck": "Security Group 노드를 더블클릭해 방화벽·DNS·502 종합 장애 추적 시퀀스(DYN-06)로 넘어간다."
+    },
+    {
+      "id": "net-c3-05-nacl",
+      "label": "Stateless NACL 아웃바운드 임시 포트 차단",
+      "summary": "서버 tcpdump에는 SYN 수신과 SYN-ACK 송신이 모두 찍히지만, NACL 아웃바운드 1024-65535 규칙 누락으로 응답이 서브넷 경계에서 버려져 서버 소켓이 SYN_RECV에 갇힌다.",
+      "statusStrip": "장애: NACL Egress 거부 · SYN-ACK 유실 · 서버 SYN_RECV 누적",
+      "highlightNodes": ["vpc_rt", "sg_stateful", "pkt_probe"],
+      "highlightEdges": ["vpc_rt--nacl_stateless", "vpc_rt--sg_stateful", "sg_stateful--pkt_probe"],
+      "faultNodes": ["nacl_stateless"],
+      "faultBadges": { "nacl_stateless": "Egress 거부" },
+      "terminal": "$ tcpdump -nn -c 4 'tcp port 443'\n14:42:10.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S]\n14:42:10.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]\n14:42:11.015 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.]  # ACK 미도착 -> SYN-ACK 재전송\n$ ss -tan state syn-recv 'sport = :443'\nSYN-RECV 0 0 10.10.20.11:443 203.0.113.10:52340",
+      "diff": [
+        { "field": "NACL Egress 규칙", "before": "Rule 100 ALLOW TCP 1024-65535", "after": "Rule * DENY ALL (임시 포트 누락)", "changed": true },
+        { "field": "서버 소켓 상태", "before": "ESTAB", "after": "SYN-RECV 정체 (클라이언트 타임아웃)", "changed": true }
+      ],
+      "nextCheck": "NACL 노드를 더블클릭해 ICMP 3/4 차단으로 발생하는 MTU 블랙홀 진단(DYN-05)도 함께 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "클라우드 인스턴스에서 `tcpdump`를 걸었더니 클라이언트의 TCP 443 SYN이 정상 도착하고 서버도 SYN-ACK를 내보내는데, `ss -tan`에서는 `SYN-RECV`에만 머물고 클라이언트는 타임아웃됩니다. 가장 유력한 원인은 무엇인가요?",
+    "choices": [
+      "서버 앱 프로세스가 443 포트에 LISTEN을 열지 않았다",
+      "서브넷 NACL의 아웃바운드 규칙에 클라이언트 임시 포트(1024-65535) 허용이 빠져 SYN-ACK가 서브넷 밖으로 나가지 못했다",
+      "Security Group이 stateful이라 응답 트래픽을 자동으로 막았다",
+      "클라이언트 DNS 캐시가 만료되어 NXDOMAIN이 발생했다"
+    ],
+    "answer": 1
   }
 }

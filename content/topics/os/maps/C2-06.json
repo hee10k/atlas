@@ -1,6 +1,7 @@
 {
   "id": "C2-06",
   "level": "container",
+  "depth": 2,
   "title": "I/O · 인터럽트 · 격리 · 장애 진단 허브",
   "order": 7,
   "question": "대규모 동시 연결을 버티고 컨테이너 자원 제한과 커널 병목을 진단하는 축은 무엇인가요?",
@@ -14,7 +15,7 @@
       { "id": "epoll_loop", "drill": "C3-05", "x": 1, "y": 1 },
       { "id": "irq_dma", "x": 2, "y": 0 },
       { "id": "ns_cgroup", "drill": "C3-06", "x": 2, "y": 2 },
-      { "id": "ebpf_diag", "drill": "DYN-06", "x": 3, "y": 1 },
+      { "id": "ebpf_diag", "portal": "DYN-06", "x": 3, "y": 1 },
       { "id": "kvm_guest", "x": 3, "y": 2 }
     ],
     "edges": [
