@@ -631,10 +631,11 @@
       "kind": "컴포넌트",
       "roleLine": "단일 Pod 전담 동기화",
       "summary": "kubelet 내부에서 Pod 하나마다 전담 고루틴으로 할당되어 해당 Pod의 생성, 갱신, 종료 동기화를 순차 처리하는 실행 단위입니다.",
-      "analogy": "고객 1명당 전담 담당자 1명이 배정되어 접수부터 사후 관리까지 다른 고객 일과 섞이지 않게 처리하는 1:1 전담 매니저와 같습니다.",
-      "detail": "API 서버의 Pod 변경, PLEG의 컨테이너 상태 변화, 프로브 실패 알림이 모두 해당 Pod의 Pod 워커 채널로 모입니다. Pod 워커는 볼륨 마운트 확인, CRI 호출, 컨테이너 재시작 백오프 계산을 Pod 단위로 직렬화해 경쟁 조건(race condition)을 막습니다.",
+      "analogy": "접수 건마다 담당자가 한 명씩 있어 같은 건을 두 사람이 동시에 고치지 않습니다. 다만 밀린 변경을 하나씩 모두 처리할 필요는 없습니다.",
+      "detail": "kubelet의 동기화 루프가 변경을 감지하면 해당 Pod의 워커에 작업을 맡깁니다. 워커는 필요한 볼륨이 준비되기를 기다린 뒤 런타임에 실행을 요청합니다. 앱을 주기적으로 검사하는 일은 별도 프로브 워커가 맡습니다.",
+      "deepNote": "Pod 이름이 아니라 고유 식별자(UID)별로 작업 채널을 둡니다. 워커가 바쁜 동안 여러 변경이 도착하면 대기 중인 갱신을 합칠 수 있으므로 변경 알림과 실제 동기화 횟수가 꼭 같지는 않습니다.",
       "example": "journalctl -u kubelet | grep 'SyncLoop' | tail -n 20",
-      "pitfall": "한 노드에서 특정 Pod의 볼륨 언마운트나 런타임 호출이 오래 걸려도 다른 Pod 워커는 독립 실행되지만, 런타임 자체가 응답하지 않으면 전체 Pod 워커가 대기 상태에 빠집니다.",
+      "pitfall": "한 Pod이 마운트를 기다려도 다른 워커는 실행할 수 있습니다. 여러 Pod이 동시에 멈췄다면 공통으로 쓰는 런타임도 확인하세요.",
       "related": [
         "kubelet",
         "wk_pleg",
@@ -646,16 +647,16 @@
       "name": "Pod 생명주기 감시(PLEG)",
       "kind": "컴포넌트",
       "roleLine": "런타임 상태 변화 감지",
-      "summary": "컨테이너 런타임에 주기적으로 컨테이너 목록과 상태를 조회해 변화를 감지하고 Pod 워커에 알리는 kubelet 내부 감시기입니다.",
-      "analogy": "매장 안의 각 장비가 켜져 있는지 꺼져 있는지 1초마다 순찰하며 이상이 생기면 담당자에게 즉시 무전하는 순찰 요원과 같습니다.",
-      "detail": "Generic PLEG는 기본적으로 1초 간격으로 CRI의 ListPodSandbox·ListContainers를 호출해 이전 캐시와 비교하고, 컨테이너 시작·종료 이벤트를 생성합니다(최신 버전은 Evented PLEG로 스트림 기반 감지를 지원합니다). PLEG가 3분 이상 응답을 갱신하지 못하면 노드가 NotReady로 전환됩니다.",
+      "summary": "Generic PLEG는 런타임에서 읽은 Pod 목록을 이전 기록과 비교해 컨테이너의 시작이나 종료를 kubelet에 알립니다.",
+      "analogy": "점검표를 지난번과 비교해 달라진 항목을 찾습니다. 달라진 항목이 없어도 새 점검표를 읽는 데 성공하면 기록 시각은 바뀝니다.",
+      "detail": "Kubernetes v1.34.0에서 Evented PLEG를 끄면 마지막으로 성공한 목록 조회의 시작 시각부터 3분을 초과했을 때 건강 검사에 실패합니다. kubelet은 이 오류를 노드의 Ready 조건에 반영합니다.",
       "example": "kubectl describe node worker-1 | grep -i pleg",
-      "pitfall": "한 노드에 종료된 컨테이너가 너무 많이 쌓이거나 디스크 I/O가 극심해 런타임 응답이 느려지면 'PLEG is not healthy' 오류가 발생하며 노드가 NotReady 상태에 빠집니다.",
+      "pitfall": "PLEG is not healthy만 보고 호출 하나가 3분간 멈췄다고 단정하지 마세요. 첫 조회에 아직 성공하지 못한 경우에도 오류가 납니다.",
       "related": [
         "cri",
         "wk_podworker"
       ],
-      "deepNote": "Generic PLEG는 기본 1초 주기로 CRI ListPodSandbox/ListContainers를 폴링해 이전 스냅샷과 비교하며, 최근 Evented PLEG(KEP-3386)는 CRI 이벤트 스트림을 수신해 CPU 사용량을 크게 낮춥니다. 3분 이상 재동기화가 완료되지 않으면 'PLEG is not healthy'로 노드 Ready 조건이 False로 전환됩니다."
+      "deepNote": "GetPods가 실패하면 기존 relistTime을 유지합니다. 성공하면 조회 직전에 읽은 시각을 저장하므로 응답 대기 시간도 경과 시간에 포함됩니다. Healthy는 경과 시간이 기준과 같을 때는 통과시킵니다."
     },
     "wk_probe": {
       "name": "헬스 검사 (Probe)",
@@ -663,9 +664,10 @@
       "roleLine": "생존·준비 상태 점검",
       "summary": "kubelet이 컨테이너 내부 앱이 정상 기동했는지(Startup), 트래픽을 받을 준비가 됐는지(Readiness), 살아 있는지(Liveness) 점검하는 메커니즘입니다.",
       "analogy": "가수가 무대에 오를 준비가 끝났는지, 마이크가 켜져 있는지, 공연 도중 쓰러지지 않았는지 주기적으로 확인하는 무대 감독과 같습니다.",
-      "detail": "HTTP GET, TCP 소켓, exec 명령 실행, gRPC 네 가지 방식을 지원합니다. Startup Probe가 통과할 때까지는 다른 Probe가 대기하며, Readiness 실패 시 Service Endpoints에서 제외되고, Liveness 실패 시 kubelet이 컨테이너를 강제 재시작합니다.",
+      "detail": "시작 프로브가 설정돼 있으면 먼저 기동을 확인합니다. 준비 프로브 실패는 앱이 요청을 받을 준비가 안 됐다는 신호이며, 그 자체로 컨테이너를 재시작하지 않습니다. 생존 프로브 실패가 기준에 이르면 kubelet이 컨테이너를 종료하고 재시작 정책을 적용합니다.",
+      "deepNote": "프로브 관리자는 Pod 식별자, 컨테이너 이름, 검사 종류를 조합해 워커를 구분합니다. 준비 검사 결과는 컨테이너의 준비 상태에 반영되며 노드의 Ready 조건과는 별개입니다.",
       "example": "kubectl describe pod api-1 | grep -E 'Liveness|Readiness|Startup'",
-      "pitfall": "Liveness Probe 안에 외부 DB 연결 체크를 넣어 두면 DB가 잠시 느려졌을 뿐인데 멀쩡한 앱 Pod이 전부 동시에 재시작되어 장애가 눈덩이처럼 커집니다. 외부 의존성 체크는 Readiness에만 두어야 합니다.",
+      "pitfall": "외부 데이터베이스 장애를 앱의 생존 검사 실패로 처리하면 앱을 재시작해도 원인은 그대로 남습니다.",
       "related": [
         "kubelet",
         "pod",
@@ -678,7 +680,8 @@
       "roleLine": "Pod 상태 변경 일괄 보고",
       "summary": "Pod 워커가 보고한 컨테이너 상태와 조건(Ready, ContainersReady 등)을 캐싱하고 변경분만 추려 API 서버에 반영하는 kubelet 구성 요소입니다.",
       "analogy": "현장의 사소한 상태 보고를 모아 실제로 달라진 내용만 정리해 본사 전산망에 일괄 보고하는 행정 서기와 같습니다.",
-      "detail": "Pod 상태가 바뀔 때마다 즉시 API 서버에 중복 PATCH를 보내지 않고 내부 상태 맵과 API 서버에 마지막으로 동기화한 상태를 비교합니다. 변화가 확정된 항목만 /status 서브 리소스로 업데이트해 대규모 클러스터에서 컨트롤 플레인 부하를 줄입니다.",
+      "detail": "상태 관리자는 컨테이너의 준비 여부가 달라지면 Pod 조건을 다시 계산해 API 서버에 보고합니다. 노드 자체의 Ready 조건은 kubelet이 별도로 보고합니다.",
+      "deepNote": "상태 관리자는 Pod별로 상태 버전을 기록합니다. 변경 알림을 받을 때뿐 아니라 주기적으로도 캐시와 API 서버의 상태가 어긋났는지 확인합니다.",
       "example": "kubectl get pod api-1 -o jsonpath='{.status.conditions}'",
       "pitfall": "컨테이너 런타임에서는 프로세스가 이미 Running인데 Status Manager가 API 서버 통신 지연으로 보고를 못 하면 kubectl get pods에는 계속 ContainerCreating으로 남아 보입니다.",
       "related": [
@@ -691,9 +694,10 @@
       "name": "볼륨 관리자",
       "kind": "컴포넌트",
       "roleLine": "볼륨 연결·마운트 확인",
-      "summary": "Pod이 선언한 PVC, ConfigMap, Secret, emptyDir 볼륨이 노드에 연결(Attach)되고 지정 경로에 마운트되었는지 확인하는 kubelet 구성 요소입니다.",
-      "analogy": "작업 시작 전에 필요한 공구함과 자재가 작업대 위에 정확히 놓였는지 점검하고 완료 신호를 주는 자재 준비 담당자와 같습니다.",
-      "detail": "DesiredStateOfWorld(필요한 볼륨)와 ActualStateOfWorld(실제 마운트된 볼륨)를 비교하는 자체 제어 루프를 돌립니다. CSI 노드 플러그인을 호출해 디바이스를 포맷·마운트하고, 모든 볼륨 준비가 끝나야 Pod 워커가 컨테이너를 시작하도록 허용합니다.",
+      "summary": "Pod이 요청한 볼륨을 노드에서 사용할 수 있도록 준비하고 더는 쓰지 않는 볼륨을 정리합니다.",
+      "analogy": "자재 담당자가 작업대에 필요한 공구를 갖춥니다. 다만 모든 공구를 외부에서 배송받아야 하는 것은 아닙니다.",
+      "detail": "볼륨 관리자는 Pod 워커와 별도로 필요한 볼륨과 실제 마운트 상태를 비교합니다. 워커는 준비가 끝날 때까지 기다리며, 대기가 실패하면 이번 실행 요청을 중단합니다.",
+      "deepNote": "WaitForAttachAndMount는 해당 Pod에 필요한 볼륨을 기준으로 기다립니다. 외부 디스크 연결이 필요 없는 emptyDir도 있으므로 마운트 지연이 곧 디스크 연결 실패를 뜻하지는 않습니다.",
       "example": "kubectl describe pod api-1 | grep -i -E 'mount|volume|attach'",
       "pitfall": "다른 노드에 아직 연결(Attach)되어 있는 RWO(ReadWriteOnce) 블록 볼륨을 새 노드의 Pod이 마운트하려 하면 Multi-Attach error가 나며 ContainerCreating에서 멈춥니다.",
       "related": [
@@ -706,11 +710,12 @@
       "name": "노드 등록·Lease 갱신",
       "kind": "컴포넌트",
       "roleLine": "노드 등록·생존 신호 갱신",
-      "summary": "kubelet이 기동 시 자기 Node 객체를 등록하고, 이후 10초마다 가벼운 Lease 객체를 갱신해 노드 생존을 알리는 하트비트 메커니즘입니다.",
-      "analogy": "무거운 일일 업무 보고서 대신 10초마다 '이상 없음' 생존 버튼만 가볍게 눌러 관제실에 알리는 신호기와 같습니다.",
-      "detail": "과거에는 무거운 Node status 전체를 매번 갱신했으나, 현재는 kube-node-lease 네임스페이스의 작은 Lease 객체 renewTime만 기본 10초 간격(유효 기간 40초)으로 업데이트합니다. 덕분에 수천 대 노드 규모에서도 etcd 쓰기 부하를 크게 줄이면서 장애를 빠르게 탐지합니다.",
-      "example": "kubectl get lease -n kube-node-lease -o wide",
-      "pitfall": "노드와 컨트롤 플레인 간 패킷 손실이나 노드 CPU 100% 고갈로 Lease 갱신이 컨트롤러의 --node-monitor-grace-period(기본 50초) 이상 끊기면 노드가 NotReady(Unknown)가 되고, 기본 300초(5분) 유예 뒤 Pod 축출이 시작됩니다.",
+      "summary": "kubelet은 노드 상태 보고와 별도로 Lease를 갱신해 컨트롤 플레인에 생존 신호를 보냅니다.",
+      "analogy": "당직자가 정해진 때에 연락해 근무 중임을 알립니다. 연락이 왔다고 모든 장비가 정상이라는 뜻은 아닙니다.",
+      "detail": "kube-node-lease 네임스페이스에서 노드 이름과 같은 Lease를 찾습니다. spec.renewTime이 계속 바뀐다면 kubelet이 생존 신호를 보내고 있습니다.",
+      "example": "kubectl get lease -n kube-node-lease worker-1 -w -o custom-columns=RENEW:.spec.renewTime",
+      "pitfall": "Lease가 갱신돼도 kubelet이 Ready=False를 보고할 수 있습니다. 갱신 여부와 준비 상태를 따로 확인하세요.",
+      "deepNote": "노드 컨트롤러는 Ready의 lastHeartbeatTime 변화나 Lease의 renewTime 증가를 관찰하면 마지막 신호 수신 시각을 갱신합니다. 기존 노드에서 두 신호가 모두 유예 시간 동안 끊기면 Ready를 Unknown으로 바꿉니다.",
       "related": [
         "apiserver",
         "kubelet"
@@ -720,16 +725,16 @@
       "name": "축출 관리자",
       "kind": "컴포넌트",
       "roleLine": "자원 부족 시 Pod 축출",
-      "summary": "노드의 가용 메모리, 디스크, inode가 임계치 아래로 떨어지면 노드를 살리기 위해 우선순위가 낮은 Pod부터 강제 축출하는 관리자입니다.",
-      "analogy": "배가 침몰할 위기에 처했을 때 선체를 지키기 위해 덜 중요한 화물부터 순서대로 내려 무게를 줄이는 비상 안전 담당자와 같습니다.",
-      "detail": "kubelet은 memory.available, nodefs.available, imagefs.available 같은 신호를 감시합니다. MemoryPressure에서는 requests 초과 여부 -> Priority -> 초과 사용량 순으로 축출하지만, DiskPressure(nodefs·imagefs)에서는 QoS 등급이 아니라 Priority가 낮은 순 -> 로컬 임시 스토리지(ephemeral-storage) 사용량이 큰 순으로 Pod을 축출합니다.",
+      "summary": "노드 자원이 부족하면 자원을 회수하고, 압박이 계속되면 Pod을 축출합니다.",
+      "analogy": "창고가 가득 차면 먼저 버릴 수 있는 빈 상자를 치웁니다. 공간이 모자란다고 곧바로 작업을 취소하지는 않습니다.",
+      "detail": "DiskPressure는 디스크 용량이나 inode가 부족하다는 노드 조건입니다. 실제로 Pod이 축출됐는지는 그 Pod의 reason과 message에서 확인하세요.",
       "example": "kubectl get pods -A --field-selector=status.phase=Failed | grep Evicted",
       "pitfall": "Evicted 상태가 된 Pod은 자동 삭제되지 않고 클러스터에 흔적이 남아 kubectl get pods 출력을 어지럽히며, 근본 원인인 노드 디스크·메모리 누수를 해결하지 않으면 축출이 반복됩니다.",
       "related": [
         "kubelet",
         "apiserver"
       ],
-      "deepNote": "kubelet Eviction Manager는 cAdvisor 메트릭으로 memory.available, nodefs.available, imagefs.available, pid.available을 10초 간격으로 평가합니다. DiskPressure는 QoS가 아닌 Priority와 ephemeral-storage 사용량으로 대상을 정렬하며, Soft 임계치는 유예 기간(eviction-soft-grace-period)을 주지만 Hard 임계치는 즉시 SIGKILL로 회수합니다."
+      "deepNote": "축출 관리자는 임계치를 넘긴 신호에 따라 회수할 자원을 고릅니다. 노드에서 자원을 충분히 회수하면 Pod을 축출하지 않습니다. 회수가 부족할 때에만 해당 신호에 맞는 정렬 함수로 후보를 비교합니다."
     },
     "wk_ims": {
       "name": "이미지 저장소",
@@ -2694,7 +2699,7 @@
       "to": "apiserver",
       "label": "Pod 관찰·상태 보고",
       "kind": "admin",
-      "explanation": "kubelet은 API 서버를 관찰하여 자기 노드에 배정된 Pod을 찾고, 실행 결과를 API 서버에 보고합니다."
+      "explanation": "kubelet은 자기 노드에 배정된 Pod을 관찰하고 API 서버에 노드 상태를 보고합니다. PLEG 오류가 있으면 노드의 Ready 조건에 False와 KubeletNotReady 사유를 담습니다."
     },
     "worker--registry": {
       "from": "worker",
@@ -3170,7 +3175,7 @@
       "to": "wk_nodelease",
       "label": "노드 하트비트",
       "kind": "admin",
-      "explanation": "kubelet은 자기 노드의 Lease 객체를 갱신합니다. 컨트롤 플레인은 이 갱신이 멈춘 노드를 준비 상태 알 수 없음(Unknown)으로 다룹니다."
+      "explanation": "kubelet은 런타임 목록 조회와 별도로 생존 신호를 보냅니다. 따라서 PLEG 오류가 있어도 Lease 갱신은 계속될 수 있습니다."
     },
     "wk_podworker--cri": {
       "from": "wk_podworker",
@@ -3189,9 +3194,9 @@
     "wk_podworker--wk_probe": {
       "from": "wk_podworker",
       "to": "wk_probe",
-      "label": "헬스 검사 등록",
+      "label": "프로브 등록",
       "kind": "admin",
-      "explanation": "Pod 워커는 Pod 정의의 헬스 검사 설정을 검사기에 등록하고 결과를 받습니다. 결과에 따라 컨테이너를 다시 시작하거나 준비 상태를 바꿉니다."
+      "explanation": "Pod 동기화 중에 kubelet이 검사를 등록합니다. 별도 워커가 주기적으로 검사하므로 Pod 워커가 검사 결과를 기다렸다가 실행을 요청하는 것은 아닙니다."
     },
     "wk_podworker--wk_status": {
       "from": "wk_podworker",
@@ -3205,14 +3210,21 @@
       "to": "apiserver",
       "label": "Pod 상태 보고",
       "kind": "data",
-      "explanation": "상태 관리자는 달라진 Pod 상태만 API 서버에 보냅니다. 보고할 것이 없을 때는 보내지 않아 API 서버의 부담을 줄입니다."
+      "explanation": "상태 관리자는 Pod의 준비 여부와 종료 사유 등을 API 서버에 보고합니다. 노드의 Ready 조건은 이 경로로 보고하지 않습니다."
     },
     "wk_nodelease--apiserver": {
       "from": "wk_nodelease",
       "to": "apiserver",
       "label": "Lease 갱신",
       "kind": "admin",
-      "explanation": "kubelet은 Node의 .status와 Lease 객체를 주기적으로 갱신합니다. 노드 컨트롤러는 Lease 갱신 시간을 보고 노드 상태를 판단합니다."
+      "explanation": "kubelet이 API 서버의 Lease를 갱신합니다. 노드 컨트롤러는 Lease와 노드 상태 보고가 모두 유예 시간 동안 끊겼을 때 기존 노드의 Ready를 Unknown으로 바꿉니다."
+    },
+    "kubelet--wk_pleg": {
+      "from": "kubelet",
+      "to": "wk_pleg",
+      "label": "최근 조회 시각 확인",
+      "kind": "admin",
+      "explanation": "kubelet은 Generic PLEG의 건강 검사를 호출합니다. 마지막으로 성공한 조회의 시작 시각과 현재 시각을 비교하며, 개별 요청의 제한 시간을 정하지는 않습니다."
     },
     "wk_pleg--cri": {
       "from": "wk_pleg",
@@ -3226,7 +3238,7 @@
       "to": "wk_podworker",
       "label": "상태 변화 알림",
       "kind": "data",
-      "explanation": "PLEG는 이전 조사와 달라진 컨테이너 상태를 Pod 워커에 알립니다. Pod 워커는 이 알림으로 Pod을 다시 조정합니다."
+      "explanation": "PLEG가 컨테이너 상태 변화를 알리면 kubelet의 동기화 루프가 해당 Pod의 워커에 재조정을 맡깁니다. PLEG가 워커를 직접 호출하지는 않습니다."
     },
     "cri--wk_ims": {
       "from": "cri",

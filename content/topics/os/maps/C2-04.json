@@ -4,10 +4,10 @@
   "depth": 2,
   "title": "가상 메모리 · 페이징 · 커널 할당",
   "order": 5,
-  "question": "free가 거의 0인데도 정상인 경우와, TLB 미스·minor 폴트·major 폴트가 저장소 대기로 이어지는 경우를 어떻게 구별하나요?",
-  "summary": "CPU는 가상 주소를 먼저 TLB에서 찾고, TLB에 없으면 하드웨어가 페이지 테이블을 직접 읽어 물리 주소를 만듭니다. 접근 권한이 없거나 데이터가 물리 메모리에 없으면 페이지 폴트가 일어나고, 커널은 저장소에서 읽지 않아도 되는 minor 폴트와 저장소에서 읽어야 하는 major 폴트로 나누어 처리합니다. 남는 RAM은 페이지 캐시로 쓰다가 여유가 워터마크에 닿으면 회수와 OOM Killer가 차례로 동작합니다.",
-  "analogy": "도서관이 이용자마다 같은 번호로 시작하는 개인 사물함 번호표를 주고, 안내 데스크가 그 번호를 실제 사물함 위치로 바꿔 주는 방식입니다. 자주 찾는 번호는 데스크 옆 팻말에 적어 두어 바로 찾고, 팻말에 없으면 안내원이 명부를 직접 뒤집니다. 명부에도 없으면 사서가 창고에서 자료를 가져오는 동안 이용자는 잠시 기다립니다.",
-  "detail": "가상 메모리 진단에서 가장 흔한 혼동은 TLB 미스와 페이지 폴트를 같은 사건으로 보는 것입니다. TLB 미스는 하드웨어가 페이지 테이블을 읽어 스스로 해결하며 커널이 개입하지 않습니다. 페이지 폴트는 접근 권한이 없거나 데이터가 물리 메모리에 없을 때 커널이 개입하는 예외입니다. 커널은 이 폴트를 다시 둘로 나눕니다. 저장소에서 읽지 않아도 되는 minor 폴트와 저장소에서 페이지를 읽어야 하는 major 폴트입니다. major 폴트로 저장소 I/O를 기다리는 동안 프로세스는 깨어날 수 없는 대기 상태로 잠듭니다. /proc/<pid>/stat의 min_flt와 maj_flt, /proc/vmstat의 pgfault와 pgmajfault, vmstat의 b와 wa, /proc/pressure/io의 some을 함께 보면 폴트가 I/O 대기로 이어졌는지 알 수 있습니다.",
+  "question": "빈 메모리가 적고 페이지 폴트가 늘 때, 파일 캐시를 잘 쓰는 상황과 실제로 입출력을 기다리는 상황을 어떻게 구별할까요?",
+  "summary": "x86-64에서 주소 변환 캐시(TLB)에 변환이 없어도 페이지 테이블의 매핑과 권한이 맞으면 접근할 수 있습니다. 매핑이 없거나 권한이 맞지 않아 페이지 폴트가 나도 저장소를 읽어야 하는 것은 아닙니다. 메모리 여유는 free와 available을, 지연은 프로세스별 폴트 증가량과 대기 위치를 비교하세요.",
+  "analogy": "안내 데스크의 메모에 책 위치가 없으면 정식 목록을 확인합니다. 목록에 없어 사서에게 물어도 책이 바로 옆 반납대에 있다면 창고까지 갈 필요는 없습니다. 다만 실제 메모리에서는 위치를 알아도 읽거나 쓸 권한이 없을 수 있습니다.",
+  "detail": "같은 프로세스의 minflt와 majflt를 작업 전후로 비교하세요. 새 전용 익명 페이지에 처음 쓸 때는 보통 minor 폴트가 납니다. 매핑한 파일을 저장소에서 읽어야 한다면 major 폴트가 늘고 응답이 늦어질 수 있습니다. vmstat의 b·wa와 입출력 압력 지표(PSI)인 /proc/pressure/io의 some은 호스트 전체의 값입니다. 이 값들이 함께 올라도 해당 작업이 기다렸는지는 스레드의 대기 위치와 읽기량을 더 확인해야 합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -85,69 +85,60 @@
     {
       "id": "os-c2-04-cache-ok",
       "label": "건강한 페이지 캐시",
-      "summary": "free가 310MiB여도 buff/cache 12.5GiB가 페이지 캐시로 채워져 있고 available은 12.2GiB입니다. available은 파일 페이지 캐시를 회수 가능으로 계산하되 절반 이상은 남긴다고 보는 추정치이므로 정상 상태입니다. 출력은 재현용입니다.",
-      "statusStrip": "상태: 정상 · free 310MiB · buff/cache 12.5GiB · available 12.2GiB",
+      "summary": "응답이 정상인 서버의 설명용 출력입니다. free는 310MiB이지만 available은 12,288MiB입니다. 이 예시의 procps-ng free는 total에서 available을 빼서 used를 계산합니다. buff/cache에는 버퍼와 회수 가능한 커널 자료구조도 포함됩니다.",
+      "statusStrip": "상태: 정상 · free 310MiB · buff/cache 12,800MiB · available 12,288MiB",
       "highlightNodes": [
         "va_space",
         "tlb_cache",
         "page_table",
-        "ram_frame",
-        "page_cache"
+        "ram_frame"
       ],
       "highlightEdges": [
         "va_space--tlb_cache",
         "tlb_cache--page_table",
         "page_table--ram_frame"
       ],
-      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi       3.2Gi       310Mi        96Mi      12.5Gi       12.2Gi",
-      "nextCheck": "익명 페이지에 처음 쓸 때 min_flt만 늘어나는 minor 폴트 사례와 비교합니다."
+      "terminal": "$ free -m | head -n 2\n               total        used        free      shared  buff/cache   available\nMem:           16384        4096         310          96       12800       12288",
+      "nextCheck": "free만 보고 캐시를 비우지 말고 available과 응답 시간의 추세를 비교하세요. 이어서 전용 익명 페이지에 처음 쓸 때 어떤 폴트가 늘어나는지 살펴보세요."
     },
     {
       "id": "os-c2-04-minor",
       "label": "익명 페이지 첫 쓰기 (minor 폴트)",
-      "summary": "새 익명 페이지에 처음 쓰기를 하면 커널이 빈 프레임이나 zero page를 붙입니다. 저장소에서 읽지 않아도 되는 minor 폴트라서 프로세스의 min_flt만 늘고 maj_flt는 그대로입니다. 출력은 재현용입니다.",
-      "statusStrip": "상태: 정상 · min_flt 1,204 -> 5,204 · maj_flt 0 (불변) · 저장소 읽기 없음",
+      "summary": "실행 중인 워커가 새 전용 익명 영역에 처음 쓰는 상황을 가정한 출력입니다. 커널은 공유 zero page에 쓰지 않고 워커에 전용 페이지를 할당합니다. 같은 프로세스에서 minor 폴트만 4,000회 늘었습니다.",
+      "statusStrip": "상태: 정상 · minflt 1,204 → 5,204 · majflt 0 유지",
       "highlightNodes": [
         "va_space",
         "tlb_cache",
         "page_table",
-        "page_fault",
-        "ram_frame"
+        "page_fault"
       ],
       "highlightEdges": [
         "va_space--tlb_cache",
         "tlb_cache--page_table",
-        "page_table--page_fault",
-        "page_fault--ram_frame"
+        "page_table--page_fault"
       ],
-      "terminal": "$ awk '{print \"min_flt=\" $10, \"maj_flt=\" $12}' /proc/8421/stat\nmin_flt=1204 maj_flt=0\n$ ./first_touch          # 새 익명 페이지에 첫 쓰기\n$ awk '{print \"min_flt=\" $10, \"maj_flt=\" $12}' /proc/8421/stat\nmin_flt=5204 maj_flt=0\n$ grep -E '^pgfault |^pgmajfault ' /proc/vmstat\npgfault 1180042\npgmajfault 1526",
+      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   1204      0\n# PID 8421이 새 익명 영역에 처음 쓴 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0",
       "diff": [
         {
-          "field": "폴트 종류",
-          "before": "없음",
-          "after": "minor (저장소 읽기 없음)",
-          "changed": true
-        },
-        {
-          "field": "min_flt",
+          "field": "minflt",
           "before": "1,204",
           "after": "5,204",
           "changed": true
         },
         {
-          "field": "maj_flt",
+          "field": "majflt",
           "before": "0",
           "after": "0",
           "changed": false
         }
       ],
-      "nextCheck": "페이지 캐시에 없는 파일 페이지를 읽어 maj_flt와 I/O 대기 지표가 함께 움직이는 사례와 비교합니다."
+      "nextCheck": "같은 워커가 mmap으로 연결한 파일을 읽을 때도 majflt가 그대로인지 비교하세요. ps의 출력 지정자 min_flt·maj_flt는 /proc/<pid>/stat의 minflt·majflt에 해당합니다."
     },
     {
       "id": "os-c2-04-major",
-      "label": "차가운 파일 읽기 (major 폴트)",
-      "summary": "페이지 캐시에 없는 파일 페이지에 접근하면 커널이 저장소에서 페이지를 읽어야 합니다. major 폴트라서 프로세스의 maj_flt가 늘고, 프로세스는 깨어날 수 없는 대기 상태로 잠듭니다. vmstat의 b와 wa, /proc/pressure/io의 some이 함께 높아집니다. 출력은 재현용입니다.",
-      "statusStrip": "상태: 주의 · maj_flt 0 -> 38 · vmstat b 1 · wa 20 · io some avg10 45.20",
+      "label": "파일 매핑을 읽을 때 늘어난 major 폴트",
+      "summary": "같은 워커가 캐시에 없는 파일 구간을 mmap으로 읽는 동안 응답이 느려진 설명용 사례입니다. majflt가 38회 늘었고 호스트에서도 입출력 대기가 관찰됩니다. b는 관측 순간의 프로세스 수, wa는 직전 1초의 CPU 시간 비율, some avg10은 10초 추세입니다. 이 값만으로 대기한 작업을 특정할 수 없습니다.",
+      "statusStrip": "상태: 주의 · majflt 0 → 38 · 호스트 b 1 · wa 20% · some avg10 45.20%",
       "highlightNodes": [
         "page_fault",
         "page_cache",
@@ -157,16 +148,16 @@
         "page_fault--page_cache",
         "page_fault--ram_frame"
       ],
-      "terminal": "$ ./read_cold_file        # 페이지 캐시에 없는 파일 읽기\n$ awk '{print \"min_flt=\" $10, \"maj_flt=\" $12}' /proc/8421/stat\nmin_flt=5210 maj_flt=38\n$ vmstat 1 2\nprocs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu\n 0  1      0  92100 61888 614402    0    0  4800     0  128  210  1  1 78 20  0  0\n 0  1      0  92100 61888 616100    0    0  5100     0  131  214  1  1 76 22  0  0\n$ cat /proc/pressure/io\nsome avg10=45.20 avg60=12.10 avg300=1.30 total=123456789\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0",
+      "terminal": "$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5204      0\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=0 wa=0\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=0.00\n# PID 8421이 매핑한 파일을 읽기 시작한 지 10초 뒤\n$ LC_ALL=C ps -p 8421 -o pid,lstart,min_flt,maj_flt\n    PID                  STARTED MINFLT MAJFLT\n   8421 Mon Dec 28 09:00:00 2026   5210     38\n$ vmstat 1 2 | tail -1 | awk '{print \"b=\" $2, \"wa=\" $16}'\nb=1 wa=20\n$ cut -d ' ' -f1,2 /proc/pressure/io | head -1\nsome avg10=45.20",
       "diff": [
         {
-          "field": "maj_flt",
+          "field": "majflt",
           "before": "0",
           "after": "38",
           "changed": true
         },
         {
-          "field": "min_flt",
+          "field": "minflt",
           "before": "5,204",
           "after": "5,210",
           "changed": true
@@ -178,35 +169,30 @@
           "changed": true
         },
         {
-          "field": "vmstat wa",
+          "field": "vmstat wa (%)",
           "before": "0",
           "after": "20",
           "changed": true
         },
         {
-          "field": "/proc/pressure/io some avg10",
+          "field": "/proc/pressure/io some avg10 (%)",
           "before": "0.00",
           "after": "45.20",
           "changed": true
         }
       ],
-      "nextCheck": "회수할 수 없는 익명 메모리가 RAM을 채워 available이 바닥나는 상태와 비교합니다."
+      "nextCheck": "지연 중에 ps -L -p 8421 -o tid,state,wchan으로 스레드별 대기 위치를 확인하세요. 블록 장치 기반 파일이라면 /proc/8421/io의 read_bytes 증가량도 비교합니다. 이 값에는 종료를 기다려 회수한 자식의 읽기도 포함됩니다. 같은 구간을 다시 읽을 때 폴트 증가와 응답 지연이 함께 줄어드는지 살펴보세요."
     },
     {
       "id": "os-c2-04-oom",
-      "label": "익명 누수 OOM",
-      "summary": "회수할 수 없는 익명 메모리가 RAM을 채워 available이 64MiB까지 떨어졌습니다. kswapd의 비동기 회수와 할당 프로세스의 직접 회수로도 여유를 만들지 못해 OOM Killer가 대상 점수가 가장 높은 프로세스를 종료합니다. 점수는 rss, 스왑 사용량, 페이지 테이블 크기를 더하고 oom_score_adj를 반영합니다. 출력은 재현용입니다.",
-      "statusStrip": "상태: 위험 · available 64MiB · anon-rss 14.42GiB · OOM Kill",
+      "label": "커널 로그로 확인한 OOM 종료",
+      "summary": "정상 사례와 같은 크기의 서버에서 종료 직전과 직후를 비교한 설명용 출력입니다. available이 64MiB였다는 사실이 아니라 커널 로그의 Out of memory: Killed process가 종료 근거입니다. worker의 익명 메모리 사용량이 크지만 한 번의 기록만으로 누수를 확정할 수 없습니다.",
+      "statusStrip": "상태: 위험 · 종료 전 available 64MiB · PID 4812 OOM 종료",
       "highlightNodes": [
-        "va_space",
-        "tlb_cache",
-        "page_table",
-        "ram_frame"
+        "ram_frame",
+        "page_cache"
       ],
       "highlightEdges": [
-        "va_space--tlb_cache",
-        "tlb_cache--page_table",
-        "page_table--ram_frame",
         "ram_frame--reclaim_oom"
       ],
       "faultNodes": [
@@ -215,53 +201,47 @@
       "faultBadges": {
         "reclaim_oom": "SIGKILL"
       },
-      "terminal": "$ free -h\n               total        used        free      shared  buff/cache   available\nMem:           16Gi      15.8Gi        52Mi        16Mi       152Mi        64Mi\n$ dmesg -T | tail -n 2\n[Sat Dec 26 14:22:06 2026] worker invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE), order=0, oom_score_adj=0\n[Sat Dec 26 14:22:06 2026] Out of memory: Killed process 4812 (worker) total-vm:16012400kB, anon-rss:15120800kB",
+      "terminal": "# 정상 시점\n$ free -m | head -n 2\n               total        used        free      shared  buff/cache   available\nMem:           16384        4096         310          96       12800       12288\n# 종료 직전\n$ free -m | head -n 2\n               total        used        free      shared  buff/cache   available\nMem:           16384       16320          52          16         152          64\n# 종료 직후 커널 로그 발췌\n$ dmesg -T | grep 'Out of memory: Killed process' | tail -1\n[Mon Dec 28 14:22:06 2026] Out of memory: Killed process 4812 (worker) total-vm:16012400kB, anon-rss:15120800kB, file-rss:4096kB, shmem-rss:0kB, UID:1000 pgtables:29664kB oom_score_adj:0",
       "diff": [
         {
           "field": "buff/cache",
-          "before": "12.5GiB",
+          "before": "12,800MiB",
           "after": "152MiB",
           "changed": true
         },
         {
           "field": "available",
-          "before": "12.2GiB",
+          "before": "12,288MiB",
           "after": "64MiB",
           "changed": true
         },
         {
-          "field": "vmstat b (I/O 대기 프로세스)",
-          "before": "1",
-          "after": "3",
-          "changed": true
-        },
-        {
-          "field": "OOM Killer",
-          "before": "동작 안 함",
-          "after": "1회 (SIGKILL · 14.42GiB)",
+          "field": "used (total − available)",
+          "before": "4,096MiB",
+          "after": "16,320MiB",
           "changed": true
         }
       ],
-      "nextCheck": "여유가 low와 min 워터마크에 닿을 때 kswapd, 직접 회수, OOM Killer가 차례로 동작하는 회수 지도를 확인합니다."
+      "nextCheck": "해당 시각의 부하와 워커별 메모리 추세를 대조하세요. cgroup v2를 쓴다면 memory.max와 memory.events도 확인합니다. 부하를 낮춘 뒤 available이 회복되고 새 종료 기록 없이 요청을 처리하는지 확인하세요."
     }
   ],
   "quiz": {
-    "question": "프로세스의 maj_flt가 늘고 vmstat의 b와 wa, /proc/pressure/io의 some도 함께 높습니다. 가장 그럴듯한 판단은 무엇인가요?",
+    "question": "파일을 매핑한 워커의 응답이 느려졌습니다. 같은 워커의 majflt는 0 → 38, 호스트의 vmstat b는 0 → 1, wa는 0 → 20%, 입출력 PSI의 some avg10은 0 → 45.20%입니다. 다음 판단으로 가장 적절한 것은 무엇인가요?",
     "choices": [
-      "TLB 미스가 페이지 폴트를 일으키고 있으므로 TLB 크기를 늘려야 합니다",
-      "저장소에서 페이지를 읽어야 하는 major 폴트로 프로세스가 I/O 대기 중입니다",
-      "minor 폴트만 늘어난 것이므로 저장소 I/O와는 무관합니다",
-      "free가 부족하므로 페이지 캐시를 비우면 OOM을 막을 수 있습니다"
+      "TLB에서 변환을 찾지 못한 38건이 모두 저장소 읽기로 이어졌다",
+      "파일 읽기를 의심하고 워커의 대기 위치를 확인한다",
+      "대기 프로세스가 하나이므로 이 워커가 입출력을 기다린 것이 확실하다",
+      "워커가 측정 구간의 45.20%를 입출력 대기에 썼다"
     ],
     "answer": 1,
     "choiceExplanations": [
-      "TLB 미스는 하드웨어가 페이지 테이블을 읽어 스스로 해결하는 경로이며 예외가 아닙니다.",
-      "major 폴트는 저장소에서 페이지를 읽어야 하는 폴트이고, 그동안 프로세스는 I/O 대기 상태로 잠듭니다. b, wa, some이 함께 높은 것이 그 증거입니다.",
-      "minor 폴트는 저장소를 읽지 않는 폴트이므로 maj_flt를 늘리지 않습니다. maj_flt가 늘었다면 major 폴트입니다.",
-      "페이지 캐시는 이미 회수 가능으로 available에 반영되어 있습니다. I/O 대기의 원인을 폴트 종류에서 찾아야 합니다."
+      "38은 major 폴트 증가량입니다. TLB 미스 횟수는 제시되지 않았고, 매핑과 권한이 유효하면 미스가 나도 폴트 없이 접근합니다.",
+      "파일 매핑을 읽는 동안 major 폴트와 호스트 대기가 함께 늘어 저장소 읽기를 의심할 만합니다. 다른 작업도 대기할 수 있으니 지연 시점의 워커 스레드별 대기 위치와 읽기량을 대조합니다.",
+      "b가 1이면 그 순간 호스트에서 한 프로세스가 입출력을 기다렸다는 뜻입니다. 어느 프로세스인지나 그 대기가 어떤 폴트 때문인지는 알 수 없습니다.",
+      "some avg10은 호스트에서 하나 이상의 작업이 입출력 때문에 멈춘 시간 비율의 10초 추세입니다. 이 워커만의 대기 비율은 아닙니다."
     ]
   },
-  "deepNote": "커널의 폴트 처리는 PTE 상태로 갈라집니다. PTE가 없으면 요구 페이징이나 익명 페이지 할당, present가 아니면 스왑 읽기, 쓰기 접근인데 쓰기 권한이 없으면 CoW 복사를 합니다. available은 파일 페이지 캐시를 회수 가능으로 계산하되 절반 이상은 남긴다고 보고, 익명 페이지는 회수 가능으로 보지 않는 추정치입니다.",
+  "deepNote": "Linux 6.12의 si_mem_available은 빈 페이지에서 예약분을 뺍니다. 활성·비활성 파일 페이지 수의 합이 F이고 각 구역의 low watermark 합이 W라면 F − min(F/2, W)를 더합니다. 회수 가능한 커널 메모리에도 같은 방식으로 공제한 값을 더하고, 결과가 음수면 0으로 표시합니다. 이 추정치는 개별 할당의 성공이나 OOM 발생을 예측하는 기준선이 아닙니다.",
   "relatedViews": [
     {
       "mapId": "ANAT-01",

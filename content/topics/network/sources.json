@@ -1,0 +1,74 @@
+[
+  {
+    "id": "tcp.stream",
+    "title": "Transmission Control Protocol (TCP)",
+    "url": "https://www.rfc-editor.org/rfc/rfc9293.html#section-2.2",
+    "section": "2.2 Key TCP Concepts; 3.7 Segmentation",
+    "productVersion": "RFC 9293",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "udp.datagram",
+    "title": "User Datagram Protocol",
+    "url": "https://www.rfc-editor.org/rfc/rfc768.html",
+    "section": "Introduction, Format, User Interface",
+    "productVersion": "RFC 768",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "quic.streams",
+    "title": "QUIC: A UDP-Based Multiplexed and Secure Transport",
+    "url": "https://www.rfc-editor.org/rfc/rfc9000.html#section-2",
+    "section": "1 Introduction; 2 Streams",
+    "productVersion": "QUIC v1 · RFC 9000",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "tcp.windows",
+    "title": "TCP Congestion Control",
+    "url": "https://www.rfc-editor.org/rfc/rfc5681.html#section-2",
+    "section": "2 Definitions; 3.1 Slow Start and Congestion Avoidance; 3.2 Fast Retransmit/Fast Recovery",
+    "productVersion": "RFC 5681",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux.ports",
+    "title": "Linux IP sysctl",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/Documentation/networking/ip-sysctl.rst#L1341-L1348",
+    "section": "ip_local_port_range",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux.xps",
+    "title": "Scaling in the Linux Networking Stack",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/Documentation/networking/scaling.rst#L456-L515",
+    "section": "XPS: Transmit Packet Steering",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux.tcp-output",
+    "title": "Linux TCP output engine",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_output.c#L2241-L2255",
+    "section": "tcp_snd_cwnd, mss_cache, snd_wnd",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux.tcp-info",
+    "title": "Linux TCP socket statistics",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp.c#L4080-L4172",
+    "section": "tcp_get_info: tcpi_retrans, tcpi_total_retrans, tcpi_snd_wnd",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "iproute2.ss",
+    "title": "ss: TCP information output",
+    "url": "https://github.com/iproute2/iproute2/blob/v6.12.0/misc/ss.c#L2642-L2758",
+    "section": "cwnd, bytes_acked, retrans, snd_wnd",
+    "productVersion": "iproute2 v6.12.0",
+    "checkedAt": "2026-12-28"
+  }
+]

@@ -1,0 +1,130 @@
+[
+  {
+    "id": "linux-page-tables",
+    "title": "Page Tables",
+    "url": "https://docs.kernel.org/6.12/mm/page_tables.html",
+    "section": "Page Table Folding; MMU, TLB, and Page Faults",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-mm-concepts",
+    "title": "Memory Management: Concepts overview",
+    "url": "https://docs.kernel.org/6.12/admin-guide/mm/concepts.html",
+    "section": "Virtual Memory Primer; Huge Pages; Page cache; Anonymous Memory; Reclaim; OOM killer",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-mmap",
+    "title": "mmap(2)",
+    "url": "https://man7.org/linux/man-pages/man2/mmap.2.html",
+    "section": "DESCRIPTION: MAP_SHARED, MAP_PRIVATE, MAP_POPULATE",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-mm-fault",
+    "title": "Linux mm/memory.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/memory.c",
+    "section": "do_anonymous_page; mm_account_fault; handle_mm_fault",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-filemap-fault",
+    "title": "Linux mm/filemap.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/filemap.c",
+    "section": "filemap_fault: filemap_get_folio, PGMAJFAULT, VM_FAULT_MAJOR",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-proc-vmstat",
+    "title": "proc_vmstat(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_vmstat.5.html",
+    "section": "DESCRIPTION: pgfault, pgmajfault",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-proc-stat",
+    "title": "proc_pid_stat(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html",
+    "section": "DESCRIPTION: (2) comm, (10) minflt, (12) majflt",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "procps-ps",
+    "title": "ps(1)",
+    "url": "https://man7.org/linux/man-pages/man1/ps.1.html",
+    "section": "STANDARD FORMAT SPECIFIERS: comm, lstart, min_flt, maj_flt, rss, vsz, wchan",
+    "productVersion": "procps-ng ps(1) 2025-04-23",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "procps-vmstat",
+    "title": "vmstat(8)",
+    "url": "https://man7.org/linux/man-pages/man8/vmstat.8.html",
+    "section": "DESCRIPTION; FIELD DESCRIPTION FOR VM MODE: Procs (b), CPU (wa)",
+    "productVersion": "procps-ng vmstat(8) 2024-07-19",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-psi",
+    "title": "PSI - Pressure Stall Information",
+    "url": "https://docs.kernel.org/6.12/accounting/psi.html",
+    "section": "Pressure interface: /proc/pressure/io, some, avg10",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-proc-io",
+    "title": "proc_pid_io(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_pid_io.5.html",
+    "section": "DESCRIPTION: /proc/pid/io, read_bytes; CAVEATS",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-mem-available",
+    "title": "Linux mm/show_mem.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/show_mem.c",
+    "section": "si_mem_available: totalreserve_pages, wmark_low, pagecache, reclaimable",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-proc-meminfo",
+    "title": "proc_meminfo(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_meminfo.5.html",
+    "section": "DESCRIPTION: MemFree, MemAvailable, Cached, Dirty, Writeback, AnonPages, KReclaimable, PageTables",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "procps-free",
+    "title": "free(1)",
+    "url": "https://man7.org/linux/man-pages/man1/free.1.html",
+    "section": "DESCRIPTION: used, free, buff/cache, available; OPTIONS: -m, --mebi",
+    "productVersion": "procps-ng free(1) 2023-05-02",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-oom-kill",
+    "title": "Linux mm/oom_kill.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/oom_kill.c",
+    "section": "oom_badness; constrained_alloc; __oom_kill_process; out_of_memory",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cgroup-memory",
+    "title": "Control Group v2",
+    "url": "https://docs.kernel.org/6.12/_sources/admin-guide/cgroup-v2.rst.txt",
+    "section": "Memory Interface Files: memory.max, memory.oom.group, memory.events",
+    "productVersion": "Linux 6.12 cgroup v2",
+    "checkedAt": "2026-12-28"
+  }
+]

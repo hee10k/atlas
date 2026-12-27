@@ -1380,32 +1380,35 @@
       },
       {
         "id": "sec-c3-05",
-        "title": "kubelet 내부: Pod 워커, PLEG와 축출 관리자",
+        "title": "kubelet이 노드 상태를 보고할 때: 마지막으로 런타임을 확인한 시각",
         "mapId": "C3-05",
-        "focusNode": "wk_podworker",
+        "focusNode": "wk_pleg",
+        "caseId": "c3-05-pleg",
+        "spotlightNodes": ["kubelet", "apiserver", "wk_nodelease", "wk_pleg", "cri"],
+        "spotlightEdges": ["wk_pleg--cri", "kubelet--wk_pleg", "kubelet--apiserver", "kubelet--wk_nodelease", "wk_nodelease--apiserver"],
         "showEvidence": true,
-        "problem": "한 워커 노드 위에서 수십 개의 Pod이 동시에 켜지고, 마운트하고, 헬스 검사를 받고, 디스크 부족으로 정리됩니다. kubelet은 이 일들을 어떻게 엉키지 않게 병렬 처리할까요?",
+        "problem": "노드가 계속 생존 신호를 보내는데도 왜 kubectl에는 NotReady라고 표시될까요?",
         "newTerms": [
           {
-            "term": "Pod 워커·볼륨 관리자",
-            "plain": "Pod마다 하나씩 배정돼 실행을 조율하는 워커와, 필요한 볼륨 마운트를 준비하는 전담 모듈입니다."
+            "term": "PLEG (Pod Lifecycle Event Generator)",
+            "plain": "컨테이너의 시작이나 종료를 감지해 kubelet에 알리는 구성 요소입니다."
           },
           {
-            "term": "PLEG",
-            "plain": "런타임의 실제 컨테이너 상태 변화를 주기적으로 감지해 kubelet 상태 관리자에 알리는 모듈입니다."
-          },
-          {
-            "term": "축출 관리자",
-            "plain": "노드의 메모리나 디스크가 바닥날 때 우선순위가 낮은 Pod을 정리해 노드 전체 마비를 막는 모듈입니다."
+            "term": "relist",
+            "plain": "Generic PLEG가 런타임에서 Pod 목록을 다시 읽어 이전 상태와 비교하는 작업입니다."
           }
         ],
-        "body": "kubelet은 Pod 워커, 볼륨 관리자, 프로브, PLEG, 축출 관리자가 병렬로 협력해 노드를 안정적으로 지킵니다.",
+        "body": "kubelet은 생존 신호를 보내는 동안에도 런타임 상태를 오래 확인하지 못하면 노드의 Ready 조건을 False로 보고할 수 있습니다.",
         "paragraphs": [
-          "API 서버에서 새 Pod을 받으면 Pod 워커가 볼륨 마운트와 런타임 실행, 프로브 검사를 차례로 조율합니다.",
-          "동시에 PLEG가 실제 컨테이너 상태 변화를 계속 동기화하고, 디스크나 메모리 압박이 오면 축출 관리자가 Pod을 비워 노드를 살립니다."
+          "worker-1의 Lease 갱신 시각은 계속 바뀌는데 노드의 Ready 조건은 False입니다. kubelet이 API 서버에 연락할 수 있다는 사실만으로는 런타임에서 컨테이너 목록까지 읽을 수 있는지 알 수 없습니다.",
+          "Pod 워커는 같은 Pod의 변경을 순서대로 처리합니다. 볼륨 관리자가 마운트를 준비하면 워커가 실행을 요청하고, 프로브는 별도로 앱을 검사합니다. 반면 Generic PLEG는 노드 전체의 Pod 목록을 다시 읽습니다. 조회에 성공해야 그 조회를 시작한 시각을 기록합니다.",
+          "Kubernetes v1.34.0에서 Evented PLEG를 쓰지 않을 때, 마지막으로 기록한 시각부터 3분을 넘기면 PLEG 건강 검사에 실패합니다. 짧은 조회가 잇달아 실패해도 이 기준을 넘을 수 있습니다. 한 번의 호출을 3분 뒤에 취소한다는 뜻은 아닙니다.",
+          "kubelet은 이 오류를 노드 상태에 반영해 Ready=False로 보고합니다. 반대로 노드 상태와 Lease 갱신이 모두 끊겨 유예 시간이 지나면 컨트롤 플레인의 노드 컨트롤러가 Ready를 Unknown으로 바꿉니다. 두 경우 모두 NotReady로 보이므로 조건의 사유까지 읽어야 합니다."
         ],
-        "limit": "kubelet의 지휘 체계는 명확합니다. 하지만 kubelet은 containerd인지 CRI-O인지 직접 알지 못합니다. 표준 규격을 통해 이미지가 파일 시스템이 되고 실제 프로세스가 되는 마지막 계층을 열어 봅니다.",
-        "callout": "노드 로그에 PLEG is not healthy가 반복되면 런타임 응답 지연이나 과도한 컨테이너 수로 상태 동기화가 막힌 신호입니다."
+        "limit": "목록을 읽지 못했다는 사실만으로 런타임이 어디서 멈췄는지는 알 수 없습니다. 다음 절에서는 kubelet이 런타임에 보내는 요청을 따라갑니다.",
+        "callout": "Lease의 AGE는 객체를 만든 뒤 지난 시간입니다. 갱신 여부는 spec.renewTime을 두 번 읽어 비교하세요.",
+        "predictQuestion": "마지막으로 성공한 조회가 12:00:00에 시작됐고 이후 조회가 모두 실패했습니다. 12:03:00과 12:03:01에 각각 검사하면 결과가 같을까요?",
+        "predictHint": "경과 시간이 정확히 3분인 경우와 3분을 넘긴 경우를 구분해 보세요. 노드 상태가 API 서버에 반영되는 시각은 별개입니다."
       },
       {
         "id": "sec-c3-06",
