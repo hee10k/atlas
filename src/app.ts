@@ -8,15 +8,10 @@ import { uiIcon } from "./icons.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
 import { OverlayManager } from "./overlay.ts";
-import { formatBookHash, formatHash, parseBookHash, parseHash, parseSimHash } from "./route.ts";
+import { formatBookHash, formatHash, parseBookHash, parseHash, parsePortalTarget } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
-import { simulatorRegistry } from "./simulator/engine.ts";
-import { k8sReconcileSimulator } from "./simulator/k8s-reconcile.ts";
-import { networkPacketSimulator } from "./simulator/network-packet.ts";
-import { osKernelSimulator } from "./simulator/os-kernel.ts";
-import { SimulatorPanel } from "./simulator/panel.ts";
 import { StateDiagramView } from "./state-diagram.ts";
 import { mapKey, store } from "./store.ts";
 import { TreeDrawer } from "./tree.ts";
@@ -56,7 +51,6 @@ const settingsEl = document.getElementById("settings")!;
 const searchOpenBtn = document.getElementById("search-open") as HTMLButtonElement;
 const themeToggleBtn = document.getElementById("theme-toggle") as HTMLButtonElement;
 const motionToggleBtn = document.getElementById("motion-toggle") as HTMLButtonElement;
-const casebarEl = document.getElementById("casebar")!;
 const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
 
 let model = new Model(findTopicBundle(store.lastTopic()) ?? defaultBundle);
@@ -71,9 +65,7 @@ let selection: Selection | null = null;
 let stopPlayback: (() => void) | null = null;
 let viewMode: ViewMode = "map";
 let activeCaseId: string | null = null;
-let preSimRoute: { hash: string; targetMapId: string } | null = null;
 let isBookSync = false;
-let isSimInit = false;
 let bookSectionOverlay: { mapId: string; focusNode?: string; caseId?: string } | null = null;
 let pendingEntrance: "in" | "out" | null = null;
 let pendingPulseNodeId: string | null = null;
@@ -88,11 +80,11 @@ function isCompactViewport(): boolean {
   return window.matchMedia("(max-width: 960px)").matches;
 }
 
-/** 지도 모드에서 인스펙터가 고정 도킹 상태인지(또는 책/시뮬레이터 렌즈로 도킹 중인지) 반환한다. */
+/** 지도 모드에서 인스펙터가 고정 도킹 상태인지(또는 책 읽기 렌즈로 도킹 중인지) 반환한다. */
 function isInspectorDocked(): boolean {
   if (!inspectorOpen) return false;
   if (isCompactViewport()) return false;
-  return viewMode === "book" || viewMode === "sim" || inspectorPinned;
+  return viewMode === "book" || inspectorPinned;
 }
 
 function syncInspectorLayout(refitCamera = true): void {
@@ -102,15 +94,13 @@ function syncInspectorLayout(refitCamera = true): void {
   sidebarEl.classList.toggle("floating", inspectorOpen && !docked);
   workspaceEl.classList.toggle("inspector-docked", docked);
   workspaceEl.classList.toggle("mode-book", viewMode === "book");
-  workspaceEl.classList.toggle("mode-sim", viewMode === "sim");
 
   sidebarPinBtn.hidden = viewMode !== "map" || isCompactViewport();
   sidebarPinBtn.setAttribute("aria-pressed", String(inspectorPinned));
   sidebarPinBtn.title = inspectorPinned ? "고정 해제 (자동 닫힘 모드로 전환)" : "패널 고정 (지도 옆에 비겹침 도킹)";
   sidebarPinBtn.setAttribute("aria-label", inspectorPinned ? "패널 고정 해제" : "패널 고정");
 
-  if (viewMode === "book") sidebarEyebrowEl.textContent = "책 읽기 렌즈";
-  else if (viewMode === "sim") sidebarEyebrowEl.textContent = "라이브 시뮬레이션";
+  if (viewMode === "book") sidebarEyebrowEl.textContent = "책 읽기 해설서";
   else if (selection?.type === "node") sidebarEyebrowEl.textContent = "노드 상세";
   else if (selection?.type === "edge") sidebarEyebrowEl.textContent = "연결 관계";
   else if (selection?.type === "state") sidebarEyebrowEl.textContent = "상태 상세";
@@ -144,7 +134,7 @@ function closeInspector(): void {
   if (!inspectorOpen) return;
   const wasDocked = isInspectorDocked();
   inspectorOpen = false;
-  if (viewMode === "book" || viewMode === "sim") {
+  if (viewMode === "book") {
     setMode("map");
     return;
   }
@@ -170,6 +160,19 @@ function exitBookLock(): void {
 function go(mapId: string, next: Selection | null = null): void {
   exitBookLock();
   location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
+}
+
+function openPortal(rawTarget: string): void {
+  const parsed = parsePortalTarget(rawTarget);
+  if (!parsed) return;
+  exitBookLock();
+  if (parsed.topic && parsed.topic !== model.bundle.topic.id) {
+    const targetBundle = findTopicBundle(parsed.topic);
+    if (!targetBundle) return;
+    location.hash = formatHash({ topic: targetBundle.topic.id, mapId: parsed.mapId, selection: null });
+    return;
+  }
+  go(parsed.mapId);
 }
 
 function goQuietly(mapId: string, next: Selection): void {
@@ -226,7 +229,6 @@ function bindTopic(bundle: TopicBundle): void {
   currentMap = undefined;
   selection = null;
   activeCaseId = null;
-  preSimRoute = null;
   bookSectionOverlay = null;
   pendingEntrance = null;
   pendingPulseNodeId = null;
@@ -240,7 +242,7 @@ function bindTopic(bundle: TopicBundle): void {
   sidebar.setModel(model);
   treeDrawer.setModel(model);
   search.setModel(model);
-  bookReader.setTopic(bundle.topic.title);
+  bookReader.setModel(model);
   store.setLastTopic(bundle.topic.id);
   syncInspectorLayout(false);
 }
@@ -268,7 +270,6 @@ function fallbackToDefaultMap(): void {
     viewMode = "map";
     bookReader.deactivate();
     bookSectionOverlay = null;
-    preSimRoute = null;
     hud.syncMode(viewMode);
     inspectorOpen = inspectorPinned && !isCompactViewport();
     syncInspectorLayout(false);
@@ -298,30 +299,6 @@ function render(): void {
         return;
       }
       renderRoute(rootRoute(model.bundle));
-      return;
-    }
-    const simRoute = parseSimHash(location.hash);
-    if (simRoute) {
-      const simBundle = findTopicBundle(simRoute.topic);
-      if (!simBundle) {
-        fallbackToDefaultMap();
-        return;
-      }
-      if (simBundle.topic.id !== model.bundle.topic.id) bindTopic(simBundle);
-      viewMode = "sim";
-      inspectorOpen = true;
-      syncInspectorLayout(false);
-      bookReader.deactivate();
-      bookSectionOverlay = null;
-      isSimInit = true;
-      try {
-        simulatorPanel.activate(model.bundle.topic.id, simRoute.simId);
-      } finally {
-        isSimInit = false;
-      }
-      const activePlugin = simulatorPanel.activePlugin();
-      const targetMapId = activePlugin?.mapId ?? model.bundle.topic.root;
-      renderRoute({ topic: model.bundle.topic.id, mapId: targetMapId, selection: null });
       return;
     }
   }
@@ -451,7 +428,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
           parentMapId: parent.map.id,
           parentMapTitle: parent.map.title,
           parentNodeName: (parent.node ? bundle.elements.nodes[parent.node.id]?.name : undefined) ?? parent.map.title,
-          levelLabel: model.levelName(map.level),
+          levelLabel: model.layerName(map),
         }
       : null;
 
@@ -460,7 +437,7 @@ function renderRoute(initialRoute: { topic: string; mapId: string; selection: Se
       map,
       (s) => go(map.id, s),
       openDrill,
-      (portalMapId) => go(portalMapId),
+      (portalTarget) => openPortal(portalTarget),
       parentInfo,
       parent ? zoomOutToParent : undefined,
     );
@@ -586,11 +563,6 @@ function syncHud(): void {
 
 function syncCasebar(): void {
   if (!currentMap) return;
-  if (viewMode === "sim") {
-    hud.renderCasebar({ ...currentMap, evidence: undefined }, null, selectCase);
-    simulatorPanel.renderCasebar();
-    return;
-  }
   if (viewMode === "book") {
     const showEvidence = Boolean(
       currentMap.evidence?.length &&
@@ -613,31 +585,11 @@ function currentEvidenceCase(map: Map): EvidenceCase | null {
     }
     return null;
   }
-  if (viewMode !== "map") return null;
   return map.evidence.find((c) => c.id === activeCaseId) ?? map.evidence[0] ?? null;
 }
 
 function syncGraphOverlay(): void {
   if (!graph || !currentMap) return;
-  if (viewMode === "sim") {
-    const activePlugin = simulatorPanel.activePlugin();
-    const simOverlay = activePlugin && currentMap.id === activePlugin.mapId ? simulatorPanel.activeOverlay() : null;
-    if (selection !== null) {
-      graph.applyEvidence(null);
-      graph.select(selection);
-      if (selection.type === "edge") {
-        motion.focus(new Set([selection.id]));
-      } else if (selection.type === "node") {
-        const touching = new Set(model.touchingEdges(currentMap.id, selection.id).map((e) => e.id));
-        motion.focus(touching);
-      }
-      return;
-    }
-    graph.select(null);
-    graph.applyEvidence(simOverlay);
-    motion.focus(simOverlay ? new Set(simOverlay.highlightEdges ?? []) : null);
-    return;
-  }
   const ev = currentEvidenceCase(currentMap);
   if (selection !== null) {
     graph.applyEvidence(null);
@@ -692,7 +644,6 @@ function setMode(next: ViewMode): void {
     bookSectionOverlay = null;
   }
   if (viewMode === "book") {
-    preSimRoute = null;
     inspectorOpen = true;
     syncInspectorLayout(false);
     const entry = bookReader.activate(model.bundle.chapters ?? [], { mapId: currentMap?.id });
@@ -700,55 +651,15 @@ function setMode(next: ViewMode): void {
       bookSectionOverlay = { mapId: entry.section.mapId, focusNode: entry.section.focusNode, caseId: entry.section.caseId };
       if (entry.section.caseId) activeCaseId = entry.section.caseId;
     }
-    if (parseSimHash(location.hash)) {
-      if (entry) {
-        history.replaceState(null, "", formatBookHash(model.bundle.topic.id, entry.chapter.id, entry.section.id));
-      } else {
-        const targetMapId = currentMap?.id ?? model.bundle.topic.root;
-        history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: targetMapId, selection }));
-      }
-    }
     syncCasebar();
     syncGraphOverlay();
     syncInspectorLayout(true);
     return;
   }
-  if (viewMode === "sim") {
-    const prevHash = location.hash;
-    const prevMapId = currentMap?.id;
-    inspectorOpen = true;
-    syncInspectorLayout(false);
-    simulatorPanel.activate(model.bundle.topic.id);
-    const activePlugin = simulatorPanel.activePlugin();
-    if (prevMode === "map" && activePlugin && prevMapId !== activePlugin.mapId) {
-      preSimRoute = { hash: prevHash, targetMapId: activePlugin.mapId };
-    } else if (prevMode !== "sim") {
-      preSimRoute = null;
-    }
-    syncCasebar();
-    syncGraphOverlay();
-    syncInspectorLayout(true);
-    return;
-  }
-  if (viewMode === "map" && prevMode === "sim" && preSimRoute) {
-    const hashMapId = parseHash(location.hash)?.mapId;
-    const shouldRestore = currentMap?.id === preSimRoute.targetMapId || hashMapId === preSimRoute.targetMapId;
-    const restoreHash = preSimRoute.hash;
-    preSimRoute = null;
-    if (shouldRestore) {
-      inspectorOpen = inspectorPinned && !isCompactViewport();
-      history.replaceState(null, "", restoreHash);
-      render();
-      syncInspectorLayout(true);
-      return;
-    }
-  } else {
-    preSimRoute = null;
-  }
-  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim") && (parseBookHash(location.hash) || parseSimHash(location.hash)) && currentMap) {
+  if (viewMode === "map" && prevMode === "book" && parseBookHash(location.hash) && currentMap) {
     history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
   }
-  if (viewMode === "map" && (prevMode === "book" || prevMode === "sim")) {
+  if (viewMode === "map" && prevMode === "book") {
     inspectorOpen = inspectorPinned && !isCompactViewport();
   }
   syncCasebar();
@@ -759,10 +670,6 @@ function setMode(next: ViewMode): void {
 
 function syncSide(): void {
   if (!currentMap) return;
-  if (viewMode === "sim") {
-    simulatorPanel.sync(model.bundle.topic.id);
-    return;
-  }
   if (viewMode === "book") {
     bookReader.syncHighlight();
     return;
@@ -901,46 +808,54 @@ const overlays = new OverlayManager(() => {
   if (selection !== null && viewMode === "map") clearSelection();
 });
 
+function focusBookItem(mapId: string, nextSel: Selection): void {
+  if (viewMode !== "book") return;
+  isBookSync = true;
+  try {
+    bookSectionOverlay = { mapId, focusNode: nextSel.type === "node" ? nextSel.id : undefined };
+    renderRoute({ topic: model.bundle.topic.id, mapId, selection: nextSel });
+    if (graph && camera && nextSel.type === "node") {
+      const box = graph.nodeBox(nextSel.id);
+      if (box) camera.animateTo(box, 260);
+    }
+  } finally {
+    isBookSync = false;
+  }
+}
+
+function selectBookCase(mapId: string, caseId: string): void {
+  if (viewMode !== "book") return;
+  isBookSync = true;
+  try {
+    activeCaseId = caseId;
+    bookSectionOverlay = { mapId, caseId };
+    renderRoute({ topic: model.bundle.topic.id, mapId, selection: null });
+  } finally {
+    isBookSync = false;
+  }
+}
+
 const bookReader = new BookReader({
   sidebarEl: sidebarBodyEl,
   rowEl: workspaceEl,
   returnBtn: returnToBookBtn,
-  topicTitle: model.bundle.topic.title,
+  model,
   onSectionChange: (section, chapter) => applyBookSection(chapter.id, section),
+  onFocusItem: focusBookItem,
+  onSelectCase: selectBookCase,
   onBackToMap: () => setMode("map"),
 });
 
-const sidebar = new Sidebar(model, (r) => go(r.mapId, r.selection), (key) => {
-  store.toggleMark(key);
-  syncSide();
-  if (currentMap) treeDrawer.render(currentMap.id);
-});
-
-simulatorRegistry.register(k8sReconcileSimulator);
-simulatorRegistry.register(networkPacketSimulator);
-simulatorRegistry.register(osKernelSimulator);
-const simulatorPanel = new SimulatorPanel({
-  sidebarEl: sidebarBodyEl,
-  casebarEl,
-  registry: simulatorRegistry,
-  onResult: (result, plugin) => {
-    if (viewMode !== "sim" || isSimInit) return;
-    if (selection !== null) {
-      selection = null;
-      history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap?.id ?? plugin.mapId, selection: null }));
-    }
-    if (currentMap?.id !== plugin.mapId) {
-      go(plugin.mapId);
-      return;
-    }
-    if (graph) {
-      graph.select(null);
-      graph.applyEvidence(result.overlay);
-      motion.focus(new Set(result.overlay.highlightEdges ?? []));
-    }
+const sidebar = new Sidebar(
+  model,
+  (r) => go(r.mapId, r.selection),
+  (key) => {
+    store.toggleMark(key);
+    syncSide();
+    if (currentMap) treeDrawer.render(currentMap.id);
   },
-  onBackToMap: () => setMode("map"),
-});
+  openPortal,
+);
 
 const treeDrawer = new TreeDrawer(
   model,
@@ -1035,7 +950,7 @@ topicBtn.addEventListener("click", () => {
 document.querySelectorAll<HTMLButtonElement>("#mode-switch button[data-mode]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const mode = btn.dataset.mode as ViewMode | undefined;
-    if (mode === "map" || mode === "book" || mode === "sim") setMode(mode);
+    if (mode === "map" || mode === "book") setMode(mode);
   });
 });
 

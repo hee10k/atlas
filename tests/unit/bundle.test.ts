@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildSite } from "../../scripts/build.ts";
 import { BUNDLE_BUDGET_BYTES, verifyBundle } from "../../scripts/check-bundle.ts";
 
-test("통합 단일 번들은 1.5MB 예산 이내이며 외부 CDN 없이 3개 주제를 결정적으로 재현한다", async () => {
+test("통합 단일 번들은 1.5MB 예산 이내이며 외부 CDN 없이 4개 주제를 결정적으로 재현하고 전 지도 100% 책 커버리지를 보장한다", async () => {
   const a = await buildSite(process.cwd());
   const b = await buildSite(process.cwd());
   assert.equal(a, b);
@@ -17,14 +17,26 @@ test("통합 단일 번들은 1.5MB 예산 이내이며 외부 CDN 없이 3개 �
   const stats = verifyBundle(a);
   assert.equal(stats.externalRefs, 0);
   assert.equal(stats.emDashes, 0);
-  assert.deepEqual([...stats.topicIds].sort(), ["k8s", "network", "os"]);
+  assert.deepEqual(stats.topicIds, ["integrated", "k8s", "network", "os"]);
 
   const dataMatch = a.match(/<script\s+type="application\/json"\s+id="atlas-data">([\s\S]*?)<\/script>/);
   assert.ok(dataMatch && dataMatch[1] !== undefined);
   assert.doesNotMatch(dataMatch[1], /—/);
-  const parsed = JSON.parse(dataMatch[1]) as { topics: Array<{ topic: { id: string }; maps: unknown[] }> };
+  const parsed = JSON.parse(dataMatch[1]) as {
+    topics: Array<{
+      topic: { id: string };
+      maps: Array<{ id: string }>;
+      chapters?: Array<{ sections: Array<{ mapId: string }> }>;
+    }>;
+  };
   const mapCounts = Object.fromEntries(parsed.topics.map((t) => [t.topic.id, t.maps.length]));
-  assert.deepEqual(mapCounts, { k8s: 35, network: 24, os: 24 });
+  assert.deepEqual(mapCounts, { integrated: 21, k8s: 35, network: 24, os: 24 });
+
+  for (const t of parsed.topics) {
+    const covered = new Set((t.chapters ?? []).flatMap((c) => c.sections.map((s) => s.mapId)));
+    const missing = t.maps.map((m) => m.id).filter((id) => !covered.has(id));
+    assert.deepEqual(missing, [], `${t.topic.id}: book.json 누락 지도 존재`);
+  }
 });
 
 test("verifyBundle은 외부 참조, @font-face CDN, 엠대시, 크기 초과 번들을 거부한다", () => {

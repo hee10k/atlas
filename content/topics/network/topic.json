@@ -49,13 +49,5 @@
     "리버스 프록시": "클라이언트 앞에서 TLS 종료, 경로 분기, 업스트림 헬스 체크, 재시도를 대행하는 L7 중계 서버다.",
     "VPC": "클라우드 안에서 논리적으로 격리된 가상 네트워크로, 서브넷·라우트 테이블·NAT 게이트웨이·방화벽으로 구성된다.",
     "NACL vs Security Group": "NACL은 서브넷 경계의 stateless 규칙이고, Security Group은 인스턴스 단위의 stateful 방화벽 규칙이다."
-  },
-  "simulators": [
-    {
-      "id": "network-packet",
-      "title": "패킷 홉·장애·PCAP 시뮬레이터",
-      "summary": "Client에서 App까지 각 홉의 L2/L3/L4/L7 헤더 변화를 비교하고 방화벽 443 차단, DNS NXDOMAIN, MTU 블랙홀, SNAT/DNAT 추적을 실험하며 실제 .pcap 파일을 내려받는다.",
-      "defaultMapId": "C2-01"
-    }
-  ]
+  }
 }

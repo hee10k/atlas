@@ -1,0 +1,75 @@
+{
+  "id": "L2-02",
+  "level": "container",
+  "depth": 1,
+  "layerLabel": "L2 · K8s 오케스트레이션",
+  "title": "Kubernetes 오케스트레이션 (컨트롤 플레인 · 트래픽 · 워커 에이전트)",
+  "order": 3,
+  "question": "선언형 YAML이 클러스터에 제출되면 컨트롤 플레인과 워커 노드의 컴포넌트들은 어떻게 비동기적으로 상태를 수렴시키나요?",
+  "summary": "API Server와 etcd가 클러스터의 단일 진실 원천을 유지하고, Scheduler와 Controller Manager가 Watch 루프로 Pod 배치와 EndpointSlice를 조정하면 워커 노드의 kubelet과 Service/CNI 평면이 실제 컨테이너 실행과 패킷 라우팅을 완수한다.",
+  "analogy": "본사 등기부(etcd)와 종합 창구(API Server)를 중심으로 배차 담당(Scheduler), 감시팀(Controller), 현장 소장(kubelet), 사내 배송망(Service/CNI)이 톱니처럼 맞물려 움직인다.",
+  "detail": "API Server 포털(↗)로 K8s 독립 아틀라스(k8s:C2-01)를 열 수 있고, 각 노드를 더블클릭하면 K8s 제어 루프(L3-04), Net↔K8s 경계(L3-01), K8s↔OS 경계(L3-02)로 바로 진입한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_cp", "label": "컨트롤 플레인 (상태 · 조정)", "tone": "blue" },
+      { "id": "g_dp", "label": "워커 데이터 · 노드 에이전트", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "api_server", "group": "g_cp", "drill": "L3-04", "portal": "k8s:C2-01", "x": 0, "y": 0 },
+      { "id": "etcd_store", "group": "g_cp", "drill": "L3-04", "x": 0, "y": 1 },
+      { "id": "scheduler", "group": "g_cp", "drill": "L3-04", "x": 1, "y": 0 },
+      { "id": "ctrl_mgr", "group": "g_cp", "drill": "L3-04", "x": 1, "y": 1 },
+      { "id": "k8s_svc_plane", "group": "g_dp", "drill": "L3-01", "x": 2, "y": 0 },
+      { "id": "kubelet_agent", "group": "g_dp", "drill": "L3-02", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "api_server", "to": "etcd_store" },
+      { "from": "api_server", "to": "scheduler" },
+      { "from": "api_server", "to": "ctrl_mgr" },
+      { "from": "ctrl_mgr", "to": "k8s_svc_plane" },
+      { "from": "scheduler", "to": "kubelet_agent" },
+      { "from": "k8s_svc_plane", "to": "kubelet_agent" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l2-02-reconcile",
+      "label": "01 선언형 배포 정상 수렴",
+      "summary": "Deployment replicas=3이 etcd에 커밋되면 Controller, Scheduler, kubelet, EndpointSlice가 순차 반응해 3개 Pod가 Ready로 올라온다.",
+      "statusStrip": "정상: API/etcd -> Controller/Scheduler -> kubelet -> EndpointSlice Ready",
+      "highlightNodes": ["api_server", "etcd_store", "scheduler", "ctrl_mgr", "k8s_svc_plane", "kubelet_agent"],
+      "highlightEdges": ["api_server--etcd_store", "api_server--ctrl_mgr", "api_server--scheduler", "scheduler--kubelet_agent", "ctrl_mgr--k8s_svc_plane"],
+      "terminal": "$ kubectl scale deploy/orders --replicas=3\ndeployment.apps/orders scaled\n$ kubectl get deploy,endpointslices -l app=orders\nNAME                     READY   UP-TO-DATE   AVAILABLE\ndeployment.apps/orders   3/3     3            3",
+      "diff": [
+        { "field": "Ready Pod 수", "before": "2/3 (수렴 중)", "after": "3/3 (EndpointSlice 등록 완료)", "changed": true }
+      ],
+      "nextCheck": "kubelet 노드를 더블클릭해 L3-02(K8s ↔ OS 경계)에서 컨테이너 런타임과 Linux 커널 격리가 연결되는 지점을 본다."
+    },
+    {
+      "id": "int-l2-02-notready",
+      "label": "02 kubelet 단절 · EndpointSlice 제거",
+      "summary": "워커 노드의 kubelet 하트비트가 끊기면 Node Controller가 노드를 NotReady로 전환하고 EndpointSlice에서 해당 노드의 Pod를 빼내 트래픽을 차단한다.",
+      "statusStrip": "장애: kubelet 하트비트 단절 -> 노드 NotReady -> 트래픽 격리",
+      "highlightNodes": ["api_server", "ctrl_mgr", "k8s_svc_plane"],
+      "highlightEdges": ["api_server--ctrl_mgr", "ctrl_mgr--k8s_svc_plane"],
+      "faultNodes": ["kubelet_agent"],
+      "faultBadges": { "kubelet_agent": "NotReady" },
+      "terminal": "$ kubectl get nodes\nNAME        STATUS     ROLES    AGE\nworker-01   Ready      worker   30d\nworker-02   NotReady   worker   30d\n$ kubectl get endpointslice -l kubernetes.io/service-name=orders\n# worker-02 위 Pod는 ready: false 로 즉시 제외됨",
+      "diff": [
+        { "field": "노드 상태", "before": "worker-02 Ready", "after": "worker-02 NotReady (축출 대기)", "changed": true }
+      ],
+      "nextCheck": "Service · CNI 평면(L3-01)과 제어 루프(L3-04)에서 Watch 전파 지연이 트래픽에 미치는 영향을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "Kubernetes에서 모든 컴포넌트(Scheduler, Controller Manager, kubelet)가 직접 서로 RPC를 호출하지 않고 API Server와 etcd를 중심으로 통신하는 이유는 무엇인가요?",
+    "choices": [
+      "HTTP 대신 L2 ARP 브로드캐스트만 지원하기 때문이다",
+      "단일 진실 원천(etcd)과 ResourceVersion 기반 Watch로 느슨한 결합과 장애 시 자동 재수렴을 보장하기 때문이다",
+      "워커 노드에는 TCP/IP 스택이 없기 때문이다",
+      "kubelet이 etcd 디스크 파일을 직접 마운트해 읽기 때문이다"
+    ],
+    "answer": 1
+  }
+}

@@ -2,16 +2,8 @@ import { html } from "./dom.ts";
 import { uiIcon } from "./icons.ts";
 import type { C4TreeNode, Model } from "./model.ts";
 import { mapKey, store } from "./store.ts";
-import type { Level } from "./types.ts";
 
-const LEVEL_SHORT: Record<Level, string> = {
-  context: "L1",
-  container: "L2",
-  component: "L3",
-  detail: "L4",
-};
-
-/** 실제 C4 드릴 관계를 반영하는 계층 트리 드로어. 항목 클릭·바깥 클릭·포커스 아웃·ESC 시 자동 닫힌다. */
+/** 실제 추상화 드릴 관계를 반영하는 N-단계 계층 트리 드로어. 항목 클릭·바깥 클릭·포커스 아웃·ESC 시 자동 닫힌다. */
 export class TreeDrawer {
   readonly el: HTMLElement;
   private model: Model;
@@ -84,13 +76,13 @@ export class TreeDrawer {
         type: "search",
         class: "tree-filter",
         placeholder: "지도 이름·ID로 필터...",
-        "aria-label": "C4 계층 트리 필터",
+        "aria-label": "추상화 계층 트리 필터",
       });
       this.filterInput.addEventListener("input", () => {
         this.filterQuery = this.filterInput!.value.trim().toLowerCase();
         this.renderList();
       });
-      this.listHost = html("div", { class: "tree-scroll", role: "tree", "aria-label": "C4 아키텍처 지도 트리" });
+      this.listHost = html("div", { class: "tree-scroll", role: "tree", "aria-label": "아키텍처 지도 계층 트리" });
       this.el.replaceChildren(
         html(
           "div",
@@ -98,7 +90,7 @@ export class TreeDrawer {
           html(
             "div",
             { class: "drawer-title-wrap" },
-            html("span", { class: "drawer-eyebrow" }, "C4 계층 탐색"),
+            html("span", { class: "drawer-eyebrow" }, "추상화 계층 탐색"),
             html("strong", { class: "drawer-title" }, this.model.bundle.topic.title),
           ),
           closeBtn,
@@ -174,7 +166,7 @@ export class TreeDrawer {
           this.onSelectMap(map.id);
         },
       },
-      html("span", { class: `tree-lvl lvl-${map.level}` }, LEVEL_SHORT[map.level]),
+      html("span", { class: `tree-lvl lvl-d${Math.min(this.model.depthOf(map), 5)}` }, this.model.layerCode(map)),
       html("span", { class: "tree-row-title" }, map.title),
       read && !current ? html("span", { class: "tree-read", "aria-label": "방문함" }, "✓") : html("span", { class: "tree-read-empty", "aria-hidden": "true" }, ""),
     );

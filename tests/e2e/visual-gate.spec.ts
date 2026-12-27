@@ -178,6 +178,29 @@ test("전체 16개 Network 그래프 지도에서 라벨·노드 겹침과 텍�
   expect(errors).toEqual([]);
 });
 
+const INTEGRATED_GRAPH_MAPS = [
+  "SYS-01",
+  "L2-01", "L2-02", "L2-03", "L2-04",
+  "L3-01", "L3-02", "L3-03", "L3-04", "L3-05", "L3-06",
+  "L4-01", "L4-02", "L4-03", "L4-04",
+];
+
+test("전체 15개 Integrated 풀스택 그래프 지도에서 라벨·노드 겹침과 텍스트 폭 초과가 0건이다", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  for (const mapId of INTEGRATED_GRAPH_MAPS) {
+    await page.goto(`/#/integrated/${mapId}`);
+    await expect(page.locator("#world svg g.node rect.node-box").first()).toBeVisible();
+    const collisions = await collectCollisions(page);
+    expect(collisions, `integrated/${mapId} 충돌`).toEqual([]);
+    const overflows = await collectTextOverflows(page);
+    expect(overflows, `integrated/${mapId} 텍스트 폭 초과`).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·포털·오류 배지가 정상 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -194,7 +217,7 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
       /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
       (_m, raw: string) => {
         const data = JSON.parse(raw);
-        const topic = data.topics[0];
+        const topic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
         const c1 = topic.maps.find((m: { id: string }) => m.id === "C1-01");
         c1.diagram.groups = [{ id: "g-ext", label: "클러스터 경계", tone: "blue" }];
         c1.diagram.nodes[2].group = "g-ext";
@@ -228,7 +251,7 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
     await route.fulfill({ response, body: patched });
   });
 
-  await page.goto("/");
+  await page.goto("/#/k8s/C1-01");
   await expect(page.locator("#world g.group-frame")).toHaveCount(1);
   await expect(page.locator("#world g.portal-badge")).toHaveCount(1);
   await expect(page.locator("#world text.role-line")).toHaveCount(4);
@@ -304,7 +327,7 @@ test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0�
       /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
       (_m, raw: string) => {
         const data = JSON.parse(raw);
-        const topic = data.topics[0];
+        const topic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
         const c1 = topic.maps.find((m: { id: string }) => m.id === "C1-01");
         c1.diagram.edges.push({ from: "cluster", to: "user" });
         topic.elements.edges["cluster--user"] = {
@@ -320,7 +343,7 @@ test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0�
     await route.fulfill({ response, body: patched });
   });
 
-  await page.goto("/");
+  await page.goto("/#/k8s/C1-01");
   await expect(page.locator("#world g.edge")).toHaveCount(4);
   const paths = await page.evaluate(() => {
     const forward = document.querySelector('#world g.edge[data-id="user--cluster"] path.edge-path')!.getAttribute("d");

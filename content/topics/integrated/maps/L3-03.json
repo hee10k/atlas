@@ -1,0 +1,74 @@
+{
+  "id": "L3-03",
+  "level": "component",
+  "depth": 2,
+  "layerLabel": "L3 · Net ↔ OS 경계",
+  "title": "[Net ↔ OS 경계] NIC DMA · Ring/NAPI · sk_buff · conntrack · 소켓 · epoll",
+  "order": 8,
+  "question": "물리 이더넷 케이블을 타고 워커 노드 NIC에 도착한 전기·광 신호는 어떻게 Linux 커널 메모리와 앱의 epoll 스레드까지 도달하나요?",
+  "summary": "네트워크와 운영체제가 맞닿는 고속 데이터 경로다. NIC가 PCIe DMA로 RX Ring Buffer에 프레임을 쌓으면 NAPI SoftIRQ가 배치로 꺼내 sk_buff 포인터 이동만으로 Netfilter·conntrack을 통과시키고 소켓 버퍼와 epoll_wait를 통해 앱 스레드를 깨운다.",
+  "analogy": "하역장 컨베이어(NIC DMA)가 택배를 적재대(RX Ring)에 올리면, 분류기(NAPI·sk_buff)가 송장만 스캔해 입주민 택배함(소켓 버퍼)에 넣고 알림(epoll)을 울리는 과정이다.",
+  "detail": "NIC DMA(network:C3-06)와 소켓 버퍼(os:C3-05) 포털(↗)로 개별 아틀라스를 열어 볼 수 있으며, sk_buff·conntrack·epoll을 더블클릭하면 L4-01(패킷→Pod 종단간 내부)로 이어진다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_hw_rx", "label": "NIC DMA · NAPI · sk_buff 수신", "tone": "amber" },
+      { "id": "g_kern_net", "label": "Netfilter · 소켓 · epoll 전달", "tone": "purple" }
+    ],
+    "nodes": [
+      { "id": "nic_dma", "group": "g_hw_rx", "portal": "network:C3-06", "x": 0, "y": 0 },
+      { "id": "ring_napi", "group": "g_hw_rx", "x": 1, "y": 0 },
+      { "id": "sk_buff", "group": "g_hw_rx", "drill": "L4-01", "x": 2, "y": 0 },
+      { "id": "netfilter_ct", "group": "g_kern_net", "drill": "L4-01", "x": 2, "y": 1 },
+      { "id": "sock_buf", "group": "g_kern_net", "portal": "os:C3-05", "x": 1, "y": 1 },
+      { "id": "epoll_wait", "group": "g_kern_net", "drill": "L4-01", "x": 0, "y": 1 }
+    ],
+    "edges": [
+      { "from": "nic_dma", "to": "ring_napi" },
+      { "from": "ring_napi", "to": "sk_buff" },
+      { "from": "sk_buff", "to": "netfilter_ct" },
+      { "from": "netfilter_ct", "to": "sock_buf" },
+      { "from": "sock_buf", "to": "epoll_wait" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l3-03-napi",
+      "label": "01 NAPI 배치 폴링 · Zero-copy sk_buff",
+      "summary": "고속 트래픽이 몰려도 NAPI가 인터럽트 폭풍 대신 SoftIRQ 배치(budget=64)로 sk_buff를 수거해 conntrack과 소켓 큐를 거쳐 epoll로 전달한다.",
+      "statusStrip": "정상: NIC DMA -> NAPI 배치 -> sk_buff -> conntrack -> epoll 기상",
+      "highlightNodes": ["nic_dma", "ring_napi", "sk_buff", "netfilter_ct", "sock_buf", "epoll_wait"],
+      "highlightEdges": ["nic_dma--ring_napi", "ring_napi--sk_buff", "sk_buff--netfilter_ct", "netfilter_ct--sock_buf", "sock_buf--epoll_wait"],
+      "terminal": "$ ethtool -g eth0 | grep -A3 'Current hardware'\nCurrent hardware settings:\nRX: 4096\nTX: 4096\n$ cat /proc/net/softnet_stat | head -n 2\n0009a12b 00000000 00000000 00000000 ...",
+      "diff": [
+        { "field": "softnet dropped", "before": "미확인", "after": "00000000 (드롭 0건, 정상 수신)", "changed": true }
+      ],
+      "nextCheck": "sk_buff를 더블클릭해 L4-01과 ANAT-01에서 CNI VXLAN + sk_buff 포인터 구조를 확인한다."
+    },
+    {
+      "id": "int-l3-03-ctfull",
+      "label": "02 conntrack 테이블 포화 패킷 드롭",
+      "summary": "워커 노드의 짧은 연결이 폭주해 nf_conntrack_count가 nf_conntrack_max에 닿으면 새 패킷이 Netfilter에서 즉시 폐기되고 앱은 요청조차 못 받는다.",
+      "statusStrip": "장애: nf_conntrack: table full, dropping packet -> 무작위 타임아웃",
+      "highlightNodes": ["nic_dma", "ring_napi", "sk_buff"],
+      "highlightEdges": ["nic_dma--ring_napi", "ring_napi--sk_buff", "sk_buff--netfilter_ct"],
+      "faultNodes": ["netfilter_ct"],
+      "faultBadges": { "netfilter_ct": "table full" },
+      "terminal": "$ conntrack -C && sysctl net.netfilter.nf_conntrack_max\n131072\nnet.netfilter.nf_conntrack_max = 131072\n$ dmesg -T | grep conntrack | tail -n 1\n[15:04:11] nf_conntrack: nf_conntrack: table full, dropping packet",
+      "diff": [
+        { "field": "conntrack 점유율", "before": "42,100 / 131,072 (32%)", "after": "131,072 / 131,072 (100% 패킷 드롭)", "changed": true }
+      ],
+      "nextCheck": "kube-proxy DNAT(L3-01)와 L4-01에서 커넥션 풀 재사용과 conntrack 테이블 튜닝 포인트를 연결해 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "워커 노드에 초당 수십만 패킷이 유입될 때 리눅스 커널이 매 패킷마다 CPU 인터럽트를 처리하지 않고 CPU 폭주를 방지하는 핵심 기법은 무엇인가요?",
+    "choices": [
+      "패킷을 일단 NVMe SSD에 전부 저장한 뒤 나중에 읽는다",
+      "첫 인터럽트 이후 IRQ를 잠시 끄고 SoftIRQ에서 배치 단위로 링 버퍼를 폴링하는 NAPI 기법을 쓴다",
+      "모든 패킷의 TCP 헤더를 UDP로 자동 변환한다",
+      "conntrack 테이블을 매초 초기화한다"
+    ],
+    "answer": 1
+  }
+}

@@ -7,16 +7,13 @@ export const LEVEL_ORDER: Record<Level, number> = {
   context: 0, container: 1, component: 2, detail: 3,
 };
 
-export const LEVEL_LADDER: readonly { level: Level; label: string }[] = [
-  { level: "context", label: "L1" },
-  { level: "container", label: "L2" },
-  { level: "component", label: "L3" },
-  { level: "detail", label: "L4" },
-];
+const DEPTH_TO_FALLBACK_LEVEL: readonly Level[] = ["context", "container", "component", "detail"];
 
 export interface LadderEntry {
+  depth: number;
   level: Level;
   label: string;
+  name: string;
   map: Map | null;
   current: boolean;
 }
@@ -44,14 +41,35 @@ export class Model {
     return map;
   }
 
+  /** 지도의 추상화 깊이(0부터 시작). 명시적 depth가 없으면 기존 level 기본 깊이를 쓴다. */
+  depthOf(map: Map): number {
+    return map.depth ?? LEVEL_ORDER[map.level];
+  }
+
+  /** 지도의 짧은 계층 코드 (예: L1, L2, ..., L6). */
+  layerCode(map: Map): string {
+    const d = this.depthOf(map);
+    const meta = this.bundle.topic.layers?.find((l) => l.depth === d);
+    return meta?.code ?? `L${d + 1}`;
+  }
+
+  /** 지도의 계층 표시 이름. */
+  layerName(map: Map): string {
+    if (map.layerLabel) return map.layerLabel;
+    const d = this.depthOf(map);
+    const meta = this.bundle.topic.layers?.find((l) => l.depth === d);
+    if (meta) return meta.subtitle ? `${meta.name} · ${meta.subtitle}` : meta.name;
+    return this.levelName(map.level);
+  }
+
   levelName(level: Level): string {
     const name = this.bundle.topic.levels[level] ?? DEFAULT_LEVELS[level];
     return `${name.name} · ${name.c4}`;
   }
 
-  /** 학습 순번 순서로 정렬한 지도 목록. 계층, 순번 순으로 정렬한다. */
+  /** 학습 순번 순서로 정렬한 지도 목록. 추상화 깊이, 순번 순으로 정렬한다. */
   ordered(): Map[] {
-    return [...this.bundle.maps].sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || a.order - b.order);
+    return [...this.bundle.maps].sort((a, b) => this.depthOf(a) - this.depthOf(b) || a.order - b.order);
   }
 
   /** 시작 지도부터 이 지도까지의 경로. 첫 항목은 항상 시작 지도다. */
@@ -89,46 +107,83 @@ export class Model {
     return [this.map(mapId)];
   }
 
-  /** 현재 지도의 상위·하위 drill 사다리를 따라 L1~L4 계층별 이동 대상을 찾는다. */
+  /** 현재 지도의 상위·하위 drill 사다리를 따라 실제 추상화 깊이(L1..Ln)별 이동 대상을 동적으로 구성한다. */
   ladder(mapId: string): LadderEntry[] {
     const current = this.map(mapId);
-    const byLevel = new BuiltInMap<Level, Map>();
-    for (const ancestor of this.crumbs(mapId)) byLevel.set(ancestor.level, ancestor);
+    const currentDepth = this.depthOf(current);
+    const byDepth = new BuiltInMap<number, Map>();
+    for (const ancestor of this.crumbs(mapId)) {
+      byDepth.set(this.depthOf(ancestor), ancestor);
+    }
 
     const visited = new Set<string>([mapId]);
     const queue: string[] = [mapId];
     while (queue.length) {
       const id = queue.shift()!;
       const map = this.map(id);
-      if (map.diagram.kind !== "graph") continue;
-      for (const node of map.diagram.nodes) {
-        if (!node.drill || visited.has(node.drill)) continue;
-        visited.add(node.drill);
-        const child = this.map(node.drill);
-        if (!byLevel.has(child.level)) byLevel.set(child.level, child);
-        queue.push(node.drill);
+      if (map.diagram.kind === "graph") {
+        for (const node of map.diagram.nodes) {
+          if (!node.drill || visited.has(node.drill)) continue;
+          visited.add(node.drill);
+          const child = this.map(node.drill);
+          const cd = this.depthOf(child);
+          if (cd > currentDepth && !byDepth.has(cd)) byDepth.set(cd, child);
+          queue.push(node.drill);
+        }
+      }
+      for (const rv of map.relatedViews ?? []) {
+        if (visited.has(rv.mapId)) continue;
+        visited.add(rv.mapId);
+        const child = this.map(rv.mapId);
+        const cd = this.depthOf(child);
+        if (cd > currentDepth && !byDepth.has(cd)) byDepth.set(cd, child);
+        queue.push(rv.mapId);
       }
     }
 
-    return LEVEL_LADDER.map(({ level, label }) => ({
-      level,
-      label,
-      map: byLevel.get(level) ?? null,
-      current: current.level === level,
-    }));
+    const declaredLayers = this.bundle.topic.layers;
+    let depths: number[];
+    if (declaredLayers && declaredLayers.length > 0) {
+      const depthSet = new Set<number>(declaredLayers.map((l) => l.depth));
+      for (const d of byDepth.keys()) depthSet.add(d);
+      depths = [...depthSet].sort((a, b) => a - b);
+    } else {
+      const maxD = Math.max(3, currentDepth, ...Array.from(byDepth.keys()));
+      depths = Array.from({ length: maxD + 1 }, (_, i) => i);
+    }
+
+    return depths.map((d) => {
+      const target = byDepth.get(d) ?? null;
+      const meta = declaredLayers?.find((l) => l.depth === d);
+      const fallbackLevel = DEPTH_TO_FALLBACK_LEVEL[Math.min(d, DEPTH_TO_FALLBACK_LEVEL.length - 1)]!;
+      const level = target?.level ?? fallbackLevel;
+      const label = meta?.code ?? `L${d + 1}`;
+      const name = meta
+        ? (meta.subtitle ? `${meta.name} · ${meta.subtitle}` : meta.name)
+        : this.levelName(level);
+      return {
+        depth: d,
+        level,
+        label,
+        name,
+        map: target,
+        current: d === currentDepth,
+      };
+    });
   }
 
-  /** 이 노드가 하위 지도를 가진 상위 지도와 그 지도 안의 노드 참조를 찾는다. */
+  /** 이 지도를 하위 지도로 품은 상위 지도와 그 지도 안의 노드 참조를 찾는다. */
   parentOf(mapId: string): { map: Map; node?: NodeRef } | null {
     const crumbs = this.crumbs(mapId);
     if (crumbs.length < 2) return null;
+    const current = this.map(mapId);
     const parent = crumbs[crumbs.length - 2]!;
     if (parent.diagram.kind === "graph") {
       const node = parent.diagram.nodes.find((n) => n.drill === mapId);
       if (node) return { map: parent, node };
     }
-    // 같은 L4의 relatedViews로 연결된 경우 그 공통 L3 부모를 돌려준다.
-    if (parent.level === "detail" && crumbs.length >= 3) {
+    // 같은 깊이의 relatedViews 형제 지도를 통해 도달한 경우 공통 상위 부모를 돌려준다.
+    if (this.depthOf(parent) === this.depthOf(current) && crumbs.length >= 3) {
       const grand = crumbs[crumbs.length - 3]!;
       if (grand.diagram.kind === "graph") {
         const node = grand.diagram.nodes.find((n) => n.drill === parent.id);
@@ -159,29 +214,30 @@ export class Model {
     );
   }
 
-  /** C1 루트부터 최단 경로(BFS)로 실제 C4 계층 트리를 구성한다. 횡단 드릴로 과도하게 깊어지지 않도록 최대 4단 C4 계층으로 정돈한다. */
+  /** 루트부터 최단 경로(BFS)로 실제 추상화 계층 트리를 N-단계 깊이로 구성한다. */
   tree(): C4TreeNode[] {
     const rootId = this.bundle.topic.root;
     const parentOfMap = new BuiltInMap<string, { parentId: string; parentNodeName?: string }>();
     const visited = new Set<string>([rootId]);
     const queue: string[] = [rootId];
 
-    // 1단계: C4 계층이 깊어지는(strict downward) 드릴을 우선 BFS로 연결한다.
+    // 1단계: 추상화 깊이가 깊어지는(strict downward) 드릴을 우선 BFS로 연결한다.
     while (queue.length) {
       const curId = queue.shift()!;
       const cur = this.byId.get(curId);
       if (!cur || cur.diagram.kind !== "graph") continue;
+      const curDepth = this.depthOf(cur);
       for (const ref of cur.diagram.nodes) {
         if (!ref.drill || visited.has(ref.drill)) continue;
         const child = this.byId.get(ref.drill);
-        if (!child || LEVEL_ORDER[child.level] <= LEVEL_ORDER[cur.level]) continue;
+        if (!child || this.depthOf(child) <= curDepth) continue;
         visited.add(ref.drill);
         parentOfMap.set(ref.drill, { parentId: curId, parentNodeName: this.bundle.elements.nodes[ref.id]?.name });
         queue.push(ref.drill);
       }
     }
 
-    // 2단계: 아직 연결되지 않은 동일 계층/보조 지도는 crumbs() 최단 경로의 직계 부모에 붙인다.
+    // 2단계: 아직 연결되지 않은 동일 계층/연관 시각화 지도는 crumbs() 최단 경로의 직계 부모에 붙인다.
     for (const m of this.ordered()) {
       if (visited.has(m.id)) continue;
       const path = this.crumbs(m.id);
@@ -207,9 +263,9 @@ export class Model {
       if (!map) return null;
       const rawChildren = childrenByParent.get(mapId) ?? [];
       const children = rawChildren
-        .map((c) => buildNode(c.id, Math.min(depth + 1, 3), c.parentNodeName))
+        .map((c) => buildNode(c.id, depth + 1, c.parentNodeName))
         .filter((c): c is C4TreeNode => c !== null)
-        .sort((a, b) => LEVEL_ORDER[a.map.level] - LEVEL_ORDER[b.map.level] || a.map.order - b.map.order);
+        .sort((a, b) => this.depthOf(a.map) - this.depthOf(b.map) || a.map.order - b.map.order);
       return { map, depth, parentNodeName, children };
     };
 

@@ -1,0 +1,81 @@
+{
+  "id": "L4-02",
+  "level": "detail",
+  "depth": 3,
+  "layerLabel": "L4 · OOM 연쇄 전파",
+  "title": "메모리 한도 → OOM 연쇄 내부 (limits · cgroup · Reclaim · SIGKILL 137 · Endpoint 제거)",
+  "order": 13,
+  "question": "컨테이너 안의 메모리 누수 하나가 어떻게 Linux 커널 OOM Killer(137), kubelet CrashLoopBackOff, EndpointSlice 제거와 502로 연쇄 전파되나요?",
+  "summary": "Pod YAML의 memory limits는 커널 cgroup v2 memory.max로 집행된다. 사용량이 한도에 닿으면 Direct Reclaim으로 지연이 먼저 튀고, 회수마저 실패하면 OOM Killer가 SIGKILL(137)로 프로세스를 즉시 종료해 kubelet CrashLoopBackOff와 EndpointSlice 제외를 연쇄 촉발한다.",
+  "analogy": "세대 차단기(memory.max)에 과부하가 걸려 경고 깜빡임(Direct Reclaim) 끝에 전원이 강제 차단(OOM 137)되면, 관리실(kubelet)이 영업 중단 표지판을 걸고 전광판(EndpointSlice)에서 번호를 지우는 연쇄 반응이다.",
+  "detail": "상단 뷰 전환 버튼으로 OS→K8s→Net 역방향 장애 시퀀스(DYN-02)와 워크로드 통합 상태 머신(ST-01)을 오가며 시간 흐름과 상태 전이를 함께 점검할 수 있다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_oom_kern", "label": "Linux 커널 메모리 압박 · 강제 종료", "tone": "rose" },
+      { "id": "g_oom_k8s", "label": "K8s 상태 전이 · 트래픽 격리", "tone": "amber" }
+    ],
+    "nodes": [
+      { "id": "cgroup_mem", "group": "g_oom_kern", "x": 0, "y": 0 },
+      { "id": "direct_reclaim", "group": "g_oom_kern", "x": 1, "y": 0 },
+      { "id": "oom_killer", "group": "g_oom_kern", "drill": "DYN-02", "x": 2, "y": 0 },
+      { "id": "kubelet_agent", "group": "g_oom_k8s", "drill": "ST-01", "x": 2, "y": 1 },
+      { "id": "crashloop_pod", "group": "g_oom_k8s", "drill": "ST-01", "x": 1, "y": 1 },
+      { "id": "endpoint_slice", "group": "g_oom_k8s", "drill": "DYN-02", "x": 0, "y": 1 }
+    ],
+    "edges": [
+      { "from": "cgroup_mem", "to": "direct_reclaim" },
+      { "from": "direct_reclaim", "to": "oom_killer" },
+      { "from": "oom_killer", "to": "kubelet_agent" },
+      { "from": "kubelet_agent", "to": "crashloop_pod" },
+      { "from": "crashloop_pod", "to": "endpoint_slice" }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "L4-02", "label": "OOM 연쇄 구조", "kind": "graph" },
+    { "mapId": "DYN-02", "label": "역방향 장애 시퀀스", "kind": "sequence" },
+    { "mapId": "ST-01", "label": "워크로드 통합 상태 머신", "kind": "state" }
+  ],
+  "evidence": [
+    {
+      "id": "int-l4-02-oom137",
+      "label": "01 memory.max 도달 → Exit 137 OOMKilled",
+      "summary": "512Mi 상한에 도달한 컨테이너가 Page Cache 회수에도 실패하자 커널 OOM Killer가 SIGKILL(137)로 사살하고 kubelet이 OOMKilled를 기록한다.",
+      "statusStrip": "장애: memory.max 512Mi 초과 -> Direct Reclaim 실패 -> ExitCode 137",
+      "highlightNodes": ["cgroup_mem", "direct_reclaim", "oom_killer", "kubelet_agent", "crashloop_pod", "endpoint_slice"],
+      "highlightEdges": ["cgroup_mem--direct_reclaim", "direct_reclaim--oom_killer", "oom_killer--kubelet_agent", "kubelet_agent--crashloop_pod", "crashloop_pod--endpoint_slice"],
+      "faultNodes": ["oom_killer", "crashloop_pod"],
+      "faultBadges": { "oom_killer": "SIGKILL 137", "crashloop_pod": "BackOff 40s" },
+      "terminal": "$ kubectl describe pod orders-7c9d | grep -A5 'Last State'\n    Last State:     Terminated\n      Reason:       OOMKilled\n      Exit Code:    137\n$ cat /sys/fs/cgroup/memory.events | grep oom_kill\noom_kill 4",
+      "diff": [
+        { "field": "종료 코드", "before": "0 (정상 종료)", "after": "137 (128 + SIGKILL 9, 커널 OOM 강제 사살)", "changed": true }
+      ],
+      "nextCheck": "DYN-02 시퀀스로 전환해 커널 OOM이 Ingress 502와 재라우팅으로 이어지는 시간 축을 확인한다."
+    },
+    {
+      "id": "int-l4-02-502",
+      "label": "02 EndpointSlice 제거 전 502 경합 창",
+      "summary": "OOM Killer는 graceful shutdown 없이 소켓을 즉시 파괴하므로 EndpointSlice가 Ready=false로 전파되기 전 수백 ms 동안 Ingress에서 502 스파이크가 찍힌다.",
+      "statusStrip": "파급: 즉시 프로세스 소멸 -> EndpointSlice 갱신 지연 창 -> 502 스파이크",
+      "highlightNodes": ["oom_killer", "kubelet_agent", "endpoint_slice"],
+      "highlightEdges": ["oom_killer--kubelet_agent", "kubelet_agent--crashloop_pod", "crashloop_pod--endpoint_slice"],
+      "faultNodes": ["endpoint_slice"],
+      "faultBadges": { "endpoint_slice": "Ready=false 전파" },
+      "terminal": "# 14:22:08.110 [Kernel] Killed process 28419 (orders-app) -> TCP RST\n# 14:22:08.180 [Ingress] 502 upstream prematurely closed (10.244.2.14:8080)\n# 14:22:08.420 [EndpointSlice] 10.244.2.14 ready: false -> 정상 Pod로 전환",
+      "diff": [
+        { "field": "502 발생 창", "before": "정상 응답 200 OK", "after": "310ms 경합 창 동안 502 후 자동 재라우팅", "changed": true }
+      ],
+      "nextCheck": "ST-01 상태 머신에서 Running -> OOMKilled -> CrashLoopBackOff 전이 규칙을 확인한다."
+    }
+  ],
+  "quiz": {
+    "question": "Kubernetes Pod 상태에 `Exit Code: 137`과 `Reason: OOMKilled`가 기록되었을 때 숫자 137이 의미하는 정확한 커널 신호는 무엇인가요?",
+    "choices": [
+      "HTTP 137 응답 코드",
+      "128 + 9(SIGKILL): 리눅스 커널 OOM Killer가 프로세스를 강제 종료했음을 뜻한다",
+      "TCP 포트 137번 차단 오류",
+      "컨테이너 이미지 레이어 개수가 137개를 초과했다는 경고"
+    ],
+    "answer": 1
+  }
+}

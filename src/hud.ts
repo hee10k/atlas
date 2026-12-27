@@ -62,9 +62,8 @@ export class Hud {
     const searchSlot = document.querySelector(".search-icon-slot");
     if (searchSlot) searchSlot.replaceChildren(uiIcon("search", 16));
 
-    const modeMeta: Record<ViewMode, { icon: "map" | "sim" | "book"; label: string }> = {
+    const modeMeta: Record<ViewMode, { icon: "map" | "book"; label: string }> = {
       map: { icon: "map", label: "지도" },
-      sim: { icon: "sim", label: "시뮬레이션" },
       book: { icon: "book", label: "책 읽기" },
     };
     for (const btn of this.modeButtons) {
@@ -200,7 +199,7 @@ export class Hud {
       );
     });
     this.crumb.replaceChildren(...parts);
-    this.scope.textContent = this.model.levelName(map.level);
+    this.scope.textContent = this.model.layerName(map);
 
     const parent = this.model.parentOf(map.id);
     if (parent) {
@@ -214,17 +213,17 @@ export class Hud {
 
     const pills = this.model.ladder(map.id).map((entry) => {
       const target = entry.map;
-      const levelText = this.model.levelName(entry.level);
       return html(
         "button",
         {
           type: "button",
           class: "level-pill",
           "data-level": entry.level,
+          "data-depth": String(entry.depth),
           "aria-current": entry.current ? "step" : undefined,
           disabled: !target,
           title: target ? `${entry.label} · ${target.title}` : `${entry.label} · 연결 지도 없음`,
-          "aria-label": target ? `${entry.label} ${levelText}: ${target.title}` : `${entry.label} ${levelText} (연결 지도 없음)`,
+          "aria-label": target ? `${entry.label} ${entry.name}: ${target.title}` : `${entry.label} ${entry.name} (연결 지도 없음)`,
           onclick: target && !entry.current ? () => this.go(target.id) : undefined,
         },
         entry.label,

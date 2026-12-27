@@ -4,11 +4,11 @@ import {
   DEFAULT_EDGE_KINDS, edgeId, stepId,
   type BookChapter, type Elements, type EvidenceCase, type Level, type Map, type NodeInfo, type Topic, type TopicBundle,
 } from "../src/types.ts";
+import { MAP_ID_RE, parsePortalTarget } from "../src/route.ts";
 
 // `Map`은 콘텐츠의 지도 타입이다. 내장 Map은 다른 이름으로 쓴다.
 const BuiltInMap = globalThis.Map;
 
-const MAP_ID = /^(C1|C2|C3|C4|DYN|ST|ANAT)-\d{2}$/;
 const NODE_ID = /^[a-z0-9_-]+$/;
 const LEVEL_PREFIXES: Record<Level, readonly string[]> = {
   context: ["C1"],
@@ -171,17 +171,16 @@ export function validate(input: TopicInput): string[] {
   for (const [key, kind] of Object.entries(topic.edgeKinds)) {
     if (!COLOR.test(kind.color)) errors.push(`topic.edgeKinds: 색은 #rrggbb 형식이어야 한다: ${key}`);
   }
-  for (const sim of topic.simulators ?? []) {
-    if (!byId.has(sim.defaultMapId)) {
-      errors.push(`topic.simulators(${sim.id}): 없는 지도를 가리킨다: ${sim.defaultMapId}`);
-    }
-  }
 
   for (const map of maps) {
     const { id, diagram } = map;
     if (byId.has(id) && maps.filter((m) => m.id === id).length > 1) errors.push(`${id}: 지도 ID가 중복된다`);
-    if (!MAP_ID.test(id)) errors.push(`${id}: 지도 ID 형식이 잘못되었다`);
-    if (!LEVEL_PREFIXES[map.level].some((p) => id.startsWith(`${p}-`))) errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
+    if (!MAP_ID_RE.test(id)) errors.push(`${id}: 지도 ID 형식이 잘못되었다`);
+    if (map.depth !== undefined) {
+      if (!Number.isInteger(map.depth) || map.depth < 0) errors.push(`${id}: depth는 0 이상의 정수여야 한다`);
+    } else if (!LEVEL_PREFIXES[map.level].some((p) => id.startsWith(`${p}-`))) {
+      errors.push(`${id}: 계층 ${map.level}과 ID 접두사가 맞지 않는다`);
+    }
     if (orders.has(map.order)) errors.push(`${id}: 학습 순번 ${map.order}이 중복된다`);
     orders.add(map.order);
     if (!map.title || !map.summary) errors.push(`${id}: title 또는 summary가 없다`);
@@ -193,7 +192,7 @@ export function validate(input: TopicInput): string[] {
     let presentEdges: Set<string> | undefined;
 
     if (diagram.kind === "sequence") {
-      if (map.level !== "detail") errors.push(`${id}: 순서 다이어그램은 detail 계층에만 쓸 수 있다`);
+      if (map.depth === undefined && map.level !== "detail") errors.push(`${id}: 순서 다이어그램은 detail 계층에만 쓸 수 있다`);
       const actors = new Set(diagram.participants);
       for (const p of diagram.participants) {
         if (!Object.hasOwn(elements.nodes, p)) errors.push(`${id}: 없는 노드를 참조한다: ${p}`);
@@ -209,7 +208,7 @@ export function validate(input: TopicInput): string[] {
       }
       present = actors;
     } else if (diagram.kind === "state") {
-      if (map.level !== "detail") errors.push(`${id}: 상태 머신 다이어그램은 detail 계층에만 쓸 수 있다`);
+      if (map.depth === undefined && map.level !== "detail") errors.push(`${id}: 상태 머신 다이어그램은 detail 계층에만 쓸 수 있다`);
       present = new Set<string>();
       for (const st of diagram.states) {
         if (!st.id || !st.label || !st.summary) errors.push(`${id}: 상태 항목의 필수 필드(id, label, summary)가 비어 있다`);
@@ -226,7 +225,7 @@ export function validate(input: TopicInput): string[] {
         }
       }
     } else if (diagram.kind === "anatomy") {
-      if (map.level !== "detail") errors.push(`${id}: 해부도 다이어그램은 detail 계층에만 쓸 수 있다`);
+      if (map.depth === undefined && map.level !== "detail") errors.push(`${id}: 해부도 다이어그램은 detail 계층에만 쓸 수 있다`);
       present = new Set<string>();
       for (const grp of diagram.groups) {
         if (!grp.id || !grp.title) errors.push(`${id}: 해부도 그룹의 id 또는 title이 없다`);
@@ -251,8 +250,13 @@ export function validate(input: TopicInput): string[] {
         if (node.drill && !byId.has(node.drill)) {
           errors.push(`${id}: 노드 ${node.id}의 drill 대상 지도가 없다: ${node.drill}`);
         }
-        if (node.portal && !byId.has(node.portal)) {
-          errors.push(`${id}: 노드 ${node.id}의 portal 대상 지도가 없다: ${node.portal}`);
+        if (node.portal) {
+          const parsedPortal = parsePortalTarget(node.portal);
+          if (!parsedPortal) {
+            errors.push(`${id}: 노드 ${node.id}의 portal 대상 형식이 잘못되었다: ${node.portal}`);
+          } else if (!parsedPortal.topic && !byId.has(parsedPortal.mapId)) {
+            errors.push(`${id}: 노드 ${node.id}의 portal 대상 지도가 없다: ${node.portal}`);
+          }
         }
         if (node.group && !groupIds.has(node.group)) {
           errors.push(`${id}: 노드 ${node.id}의 group이 정의되지 않았다: ${node.group}`);

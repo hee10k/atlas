@@ -1,0 +1,81 @@
+{
+  "id": "DYN-03",
+  "level": "detail",
+  "depth": 4,
+  "layerLabel": "L5 · 스토리지 쓰기 시퀀스",
+  "title": "Pod write()/fsync() → CSI/OverlayFS → Page Cache → NVMe DMA 쓰기 시퀀스",
+  "order": 18,
+  "question": "Pod의 write() 호출은 왜 마이크로초 만에 끝나는데 fsync()는 물리 NVMe DMA 완료 인터럽트까지 기다려야 하나요?",
+  "summary": "일반 write()는 CSI 마운트와 VFS를 거쳐 DRAM Page Cache에 Dirty 페이지만 적고 즉시 반환된다. 반면 트랜잭션 내구성이 필요한 fsync()는 커널이 Dirty 페이지를 BIO로 묶어 blk-mq 블록 스케줄러와 NVMe PCIe DMA로 내려 NAND 기록·Flush 완료 인터럽트를 받을 때까지 스레드를 대기시킨다.",
+  "analogy": "write()는 접수 데스크에 서류를 올려놓고 바로 돌아서는 것이고, fsync()는 화물차가 금고에 서류를 잠근 뒤 입고 영수증을 가져올 때까지 자리를 지키는 것과 같다.",
+  "detail": "데이터베이스와 etcd의 지연이 스토리지 I/O에 직결되는 이유를 8단계 시퀀스로 확인하자. Page Cache 단계(1~3)와 NVMe 영구 안착 단계(4~8)의 속도 차이가 핵심이다.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["app_write", "overlay_vfs", "page_cache", "blk_sched", "nvme_dma"],
+    "steps": [
+      {
+        "from": "app_write",
+        "to": "overlay_vfs",
+        "label": "1. write(fd, wal_buf, 4KB)",
+        "explanation": "Pod 내부 DB 프로세스가 CSI PVC에 마운트된 WAL 파일 디스크립터로 write() 시스템 콜을 호출한다."
+      },
+      {
+        "from": "overlay_vfs",
+        "to": "page_cache",
+        "label": "2. VFS·ext4 해석 → Dirty 적재",
+        "explanation": "VFS가 CSI ext4 마운트 경로와 inode를 찾아 유저 버퍼 데이터를 커널 DRAM Page Cache에 복사하고 Dirty로 표시한다."
+      },
+      {
+        "from": "page_cache",
+        "to": "app_write",
+        "label": "3. write() 즉시 반환 (~3us)",
+        "explanation": "아직 디스크에 닿지 않았지만 DRAM 기록이 끝났으므로 write()는 수 마이크로초 만에 성공을 반환한다."
+      },
+      {
+        "from": "app_write",
+        "to": "page_cache",
+        "label": "4. fsync(fd) 내구성 확정 요구",
+        "explanation": "트랜잭션 커밋 시점에 전원 차단에도 데이터가 남도록 앱이 fsync()를 호출하며 스레드가 블록 상태에 들어간다."
+      },
+      {
+        "from": "page_cache",
+        "to": "blk_sched",
+        "label": "5. Dirty → BIO 생성 · blk-mq 큐잉",
+        "explanation": "커널이 해당 inode의 Dirty 페이지들을 BIO 요청으로 묶어 멀티큐 블록 스케줄러(blk-mq) 소프트웨어 큐에 제출한다."
+      },
+      {
+        "from": "blk_sched",
+        "to": "nvme_dma",
+        "label": "6. NVMe SQ 도어벨 · PCIe DMA",
+        "explanation": "NVMe 드라이버가 Submission Queue에 쓰기·Flush 명령을 넣고 도어벨을 울리면 SSD가 PCIe DMA로 DRAM 데이터를 읽어 간다."
+      },
+      {
+        "from": "nvme_dma",
+        "to": "page_cache",
+        "label": "7. NAND Flush · MSI-X 완료",
+        "explanation": "NVMe 컨트롤러가 비휘발성 NAND 안착을 마치고 Completion Queue 항목과 MSI-X 인터럽트로 커널에 완료를 알린다."
+      },
+      {
+        "from": "page_cache",
+        "to": "app_write",
+        "label": "8. Dirty 해제 · fsync() 완료 반환",
+        "explanation": "커널이 해당 페이지의 Dirty/Writeback 비트를 지우고 잠들어 있던 앱 스레드를 깨워 트랜잭션 커밋을 확정한다."
+      }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "L4-03", "label": "스토리지 쓰기 구조", "kind": "graph" },
+    { "mapId": "DYN-03", "label": "write/fsync NVMe 시퀀스", "kind": "sequence" }
+  ],
+  "evidence": [
+    {
+      "id": "int-dyn-03-fsync",
+      "label": "write() 3us vs fsync() 410us 실측",
+      "summary": "strace -T로 측정하면 Page Cache에 적는 write()는 3us에 끝나지만 NVMe Flush까지 기다리는 fsync()는 410us가 걸린다.",
+      "statusStrip": "실측: write() 3us (DRAM Page Cache) vs fsync() 410us (NVMe NAND Flush)",
+      "highlightNodes": ["app_write", "overlay_vfs", "page_cache", "blk_sched", "nvme_dma"],
+      "terminal": "$ strace -T -e trace=write,fsync -p $(pgrep -n postgres) 2>&1 | head -n 2\nwrite(9, \"...wal_record...\", 4096) = 4096 <0.000003>\nfsync(9)                           = 0    <0.000412>",
+      "nextCheck": "L4-03으로 돌아가 이웃 Pod의 Dirty 폭증이 DB fsync 지연에 미치는 영향을 함께 확인한다."
+    }
+  ]
+}

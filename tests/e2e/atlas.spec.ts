@@ -16,11 +16,13 @@ async function selectTopic(page: Page, topicId: string): Promise<void> {
   await page.locator(`#topic-menu button[data-topic-id="${topicId}"]`).click();
 }
 
-test("초기 진입 시 100% 풀스크린 지도 캔버스가 열리고 우측 인스펙터는 닫혀 있다", async ({ page }) => {
+test("초기 진입 시 통합 풀스택 아틀라스(L1~L5) 100% 풀스크린 캔버스가 열리고 시뮬레이션 모드는 없다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.locator("#scope")).toHaveText("시스템 맥락 · Context");
-  await expect(page.locator("#world .node")).toHaveCount(4);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "SYS-01");
+  await expect(page.locator('#mode-switch button[data-mode="sim"]')).toHaveCount(0);
+  await expect(page.locator("#level-pills button")).toHaveCount(5);
+  await expect(page.locator("#world .node")).toHaveCount(5);
   await expect(page.locator("#sidebar")).toBeHidden();
   await expect(page.locator("#tree-drawer")).toBeHidden();
   await expect(page.locator("#minimap svg")).toBeVisible();
@@ -31,9 +33,9 @@ test("초기 진입 시 100% 풀스크린 지도 캔버스가 열리고 우측 �
   expect(canvasBox!.height).toBeGreaterThanOrEqual(890);
 });
 
-test("노드 + 버튼 원클릭으로 하위 C4 레이어에 진입하고, 상위 경계 프레임·↑ 버튼·Backspace로 복귀한다", async ({ page }) => {
+test("노드 + 버튼 원클릭으로 N-단계 하위 레이어 진입·상위 복귀 및 크로스-토픽 포털 이동이 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/#/k8s/C1-01");
 
   // + 배지 원클릭으로 즉시 L2 진입
   await drillBtn(page, "cluster").click();
@@ -53,6 +55,18 @@ test("노드 + 버튼 원클릭으로 하위 C4 레이어에 진입하고, 상�
   await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
   await page.keyboard.press("Backspace");
   await expect(page).toHaveURL(/#\/k8s\/C1-01$/);
+
+  // 통합 아틀라스 L1 -> L2 -> L3 -> L4 -> L5(시퀀스) 5단계 연속 드릴 및 크로스-토픽 포털 검증
+  await page.goto("/#/integrated/SYS-01");
+  await drillBtn(page, "k8s_cluster").click();
+  await expect(page).toHaveURL(/#\/integrated\/L2-02$/);
+  await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L2");
+
+  // 크로스-토픽 포털 배지 클릭 시 k8s 전문 아틀라스로 이동
+  const portalBadge = page.locator("#world g.portal-badge").first();
+  await expect(portalBadge).toBeVisible();
+  await portalBadge.click();
+  await expect(page).toHaveURL(/#\/k8s\/C2-01$/);
 });
 
 test("양방향 휠 시맨틱 줌: 2단계 축소로 상위 레이어 복귀 및 빈 캔버스 클릭으로 선택 해제", async ({ page }) => {
@@ -197,41 +211,34 @@ test("진단 사례 전환, 관찰 증거 터미널·Diff 표, 확인·실습 �
   await expect(page.locator('#level-pills button[aria-current="step"]')).toHaveText("L1");
 });
 
-test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이션 렌즈, 뒤로·앞으로 가기, lastTopic 복원이 동작한다", async ({ page }) => {
+test("실제 4개 주제(integrated·k8s·os·network) 전환, 책 읽기 렌즈, 뒤로·앞으로 가기, lastTopic 복원이 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
 
   await page.goto("/");
+  await expect(page.locator('#mode-switch button[data-mode="sim"]')).toHaveCount(0);
   const topics = [
-    { id: "k8s", rootTitle: "클러스터 전체 구성", sectionId: "sec-c1-01", simId: "k8s-reconcile", simMapId: "C2-06" },
-    { id: "os", rootTitle: "사용자 앱과 커널 권한 경계", sectionId: "sec-os-c1-01", simId: "os-kernel", simMapId: "C2-01" },
-    { id: "network", rootTitle: "발신 단말에서 목적지까지의 보편적 네트워크 여정", sectionId: "sec-net-c1-01", simId: "network-packet", simMapId: "C2-01" },
+    { id: "integrated", rootId: "SYS-01", nodeCount: 5 },
+    { id: "k8s", rootId: "C1-01", nodeCount: 4 },
+    { id: "os", rootId: "C1-01", nodeCount: 4 },
+    { id: "network", rootId: "C1-01", nodeCount: 4 },
   ] as const;
 
   for (const t of topics) {
     await selectTopic(page, t.id);
-    await expect(page).toHaveURL(new RegExp(`#/${t.id}/C1-01$`));
-    await expect(page.locator("#crumb")).toContainText(t.rootTitle);
-    await expect(page.locator("#world .node")).toHaveCount(4);
+    await expect(page).toHaveURL(new RegExp(`#/${t.id}/${t.rootId}$`));
+    await expect(page.locator("#world .node")).toHaveCount(t.nodeCount);
 
     await page.locator('#mode-switch button[data-mode="book"]').click();
     await expect(page.locator("#book-pane")).toBeVisible();
     await expect(page.locator("#sidebar")).toHaveClass(/docked/);
-    await expect(page.locator(`#book-pane section.book-sec[data-section="${t.sectionId}"]`)).toBeVisible();
-
-    await page.locator('#mode-switch button[data-mode="sim"]').click();
-    await expect(page.locator(`#sidebar .sim-dock[data-sim-plugin-id="${t.simId}"]`)).toBeVisible();
-    await expect(page.locator("#sidebar")).toHaveClass(/docked/);
-    if (t.id === "network") {
-      await expect(page.locator('#sidebar button[data-sim-download="true"]')).toContainText("atlas-capture.pcap");
-    }
+    await expect(page.locator("#book-pane section.book-sec").first()).toBeVisible();
 
     await page.locator('#mode-switch button[data-mode="map"]').click();
     await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#book-pane")).toHaveCount(0);
-    await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", t.simMapId);
-    await expect(page).toHaveURL(new RegExp(`#/${t.id}/${t.simMapId}$`));
+    await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", t.rootId);
   }
 
   // 뒤로·앞으로 가기 및 lastTopic 복원
@@ -246,14 +253,14 @@ test("실제 3개 주제(k8s·os·network) 전환, 책 읽기·시뮬레이션 �
   await page.goto("/");
   await expect(page).toHaveURL(/#\/os\/C1-01$/);
 
-  // 잘못된 해시는 기본 지도 모드로 안전 폴백
+  // 구 시뮬레이션 주소나 잘못된 해시는 기본 지도 모드로 안전 폴백
   await page.goto("/#/k8s/sim/k8s-reconcile");
-  await expect(page.locator('#sidebar .sim-dock[data-sim-plugin-id="k8s-reconcile"]')).toBeVisible();
+  await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
   await page.evaluate(() => {
     location.hash = "#/unknown/C1-01";
   });
   await expect(page.locator('#mode-switch button[data-mode="map"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "SYS-01");
 
   expect(errors).toEqual([]);
 });

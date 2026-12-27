@@ -1,0 +1,88 @@
+{
+  "id": "DYN-01",
+  "level": "detail",
+  "depth": 4,
+  "layerLabel": "L5 · 종단간 요청 시퀀스",
+  "title": "종단간 HTTPS 요청 시퀀스 (브라우저 → DNS/TLS → Ingress → kube-proxy → veth/NetNS → epoll/앱)",
+  "order": 16,
+  "question": "브라우저의 클릭 한 번이 네트워크, Kubernetes, Linux 커널을 차례로 통과해 HTTP 200 응답으로 돌아오기까지 시간 순서상 무슨 일이 벌어지나요?",
+  "summary": "브라우저가 DNS 해석과 TCP/TLS 1.3 세션을 수립한 뒤 HTTPS 요청을 보내면 Ingress가 TLS를 종료하고, 노드 커널 kube-proxy/conntrack이 Pod IP로 DNAT해 CNI veth와 Pod NetNS의 sk_buff·epoll을 거쳐 앱 스레드를 깨운다. 응답은 conntrack 역변환을 타고 그대로 되돌아간다.",
+  "analogy": "외국 고객의 암호화 주문서가 세관(Ingress)에서 번역되고, 내선 교환(kube-proxy)과 전용 튜브(veth)를 거쳐 주방장(앱)에게 전달된 뒤 완성된 영수증이 같은 경로로 역주행하는 9단계 릴레이다.",
+  "detail": "재생(▶) 버튼으로 1단계부터 9단계까지 밟아 보며 네트워크(파랑), K8s(청록), 커널(보라), 데이터(초록) 계층이 어떻게 바통을 넘기는지 확인하자.",
+  "diagram": {
+    "kind": "sequence",
+    "participants": ["user_client", "dns_tls", "ingress_ctrl", "kube_proxy", "pod_netns", "app_thread"],
+    "steps": [
+      {
+        "from": "user_client",
+        "to": "dns_tls",
+        "label": "1. DNS 질의 · TCP SYN · TLS 1.3",
+        "explanation": "브라우저가 api.example.com A 레코드를 조회한 뒤 공인 VIP(:443)와 TCP 3-Way 및 TLS 1.3 1-RTT 키 교환을 시작한다."
+      },
+      {
+        "from": "dns_tls",
+        "to": "user_client",
+        "label": "2. VIP 응답 · AEAD 암호 채널 수립",
+        "explanation": "서버 X.509 인증서 검증과 ECDHE 세션키 합의가 완료되어 HTTPS 요청을 안전하게 보낼 준비가 끝난다."
+      },
+      {
+        "from": "user_client",
+        "to": "ingress_ctrl",
+        "label": "3. HTTPS GET /orders (HTTP/2)",
+        "explanation": "암호화된 HTTP/2 요청 프레임이 BGP 백본과 L4 로드밸런서를 거쳐 클러스터 Ingress 컨트롤러에 도착한다."
+      },
+      {
+        "from": "ingress_ctrl",
+        "to": "kube_proxy",
+        "label": "4. TLS 종료 → orders ClusterIP",
+        "explanation": "Ingress가 TLS를 복호화하고 Host·경로 규칙에 맞는 Kubernetes Service ClusterIP(10.96.24.10:80)로 요청을 넘긴다."
+      },
+      {
+        "from": "kube_proxy",
+        "to": "pod_netns",
+        "label": "5. conntrack DNAT → CNI veth",
+        "explanation": "노드 커널 Netfilter가 ClusterIP를 Ready Pod IP(10.244.2.14:8080)로 DNAT하고 CNI veth 페어로 Pod NetNS eth0에 전달한다."
+      },
+      {
+        "from": "pod_netns",
+        "to": "app_thread",
+        "label": "6. sk_buff → 소켓 큐 → epoll 기상",
+        "explanation": "Pod NetNS 커널 스택이 sk_buff 포인터를 이동해 TCP 페이로드를 소켓 버퍼에 쌓고 epoll_wait로 앱 스레드를 깨운다."
+      },
+      {
+        "from": "app_thread",
+        "to": "pod_netns",
+        "label": "7. 주문 처리 후 HTTP 200 write()",
+        "explanation": "깨어난 앱 스레드가 read()로 요청을 처리한 뒤 HTTP 200 JSON 응답을 소켓에 write()해 Pod eth0으로 내보낸다."
+      },
+      {
+        "from": "pod_netns",
+        "to": "ingress_ctrl",
+        "label": "8. veth 출구 · conntrack 역변환",
+        "explanation": "호스트 NetNS로 나온 응답 패킷은 conntrack이 출발지(10.244.2.14)를 자동으로 ClusterIP(10.96.24.10)로 역변환해 Ingress로 반환한다."
+      },
+      {
+        "from": "ingress_ctrl",
+        "to": "user_client",
+        "label": "9. TLS 1.3 재암호화 → 200 OK",
+        "explanation": "Ingress가 응답을 클라이언트 TLS 세션으로 암호화해 L4 LB와 인터넷을 거쳐 브라우저 화면에 200 OK를 전달한다."
+      }
+    ]
+  },
+  "relatedViews": [
+    { "mapId": "L4-01", "label": "패킷→Pod 관통 구조", "kind": "graph" },
+    { "mapId": "DYN-01", "label": "종단간 HTTPS 시퀀스", "kind": "sequence" },
+    { "mapId": "ANAT-01", "label": "VXLAN · sk_buff 해부도", "kind": "anatomy" }
+  ],
+  "evidence": [
+    {
+      "id": "int-dyn-01-trace",
+      "label": "종단간 18ms 트레이스 대조",
+      "summary": "브라우저 curl 타이밍, conntrack DNAT 항목, Pod 내부 소켓 리슨 상태를 한 번에 대조하면 3개 도메인 이음새가 선명하게 연결된다.",
+      "statusStrip": "추적: DNS 4ms -> TLS 7ms -> DNAT/veth/epoll/App 7ms -> 200 OK (18ms)",
+      "highlightNodes": ["user_client", "dns_tls", "ingress_ctrl", "kube_proxy", "pod_netns", "app_thread"],
+      "terminal": "$ curl -sS -o /dev/null -w 'dns=%{time_namelookup} tls=%{time_appconnect} total=%{time_total}\\n' https://api.example.com/orders\ndns=0.004 tls=0.011 total=0.018\n$ conntrack -L -d 10.96.24.10 | head -n 1\ntcp 6 431995 ESTABLISHED src=10.244.1.5 dst=10.96.24.10 sport=49120 dport=80 src=10.244.2.14 dst=10.244.1.5 sport=8080 dport=49120 [ASSURED]",
+      "nextCheck": "ANAT-01 해부도로 이동해 이 패킷이 와이어와 CNI VXLAN, 커널 sk_buff 안에서 어떤 바이트 구조를 갖는지 확인한다."
+    }
+  ]
+}

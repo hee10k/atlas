@@ -1,0 +1,73 @@
+{
+  "id": "L2-03",
+  "level": "container",
+  "depth": 1,
+  "layerLabel": "L2 · Linux OS 커널 구조",
+  "title": "워커 노드 Linux OS 커널 (스케줄러 · 메모리 · VFS · 네트워크 · 격리)",
+  "order": 4,
+  "question": "워커 노드 위에서 실행되는 모든 Pod와 컨테이너는 Linux 커널의 어떤 서브시스템 위에서 실제로 동작하고 제약받나요?",
+  "summary": "컨테이너는 별도 운영체제가 아니라 호스트 Linux 커널을 공유하는 프로세스다. Namespace와 cgroup v2가 시야와 자원 상한을 가두면, 그 아래에서 CPU 스케줄러, 가상 메모리, VFS/블록 I/O, 커널 네트워크 스택이 실제 실행과 I/O를 수행한다.",
+  "analogy": "입주사마다 방을 나눠 준 공유 오피스(NS/cgroup)지만, 실제 전력 배분(CPU), 창고(메모리), 물류(VFS), 통신실(네트워크 스택)은 건물 중앙 관리실(커널) 하나가 통합 운영하는 구조다.",
+  "detail": "NS·cgroup 포털(↗)로 독립 OS 아틀라스(os:C2-01)를 열 수 있으며, 각 노드를 더블클릭해 K8s↔OS 경계(L3-02), Net↔OS 경계(L3-03), OS 내부 심화(L3-05)로 진입한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_iso", "label": "컨테이너 격리 관문", "tone": "teal" },
+      { "id": "g_kern", "label": "공유 Linux 커널 서브시스템", "tone": "purple" }
+    ],
+    "nodes": [
+      { "id": "ns_cgroup", "group": "g_iso", "drill": "L3-02", "portal": "os:C2-01", "x": 0, "y": 0 },
+      { "id": "cpu_sched", "group": "g_kern", "drill": "L3-05", "x": 1, "y": 0 },
+      { "id": "virt_mem", "group": "g_kern", "drill": "L3-05", "x": 1, "y": 1 },
+      { "id": "kernel_net", "group": "g_kern", "drill": "L3-03", "x": 2, "y": 0 },
+      { "id": "vfs_io", "group": "g_kern", "drill": "L3-05", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "ns_cgroup", "to": "cpu_sched" },
+      { "from": "ns_cgroup", "to": "virt_mem" },
+      { "from": "ns_cgroup", "to": "kernel_net" },
+      { "from": "virt_mem", "to": "vfs_io" },
+      { "from": "cpu_sched", "to": "kernel_net" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l2-03-steady",
+      "label": "01 정상 커널 협동 처리",
+      "summary": "Pod 요청 패킷이 커널 네트워크 스택으로 들어오면 CPU 스케줄러가 스레드를 깨우고, 가상 메모리와 VFS Page Cache가 고속으로 데이터를 제공한다.",
+      "statusStrip": "정상: NS/cgroup 범위 내 CPU · 메모리 · VFS · 네트워크 균형 동작",
+      "highlightNodes": ["ns_cgroup", "cpu_sched", "virt_mem", "vfs_io", "kernel_net"],
+      "highlightEdges": ["ns_cgroup--cpu_sched", "ns_cgroup--virt_mem", "ns_cgroup--kernel_net", "virt_mem--vfs_io", "cpu_sched--kernel_net"],
+      "terminal": "$ cat /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io | grep some\nsome avg10=0.40 avg60=0.35 avg300=0.28 total=182910\nsome avg10=0.00 avg60=0.00 avg300=0.00 total=120\nsome avg10=0.12 avg60=0.10 avg300=0.09 total=4410",
+      "diff": [
+        { "field": "PSI 압박 지표", "before": "지표 미수집", "after": "CPU/Memory/IO 모두 < 1% 정상", "changed": true }
+      ],
+      "nextCheck": "커널 네트워크 스택(L3-03)과 OS 내부 심화(L3-05)로 내려가 실제 커널 자료구조를 확인한다."
+    },
+    {
+      "id": "int-l2-03-pressure",
+      "label": "02 cgroup 메모리 압박 · 캐시 회수",
+      "summary": "컨테이너 메모리가 memory.high/max에 근접하면 가상 메모리 서브시스템이 VFS Page Cache를 급격히 회수하며 디스크 재읽기와 지연이 급증한다.",
+      "statusStrip": "경고: 메모리 압박 -> Page Cache 회수(Thrashing) -> 지연 상승",
+      "highlightNodes": ["ns_cgroup", "virt_mem", "vfs_io"],
+      "highlightEdges": ["ns_cgroup--virt_mem", "virt_mem--vfs_io"],
+      "faultNodes": ["virt_mem"],
+      "faultBadges": { "virt_mem": "PSI 압박" },
+      "terminal": "$ cat /sys/fs/cgroup/memory.events\nlow 0\nhigh 412\nmax 18\noom 0\n$ cat /proc/pressure/memory\nsome avg10=38.40 avg60=24.10 avg300=11.02",
+      "diff": [
+        { "field": "memory.events high/max", "before": "0 / 0", "after": "412 / 18 (회수 지연 발생)", "changed": true }
+      ],
+      "nextCheck": "L4-02(메모리 한도 -> OOM 연쇄)로 이동해 Direct Reclaim에서 OOM Killer로 넘어가는 순간을 추적한다."
+    }
+  ],
+  "quiz": {
+    "question": "컨테이너의 memory.current가 memory.max에 도달했을 때 Linux 커널이 OOM Killer를 발동하기 전에 먼저 시도하는 동작은 무엇인가요?",
+    "choices": [
+      "워커 노드의 전원을 즉시 재부팅한다",
+      "회수 가능한 클린 Page Cache를 먼저 비우는 Direct Reclaim을 시도한다",
+      "Kubernetes API Server에 메모리 증설 요청을 보낸다",
+      "네트워크 인터페이스를 자동으로 내려 패킷을 차단한다"
+    ],
+    "answer": 1
+  }
+}

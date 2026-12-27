@@ -1,0 +1,1419 @@
+{
+  "nodes": {
+    "user_client": {
+      "name": "사용자 단말",
+      "kind": "client",
+      "roleLine": "브라우저 · curl · 앱 발신",
+      "summary": "HTTPS 요청을 처음 만들고 최종 응답을 렌더링하는 브라우저, 모바일 앱, CLI 클라이언트 호스트다.",
+      "analogy": "주문서를 작성해 우편망에 띄우고 최종 택배가 도착할 때까지 기다리는 소비자와 같다.",
+      "detail": "DNS 해석으로 목적지 공인 IP를 얻고 TCP 3-Way와 TLS 1.3 핸드셰이크를 마친 뒤 HTTP 요청을 소켓으로 송출한다.",
+      "example": "curl -v --trace-time https://api.example.com/orders",
+      "pitfall": "클라이언트 로컬 DNS 캐시나 HTTP_PROXY 설정 오류를 백엔드 장애로 오해하기 쉽다.",
+      "related": ["global_net", "dns_tls", "ingress_ctrl"]
+    },
+    "global_net": {
+      "name": "글로벌 네트워크",
+      "kind": "fabric",
+      "roleLine": "LAN · BGP · L4/L7 진입",
+      "summary": "로컬 LAN, ISP/BGP 백본, Anycast 엣지, L4 로드밸런서, TLS/Ingress를 거쳐 클러스터 입구까지 패킷을 나르는 네트워크 계층이다.",
+      "analogy": "골목길에서 고속도로, 톨게이트, 보안 검색대를 거쳐 데이터센터 로비로 안내하는 교통망과 같다.",
+      "detail": "홉마다 L2 MAC과 TTL이 바뀌며, 경계에서 SNAT/DNAT와 TLS 종료가 일어나 내부 서비스 요청으로 변환된다.",
+      "example": "mtr -r -c 5 --aslookup api.example.com",
+      "pitfall": "방화벽 DROP(타임아웃)과 백엔드 포트 미오픈(즉시 RST)을 구분하지 않으면 원인 계층을 놓친다.",
+      "related": ["user_client", "k8s_cluster", "lan_gw", "dns_bgp"]
+    },
+    "k8s_cluster": {
+      "name": "Kubernetes 클러스터",
+      "kind": "cluster",
+      "roleLine": "선언형 배포 · 서비스 라우팅",
+      "summary": "API Server, etcd, Scheduler, Controller, Service/CNI, kubelet으로 컨테이너 워크로드를 원하는 상태로 유지하는 오케스트레이션 계층이다.",
+      "analogy": "공장의 중앙 관제실처럼 목표 생산량을 기록하고 각 작업장에 일감을 배분하며 고장 난 라인을 즉시 교체한다.",
+      "detail": "선언형 YAML을 etcd에 커밋하면 비동기 Watch 루프들이 Pod 배치, EndpointSlice 갱신, 노드 kubelet 실행을 연쇄적으로 수렴시킨다.",
+      "example": "kubectl get pods,endpointslices,svc -o wide",
+      "pitfall": "Pod가 Ready로 바뀌지 않았는데 배포가 끝났다고 가정하면 트래픽이 502로 떨어지는 구간이 생긴다.",
+      "related": ["global_net", "linux_os", "api_server", "kubelet_agent"]
+    },
+    "linux_os": {
+      "name": "Linux OS 커널",
+      "kind": "커널",
+      "roleLine": "스케줄러 · 메모리 · Net · NS",
+      "summary": "워커 노드 위에서 실제 컨테이너 프로세스 격리(Namespace/cgroup v2), CPU 스케줄링, 가상 메모리, VFS, 네트워크 스택을 실행하는 운영체제 커널이다.",
+      "analogy": "건물 전체의 전기·수도·보안 출입구·엘리베이터를 실제로 제어하는 통합 설비 관리실과 같다.",
+      "detail": "Kubernetes의 Pod와 컨테이너는 커널 관점에서 특수한 Namespace와 cgroup 제한이 걸린 일반 task_struct 프로세스 집합이다.",
+      "example": "uname -r && ls -l /proc/$(pgrep -n app)/ns",
+      "pitfall": "K8s YAML의 limits만 보고 커널 cgroup 스로틀이나 OOM Killer 로그(dmesg)를 확인하지 않으면 진짜 원인을 놓친다.",
+      "related": ["k8s_cluster", "hw_infra", "ns_cgroup", "kernel_net"]
+    },
+    "hw_infra": {
+      "name": "하드웨어 인프라",
+      "kind": "hw",
+      "roleLine": "CPU · DRAM · NVMe · NIC",
+      "summary": "명령어를 실행하는 CPU/MMU, 페이지를 보관하는 DRAM, 영구 저장을 맡는 NVMe SSD, 패킷을 송수신하는 NIC DMA 물리·가상 자원이다.",
+      "analogy": "모든 소프트웨어 지시가 결국 전류와 디스크 셀, 광신호로 실현되는 물리적 엔진룸과 같다.",
+      "detail": "NIC와 NVMe는 PCIe DMA로 DRAM에 직접 데이터를 실어 나르고, MMU/TLB는 가상 주소를 물리 프레임으로 초고속 변환한다.",
+      "example": "lscpu && numactl --hardware && nvme list",
+      "pitfall": "소프트웨어 튜닝만 반복하다 물리 NIC 링 버퍼 포화나 NVMe IOPS 한계, NUMA 원격 메모리 병목을 놓치기 쉽다.",
+      "related": ["linux_os", "cpu_mmu", "dram_mem", "nic_dma", "nvme_ssd"]
+    },
+
+    "lan_gw": {
+      "name": "LAN · NAT 관문",
+      "kind": "l3",
+      "roleLine": "L2 스위치 · ARP · SNAT 출구",
+      "summary": "발신 단말의 로컬 이더넷 스위치와 기본 게이트웨이 라우터로, 사설 IP를 공인 IP로 SNAT 변환해 외부망으로 내보낸다.",
+      "analogy": "사내 우편실에서 내부 부서 주소를 회사 대표 발신 주소로 고쳐 외부 택배로 넘기는 관문과 같다.",
+      "detail": "같은 서브넷이 아닌 목적지는 기본 게이트웨이 MAC으로 전달되며, 라우터는 conntrack에 사설:포트 ↔ 공인:포트 매핑을 기록한다.",
+      "example": "ip route get 203.0.113.20 && ip neigh show",
+      "pitfall": "SNAT 게이트웨이 포트 풀이 작거나 WAN MTU가 1500B 미만인데 ICMP가 막히면 대용량 응답이 멈춘다.",
+      "related": ["user_client", "dns_bgp"]
+    },
+    "dns_bgp": {
+      "name": "DNS · BGP 백본",
+      "kind": "l3",
+      "roleLine": "재귀 해석 · AS 경로 · Anycast",
+      "summary": "도메인을 공인 VIP로 해석하는 재귀 DNS와, 전 세계 자율 시스템(AS) 사이에서 최단 경로를 계산하는 BGP/Anycast 인터넷 백본이다.",
+      "analogy": "전화번호부로 목적지 번호를 찾고 국제 환승 노선표(BGP)로 가장 가까운 공항에 내려 주는 안내망과 같다.",
+      "detail": "Anycast 엣지는 동일한 VIP를 여러 지역에서 광고해 지연을 줄이고, DNS TTL은 장애 시 페일오버 속도를 좌우한다.",
+      "example": "dig +stats api.example.com A && mtr -rn api.example.com",
+      "pitfall": "DNS TTL을 지나치게 길게 잡거나 BGP 라우팅 우회가 발생하면 서비스 IP를 바꿔도 트래픽이 오래된 경로로 쏠린다.",
+      "related": ["lan_gw", "l4_lb", "dns_recursive"]
+    },
+    "l4_lb": {
+      "name": "L4 로드밸런서",
+      "kind": "l4",
+      "roleLine": "TCP VIP 분산 · NAT/DSR",
+      "summary": "공인 VIP로 들어오는 TCP 443 트래픽을 5-튜플 해시로 여러 클러스터 노드의 Ingress 인스턴스에 분산하는 전송 계층 로드밸런서다.",
+      "analogy": "입구 안내원이 손님 봉투 내용은 보지 않고 번호표 해시만으로 여러 접수 창구에 고르게 배정하는 것과 같다.",
+      "detail": "세션 테이블과 헬스 체크로 죽은 워커 노드를 제외하며, NAT 모드 또는 백엔드가 직접 응답하는 DSR 모드로 동작한다.",
+      "example": "nc -vz -w 2 203.0.113.20 443",
+      "pitfall": "L4 LB의 유휴 타임아웃이 업스트림 Keep-Alive보다 짧으면 조용히 세션이 삭제되어 간헐적 RST가 발생한다.",
+      "related": ["dns_bgp", "tls_ingress", "l4_nat_dsr"]
+    },
+    "tls_ingress": {
+      "name": "TLS · L7 Ingress",
+      "kind": "gateway",
+      "roleLine": "TLS 1.3 종료 · Host/경로 분기",
+      "summary": "클라이언트 TLS 1.3 세션을 종료하고 HTTP Host·경로·헤더를 해석해 알맞은 Kubernetes Service로 중계하는 L7 진입 프록시다.",
+      "analogy": "보안 봉인을 풀고 주문서의 부서명(/orders, /auth)을 확인해 담당 부서 창구로 넘기는 접수 데스크다.",
+      "detail": "SNI로 인증서를 선택하고 ALPN으로 HTTP/2를 협상한 뒤, EndpointSlice를 참조해 백엔드 Pod나 ClusterIP로 요청을 보낸다.",
+      "example": "openssl s_client -connect api.example.com:443 -servername api.example.com",
+      "pitfall": "인증서 만료, 잘못된 SNI, 업스트림 타임아웃 불일치가 502/504 오류의 가장 흔한 원인이다.",
+      "related": ["l4_lb", "service_edge", "ingress_ctrl"]
+    },
+    "service_edge": {
+      "name": "K8s Service 진입",
+      "kind": "service",
+      "roleLine": "ClusterIP · Pod 백엔드 연결",
+      "summary": "Ingress 뒤에서 동적으로 바뀌는 Pod IP들을 안정적인 가상 IP(ClusterIP)와 Ready 엔드포인트 목록으로 묶어 주는 K8s 네트워크 경계다.",
+      "analogy": "담당 직원이 수시로 바뀌어도 항상 같은 대표 내선 번호로 연결해 주는 부서 대표번호와 같다.",
+      "detail": "kube-proxy나 eBPF CNI가 ClusterIP 목적지를 살아 있는 Pod IP로 DNAT하여 실제 워커 노드의 Pod NetNS로 전달한다.",
+      "example": "kubectl get svc,endpointslice -l app=orders",
+      "pitfall": "Service selector 라벨 오타나 targetPort 불일치로 EndpointSlice가 비어 있으면 즉시 Connection refused가 난다.",
+      "related": ["tls_ingress", "kube_proxy", "endpoint_slice"]
+    },
+
+    "api_server": {
+      "name": "API Server",
+      "kind": "control",
+      "roleLine": "인증·인가 · Watch 허브",
+      "summary": "모든 kubectl 요청과 내부 컴포넌트의 상태 읽기·쓰기·Watch 스트림을 단일 관문으로 검증하고 중계하는 Kubernetes 중심 서버다.",
+      "analogy": "모든 신청서와 상태 보고가 반드시 도장을 받고 통과해야 하는 시청 종합 민원실과 같다.",
+      "detail": "인증(AuthN), RBAC 인가(AuthZ), Admission Webhook 검증을 통과한 객체만 etcd에 저장하고 ResourceVersion을 올려 Watch 구독자에게 브로드캐스트한다.",
+      "example": "kubectl get --raw /readyz?verbose",
+      "pitfall": "대량 LIST 요청이나 느린 Mutating Webhook이 API Server 지연을 키우면 클러스터 전체 제어 루프가 둔해진다.",
+      "related": ["etcd_store", "scheduler", "ctrl_mgr", "kubectl_cli"]
+    },
+    "etcd_store": {
+      "name": "etcd 저장소",
+      "kind": "저장소",
+      "roleLine": "Raft 합의 · 클러스터 상태 DB",
+      "summary": "클러스터의 모든 원하는 상태와 현재 상태 스냅샷을 Raft 합의 알고리즘과 MVCC 키-값 저장소로 보관하는 분산 데이터베이스다.",
+      "analogy": "세 명의 공증인이 다수결로 서명해 금고에 보관하는 클러스터 유일의 공식 등기부등본과 같다.",
+      "detail": "모든 변경은 WAL(Write-Ahead Log)에 fsync로 기록된 뒤 과반수 노드 합의가 끝나야 API Server에 성공을 반환한다.",
+      "example": "etcdctl endpoint status --write-out=table",
+      "pitfall": "etcd 디스크 fsync 지연이 10ms를 넘기면 리더 선출이 흔들리며 API 쓰기 타임아웃이 연쇄 발생한다.",
+      "related": ["api_server", "etcd_raft"]
+    },
+    "scheduler": {
+      "name": "kube-scheduler",
+      "kind": "스케줄러",
+      "roleLine": "Filter/Score · 노드 바인딩",
+      "summary": "노드가 아직 배정되지 않은 Pending Pod를 감시해 자원 요구량, 어피니티, 테인트를 평가한 뒤 최적 워커 노드에 바인딩하는 결정 엔진이다.",
+      "analogy": "손님의 인원수와 선호 조건을 보고 가장 알맞은 빈 테이블을 배정하는 레스토랑 매니저와 같다.",
+      "detail": "Filter 단계에서 CPU/메모리 requests와 제약 조건을 못 맞추는 노드를 거르고, Score 단계에서 분산도와 여유도를 채점해 spec.nodeName을 기록한다.",
+      "example": "kubectl describe pod orders-0 | grep -A4 Events",
+      "pitfall": "CPU/메모리 requests를 과도하게 크게 잡으면 노드 실사용량이 낮아도 Pod가 Pending에 묶인다.",
+      "related": ["api_server", "kubelet_agent", "ctrl_mgr"]
+    },
+    "ctrl_mgr": {
+      "name": "Controller Manager",
+      "kind": "control",
+      "roleLine": "Reconcile 루프 · 레플리카 유지",
+      "summary": "Deployment, ReplicaSet, EndpointSlice, Node 등 핵심 컨트롤러를 실행해 실제 상태를 선언된 상태에 계속 맞추는 조정 엔진이다.",
+      "analogy": "설정 온도와 현재 온도의 차이를 1초마다 비교해 보일러를 켜고 끄는 자동 온도 조절기 묶음과 같다.",
+      "detail": "Pod가 OOM으로 죽거나 노드가 NotReady가 되면 즉시 EndpointSlice에서 제외하고 새 Pod 생성을 요청한다.",
+      "example": "kubectl get events --sort-by=.lastTimestamp | tail -n 10",
+      "pitfall": "컨트롤러는 비동기적으로 수렴하므로 Pod 종료와 EndpointSlice 갱신 사이의 짧은 경합 창에 주의해야 한다.",
+      "related": ["api_server", "k8s_svc_plane", "scheduler"]
+    },
+    "k8s_svc_plane": {
+      "name": "Service · CNI 평면",
+      "kind": "service",
+      "roleLine": "Ingress · kube-proxy · 오버레이",
+      "summary": "Ingress, EndpointSlice, kube-proxy, CNI 플러그인이 협력해 클러스터 안팎의 패킷을 알맞은 Pod IP로 배달하는 K8s 네트워킹 평면이다.",
+      "analogy": "아파트 단지 정문에서 각 동·호수까지 실시간 입주자 명부를 보고 택배를 배달하는 사내 물류망과 같다.",
+      "detail": "EndpointSlice 변경을 감시해 각 노드의 DNAT 규칙을 갱신하고, 다른 노드의 Pod로는 VXLAN이나 BGP 라우팅으로 패킷을 보낸다.",
+      "example": "kubectl get pods -A -o wide | grep -E 'coredns|kube-proxy|cilium|calico'",
+      "pitfall": "CNI IPAM 주소 풀이 고갈되거나 kube-proxy 규칙 동기화가 밀리면 새 Pod가 만들어져도 통신이 끊긴다.",
+      "related": ["ctrl_mgr", "kubelet_agent", "ingress_ctrl", "kube_proxy"]
+    },
+    "kubelet_agent": {
+      "name": "kubelet",
+      "kind": "노드",
+      "roleLine": "Pod 동기화 · CRI · Probe 감시",
+      "summary": "각 워커 노드에서 자신에게 배정된 PodSpec을 받아 CRI 런타임으로 컨테이너를 띄우고 Probe·상태를 API Server에 보고하는 노드 에이전트다.",
+      "analogy": "본사 지시서를 받아 현장 작업자를 배치하고 건강 상태를 수시로 본사에 보고하는 현장 소장과 같다.",
+      "detail": "볼륨(CSI) 마운트, 시크릿 투영, CNI 네트워크 연결, Liveness/Readiness Probe 실행과 OOM 종료 감지를 모두 총괄한다.",
+      "example": "journalctl -u kubelet -n 30 --no-pager",
+      "pitfall": "kubelet이 API Server와 40초 이상 하트비트를 못 주고받으면 노드가 NotReady로 전환되어 워크로드가 축출된다.",
+      "related": ["scheduler", "cri_runtime", "endpoint_slice", "oom_killer"]
+    },
+
+    "ns_cgroup": {
+      "name": "NS · cgroup v2",
+      "kind": "격리",
+      "roleLine": "시야 격리 · CPU/메모리 상한",
+      "summary": "컨테이너 프로세스의 자원 시야를 분리하는 Linux Namespace와 CPU·메모리·I/O 상한을 강제하는 cgroup v2 커널 격리 계층이다.",
+      "analogy": "한 건물 안에 불투명 칸막이(Namespace)와 세대별 전기·수도 차단기(cgroup)를 설치한 구조와 같다.",
+      "detail": "호스트 커널을 공유하면서도 프로세스마다 독립된 PID, 네트워크 스택, 마운트 트리와 엄격한 자원 한도를 부여한다.",
+      "example": "cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max",
+      "pitfall": "Namespace는 격리하지만 커널 자체는 공유하므로 커널 파라미터 한도(conntrack, fd)는 노드 전체에 영향을 준다.",
+      "related": ["cpu_sched", "virt_mem", "kernel_net", "linux_ns", "cgroup_v2"]
+    },
+    "cpu_sched": {
+      "name": "CPU 스케줄러",
+      "kind": "스케줄러",
+      "roleLine": "EEVDF · 컨텍스트 스위치",
+      "summary": "수백 개의 스레드와 컨테이너 프로세스에 물리 CPU 코어 실행 시간을 공정하고 낮은 지연으로 배분하는 리눅스 커널 스케줄러다.",
+      "analogy": "제한된 계산대(CPU 코어) 앞에서 대기 손님들의 우선순위와 마감 시간을 따져 차례를 배정하는 진행요원이다.",
+      "detail": "cgroup cpu.max 쿼터를 모두 소진한 컨테이너 스레드는 런큐에서 잠시 제외(스로틀링)되어 다음 주기까지 대기한다.",
+      "example": "vmstat 1 3 && mpstat -P ALL 1 1",
+      "pitfall": "멀티스레드 앱에 좁은 CPU limits를 걸면 평균 사용률이 낮아도 100ms 주기마다 스로틀이 걸려 p99 지연이 튄다.",
+      "related": ["ns_cgroup", "kernel_net", "eevdf_sched"]
+    },
+    "virt_mem": {
+      "name": "가상 메모리 · MM",
+      "kind": "메모리",
+      "roleLine": "페이지 테이블 · 캐시 · Reclaim",
+      "summary": "프로세스마다 독립된 가상 주소 공간을 제공하고 요구 페이징, Page Cache, 메모리 회수, OOM 판정을 관리하는 커널 메모리 서브시스템이다.",
+      "analogy": "각 직원에게 넓은 개인 책상(가상 주소)을 약속하되 실제로 펼쳐 쓰는 서류만 물리 서랍(DRAM)에 꽂아 주는 창고장이다.",
+      "detail": "여유 메모리가 줄면 Page Cache를 먼저 회수하고, cgroup memory.max까지 꽉 차면 OOM Killer를 발동한다.",
+      "example": "free -h && cat /proc/pressure/memory",
+      "pitfall": "Page Cache를 사용 중인 메모리로 오해해 여유 RAM이 없다고 착각하거나, 반대로 익명 힙 누수를 캐시로 착각하기 쉽다.",
+      "related": ["ns_cgroup", "vfs_io", "page_table", "cgroup_mem"]
+    },
+    "vfs_io": {
+      "name": "VFS · 블록 I/O",
+      "kind": "fs",
+      "roleLine": "OverlayFS · Page Cache · NVMe",
+      "summary": "OverlayFS, ext4, XFS 같은 파일시스템 차이를 추상화(VFS)하고 Page Cache와 블록 계층을 거쳐 NVMe 장치로 읽고 쓰는 저장소 서브시스템이다.",
+      "analogy": "다양한 창고 규격을 하나의 표준 송장 양식(VFS)으로 통일해 임시 적재대(Page Cache)를 거쳐 트럭(NVMe)에 싣는 구조다.",
+      "detail": "일반 write()는 Page Cache에 Dirty 페이지만 적고 빠르게 반환되며, fsync()를 호출해야 블록 계층과 디스크 플러시까지 완료된다.",
+      "example": "iostat -xz 1 2",
+      "pitfall": "OverlayFS의 copy-up 비용이나 Dirty Page 누적 후 동기 쓰기 스톨을 앱 코드 지연으로 오인하기 쉽다.",
+      "related": ["virt_mem", "vfs_layer", "page_cache", "blk_nvme"]
+    },
+    "kernel_net": {
+      "name": "커널 네트워크 스택",
+      "kind": "l4",
+      "roleLine": "NAPI · sk_buff · Netfilter · 소켓",
+      "summary": "NIC에서 들어온 프레임을 NAPI로 수거해 sk_buff로 L2/L3/L4 헤더와 Netfilter/conntrack을 처리하고 소켓·epoll로 올리는 커널 네트워크 엔진이다.",
+      "analogy": "우편 물류센터의 자동 분류 컨베이어처럼 봉투를 뜯지 않고 송장 포인터만 옮겨 담당자 우편함(소켓)에 넣는다.",
+      "detail": "컨테이너 환경에서는 패킷이 호스트 NetNS에서 DNAT된 뒤 veth를 통해 Pod NetNS의 커널 스택을 한 번 더 거쳐 앱 소켓에 닿는다.",
+      "example": "nstat -az TcpRetransSegs TcpExtListenDrops",
+      "pitfall": "SoftIRQ CPU 편중(RSS 미설정)이나 conntrack 테이블 포화가 일어나면 앱 CPU가 한가해도 패킷이 드롭된다.",
+      "related": ["ns_cgroup", "cpu_sched", "ring_napi", "sk_buff"]
+    },
+
+    "cpu_mmu": {
+      "name": "CPU · MMU · TLB",
+      "kind": "hw",
+      "roleLine": "코어 실행 · 주소 변환 · 캐시",
+      "summary": "실제 기계어 명령을 실행하는 멀티코어 CPU와, 가상 주소를 물리 DRAM 주소로 고속 변환하는 MMU·TLB 하드웨어 유닛이다.",
+      "analogy": "업무를 처리하는 요리사(CPU)와 자주 찾는 재료 선반 위치를 외워 둔 초고속 색인표(TLB)와 같다.",
+      "detail": "컨텍스트 스위치가 잦아 CR3 레지스터가 바뀌면 TLB 미스가 늘어 L1/L2/L3 캐시 효율과 명령 처리량이 크게 떨어진다.",
+      "example": "perf stat -e cycles,instructions,dTLB-load-misses -- sleep 1",
+      "pitfall": "과도한 스레드 생성과 잦은 CPU 스로틀링은 불필요한 컨텍스트 스위치와 TLB 미스를 유발한다.",
+      "related": ["dram_mem", "nic_dma", "page_table", "eevdf_sched"]
+    },
+    "dram_mem": {
+      "name": "물리 DRAM",
+      "kind": "ram",
+      "roleLine": "4KB 프레임 · Page Cache · 링버퍼",
+      "summary": "실행 중인 프로세스 힙·스택, 커널 sk_buff, NIC RX Ring Buffer, 파일 Page Cache가 모두 공존하는 고속 휘발성 주기억장치다.",
+      "analogy": "작업 중인 서류, 임시 우편함, 자주 보는 참고서를 한데 올려 두고 쓰는 대형 작업대와 같다.",
+      "detail": "전원이 꺼지면 사라지므로 영구 데이터는 NVMe로 플러시해야 하며, 멀티 소켓 서버에서는 NUMA 노드별 접근 지연 차이가 발생한다.",
+      "example": "cat /proc/meminfo | head -n 8",
+      "pitfall": "DRAM 대역폭 포화나 NUMA 원격 메모리 접근이 겹치면 CPU 사용률은 정상이지만 전체 처리량이 급감한다.",
+      "related": ["cpu_mmu", "nic_dma", "nvme_ssd", "page_cache"]
+    },
+    "nic_dma": {
+      "name": "NIC · DMA 엔진",
+      "kind": "hw",
+      "roleLine": "와이어 프레임 ↔ DRAM 직통",
+      "summary": "물리 이더넷 프레임을 광·전기 신호로 송수신하고, CPU 개입 없이 PCIe DMA로 DRAM의 RX/TX Ring Buffer에 직접 복사하는 네트워크 카드다.",
+      "analogy": "기사가 사무실에 들어오지 않고 하역장 컨베이어(DMA)로 화물을 창고 선반(DRAM)에 바로 올려놓는 것과 같다.",
+      "detail": "RSS 해시로 패킷을 여러 수신 큐와 CPU 코어에 분산하고, 체크섬·TSO/GRO 오프로딩으로 커널 CPU 부담을 줄인다.",
+      "example": "ethtool -S eth0 | grep -iE 'drop|err|miss'",
+      "pitfall": "RX Ring Buffer가 작거나 CPU SoftIRQ 처리가 늦어 링이 넘치면 tcpdump에 잡히기도 전에 NIC에서 프레임이 사라진다.",
+      "related": ["dram_mem", "cpu_mmu", "ring_napi"]
+    },
+    "nvme_ssd": {
+      "name": "NVMe SSD",
+      "kind": "저장소",
+      "roleLine": "PCIe 다중 큐 · NAND 영구 저장",
+      "summary": "수만 개의 병렬 Submission/Completion Queue와 PCIe DMA를 사용해 낮은 지연으로 블록 데이터를 NAND 플래시에 영구 기록하는 고속 저장장치다.",
+      "analogy": "창구가 수십 개 열린 초고속 대형 문서 보관 금고로, 영수증(Completion)을 받아야 안전 보관이 확정된다.",
+      "detail": "커널 블록 계층이 보낸 쓰기 요청을 DRAM에서 DMA로 읽어 기록하고, Flush/FUA 명령 시 비휘발성 매체 안착을 보장한다.",
+      "example": "nvme smart-log /dev/nvme0n1 | head -n 12",
+      "pitfall": "etcd WAL이나 데이터베이스 fsync 경로에 느린 공유 스토리지를 쓰면 꼬리 지연이 클러스터 장애로 번진다.",
+      "related": ["dram_mem", "blk_nvme", "nvme_dma"]
+    },
+
+    "ingress_ctrl": {
+      "name": "Ingress 컨트롤러",
+      "kind": "gateway",
+      "roleLine": "L7 라우팅 · TLS · 업스트림 풀",
+      "summary": "Ingress 리소스와 EndpointSlice를 실시간 감시해 외부 HTTPS 요청을 TLS 복호화한 뒤 적절한 서비스·Pod 업스트림으로 중계하는 L7 프록시다.",
+      "analogy": "실시간 부서 배치표를 보며 방문객의 용건을 듣고 살아 있는 담당자에게 바로 연결해 주는 안내 데스크다.",
+      "detail": "NGINX, Envoy 등은 EndpointSlice IP를 직접 업스트림 풀에 올려 kube-proxy 홉을 줄이거나, ClusterIP를 통해 트래픽을 전달한다.",
+      "example": "kubectl logs -n ingress-nginx deploy/ingress-nginx-controller --tail=20",
+      "pitfall": "Pod가 종료 중인데 EndpointSlice 전파가 몇 백 ms 늦어지면 Ingress가 죽어 가는 Pod로 요청을 보내 502를 낸다.",
+      "related": ["kube_proxy", "endpoint_slice", "user_client"]
+    },
+    "endpoint_slice": {
+      "name": "EndpointSlice",
+      "kind": "table",
+      "roleLine": "Ready Pod IP · 포트 실시간 명부",
+      "summary": "Service에 매칭되는 Pod 중 Readiness Probe를 통과한 IP와 포트 목록을 조각(Slice) 단위로 관리하는 Kubernetes 트래픽 명부다.",
+      "analogy": "현재 출근해 전화를 받을 수 있는 상담원 내선 번호만 실시간으로 적어 둔 전광판과 같다.",
+      "detail": "Pod가 OOMKilled나 Terminating 상태가 되면 컨트롤러가 Ready=false로 갱신하고, kube-proxy와 Ingress가 이를 Watch해 트래픽을 차단한다.",
+      "example": "kubectl get endpointslice -l kubernetes.io/service-name=orders -o yaml",
+      "pitfall": "Readiness Probe 없이 앱을 배포하면 초기화가 끝나지 않은 Pod가 EndpointSlice에 올라가 초반 500/502 에러를 유발한다.",
+      "related": ["ingress_ctrl", "kube_proxy", "kubelet_agent", "crashloop_pod"]
+    },
+    "kube_proxy": {
+      "name": "kube-proxy",
+      "kind": "service",
+      "roleLine": "ClusterIP → Pod IP DNAT 동기화",
+      "summary": "EndpointSlice를 Watch해 노드 커널의 iptables, IPVS 또는 eBPF 맵에 ClusterIP -> Pod IP DNAT 규칙을 프로그래밍하는 에이전트다.",
+      "analogy": "대표 번호로 걸려 온 전화를 현재 대기 중인 상담원 내선으로 돌려 주도록 교환기 규칙표를 갱신하는 관리자다.",
+      "detail": "실제 데이터 패킷을 유저스페이스에서 중계하지 않고, 커널 Netfilter/conntrack이 고속으로 DNAT와 역변환을 수행하게 규칙만 깔아 둔다.",
+      "example": "iptables-save -t nat | grep KUBE-SVC | head -n 10",
+      "pitfall": "서비스가 수천 개일 때 레거시 iptables 모드를 쓰면 선형 규칙 탐색과 규칙 전체 재적용 비용으로 지연이 커진다.",
+      "related": ["ingress_ctrl", "endpoint_slice", "cni_overlay", "pod_netns"]
+    },
+    "cni_overlay": {
+      "name": "CNI · VXLAN/라우팅",
+      "kind": "l3",
+      "roleLine": "Pod IPAM · veth · 노드 간 터널",
+      "summary": "Pod마다 고유 IP와 veth 페어를 연결하고, 서로 다른 워커 노드의 Pod 사이를 VXLAN 캡슐화나 BGP 라우팅으로 이어 주는 클러스터 네트워크 플러그인이다.",
+      "analogy": "모든 Pod 방에 전용 랜선(veth)을 꽂고, 다른 건물(노드)로 갈 때는 전용 봉투(VXLAN)에 담아 배달하는 배선 기사다.",
+      "detail": "Calico, Cilium, Flannel 등이 kubelet의 CRI 호출 시 실행되어 NetNS 안에 eth0을 만들고 호스트 라우팅·오버레이 테이블을 설정한다.",
+      "example": "ip route show | grep -E '10\\.244|vxlan|cali|lxc'",
+      "pitfall": "VXLAN 외곽 헤더(50B)를 고려해 Pod MTU를 1450B로 맞추지 않으면 노드 간 대용량 패킷이 MTU 블랙홀에 걸린다.",
+      "related": ["kube_proxy", "pod_netns", "cni_veth"]
+    },
+    "pod_netns": {
+      "name": "Pod NetNS",
+      "kind": "격리",
+      "roleLine": "Pod eth0 · 독립 IP · 소켓 공간",
+      "summary": "pause 컨테이너가 유지하는 Pod 전용 Linux Network Namespace로, Pod 내 모든 컨테이너가 같은 IP, localhost, 포트 공간을 공유한다.",
+      "analogy": "같은 사무실(Pod) 안의 팀원들이 하나의 공유기(eth0)와 사내 내선(localhost)을 함께 쓰는 독립 네트워크 공간이다.",
+      "detail": "호스트 veth를 타고 들어온 패킷은 Pod NetNS 안의 eth0으로 수신되어 커널 TCP/IP 스택과 Pod 내부 앱의 리슨 소켓으로 올라간다.",
+      "example": "nsenter -t $(pgrep -n app) -n ip addr && nsenter -t $(pgrep -n app) -n ss -lntp",
+      "pitfall": "같은 Pod 안 두 컨테이너가 동일한 포트(예: 8080)를 바인딩하면 NetNS를 공유하므로 즉시 address already in use로 충돌한다.",
+      "related": ["cni_overlay", "sk_buff", "app_thread", "kube_proxy"]
+    },
+
+    "cri_runtime": {
+      "name": "CRI · containerd",
+      "kind": "컨테이너",
+      "roleLine": "gRPC CRI · 이미지 · runc 호출",
+      "summary": "kubelet의 CRI gRPC 요청을 받아 컨테이너 이미지를 풀·언팩하고, 하위 OCI 런타임(runc)을 호출해 실제 컨테이너 프로세스를 관리하는 데몬이다.",
+      "analogy": "현장 소장(kubelet)의 지시를 받아 자재(이미지)를 꺼내 조립 기사(runc)에게 작업을 맡기는 공정 반장과 같다.",
+      "detail": "각 Pod마다 containerd-shim 프로세스를 분리해 두므로 containerd 데몬이 재시작돼도 실행 중인 컨테이너는 죽지 않는다.",
+      "example": "crictl ps && crictl pods",
+      "pitfall": "이미지 레이어가 과도하게 크거나 레지스트리 Pull 지연이 생기면 Pod가 ContainerCreating에 오래 머문다.",
+      "related": ["kubelet_agent", "pause_sandbox", "linux_ns", "cgroup_v2"]
+    },
+    "pause_sandbox": {
+      "name": "pause 샌드박스",
+      "kind": "격리",
+      "roleLine": "Pod NetNS · IPC 앵커 프로세스",
+      "summary": "Pod 생성 시 가장 먼저 실행되어 Network·IPC·UTS Namespace를 생성하고 붙잡고 있는 초경량 인프라 컨테이너다.",
+      "analogy": "팀원들이 드나들어도 사무실 계약과 인터넷 회선을 계속 유지해 주는 빈 방의 관리인 열쇠와 같다.",
+      "detail": "앱 컨테이너가 OOM이나 오류로 재시작되어도 pause 컨테이너가 살아 있으므로 Pod IP와 NetNS는 그대로 유지된다.",
+      "example": "ps -ef | grep pause | head -n 5",
+      "pitfall": "pause 컨테이너까지 강제 종료되면 Pod 샌드박스 전체가 재생성되어 기존 IP와 네트워크 연결이 모두 끊어진다.",
+      "related": ["cri_runtime", "overlay_fs", "pod_netns"]
+    },
+    "linux_ns": {
+      "name": "Linux Namespace",
+      "kind": "격리",
+      "roleLine": "PID · Net · Mnt · UTS · IPC 격리",
+      "summary": "하나의 공유 리눅스 커널에서 프로세스 트리, 네트워크, 마운트, 호스트명, IPC 시야를 컨테이너별로 분리하는 커널 기능이다.",
+      "analogy": "같은 건물 안에서 방마다 불투명 유리와 개별 주소판을 붙여 서로의 내부가 보이지 않게 하는 칸막이다.",
+      "detail": "clone3()나 unshare() 호출 시 플래그(CLONE_NEWPID, CLONE_NEWNET 등)를 지정해 커널 task_struct의 nsproxy 포인터를 분리한다.",
+      "example": "lsns -p $(pgrep -n app)",
+      "pitfall": "컨테이너 내부에서 PID 1로 셸이나 일반 바이너리를 띄우면 SIGTERM 기본 처리가 달라 우아한 종료가 30초 지연된다.",
+      "related": ["cri_runtime", "cgroup_v2", "ns_cgroup"]
+    },
+    "cgroup_v2": {
+      "name": "cgroup v2 계층",
+      "kind": "정책",
+      "roleLine": "cpu.max · memory.max · io.max",
+      "summary": "Kubernetes의 requests/limits 선언을 리눅스 커널이 실제로 집행하도록 CPU, 메모리, I/O, PID 상한을 걸어 주는 통합 제어 그룹이다.",
+      "analogy": "세대마다 설치된 전기·수도·가스 계량기 겸 과부하 차단기처럼 정해진 한도를 넘으면 감속하거나 차단한다.",
+      "detail": "Pod QoS 등급(Guaranteed, Burstable, BestEffort)에 따라 /sys/fs/cgroup/kubepods.slice 하위 경로와 oom_score_adj가 결정된다.",
+      "example": "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.events",
+      "pitfall": "JVM이나 Go 런타임이 호스트 전체 코어/RAM을 보고 스레드·힙을 잡으면 cgroup 한도에 걸려 스로틀과 OOM을 반복한다.",
+      "related": ["cri_runtime", "linux_ns", "cgroup_mem"]
+    },
+    "overlay_fs": {
+      "name": "OverlayFS",
+      "kind": "fs",
+      "roleLine": "lowerdir 이미지 · upperdir 쓰기",
+      "summary": "읽기 전용 컨테이너 이미지 레이어(lowerdir) 위에 컨테이너 전용 쓰기 레이어(upperdir)를 합쳐 루트 파일시스템(/)을 구성하는 유니온 FS다.",
+      "analogy": "공용 원본 지도(lowerdir) 위에 투명 OHP 필름(upperdir)을 겹쳐 각 컨테이너가 자기 메모만 적는 방식이다.",
+      "detail": "기존 이미지 파일을 수정할 때 upperdir로 복사 후 수정(copy-up)하며, 컨테이너가 삭제되면 upperdir 내용도 함께 사라진다.",
+      "example": "mount | grep overlay | head -n 3",
+      "pitfall": "컨테이너 내부 임시 파일이나 로그를 upperdir에 계속 쓰면 호스트 루트 디스크가 차 노드 전체가 DiskPressure에 빠진다.",
+      "related": ["pause_sandbox", "overlay_vfs", "vfs_layer"]
+    },
+
+    "ring_napi": {
+      "name": "Ring · NAPI 폴링",
+      "kind": "버퍼",
+      "roleLine": "RX Ring · SoftIRQ 배치 처리",
+      "summary": "NIC가 DMA로 채운 RX Ring Buffer에서 커널 드라이버가 인터럽트 대신 NAPI SoftIRQ 배치 폴링으로 프레임을 퍼 올리는 수신 엔진이다.",
+      "analogy": "편지가 한 통 올 때마다 초인종을 누르지 않고, 우편함이 차면 한 번에 한 아름씩 꺼내 분류하는 효율화 기법이다.",
+      "detail": "첫 패킷에서 하드웨어 IRQ가 울리면 인터럽트를 끄고 NET_RX_SOFTIRQ 예산(budget=64)만큼 연속 처리해 인터럽트 폭풍을 막는다.",
+      "example": "cat /proc/net/softnet_stat | head -n 6",
+      "pitfall": "softnet_stat의 두 번째 열(dropped)이나 세 번째 열(time_squeeze)이 증가하면 NAPI 처리 예산이나 CPU가 부족하다는 신호다.",
+      "related": ["nic_dma", "sk_buff"]
+    },
+    "sk_buff": {
+      "name": "sk_buff 구조체",
+      "kind": "구조체",
+      "roleLine": "Zero-copy 헤더 포인터 이동",
+      "summary": "리눅스 커널 네트워크 스택이 패킷 페이로드를 복사하지 않고 data·head·tail 포인터만 움직여 L2~L4 헤더를 벗기고 붙이는 핵심 메타데이터 구조체다.",
+      "analogy": "서류 원본은 그대로 둔 채 책갈피 위치만 한 장씩 넘기며 각 부서(L2, L3, L4)가 자기 칸만 읽는 방식이다.",
+      "detail": "수신 시 eth_type_trans -> ip_rcv -> tcp_v4_rcv를 거치며 data 포인터를 전진시키고, conntrack 포인터(nfct)와 장치(dev)를 함께 보유한다.",
+      "example": "perf trace -e skb:kfree_skb -- sleep 2",
+      "pitfall": "kfree_skb 이벤트가 급증하면 커널 내부 어느 지점(체크섬, 방화벽, 소켓 버퍼 부족)에서 패킷이 버려지는지 바로 추적해야 한다.",
+      "related": ["ring_napi", "netfilter_ct", "pod_netns", "epoll_wait"]
+    },
+    "netfilter_ct": {
+      "name": "Netfilter · conntrack",
+      "kind": "table",
+      "roleLine": "패킷 훅 · NAT · 연결 상태표",
+      "summary": "커널 IP 스택의 PREROUTING·FORWARD·POSTROUTING 훅에서 방화벽 정책과 kube-proxy DNAT·SNAT 연결 상태를 추적하는 엔진이다.",
+      "analogy": "출입국 심사대(Netfilter 훅)와 입국 기록부(conntrack)가 짝을 이뤄 돌아가는 응답까지 자동으로 통과시켜 주는 구조다.",
+      "detail": "최초 SYN에서 DNAT된 ClusterIP -> Pod IP 매핑을 conntrack 해시 테이블에 저장해 두어 이후 패킷과 역방향 응답을 빠르게 변환한다.",
+      "example": "conntrack -C && sysctl net.netfilter.nf_conntrack_max",
+      "pitfall": "nf_conntrack_count가 max에 도달하면 새 연결 패킷이 이유 없이 조용히 드롭되며 dmesg에 table full 경고가 뜬다.",
+      "related": ["sk_buff", "sock_buf", "ct_dnat"]
+    },
+    "sock_buf": {
+      "name": "소켓 수신 버퍼",
+      "kind": "버퍼",
+      "roleLine": "sk_receive_queue · rwnd 연동",
+      "summary": "커널 TCP/IP 처리가 끝난 L7 바이트 스트림이 애플리케이션의 read()/recv() 호출을 기다리며 임시 보관되는 커널 소켓 큐다.",
+      "analogy": "택배 분류가 끝나 입주민이 찾아가기 직전 아파트 무인 택배함에 넣어 둔 최종 보관 칸과 같다.",
+      "detail": "소켓 버퍼가 차오르면 TCP 헤더의 수신 윈도우(rwnd)가 줄어 송신 측에 속도를 낮추라는 흐름 제어(Backpressure)가 걸린다.",
+      "example": "ss -tmi state established | head -n 10",
+      "pitfall": "앱이 느려 Recv-Q가 계속 차면 Zero Window 상태가 되어 네트워크가 정상인데도 전송이 완전히 멈춘다.",
+      "related": ["netfilter_ct", "epoll_wait"]
+    },
+    "epoll_wait": {
+      "name": "epoll 이벤트 루프",
+      "kind": "진입점",
+      "roleLine": "O(1) 준비 소켓 기상 알림",
+      "summary": "소켓 수신 버퍼에 데이터가 도착하면 커널 콜백이 준비 리스트(rdllist)에 등록하고 대기 중인 앱 스레드를 즉시 깨우는 I/O 멀티플렉서다.",
+      "analogy": "수만 개 진동벨을 일일이 확인하지 않고 음식이 나온 번호만 카운터 전광판에 띄워 호출하는 시스템과 같다.",
+      "detail": "Go netpoller, Node.js libuv, NGINX, Envoy, Netty 모두 내부적으로 epoll_wait()를 사용해 소수 스레드로 수만 연결을 처리한다.",
+      "example": "strace -e trace=epoll_wait -p $(pgrep -n app)",
+      "pitfall": "epoll 이벤트 루프 스레드 안에서 블로킹 디스크 I/O나 무거운 CPU 연산을 돌리면 전체 연결 응답이 한꺼번에 지연된다.",
+      "related": ["sock_buf", "sk_buff", "app_thread"]
+    },
+
+    "kubectl_cli": {
+      "name": "kubectl / GitOps",
+      "kind": "client",
+      "roleLine": "선언형 YAML · HTTPS Apply",
+      "summary": "운영자나 ArgoCD/Flux가 원하는 클러스터 상태(Deployment, Service, Ingress)를 JSON/YAML로 API Server에 제출하는 제어 클라이언트다.",
+      "analogy": "건축 설계도(YAML)를 시청 민원실(API Server)에 접수해 시공 절차를 시작하는 발주처와 같다.",
+      "detail": "Server-Side Apply로 필드 소유권을 병합하고, kubeconfig의 mTLS 클라이언트 인증서나 OIDC 토큰으로 신원을 증명한다.",
+      "example": "kubectl apply -f deploy.yaml --server-side",
+      "pitfall": "kubectl apply가 성공 반환해도 이는 etcd에 선언이 기록됐다는 뜻일 뿐, Pod가 실제 기동·Ready됐다는 보장이 아니다.",
+      "related": ["api_server", "api_etcd"]
+    },
+    "etcd_raft": {
+      "name": "etcd Raft · WAL",
+      "kind": "저장소",
+      "roleLine": "과반 합의 · WAL fsync 커밋",
+      "summary": "리더 노드가 변경 로그를 WAL에 fsync하고 팔로워 과반수 복제를 확인한 뒤 MVCC 리비전을 확정하는 etcd 저장 엔진이다.",
+      "analogy": "회의록을 종이에 영구 필기(WAL fsync)하고 과반수 위원의 도장을 받아야 효력이 생기는 합의 절차다.",
+      "detail": "각 쓰기마다 전역 단조 증가 리비전(ResourceVersion)이 올라가며, API Server는 이 리비전 스트림으로 Watch 알림을 보낸다.",
+      "example": "etcdctl check perf",
+      "pitfall": "etcd 멤버를 짝수(2, 4대)로 구성하면 장애 허용 대수가 늘지 않고 오히려 합의 비용과 스플릿 브레인 위험만 커진다.",
+      "related": ["api_server", "etcd_store"]
+    },
+
+    "eevdf_sched": {
+      "name": "EEVDF 스케줄러",
+      "kind": "스케줄러",
+      "roleLine": "가상 마감 · 런큐 선점 제어",
+      "summary": "리눅스 6.6 이상에서 CFS를 대체한 기본 CPU 스케줄러로, 실행 자격(Eligible)과 가상 마감(Virtual Deadline)을 기준으로 지연 민감 스레드를 먼저 실행한다.",
+      "analogy": "공평한 할당량을 지키면서도 짧은 마감 기한이 걸린 긴급 민원을 먼저 처리해 주는 스마트 대기열이다.",
+      "detail": "각 CPU 코어마다 레드-블랙 트리 런큐를 유지하며, cgroup v2의 cpu.weight와 cpu.max를 반영해 컨테이너 간 CPU를 배분한다.",
+      "example": "cat /proc/schedstat | head -n 5",
+      "pitfall": "노드 전체 런큐 대기 시간(runq latency)이 커지면 앱 코드 문제가 없어도 API 응답 꼬리 지연이 급격히 늘어난다.",
+      "related": ["page_table", "cpu_sched", "cpu_mmu"]
+    },
+    "page_table": {
+      "name": "페이지 테이블 · TLB",
+      "kind": "상위표",
+      "roleLine": "4단계 주소 변환 · Page Fault",
+      "summary": "프로세스의 가상 주소를 PGD -> P4D/PUD -> PMD -> PTE 4단계 표를 따라 물리 DRAM 프레임으로 매핑하고 TLB에 캐싱하는 주소 변환 구조다.",
+      "analogy": "도서관의 관·층·서가·칸 4단계 색인표(페이지 테이블)와 사서가 외워 둔 최근 인기 도서 위치(TLB)와 같다.",
+      "detail": "가상 메모리를 malloc해도 물리 페이지는 첫 접근 시 Page Fault가 발생할 때 비로소 할당(Demand Paging)되고 PTE에 기록된다.",
+      "example": "grep -E 'VmRSS|VmPTE' /proc/$(pgrep -n app)/status",
+      "pitfall": "Page Fault와 TLB 미스가 폭증하면 CPU 사이클의 상당 부분이 실제 연산이 아닌 페이지 테이블 탐색에 소모된다.",
+      "related": ["eevdf_sched", "page_cache", "cpu_mmu"]
+    },
+    "vfs_layer": {
+      "name": "VFS · 파일시스템",
+      "kind": "fs",
+      "roleLine": "inode · dentry · OverlayFS/ext4",
+      "summary": "open, read, write, fsync 시스템 콜을 공통 inode·dentry 객체로 받아 OverlayFS, ext4, XFS, CSI 마운트로 라우팅하는 가상 파일시스템 계층이다.",
+      "analogy": "서로 다른 언어를 쓰는 창고들을 하나의 공통 주문 인터페이스로 묶어 주는 통역 계층과 같다.",
+      "detail": "자주 조회하는 경로는 dentry·inode 슬랩 캐시에 보관해 디스크 메타데이터 접근 없이 파일 경로를 빠르게 해석한다.",
+      "example": "df -Th && stat /var/lib/data/wal.log",
+      "pitfall": "수백만 개의 작은 파일을 생성하면 디스크 용량이 남아도 inode 고갈(No space left on device)이 발생할 수 있다.",
+      "related": ["page_cache", "vfs_io", "overlay_fs"]
+    },
+    "page_cache": {
+      "name": "Page Cache",
+      "kind": "캐시",
+      "roleLine": "DRAM 파일 캐시 · Dirty 플러시",
+      "summary": "디스크에서 읽은 파일 블록과 앱이 write()한 Dirty 페이지를 DRAM에 보관해 고속 I/O를 제공하는 리눅스 커널 캐시다.",
+      "analogy": "멀리 있는 창고(NVMe)에 매번 가지 않도록 자주 쓰는 물건을 작업대 옆 임시 선반(DRAM)에 올려 둔 것이다.",
+      "detail": "cgroup v2에서는 컨테이너가 만든 Page Cache도 memory.current에 합산되며, 메모리 부족 시 클린 캐시부터 우선 회수된다.",
+      "example": "grep -E 'Cached|Dirty|Writeback' /proc/meminfo",
+      "pitfall": "대량 파일 쓰기로 Dirty 페이지가 dirty_ratio를 넘으면 커널이 앱의 write()를 강제로 멈춰 쓰기 지연 스파이크가 난다.",
+      "related": ["vfs_layer", "blk_nvme", "page_table", "overlay_vfs", "blk_sched"]
+    },
+    "blk_nvme": {
+      "name": "블록 계층 · NVMe",
+      "kind": "장치",
+      "roleLine": "blk-mq 큐 · PCIe DMA 영구 기록",
+      "summary": "파일시스템이 만든 BIO 요청을 멀티큐 블록 계층(blk-mq)에서 병합·정렬한 뒤 NVMe 드라이버와 PCIe DMA로 SSD에 기록하는 하부 I/O 경로다.",
+      "analogy": "여러 소포(BIO)를 같은 구역 트럭(NVMe 큐)에 합쳐 싣고 고속도로로 최종 창고에 배달하는 화물 체계다.",
+      "detail": "CPU 코어별 소프트웨어 큐와 NVMe 하드웨어 큐를 1:1에 가깝게 매핑해 락 경합 없이 초당 수십만 IOPS를 처리한다.",
+      "example": "lsblk -d -o NAME,ROTA,SCHED,RQ-SIZE",
+      "pitfall": "클라우드 블록 볼륨(EBS/PD)의 IOPS 버스트 크레딧이 바닥나면 blk-mq 대기열이 밀려 fsync 지연이 수백 ms로 뛴다.",
+      "related": ["page_cache", "nvme_ssd", "blk_sched"]
+    },
+
+    "dns_recursive": {
+      "name": "DNS 재귀 해석",
+      "kind": "l7",
+      "roleLine": "도메인 → 공인 VIP (UDP/TCP 53)",
+      "summary": "브라우저나 Pod의 CoreDNS 질의를 받아 캐시 또는 루트·TLD·권한 DNS를 거쳐 최종 IP(A/AAAA)를 반환하는 이름 해석 계층이다.",
+      "analogy": "상호명만 대면 정확한 건물 주소와 유효기간(TTL)을 찾아 알려 주는 계층형 안내 센터다.",
+      "detail": "클러스터 내부에서는 ndots:5 설정 때문에 외부 도메인 조회 시 search 도메인을 먼저 훑어 불필요한 DNS 패킷이 늘어나기도 한다.",
+      "example": "dig +trace api.example.com",
+      "pitfall": "conntrack UDP 경합이나 CoreDNS CPU 스로틀링이 발생하면 모든 서비스 호출에서 5초 DNS 타임아웃이 간헐적으로 터진다.",
+      "related": ["tcp_cc", "l4_nat_dsr", "dns_bgp"]
+    },
+    "tcp_cc": {
+      "name": "TCP 혼잡·흐름 제어",
+      "kind": "l4",
+      "roleLine": "3-Way · cwnd/rwnd · Fast Retrans",
+      "summary": "3-Way 핸드셰이크로 연결을 열고, 수신 버퍼(rwnd)와 망 혼잡도(cwnd: CUBIC/BBR)에 맞춰 전송 속도와 손실 재전송을 조절하는 전송 엔진이다.",
+      "analogy": "도로 정체(cwnd)와 받는 창고 여유(rwnd)를 매 순간 살피며 트럭 출고 간격을 자동 조절하는 배차 시스템이다.",
+      "detail": "패킷이 손실되어 중복 ACK가 3번 오면 긴 RTO 타임아웃을 기다리지 않고 Fast Retransmit으로 즉시 복구한다.",
+      "example": "ss -ti state established dst :443",
+      "pitfall": "패킷 손실률이 1%만 넘어도 CUBIC cwnd가 급감해 대역폭이 충분한 회선에서도 처리량이 급락한다.",
+      "related": ["dns_recursive", "tls_handshake"]
+    },
+    "tls_handshake": {
+      "name": "TLS 1.3 키 교환",
+      "kind": "security",
+      "roleLine": "1-RTT ECDHE · 인증서 · AEAD",
+      "summary": "단 1-RTT 만에 일회용 타원곡선 키(ECDHE)를 합의하고 X.509 인증서를 검증한 뒤 AEAD 암호 채널을 여는 전송 보안 계층이다.",
+      "analogy": "첫 인사 한 번 만에 서로만 아는 일회용 암호책을 만들고 신분증(인증서)을 확인한 뒤 밀봉 대화를 시작하는 절차다.",
+      "detail": "ClientHello에 SNI, ALPN(h2), key_share를 함께 담아 보내므로 TLS 1.2 대비 연결 수립 지연이 절반으로 줄어든다.",
+      "example": "curl -w 'dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_appconnect}\n' -o /dev/null -s https://api.example.com",
+      "pitfall": "중간 인증서 체인 누락이나 시계 오차가 있으면 네트워크가 멀쩡해도 모든 HTTPS 클라이언트가 연결을 거부한다.",
+      "related": ["tcp_cc", "l4_nat_dsr"]
+    },
+    "l4_nat_dsr": {
+      "name": "L4 NAT · DSR 분산",
+      "kind": "l4",
+      "roleLine": "일관 해시 · NAT vs 직접 응답",
+      "summary": "VIP 패킷을 백엔드 노드로 전달할 때 응답까지 LB를 거치는 NAT 방식과, 백엔드가 클라이언트로 직접 응답하는 DSR 방식을 선택하는 L4 분산 엔진이다.",
+      "analogy": "답장까지 안내 데스크를 거쳐 보내는 방식(NAT)과 담당자가 고객에게 직접 답장하는 직통 방식(DSR)의 차이다.",
+      "detail": "Kubernetes LoadBalancer 서비스에서 externalTrafficPolicy: Local을 쓰면 불필요한 노드 간 SNAT 홉을 없애고 원본 클라이언트 IP를 보존한다.",
+      "example": "kubectl get svc ingress-nginx -o jsonpath='{.spec.externalTrafficPolicy}'",
+      "pitfall": "externalTrafficPolicy: Cluster 기본값에서는 노드 간 추가 SNAT가 일어나 앱 로그에 실제 클라이언트 IP가 사라질 수 있다.",
+      "related": ["dns_recursive", "tls_handshake", "l4_lb"]
+    },
+
+    "ct_dnat": {
+      "name": "conntrack DNAT",
+      "kind": "l3",
+      "roleLine": "ClusterIP → Pod IP 주소 변환",
+      "summary": "노드 커널 Netfilter PREROUTING/OUTPUT 훅에서 Service ClusterIP 목적지를 선택된 Ready Pod IP로 DNAT하고 상태표에 기록하는 단계다.",
+      "analogy": "건물 대표 주소로 온 택배 송장을 현재 근무 중인 실제 호수(Pod IP)로 고쳐 붙이고 장부에 적어 두는 작업이다.",
+      "detail": "iptables/IPVS/eBPF 규칙으로 목적지 IP·포트를 바꾼 뒤, 응답 패킷이 돌아올 때는 conntrack 기록을 보고 자동으로 원래 ClusterIP로 역변환한다.",
+      "example": "conntrack -L -d 10.96.0.10",
+      "pitfall": "종료된 Pod로 향하는 오래된 UDP conntrack 항목이 남아 있으면 Pod가 교체된 뒤에도 계속 죽은 IP로 패킷이 간다.",
+      "related": ["cni_veth", "netfilter_ct"]
+    },
+    "cni_veth": {
+      "name": "CNI veth 페어",
+      "kind": "l2",
+      "roleLine": "호스트 ↔ Pod NetNS 가상 케이블",
+      "summary": "호스트 네트워크 네임스페이스의 가상 인터페이스(cali*/veth*)와 Pod 내부 eth0을 한 쌍으로 연결해 패킷을 경계 너머로 넘기는 커널 파이프다.",
+      "analogy": "벽 너머 독방(Pod NetNS)과 복도(호스트 NetNS)를 잇는 전용 직통 튜브와 같다.",
+      "detail": "호스트 라우팅 테이블이 Pod IP를 해당 veth로 내보내면 물리 NIC를 타지 않고 커널 메모리 안에서 즉시 Pod eth0 수신 경로로 진입한다.",
+      "example": "ip link show type veth | head -n 6",
+      "pitfall": "veth 반대쪽 txqueuelen이나 qdisc에 패킷이 밀리면 같은 노드 내부 통신에서도 지연과 드롭이 발생할 수 있다.",
+      "related": ["ct_dnat", "pod_netns", "cni_overlay"]
+    },
+    "app_thread": {
+      "name": "앱 워커 스레드",
+      "kind": "앱",
+      "roleLine": "read() · 비즈니스 로직 · 응답",
+      "summary": "epoll_wait에서 깨어나 소켓에서 HTTP 요청을 읽고 비즈니스 로직과 DB/스토리지 호출을 처리한 뒤 HTTP 응답을 write()하는 사용자 공간 스레드다.",
+      "analogy": "우편함에 주문서가 도착했다는 알림을 받고 실제 요리를 완성해 배달 접시에 담아 내보내는 요리사와 같다.",
+      "detail": "실행 중에는 CPU EEVDF 스케줄러와 cgroup cpu.max의 제어를 받고, 힙 메모리를 할당할 때마다 cgroup memory.max 한도를 검증받는다.",
+      "example": "ps -L -p $(pgrep -n app) -o pid,tid,stat,pcpu,comm",
+      "pitfall": "무제한 캐시나 고루틴·스레드 누수가 누적되면 결국 cgroup memory.max에 부딪혀 커널 OOM Killer에 의해 즉시 사살된다.",
+      "related": ["epoll_wait", "pod_netns", "cgroup_mem", "oom_killer"]
+    },
+
+    "cgroup_mem": {
+      "name": "cgroup 메모리",
+      "kind": "정책",
+      "roleLine": "memory.max 한도 · 과금",
+      "summary": "Pod YAML의 resources.limits.memory 값이 변환되어 기록되는 cgroup v2 상한으로, 익명 힙·스택·파일 캐시 합계를 실시간 과금한다.",
+      "analogy": "컨테이너 계좌에 설정된 절대 출금 한도로, 한 푼이라도 초과하려는 순간 커널이 제동을 건다.",
+      "detail": "memory.current가 memory.high에 닿으면 회수·감속을 시작하고, memory.max에 도달하면 새 페이지 할당을 막고 Direct Reclaim을 강제한다.",
+      "example": "cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max",
+      "pitfall": "앱 힙만 보고 memory.max를 빡빡하게 잡으면 컨테이너가 읽은 파일 Page Cache까지 합산되어 예상보다 빨리 압박이 온다.",
+      "related": ["direct_reclaim", "app_thread", "cgroup_v2"]
+    },
+    "direct_reclaim": {
+      "name": "Direct Reclaim",
+      "kind": "메모리",
+      "roleLine": "동기 페이지 회수 · 지연 급등",
+      "summary": "cgroup memory.max에 도달해 빈 페이지가 없을 때 메모리 할당을 요청한 앱 스레드가 직접 Page Cache 회수에 매달리는 커널 비상 절차다.",
+      "analogy": "손님 주문을 받던 점원이 재료가 떨어지자 계산을 멈추고 직접 창고를 뒤져 빈 상자를 치우는 상황과 같다.",
+      "detail": "클린 Page Cache를 버려 공간을 확보하면 OOM을 면하지만, 그 순간 요청 스레드가 수십~수백 ms 멈추며 p99 지연이 튄다.",
+      "example": "cat /proc/pressure/memory && grep pgsteal_direct /proc/vmstat",
+      "pitfall": "OOM이 아직 안 났더라도 Direct Reclaim이 빈번하면 서비스는 이미 심각한 지연 장애를 겪고 있는 상태다.",
+      "related": ["cgroup_mem", "oom_killer"]
+    },
+    "oom_killer": {
+      "name": "OOM Killer (137)",
+      "kind": "장애",
+      "roleLine": "회수 실패 → SIGKILL(137) 강제 종료",
+      "summary": "Direct Reclaim으로도 메모리를 확보할 수 없을 때 커널이 cgroup 안에서 점수가 가장 높은 프로세스에 SIGKILL(Exit 137)을 보내 즉시 종료하는 최종 수단이다.",
+      "analogy": "누전으로 건물 전체가 정전되기 전에 과부하가 걸린 세대의 메인 차단기를 강제로 내려 버리는 비상 장치다.",
+      "detail": "종료 시 graceful shutdown(SIGTERM) 기회 없이 즉시 커널이 프로세스를 거두며, 호스트 dmesg에 Memory cgroup out of memory 기록을 남긴다.",
+      "example": "dmesg -T | grep -iE 'oom|killed process' | tail -n 5",
+      "pitfall": "앱 로그에는 아무 스택 트레이스도 남지 않고 갑자기 끊기기 때문에 반드시 kubectl describe pod의 Reason: OOMKilled와 Exit Code 137을 봐야 한다.",
+      "related": ["direct_reclaim", "kubelet_agent", "app_thread"]
+    },
+    "crashloop_pod": {
+      "name": "CrashLoopBackOff",
+      "kind": "장애",
+      "roleLine": "반복 종료 · 지수 백오프 재시작",
+      "summary": "컨테이너가 OOMKilled 등으로 반복 종료될 때 kubelet이 10초, 20초, 40초, 최대 5분까지 간격을 늘리며 재시작을 지연하는 Pod 상태다.",
+      "analogy": "시동을 걸 때마다 엔진이 바로 꺼지자 과열을 막기 위해 재시동 대기 시간을 두 배씩 늘리는 안전 모드다.",
+      "detail": "컨테이너가 죽어 있는 동안 Pod 조건은 Ready=False로 떨어지고, EndpointSlice 컨트롤러가 즉시 해당 Pod를 트래픽 풀에서 제외한다.",
+      "example": "kubectl get pod orders-0 -o jsonpath='{.status.containerStatuses[0].lastState}'",
+      "pitfall": "CrashLoopBackOff 자체는 원인이 아니라 결과다. 직전 종료 기록(--previous 로그와 lastState.terminated.reason)를 반드시 확인해야 한다.",
+      "related": ["kubelet_agent", "endpoint_slice"]
+    },
+
+    "app_write": {
+      "name": "앱 write()/fsync()",
+      "kind": "앱",
+      "roleLine": "파일 쓰기 · WAL 내구성 호출",
+      "summary": "Pod 안의 DB나 앱 프로세스가 트랜잭션 로그나 데이터 파일을 디스크에 기록하기 위해 write()와 fsync() 시스템 콜을 호출하는 출발점이다.",
+      "analogy": "회계 장부에 거래를 적고(write), 금고에 안전하게 보관됐다는 확인 도장(fsync)을 요구하는 담당자와 같다.",
+      "detail": "write()는 커널 Page Cache에 복사만 끝나면 마이크로초 단위로 반환되지만, fsync()는 NVMe 비휘발성 매체 기록 완료까지 스레드를 블록한다.",
+      "example": "strace -T -e trace=write,fsync,fdatasync -p $(pgrep -n postgres)",
+      "pitfall": "write()가 빠르다고 영구 저장이 끝났다고 믿으면 노드 전원 차단 시 Page Cache의 Dirty 데이터가 통째로 유실된다.",
+      "related": ["csi_pvc", "overlay_vfs", "page_cache"]
+    },
+    "csi_pvc": {
+      "name": "PVC · CSI 마운트",
+      "kind": "저장소",
+      "roleLine": "영구 볼륨 연결 · 노드 바인드",
+      "summary": "Pod가 선언한 PVC를 CSI 드라이버가 실제 스토리지 볼륨으로 프로비저닝·어태치하고 워커 노드 디렉터리에 마운트해 컨테이너에 연결하는 계층이다.",
+      "analogy": "컨테이너가 이사를 가도 그대로 들고 다닐 수 있는 외부 전용 금고를 노드 벽면에 도킹해 주는 어댑터다.",
+      "detail": "kubelet의 VolumeManager가 CSI NodeStageVolume/NodePublishVolume을 호출해 블록 장치를 포맷하고 Pod 경로로 바인드 마운트한다.",
+      "example": "kubectl get pvc,pv,volumeattachment",
+      "pitfall": "ReadWriteOnce(RWO) 볼륨이 죽은 노드에 아직 Attach되어 있으면 새 노드의 Pod가 Multi-Attach 오류로 ContainerCreating에 묶인다.",
+      "related": ["app_write", "overlay_vfs"]
+    },
+    "overlay_vfs": {
+      "name": "OverlayFS · VFS",
+      "kind": "fs",
+      "roleLine": "경로 해석 · inode · 파일시스템",
+      "summary": "컨테이너 내부 경로가 이미지 루트(OverlayFS)인지 CSI 영구 볼륨(ext4/XFS)인지 VFS 마운트 테이블로 판별해 해당 파일시스템 핸들러로 넘기는 단계다.",
+      "analogy": "서류가 임시 메모장(OverlayFS)용인지 영구 금고(CSI ext4)용인지 주소표를 보고 분류하는 접수 창구다.",
+      "detail": "영구 볼륨 경로는 OverlayFS를 우회해 직접 ext4/XFS 마운트로 들어가므로 copy-up 오버헤드 없이 네이티브 블록 성능을 낸다.",
+      "example": "findmnt -T /var/lib/data",
+      "pitfall": "데이터베이스 파일 경로를 PVC 마운트 지점 바깥에 잘못 지정하면 OverlayFS upperdir에 쓰여 Pod 재시작 시 데이터가 증발한다.",
+      "related": ["csi_pvc", "page_cache", "app_write"]
+    },
+    "blk_sched": {
+      "name": "블록 I/O 스케줄러",
+      "kind": "큐",
+      "roleLine": "blk-mq · 요청 병합 · cgroup io",
+      "summary": "Page Cache에서 내려온 Dirty 페이지 플러시 요청(BIO)을 멀티큐(blk-mq)에서 인접 섹터끼리 병합하고 cgroup I/O 가중치에 따라 장치로 보내는 계층이다.",
+      "analogy": "같은 방향으로 가는 소포들을 묶어 운송 효율을 높이고 우선순위 화물을 먼저 배차하는 물류 분류장이다.",
+      "detail": "초고속 NVMe에서는 스케줄러 오버헤드를 줄이기 위해 none 또는 mq-deadline 정책을 주로 사용한다.",
+      "example": "cat /sys/block/nvme0n1/queue/scheduler",
+      "pitfall": "배치 백업 Pod가 io.max 제한 없이 디스크 대역을 독점하면 같은 노드의 DB Pod fsync 지연이 수십 배로 뛴다.",
+      "related": ["page_cache", "nvme_dma", "blk_nvme"]
+    },
+    "nvme_dma": {
+      "name": "NVMe DMA 완료",
+      "kind": "hw",
+      "roleLine": "SQ 제출 · NAND 기록 · MSI-X",
+      "summary": "NVMe 컨트롤러가 Submission Queue의 도어벨을 보고 DRAM에서 데이터를 DMA로 읽어 NAND에 기록한 뒤 MSI-X 인터럽트로 완료를 알리는 최종 단계다.",
+      "analogy": "화물차가 자동 하역 후 '금고 입고 완료' 영수증을 관제실에 전송해 비로소 거래가 확정되는 순간이다.",
+      "detail": "Flush 명령이 완료되어 Completion Queue 항목이 올라오면 커널은 fsync()로 잠들어 있던 앱 스레드를 깨워 성공을 반환한다.",
+      "example": "iostat -x /dev/nvme0n1 1 2",
+      "pitfall": "디스크 쓰기 캐시 보호(배터리/PLP)가 없는 저가 SSD는 Flush 대기 시간이 길어 트랜잭션 처리량을 급격히 떨어뜨린다.",
+      "related": ["blk_sched", "nvme_ssd", "page_cache"]
+    },
+
+    "api_etcd": {
+      "name": "API Server · etcd",
+      "kind": "저장소",
+      "roleLine": "검증 · Raft 커밋 · Watch 발행",
+      "summary": "kubectl apply 요청을 인증·검증한 뒤 etcd Raft 합의로 영구 커밋하고, 새 ResourceVersion과 함께 Watch 이벤트를 발행하는 제어 평면 핵심이다.",
+      "analogy": "신청서를 심사해 공식 등기부에 기록하고 동시에 관련 부서 전체에 알림 벨을 울리는 중앙 허브다.",
+      "detail": "Deployment 생성 -> ReplicaSet 컨트롤러 -> Pod 객체 생성이 모두 API Server와 etcd의 Watch 루프를 타고 비동기적으로 이어진다.",
+      "example": "kubectl get deploy,rs,pod -w",
+      "pitfall": "Webhook 장애나 etcd 지연이 겹치면 단순 Pod 생성 요청도 API 타임아웃으로 실패한다.",
+      "related": ["kubectl_cli", "scheduler", "api_server", "etcd_raft"]
+    },
+    "runc_clone": {
+      "name": "containerd · runc",
+      "kind": "컨테이너",
+      "roleLine": "OCI 스펙 · clone3 · NS/cgroup",
+      "summary": "kubelet의 CRI 요청을 받은 containerd가 이미지를 마운트하고, runc가 clone3()·pivot_root()·cgroup 등록으로 격리 프로세스를 탄생시키는 단계다.",
+      "analogy": "설계도(OCI config.json)를 받아 칸막이(NS), 차단기(cgroup), 전용 바닥(OverlayFS)을 조립해 작업자를 투입하는 시공팀이다.",
+      "detail": "runc는 컨테이너 프로세스 설정과 execve() 실행을 마치면 스스로 종료하고, containerd-shim이 자식 프로세스의 수명과 표준출력을 맡는다.",
+      "example": "crictl inspect $(crictl ps -q | head -n 1) | head -n 25",
+      "pitfall": "이미지 entrypoint 파일에 실행 권한이 없거나 아키텍처(amd64/arm64)가 다르면 runc execve 단계에서 즉시 CrashLoop에 빠진다.",
+      "related": ["kubelet_agent", "task_struct", "cri_runtime"]
+    },
+    "task_struct": {
+      "name": "커널 task_struct",
+      "kind": "pcb",
+      "roleLine": "실행 프로세스 · mm_struct · nsproxy",
+      "summary": "선언형 YAML이 모든 계층을 관통한 끝에 리눅스 커널 안에 실제로 탄생한 프로세스 제어 블록(PCB)으로, CPU 스케줄러가 실행하는 최종 실체다.",
+      "analogy": "수많은 행정 서류를 거쳐 마침내 현장에 출근해 사원증(PID)을 달고 일을 시작한 실제 직원이다.",
+      "detail": "task_struct 안의 nsproxy(Namespace), cgroups(자원 한도), mm_struct(가상 메모리와 페이지 테이블), files(소켓/파일)가 컨테이너의 모든 실체를 이룬다.",
+      "example": "cat /proc/$(pgrep -n app)/status | grep -E 'Name|Pid|NSpid|VmRSS'",
+      "pitfall": "Kubernetes Pod를 가상 머신처럼 생각하면 호스트 커널 공유로 인한 리소스 간섭과 커널 튜닝의 중요성을 놓치게 된다.",
+      "related": ["runc_clone", "linux_ns", "cgroup_v2", "page_table"]
+    },
+
+    "dns_tls": {
+      "name": "DNS · TLS 1.3",
+      "kind": "security",
+      "roleLine": "IP 해석 · 3-Way · 1-RTT 암호화",
+      "summary": "브라우저가 도메인을 공인 VIP로 해석하고 TCP 3-Way와 TLS 1.3 키 교환을 완료해 안전한 전송 파이프를 여는 초기 연결 단계다.",
+      "analogy": "주소를 확인하고 상대 신원을 검증한 뒤 암호화된 직통 전화선을 개통하는 사전 준비 절차다.",
+      "detail": "DNS 조회(UDP 53) 후 L4 LB를 거쳐 Ingress와 TCP SYN/SYN-ACK/ACK 및 TLS 1.3 ClientHello/ServerHello를 교환한다.",
+      "example": "curl -v https://api.example.com/health 2>&1 | grep -E 'Connected|SSL connection'",
+      "pitfall": "Keep-Alive 없이 매 요청마다 DNS·TCP·TLS를 새로 맺으면 3~4 RTT가 추가되어 응답 지연이 크게 늘어난다.",
+      "related": ["user_client", "ingress_ctrl", "dns_recursive", "tls_handshake"]
+    }
+  },
+  "edges": {
+    "user_client--global_net": {
+      "from": "user_client",
+      "to": "global_net",
+      "label": "DNS · HTTPS 발신",
+      "kind": "network",
+      "explanation": "단말이 도메인을 해석하고 TCP/TLS 1.3으로 암호화된 HTTPS 요청 패킷을 외부 네트워크로 송출한다."
+    },
+    "global_net--k8s_cluster": {
+      "from": "global_net",
+      "to": "k8s_cluster",
+      "label": "L4/L7 클러스터 진입",
+      "kind": "network",
+      "explanation": "BGP와 L4 로드밸런서를 통과한 트래픽이 Ingress와 Service 경계를 넘어 Kubernetes 클러스터 안으로 진입한다."
+    },
+    "k8s_cluster--linux_os": {
+      "from": "k8s_cluster",
+      "to": "linux_os",
+      "label": "CRI · CNI · cgroup",
+      "kind": "k8s",
+      "explanation": "kubelet과 kube-proxy가 CRI, CNI, Namespace, cgroup v2 인터페이스로 워커 노드 Linux 커널에 컨테이너와 라우팅을 위임한다."
+    },
+    "linux_os--hw_infra": {
+      "from": "linux_os",
+      "to": "hw_infra",
+      "label": "명령 · DMA · MMU",
+      "kind": "hardware",
+      "explanation": "Linux 커널은 CPU 코어 실행, MMU/TLB 주소 변환, NIC·NVMe PCIe DMA로 실제 하드웨어 자원을 구동한다."
+    },
+
+    "lan_gw--dns_bgp": {
+      "from": "lan_gw",
+      "to": "dns_bgp",
+      "label": "SNAT · DNS/BGP",
+      "kind": "network",
+      "explanation": "로컬 NAT 라우터가 사설 IP를 공인 IP로 변환해 재귀 DNS와 ISP/BGP 인터넷 백본으로 패킷을 전달한다."
+    },
+    "dns_bgp--l4_lb": {
+      "from": "dns_bgp",
+      "to": "l4_lb",
+      "label": "Anycast VIP 도달",
+      "kind": "network",
+      "explanation": "BGP 경로표를 따라 이동한 패킷이 가장 가까운 엣지의 L4 로드밸런서 공인 VIP(:443)에 도착한다."
+    },
+    "l4_lb--tls_ingress": {
+      "from": "l4_lb",
+      "to": "tls_ingress",
+      "label": "TCP 443 분산",
+      "kind": "network",
+      "explanation": "L4 로드밸런서가 5-튜플 일관 해시로 살아 있는 클러스터 노드의 TLS/L7 Ingress로 TCP 세션을 분배한다."
+    },
+    "tls_ingress--service_edge": {
+      "from": "tls_ingress",
+      "to": "service_edge",
+      "label": "L7 경로 → Service",
+      "kind": "k8s",
+      "explanation": "TLS 1.3을 종료한 Ingress가 HTTP Host·경로 규칙에 따라 대상 Kubernetes Service 백엔드로 요청을 넘긴다."
+    },
+
+    "api_server--etcd_store": {
+      "from": "api_server",
+      "to": "etcd_store",
+      "label": "상태 저장 · Watch",
+      "kind": "control",
+      "explanation": "API Server가 검증된 리소스 변경을 etcd에 Raft 합의로 기록하고 리비전 스트림을 구독한다."
+    },
+    "api_server--scheduler": {
+      "from": "api_server",
+      "to": "scheduler",
+      "label": "Pending Pod 감시",
+      "kind": "control",
+      "explanation": "Scheduler가 미배정 Pod를 Watch하고 Filter/Score 계산 결과(nodeName 바인딩)를 API Server에 기록한다."
+    },
+    "api_server--ctrl_mgr": {
+      "from": "api_server",
+      "to": "ctrl_mgr",
+      "label": "상태 조정 루프",
+      "kind": "control",
+      "explanation": "Controller Manager가 Deployment·ReplicaSet·EndpointSlice의 목표 상태와 현재 상태 차이를 계속 수렴시킨다."
+    },
+    "ctrl_mgr--k8s_svc_plane": {
+      "from": "ctrl_mgr",
+      "to": "k8s_svc_plane",
+      "label": "EndpointSlice 갱신",
+      "kind": "k8s",
+      "explanation": "EndpointSlice 컨트롤러가 Ready Pod 목록을 갱신하면 Ingress와 kube-proxy가 즉시 라우팅 규칙을 바꾼다."
+    },
+    "scheduler--kubelet_agent": {
+      "from": "scheduler",
+      "to": "kubelet_agent",
+      "label": "노드 Pod 배정",
+      "kind": "k8s",
+      "explanation": "특정 노드에 바인딩된 PodSpec을 해당 노드의 kubelet이 Watch로 감지해 컨테이너 실행을 시작한다."
+    },
+    "k8s_svc_plane--kubelet_agent": {
+      "from": "k8s_svc_plane",
+      "to": "kubelet_agent",
+      "label": "CNI · 트래픽 연결",
+      "kind": "network",
+      "explanation": "kubelet이 Pod 샌드박스를 만들 때 CNI 플러그인을 호출해 Pod IP와 veth를 연결하고 서비스 트래픽을 수용한다."
+    },
+
+    "ns_cgroup--cpu_sched": {
+      "from": "ns_cgroup",
+      "to": "cpu_sched",
+      "label": "cpu.max 쿼터",
+      "kind": "kernel",
+      "explanation": "cgroup v2의 cpu.weight와 cpu.max 한도가 커널 CPU 스케줄러의 실행 비율과 스로틀링을 직접 제어한다."
+    },
+    "ns_cgroup--virt_mem": {
+      "from": "ns_cgroup",
+      "to": "virt_mem",
+      "label": "memory.max 상한",
+      "kind": "kernel",
+      "explanation": "컨테이너의 모든 페이지 할당이 cgroup 메모리 계층에 과금되며 한도 초과 시 회수 또는 OOM이 발동한다."
+    },
+    "ns_cgroup--kernel_net": {
+      "from": "ns_cgroup",
+      "to": "kernel_net",
+      "label": "NetNS · veth 격리",
+      "kind": "network",
+      "explanation": "각 Pod는 독립된 Network Namespace와 veth 쌍을 통해 호스트 커널 네트워크 스택과 분리되어 통신한다."
+    },
+    "virt_mem--vfs_io": {
+      "from": "virt_mem",
+      "to": "vfs_io",
+      "label": "Page Cache 연동",
+      "kind": "data",
+      "explanation": "가상 메모리 서브시스템이 DRAM 페이지를 파일 Page Cache로 공유하고 메모리 압박 시 클린 캐시부터 회수한다."
+    },
+    "cpu_sched--kernel_net": {
+      "from": "cpu_sched",
+      "to": "kernel_net",
+      "label": "SoftIRQ · epoll 기상",
+      "kind": "kernel",
+      "explanation": "CPU 스케줄러가 네트워크 SoftIRQ 배치 처리와 소켓 데이터가 도착한 앱 스레드의 즉시 기상을 스케줄링한다."
+    },
+
+    "cpu_mmu--dram_mem": {
+      "from": "cpu_mmu",
+      "to": "dram_mem",
+      "label": "TLB · 페이지 접근",
+      "kind": "hardware",
+      "explanation": "CPU MMU가 TLB와 4단계 페이지 테이블로 가상 주소를 변환해 물리 DRAM 프레임을 읽고 쓴다."
+    },
+    "nic_dma--dram_mem": {
+      "from": "nic_dma",
+      "to": "dram_mem",
+      "label": "RX/TX 링 DMA",
+      "kind": "hardware",
+      "explanation": "NIC가 CPU 개입 없이 PCIe DMA로 수신 프레임을 DRAM의 RX Ring Buffer에 직접 복사한다."
+    },
+    "dram_mem--nvme_ssd": {
+      "from": "dram_mem",
+      "to": "nvme_ssd",
+      "label": "블록 DMA 플러시",
+      "kind": "hardware",
+      "explanation": "DRAM의 Page Cache Dirty 블록이 PCIe DMA로 NVMe SSD NAND 플래시에 영구 기록된다."
+    },
+    "nic_dma--cpu_mmu": {
+      "from": "nic_dma",
+      "to": "cpu_mmu",
+      "label": "MSI-X 인터럽트",
+      "kind": "control",
+      "explanation": "NIC가 패킷 도착을 MSI-X 인터럽트로 CPU 코어에 알려 NAPI 폴링을 시작하게 한다."
+    },
+
+    "ingress_ctrl--kube_proxy": {
+      "from": "ingress_ctrl",
+      "to": "kube_proxy",
+      "label": "Service VIP 전달",
+      "kind": "network",
+      "explanation": "Ingress가 TLS 종료 후 HTTP 요청을 Service ClusterIP 또는 업스트림 경로로 전달한다."
+    },
+    "endpoint_slice--kube_proxy": {
+      "from": "endpoint_slice",
+      "to": "kube_proxy",
+      "label": "DNAT 규칙 Watch",
+      "kind": "control",
+      "explanation": "kube-proxy가 EndpointSlice 변화를 실시간 Watch해 iptables/IPVS/eBPF DNAT 대상 목록을 갱신한다."
+    },
+    "endpoint_slice--ingress_ctrl": {
+      "from": "endpoint_slice",
+      "to": "ingress_ctrl",
+      "label": "업스트림 풀 동기화",
+      "kind": "control",
+      "explanation": "Ingress 컨트롤러가 EndpointSlice를 직접 구독해 Ready 상태인 Pod IP만 업스트림 풀에 유지한다."
+    },
+    "kube_proxy--cni_overlay": {
+      "from": "kube_proxy",
+      "to": "cni_overlay",
+      "label": "Pod IP 경로 선택",
+      "kind": "k8s",
+      "explanation": "ClusterIP가 실제 Pod IP로 DNAT되면 노드 라우팅과 CNI 오버레이가 로컬 veth 또는 원격 노드로 경로를 고른다."
+    },
+    "cni_overlay--pod_netns": {
+      "from": "cni_overlay",
+      "to": "pod_netns",
+      "label": "veth 프레임 인입",
+      "kind": "network",
+      "explanation": "CNI가 연결한 veth 페어를 통해 패킷이 목적지 Pod 전용 Network Namespace의 eth0으로 들어간다."
+    },
+
+    "kubelet_agent--cri_runtime": {
+      "from": "kubelet_agent",
+      "to": "cri_runtime",
+      "label": "CRI gRPC 호출",
+      "kind": "k8s",
+      "explanation": "kubelet이 RunPodSandbox, CreateContainer, StartContainer CRI gRPC 요청을 containerd에 보낸다."
+    },
+    "cri_runtime--pause_sandbox": {
+      "from": "cri_runtime",
+      "to": "pause_sandbox",
+      "label": "Pod 샌드박스 기동",
+      "kind": "k8s",
+      "explanation": "containerd가 먼저 pause 컨테이너를 실행해 Pod가 공유할 NetNS·IPC 네임스페이스 기반을 만든다."
+    },
+    "cri_runtime--linux_ns": {
+      "from": "cri_runtime",
+      "to": "linux_ns",
+      "label": "clone3 NS 분리",
+      "kind": "kernel",
+      "explanation": "runc가 clone3()와 setns() 시스템 콜로 컨테이너의 PID, Mount, Network, UTS 네임스페이스를 격리한다."
+    },
+    "cri_runtime--cgroup_v2": {
+      "from": "cri_runtime",
+      "to": "cgroup_v2",
+      "label": "limits → cgroup",
+      "kind": "kernel",
+      "explanation": "PodSpec의 CPU/메모리 requests·limits를 cgroup v2 계층의 cpu.max, memory.max 파일에 기록하고 PID를 편입한다."
+    },
+    "pause_sandbox--overlay_fs": {
+      "from": "pause_sandbox",
+      "to": "overlay_fs",
+      "label": "루트 FS 마운트",
+      "kind": "data",
+      "explanation": "샌드박스 안에서 컨테이너 이미지 레이어(lowerdir)와 쓰기 계층(upperdir)을 OverlayFS로 마운트해 루트(/)를 구성한다."
+    },
+
+    "nic_dma--ring_napi": {
+      "from": "nic_dma",
+      "to": "ring_napi",
+      "label": "DMA 적재 · IRQ",
+      "kind": "hardware",
+      "explanation": "NIC가 패킷을 RX Ring Buffer에 DMA로 쌓고 MSI-X 인터럽트로 NAPI 배치 폴링을 깨운다."
+    },
+    "ring_napi--sk_buff": {
+      "from": "ring_napi",
+      "to": "sk_buff",
+      "label": "sk_buff 래핑",
+      "kind": "kernel",
+      "explanation": "드라이버가 링 버퍼 페이지를 복사 없이 sk_buff 구조체로 감싸 커널 프로토콜 스택으로 올린다."
+    },
+    "sk_buff--netfilter_ct": {
+      "from": "sk_buff",
+      "to": "netfilter_ct",
+      "label": "훅 검사 · DNAT",
+      "kind": "network",
+      "explanation": "L3/L4 처리 중 Netfilter 훅이 방화벽 정책과 conntrack 상태표를 조회해 NAT와 필터링을 수행한다."
+    },
+    "netfilter_ct--sock_buf": {
+      "from": "netfilter_ct",
+      "to": "sock_buf",
+      "label": "TCP 소켓 큐잉",
+      "kind": "kernel",
+      "explanation": "유효한 패킷의 L7 페이로드가 포트에 매칭되는 TCP 소켓의 sk_receive_queue에 적재된다."
+    },
+    "sock_buf--epoll_wait": {
+      "from": "sock_buf",
+      "to": "epoll_wait",
+      "label": "준비 이벤트 기상",
+      "kind": "data",
+      "explanation": "소켓 버퍼에 읽을 데이터가 생기면 커널이 epoll 준비 리스트에 넣고 대기 중이던 앱 스레드를 깨운다."
+    },
+
+    "kubectl_cli--api_server": {
+      "from": "kubectl_cli",
+      "to": "api_server",
+      "label": "HTTPS Apply",
+      "kind": "control",
+      "explanation": "운영자가 선언형 매니페스트를 HTTPS REST 요청으로 API Server에 제출해 인증·인가·Admission 검증을 거친다."
+    },
+    "api_server--etcd_raft": {
+      "from": "api_server",
+      "to": "etcd_raft",
+      "label": "Raft WAL 커밋",
+      "kind": "data",
+      "explanation": "API Server가 변경된 리소스를 etcd 리더에 쓰고, WAL fsync와 과반 합의가 끝나면 새 리비전을 확정한다."
+    },
+    "ctrl_mgr--scheduler": {
+      "from": "ctrl_mgr",
+      "to": "scheduler",
+      "label": "새 Pod 생성 트리거",
+      "kind": "k8s",
+      "explanation": "ReplicaSet 컨트롤러가 부족한 수만큼 미배정 Pod 객체를 생성하면 Scheduler가 이를 감지해 노드 배치를 시작한다."
+    },
+
+    "eevdf_sched--page_table": {
+      "from": "eevdf_sched",
+      "to": "page_table",
+      "label": "스위치 · CR3 전환",
+      "kind": "kernel",
+      "explanation": "스케줄러가 다른 프로세스로 컨텍스트 스위치를 수행할 때 mm_struct의 페이지 테이블 기준(CR3)을 함께 전환한다."
+    },
+    "page_table--page_cache": {
+      "from": "page_table",
+      "to": "page_cache",
+      "label": "파일 매핑 · 폴트",
+      "kind": "kernel",
+      "explanation": "mmap이나 실행 파일 코드 접근 시 페이지 테이블이 DRAM의 Page Cache 물리 프레임을 직접 가리킨다."
+    },
+    "vfs_layer--page_cache": {
+      "from": "vfs_layer",
+      "to": "page_cache",
+      "label": "읽기 캐시 · Dirty",
+      "kind": "data",
+      "explanation": "VFS와 파일시스템은 디스크 접근 전 Page Cache를 먼저 조회하고, 쓰기 데이터는 Dirty 페이지로 표시한다."
+    },
+    "page_cache--blk_nvme": {
+      "from": "page_cache",
+      "to": "blk_nvme",
+      "label": "Writeback · fsync",
+      "kind": "hardware",
+      "explanation": "백그라운드 writeback이나 앱의 fsync()가 Dirty 페이지를 블록 계층(blk-mq)과 NVMe DMA로 디스크에 내린다."
+    },
+
+    "dns_recursive--tcp_cc": {
+      "from": "dns_recursive",
+      "to": "tcp_cc",
+      "label": "IP 획득 → SYN",
+      "kind": "network",
+      "explanation": "DNS에서 A/AAAA IP를 얻은 클라이언트가 해당 목적지 포트로 TCP 3-Way 핸드셰이크를 시작한다."
+    },
+    "tcp_cc--tls_handshake": {
+      "from": "tcp_cc",
+      "to": "tls_handshake",
+      "label": "연결 수립 → TLS",
+      "kind": "network",
+      "explanation": "TCP ESTABLISHED 직후 신뢰성 있는 바이트 스트림 위로 TLS 1.3 ClientHello가 전송된다."
+    },
+    "dns_recursive--l4_nat_dsr": {
+      "from": "dns_recursive",
+      "to": "l4_nat_dsr",
+      "label": "VIP 주소 응답",
+      "kind": "network",
+      "explanation": "DNS가 반환한 공인 VIP는 L4 로드밸런서의 진입 주소이며 모든 클라이언트 연결을 받아들인다."
+    },
+    "l4_nat_dsr--tls_handshake": {
+      "from": "l4_nat_dsr",
+      "to": "tls_handshake",
+      "label": "L4 분산 → TLS",
+      "kind": "network",
+      "explanation": "L4 LB가 5-튜플 해시로 고정한 Ingress 노드로 TCP 스트림을 넘겨 TLS 1.3 세션을 안정적으로 유지한다."
+    },
+
+    "ct_dnat--cni_veth": {
+      "from": "ct_dnat",
+      "to": "cni_veth",
+      "label": "Pod IP 라우팅",
+      "kind": "network",
+      "explanation": "conntrack DNAT로 목적지가 Pod IP로 바뀐 패킷이 호스트 라우팅 테이블에 따라 해당 Pod의 veth로 향한다."
+    },
+    "cni_veth--pod_netns": {
+      "from": "cni_veth",
+      "to": "pod_netns",
+      "label": "NetNS 경계 통과",
+      "kind": "k8s",
+      "explanation": "veth 페어의 반대쪽 끝인 Pod 내부 eth0으로 프레임이 건너가며 호스트에서 Pod NetNS로 문맥이 바뀐다."
+    },
+    "pod_netns--sk_buff": {
+      "from": "pod_netns",
+      "to": "sk_buff",
+      "label": "Pod TCP/IP 해석",
+      "kind": "kernel",
+      "explanation": "Pod NetNS의 커널 스택이 sk_buff 포인터를 이동하며 L2/L3/L4 헤더를 검증하고 리슨 소켓을 찾는다."
+    },
+    "sk_buff--epoll_wait": {
+      "from": "sk_buff",
+      "to": "epoll_wait",
+      "label": "소켓 적재 · 기상",
+      "kind": "kernel",
+      "explanation": "L7 HTTP 바이트가 소켓 수신 큐에 쌓이면 epoll 준비 리스트를 통해 대기 중인 앱 스레드에 신호가 간다."
+    },
+    "epoll_wait--app_thread": {
+      "from": "epoll_wait",
+      "to": "app_thread",
+      "label": "read() 요청 처리",
+      "kind": "data",
+      "explanation": "깨어난 앱 워커 스레드가 read()로 요청을 유저스페이스로 복사해 비즈니스 로직을 실행한다."
+    },
+
+    "cgroup_mem--direct_reclaim": {
+      "from": "cgroup_mem",
+      "to": "direct_reclaim",
+      "label": "memory.max 도달",
+      "kind": "kernel",
+      "explanation": "컨테이너 메모리 사용량이 memory.max 상한에 닿으면 커널이 요청 스레드를 멈추고 동기 페이지 회수를 시도한다."
+    },
+    "direct_reclaim--oom_killer": {
+      "from": "direct_reclaim",
+      "to": "oom_killer",
+      "label": "회수 불가 → OOM",
+      "kind": "control",
+      "explanation": "회수할 Page Cache가 바닥나 할당이 실패하면 커널이 cgroup 범위 OOM Killer를 발동한다."
+    },
+    "oom_killer--kubelet_agent": {
+      "from": "oom_killer",
+      "to": "kubelet_agent",
+      "label": "SIGKILL 137 감지",
+      "kind": "kernel",
+      "explanation": "프로세스가 ExitCode 137로 강제 종료되면 containerd-shim과 kubelet이 cgroup OOM 이벤트를 감지한다."
+    },
+    "kubelet_agent--crashloop_pod": {
+      "from": "kubelet_agent",
+      "to": "crashloop_pod",
+      "label": "재시작 백오프",
+      "kind": "k8s",
+      "explanation": "kubelet이 Pod 상태를 OOMKilled로 보고하고 반복 실패 시 CrashLoopBackOff 지수 백오프에 진입시킨다."
+    },
+    "crashloop_pod--endpoint_slice": {
+      "from": "crashloop_pod",
+      "to": "endpoint_slice",
+      "label": "Ready=false 제거",
+      "kind": "control",
+      "explanation": "Pod가 Ready=false가 되면 EndpointSlice 컨트롤러가 트래픽 풀에서 해당 Pod IP를 즉시 제거한다."
+    },
+
+    "app_write--csi_pvc": {
+      "from": "app_write",
+      "to": "csi_pvc",
+      "label": "PVC 경로 쓰기",
+      "kind": "data",
+      "explanation": "앱이 컨테이너 내부 영구 볼륨 경로(/var/lib/data)로 write()와 fsync() 시스템 콜을 호출한다."
+    },
+    "csi_pvc--overlay_vfs": {
+      "from": "csi_pvc",
+      "to": "overlay_vfs",
+      "label": "마운트 VFS 해석",
+      "kind": "k8s",
+      "explanation": "CSI로 바인드 마운트된 경로가 VFS 마운트 테이블을 통해 대상 파일시스템(ext4/XFS) inode로 연결된다."
+    },
+    "overlay_vfs--page_cache": {
+      "from": "overlay_vfs",
+      "to": "page_cache",
+      "label": "Dirty 페이지 적재",
+      "kind": "kernel",
+      "explanation": "유저 버퍼의 데이터가 커널 DRAM Page Cache에 복사되고 Dirty 플래그가 세워진다."
+    },
+    "page_cache--blk_sched": {
+      "from": "page_cache",
+      "to": "blk_sched",
+      "label": "BIO 큐 제출",
+      "kind": "kernel",
+      "explanation": "fsync() 또는 writeback 데몬이 Dirty 페이지를 BIO 구조체로 묶어 멀티큐 블록 스케줄러에 제출한다."
+    },
+    "blk_sched--nvme_dma": {
+      "from": "blk_sched",
+      "to": "nvme_dma",
+      "label": "NVMe DMA Flush",
+      "kind": "hardware",
+      "explanation": "블록 계층이 NVMe Submission Queue에 명령을 넣고 PCIe DMA와 Flush로 NAND 영구 저장을 확정한다."
+    },
+
+    "kubectl_cli--api_etcd": {
+      "from": "kubectl_cli",
+      "to": "api_etcd",
+      "label": "YAML 선언 저장",
+      "kind": "control",
+      "explanation": "kubectl apply로 제출된 Deployment 선언이 API Server 검증 후 etcd Raft 합의로 커밋된다."
+    },
+    "api_etcd--scheduler": {
+      "from": "api_etcd",
+      "to": "scheduler",
+      "label": "Pod Watch · 배정",
+      "kind": "control",
+      "explanation": "생성된 Pending Pod를 Watch한 Scheduler가 최적 워커 노드를 선정해 nodeName을 바인딩한다."
+    },
+    "kubelet_agent--runc_clone": {
+      "from": "kubelet_agent",
+      "to": "runc_clone",
+      "label": "CRI → runc 실행",
+      "kind": "k8s",
+      "explanation": "kubelet이 CRI로 이미지 풀과 샌드박스 생성을 지시하면 containerd와 runc가 컨테이너 실행 환경을 조립한다."
+    },
+    "runc_clone--task_struct": {
+      "from": "runc_clone",
+      "to": "task_struct",
+      "label": "clone3() PCB 생성",
+      "kind": "kernel",
+      "explanation": "runc가 clone3()·setns()·cgroup 편입·execve()를 호출해 커널 안에 실제 task_struct 프로세스를 생성한다."
+    },
+
+    "user_client-->dns_tls": {
+      "from": "user_client",
+      "to": "dns_tls",
+      "label": "DNS · TCP · TLS 1.3",
+      "kind": "network",
+      "explanation": "브라우저가 도메인 A 레코드를 해석하고 TCP 3-Way 및 TLS 1.3 1-RTT 키 교환을 수행한다."
+    },
+    "dns_tls-->user_client": {
+      "from": "dns_tls",
+      "to": "user_client",
+      "label": "VIP · 암호 채널 수립",
+      "kind": "network",
+      "explanation": "공인 VIP와 인증서 검증, AEAD 세션키 합의가 완료되어 HTTPS 요청을 보낼 준비가 끝난다."
+    },
+    "user_client-->ingress_ctrl": {
+      "from": "user_client",
+      "to": "ingress_ctrl",
+      "label": "HTTPS GET /orders",
+      "kind": "network",
+      "explanation": "브라우저가 암호화된 HTTP/2 요청을 L4 LB를 거쳐 클러스터 Ingress 컨트롤러로 전송한다."
+    },
+    "ingress_ctrl-->kube_proxy": {
+      "from": "ingress_ctrl",
+      "to": "kube_proxy",
+      "label": "TLS 종료 → ClusterIP",
+      "kind": "k8s",
+      "explanation": "Ingress가 TLS를 복호화하고 Host·경로 규칙에 맞는 Kubernetes Service ClusterIP로 요청을 보낸다."
+    },
+    "kube_proxy-->pod_netns": {
+      "from": "kube_proxy",
+      "to": "pod_netns",
+      "label": "conntrack DNAT · veth",
+      "kind": "k8s",
+      "explanation": "노드 커널 Netfilter가 ClusterIP를 Ready Pod IP로 DNAT하고 CNI veth 페어를 통해 Pod NetNS로 넘긴다."
+    },
+    "pod_netns-->app_thread": {
+      "from": "pod_netns",
+      "to": "app_thread",
+      "label": "sk_buff · epoll 기상",
+      "kind": "kernel",
+      "explanation": "Pod NetNS 커널 스택이 sk_buff를 처리해 소켓 버퍼에 넣고 epoll_wait로 앱 워커 스레드를 깨운다."
+    },
+    "app_thread-->pod_netns": {
+      "from": "app_thread",
+      "to": "pod_netns",
+      "label": "HTTP 200 write()",
+      "kind": "data",
+      "explanation": "앱 스레드가 주문 조회를 마치고 HTTP 200 JSON 응답을 소켓에 기록해 Pod eth0으로 내보낸다."
+    },
+    "pod_netns-->ingress_ctrl": {
+      "from": "pod_netns",
+      "to": "ingress_ctrl",
+      "label": "conntrack 역변환 응답",
+      "kind": "network",
+      "explanation": "veth를 빠져나온 응답 패킷은 conntrack이 출발지 IP를 자동으로 ClusterIP로 역변환해 Ingress로 돌아온다."
+    },
+    "ingress_ctrl-->user_client": {
+      "from": "ingress_ctrl",
+      "to": "user_client",
+      "label": "TLS 암호화 200 OK",
+      "kind": "network",
+      "explanation": "Ingress가 응답을 클라이언트 TLS 1.3 세션으로 암호화해 브라우저에 전달하며 전체 여정이 끝난다."
+    },
+
+    "app_thread-->cgroup_mem": {
+      "from": "app_thread",
+      "to": "cgroup_mem",
+      "label": "힙 누수 · 페이지 할당",
+      "kind": "kernel",
+      "explanation": "앱 스레드가 해제되지 않는 캐시 객체를 계속 할당하며 cgroup memory.current가 상한에 근접한다."
+    },
+    "cgroup_mem-->oom_killer": {
+      "from": "cgroup_mem",
+      "to": "oom_killer",
+      "label": "memory.max 회수 실패",
+      "kind": "control",
+      "explanation": "memory.max 도달 후 Direct Reclaim으로도 여유 페이지를 못 만들자 커널이 cgroup OOM Killer를 호출한다."
+    },
+    "oom_killer-->app_thread": {
+      "from": "oom_killer",
+      "to": "app_thread",
+      "label": "SIGKILL (Exit 137)",
+      "kind": "control",
+      "explanation": "커널 OOM Killer가 앱 프로세스에 SIGKILL을 즉시 발송해 처리 중이던 연결을 RST로 끊고 종료시킨다."
+    },
+    "oom_killer-->kubelet_agent": {
+      "from": "oom_killer",
+      "to": "kubelet_agent",
+      "label": "cgroup OOM 종료 통지",
+      "kind": "kernel",
+      "explanation": "containerd-shim과 cgroup memory.events의 oom_kill 카운터 증가를 kubelet이 즉시 감지한다."
+    },
+    "kubelet_agent-->endpoint_slice": {
+      "from": "kubelet_agent",
+      "to": "endpoint_slice",
+      "label": "Pod NotReady 보고",
+      "kind": "k8s",
+      "explanation": "kubelet이 API Server에 Pod OOMKilled·NotReady 상태를 보고하고 컨트롤러가 EndpointSlice를 갱신한다."
+    },
+    "endpoint_slice-->ingress_ctrl": {
+      "from": "endpoint_slice",
+      "to": "ingress_ctrl",
+      "label": "업스트림 IP 제외",
+      "kind": "control",
+      "explanation": "Watch 이벤트를 받은 Ingress와 kube-proxy가 죽은 Pod IP를 업스트림과 DNAT 목록에서 제거한다."
+    },
+    "ingress_ctrl-->app_thread": {
+      "from": "ingress_ctrl",
+      "to": "app_thread",
+      "label": "경합 창 502 실패",
+      "kind": "control",
+      "explanation": "EndpointSlice가 전파되기 직전의 수백 ms 동안 유입된 요청은 죽은 소켓에 부딪혀 502 Bad Gateway를 낸다."
+    },
+    "ingress_ctrl-->endpoint_slice": {
+      "from": "ingress_ctrl",
+      "to": "endpoint_slice",
+      "label": "정상 Pod 재라우팅",
+      "kind": "network",
+      "explanation": "갱신된 EndpointSlice 기준으로 남은 정상 Pod에만 트래픽을 분산해 서비스가 자동 복구된다."
+    },
+
+    "app_write-->overlay_vfs": {
+      "from": "app_write",
+      "to": "overlay_vfs",
+      "label": "write() 시스템 콜",
+      "kind": "data",
+      "explanation": "Pod 앱이 영구 볼륨 파일 디스크립터에 WAL 레코드를 쓰기 위해 write() 시스템 콜을 호출한다."
+    },
+    "overlay_vfs-->page_cache": {
+      "from": "overlay_vfs",
+      "to": "page_cache",
+      "label": "VFS → Dirty 페이지",
+      "kind": "kernel",
+      "explanation": "CSI ext4/XFS 파일시스템을 거친 데이터가 DRAM Page Cache에 복사되고 Dirty 상태로 표시된다."
+    },
+    "page_cache-->app_write": {
+      "from": "page_cache",
+      "to": "app_write",
+      "label": "Page Cache 반환",
+      "kind": "data",
+      "explanation": "DRAM 기록이 끝나면 디스크 도착을 기다리지 않고 write() 호출이 수 마이크로초 만에 반환된다."
+    },
+    "app_write-->page_cache": {
+      "from": "app_write",
+      "to": "page_cache",
+      "label": "fsync() 내구성 요구",
+      "kind": "control",
+      "explanation": "트랜잭션 커밋 시점에 앱이 fsync()를 호출해 Dirty 페이지를 물리 디스크까지 플러시하도록 요구한다."
+    },
+    "page_cache-->blk_sched": {
+      "from": "page_cache",
+      "to": "blk_sched",
+      "label": "BIO 생성 · 큐 병합",
+      "kind": "kernel",
+      "explanation": "커널이 Dirty 페이지들을 BIO 요청으로 만들어 blk-mq 블록 스케줄러 큐에 제출하고 병합한다."
+    },
+    "blk_sched-->nvme_dma": {
+      "from": "blk_sched",
+      "to": "nvme_dma",
+      "label": "NVMe SQ · PCIe DMA",
+      "kind": "hardware",
+      "explanation": "NVMe 드라이버가 도어벨을 울리면 SSD 컨트롤러가 PCIe DMA로 DRAM 데이터를 읽어 NAND에 기록·Flush한다."
+    },
+    "nvme_dma-->page_cache": {
+      "from": "nvme_dma",
+      "to": "page_cache",
+      "label": "CQ 완료 · MSI-X",
+      "kind": "hardware",
+      "explanation": "NVMe가 비휘발성 안착을 마치고 Completion Queue와 MSI-X 인터럽트로 완료를 알리면 Dirty 비트가 해제된다."
+    }
+  }
+}

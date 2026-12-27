@@ -1,0 +1,73 @@
+{
+  "id": "L2-01",
+  "level": "container",
+  "depth": 1,
+  "layerLabel": "L2 · 네트워크 진입 경계",
+  "title": "네트워크 진입 경계 (LAN · DNS/BGP · L4 LB · TLS · L7 Ingress)",
+  "order": 2,
+  "question": "외부 단말의 패킷은 어떤 네트워크 관문을 거쳐 사설 클러스터 내부의 Kubernetes Service 입구까지 도착하나요?",
+  "summary": "단말에서 출발한 요청은 로컬 LAN/NAT 라우터의 SNAT, 재귀 DNS와 BGP Anycast 백본, L4 로드밸런서의 TCP 443 분산, L7 Ingress의 TLS 1.3 종료를 차례로 거쳐 Kubernetes Service 경계에 닿는다.",
+  "analogy": "지방 우체국(LAN/NAT), 국제 항공 환승(BGP), 공항 입국 심사(L4 LB), 세관 개봉·분류(TLS/Ingress)를 지나 목적지 사내 창구(Service)로 들어오는 과정과 같다.",
+  "detail": "DNS·BGP 노드의 포털(↗)을 누르면 독립 네트워크 아틀라스(network:C2-01)로 즉시 이동할 수 있으며, 더블클릭으로 전송·보안 심화(L3-06) 또는 Net↔K8s 경계(L3-01)로 내려간다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_pub", "label": "발신 · 공용 인터넷 백본", "tone": "blue" },
+      { "id": "g_edge_lb", "label": "클러스터 진입 게이트웨이", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "lan_gw", "group": "g_pub", "x": 0, "y": 0 },
+      { "id": "dns_bgp", "group": "g_pub", "drill": "L3-06", "portal": "network:C2-01", "x": 1, "y": 0 },
+      { "id": "l4_lb", "group": "g_edge_lb", "drill": "L3-06", "x": 2, "y": 0 },
+      { "id": "tls_ingress", "group": "g_edge_lb", "drill": "L3-01", "x": 3, "y": 0 },
+      { "id": "service_edge", "drill": "L3-01", "x": 3, "y": 1 }
+    ],
+    "edges": [
+      { "from": "lan_gw", "to": "dns_bgp" },
+      { "from": "dns_bgp", "to": "l4_lb" },
+      { "from": "l4_lb", "to": "tls_ingress" },
+      { "from": "tls_ingress", "to": "service_edge" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l2-01-https",
+      "label": "01 BGP Anycast · TLS 1.3 정상 진입",
+      "summary": "DNS가 Anycast VIP(203.0.113.20)를 반환하고 L4 LB가 건강한 Ingress 노드로 TCP 443을 연결해 TLS 종료 후 orders Service로 중계한다.",
+      "statusStrip": "정상: SNAT -> BGP Anycast -> L4 TCP 443 -> TLS 1.3 -> Service",
+      "highlightNodes": ["lan_gw", "dns_bgp", "l4_lb", "tls_ingress", "service_edge"],
+      "highlightEdges": ["lan_gw--dns_bgp", "dns_bgp--l4_lb", "l4_lb--tls_ingress", "tls_ingress--service_edge"],
+      "terminal": "$ dig +short api.example.com\n203.0.113.20\n$ curl -I -sS https://api.example.com/orders | head -n 3\nHTTP/2 200\nserver: envoy\nx-upstream-service: orders.prod.svc.cluster.local",
+      "diff": [
+        { "field": "목적지 주소", "before": "공인 VIP 203.0.113.20:443", "after": "Service ClusterIP 10.96.24.10:80", "changed": true },
+        { "field": "암호화 계층", "before": "TLS 1.3 암호문 (외부 구간)", "after": "TLS 종료 후 L7 경로 라우팅", "changed": true }
+      ],
+      "nextCheck": "TLS · L7 Ingress를 더블클릭해 L3-01(Net ↔ K8s 경계)에서 EndpointSlice와 CNI로 이어지는 경로를 확인한다."
+    },
+    {
+      "id": "int-l2-01-tls",
+      "label": "02 L4 방화벽 차단 · TLS 실패",
+      "summary": "경계 방화벽이나 L4 LB 헬스 체크 실패로 TCP 443이 DROP되면 클라이언트가 SYN 재전송 끝에 타임아웃을 겪고 Ingress에는 로그조차 남지 않는다.",
+      "statusStrip": "장애: L4 LB TCP 443 차단 · Ingress 미도달 (타임아웃)",
+      "highlightNodes": ["lan_gw", "dns_bgp"],
+      "highlightEdges": ["lan_gw--dns_bgp", "dns_bgp--l4_lb"],
+      "faultNodes": ["l4_lb"],
+      "faultBadges": { "l4_lb": "TCP 443 DROP" },
+      "terminal": "$ nc -vz -w 3 203.0.113.20 443\nnc: connect to 203.0.113.20 port 443 (tcp) timed out: Operation now in progress\n$ kubectl logs -n ingress-nginx deploy/ingress-nginx-controller --since=1m | wc -l\n0",
+      "diff": [
+        { "field": "Ingress 로그", "before": "요청 도달 (200/502 기록)", "after": "0건 (L4 이전 구간 차단)", "changed": true }
+      ],
+      "nextCheck": "L3-06(전송·보안 프로토콜 심화)으로 이동해 TCP 상태와 L4 NAT/DSR 헬스 체크 구조를 점검한다."
+    }
+  ],
+  "quiz": {
+    "question": "외부 HTTPS 요청이 Ingress 컨트롤러에 도달한 뒤 Kubernetes Service로 넘어가기 직전 Ingress가 수행하는 핵심 역할은 무엇인가요?",
+    "choices": [
+      "이더넷 물리 케이블의 MAC 주소를 브로드캐스트로 학습한다",
+      "TLS 세션을 종료하고 HTTP Host·경로·헤더를 해석해 알맞은 Service와 업스트림으로 분기한다",
+      "etcd에 직접 Pod YAML을 기록하고 컨테이너 프로세스를 fork한다",
+      "워커 노드의 NVMe SSD 블록 스케줄러를 교체한다"
+    ],
+    "answer": 1
+  }
+}

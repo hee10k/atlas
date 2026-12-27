@@ -1,0 +1,71 @@
+{
+  "id": "L2-04",
+  "level": "container",
+  "depth": 1,
+  "layerLabel": "L2 · 하드웨어 경계",
+  "title": "물리·가상 하드웨어 경계 (CPU/MMU · DRAM · NVMe SSD · NIC DMA)",
+  "order": 5,
+  "question": "커널의 모든 시스템 콜, 패킷 처리, 파일 쓰기는 물리 CPU, DRAM, NIC, NVMe 하드웨어 사이에서 어떻게 전류와 DMA 전송으로 실현되나요?",
+  "summary": "소프트웨어 추상화의 가장 아래층에는 CPU 코어와 MMU/TLB, 4KB 페이지 프레임이 놓이는 DRAM, PCIe DMA로 DRAM에 직접 프레임을 싣는 NIC, 영구 블록을 기록하는 NVMe SSD가 있다. CPU가 모든 바이트를 복사하지 않고 DMA와 인터럽트로 협동한다.",
+  "analogy": "지휘자(CPU)가 일일이 짐을 나르지 않고, 자동 컨베이어(NIC·NVMe DMA)가 대형 창고(DRAM)에 화물을 직접 싣고 내린 뒤 완료 벨(인터럽트)만 울리는 자동화 물류창고다.",
+  "detail": "NIC DMA를 더블클릭하면 Net↔OS 경계(L3-03)로, CPU/MMU·DRAM·NVMe를 더블클릭하면 OS 내부 심화(L3-05)로 연결되어 하드웨어와 커널의 접점을 해부한다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_compute", "label": "연산 · 주기억 계층", "tone": "amber" },
+      { "id": "g_io", "label": "PCIe 고속 DMA 장치", "tone": "slate" }
+    ],
+    "nodes": [
+      { "id": "cpu_mmu", "group": "g_compute", "drill": "L3-05", "x": 0, "y": 0 },
+      { "id": "dram_mem", "group": "g_compute", "drill": "L3-05", "x": 1, "y": 0 },
+      { "id": "nic_dma", "group": "g_io", "drill": "L3-03", "x": 0, "y": 1 },
+      { "id": "nvme_ssd", "group": "g_io", "drill": "L3-05", "x": 1, "y": 1 }
+    ],
+    "edges": [
+      { "from": "cpu_mmu", "to": "dram_mem" },
+      { "from": "nic_dma", "to": "dram_mem" },
+      { "from": "dram_mem", "to": "nvme_ssd" },
+      { "from": "nic_dma", "to": "cpu_mmu" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l2-04-dma",
+      "label": "01 NIC · NVMe PCIe DMA 직통 처리",
+      "summary": "NIC는 수신 프레임을 DMA로 DRAM RX Ring에 올리고, NVMe는 fsync 시 DRAM Dirty 페이지를 DMA로 NAND에 내려 CPU 복사 비용을 최소화한다.",
+      "statusStrip": "정상: NIC DMA -> DRAM -> CPU/MMU 처리 -> NVMe DMA 영구 저장",
+      "highlightNodes": ["cpu_mmu", "dram_mem", "nic_dma", "nvme_ssd"],
+      "highlightEdges": ["nic_dma--dram_mem", "nic_dma--cpu_mmu", "cpu_mmu--dram_mem", "dram_mem--nvme_ssd"],
+      "terminal": "$ lspci -vv | grep -E 'NVMe|Ethernet' | head -n 4\n01:00.0 Non-Volatile memory controller: NVMe SSD (PCIe Gen4 x4)\n03:00.0 Ethernet controller: 25GbE SFP28 (MSI-X, RSS=16)\n$ iostat -xz /dev/nvme0n1 1 1 | tail -n 2\nnvme0n1  r/s=420  w/s=1850  w_await=0.38ms  %util=14.2",
+      "diff": [
+        { "field": "NVMe 쓰기 지연", "before": "미측정", "after": "w_await 0.38ms (PCIe DMA 고속 응답)", "changed": true }
+      ],
+      "nextCheck": "NIC DMA(L3-03)와 CPU/DRAM/NVMe(L3-05)로 이동해 커널 드라이버와 페이지 테이블이 하드웨어를 다루는 방식을 확인한다."
+    },
+    {
+      "id": "int-l2-04-tlb",
+      "label": "02 TLB 미스 · NVMe 큐 포화",
+      "summary": "잦은 컨텍스트 스위치로 TLB 미스가 급증하고 동시에 NVMe I/O 큐가 포화되면 CPU 사용률이 100%가 아닌데도 응답 지연이 수십 배로 늘어난다.",
+      "statusStrip": "병목: TLB 미스 급증 + NVMe Flush 대기열 포화",
+      "highlightNodes": ["cpu_mmu", "dram_mem", "nvme_ssd"],
+      "highlightEdges": ["cpu_mmu--dram_mem", "dram_mem--nvme_ssd"],
+      "faultNodes": ["nvme_ssd"],
+      "faultBadges": { "nvme_ssd": "await 48ms" },
+      "terminal": "$ perf stat -e dTLB-load-misses,context-switches -- sleep 1\n  142,810,221  dTLB-load-misses\n      218,440  context-switches\n$ iostat -xz /dev/nvme0n1 1 1 | tail -n 1\nnvme0n1  w/s=9200  aqu-sz=64.2  w_await=48.10ms  %util=99.8",
+      "diff": [
+        { "field": "NVMe w_await", "before": "0.38ms", "after": "48.10ms (etcd/DB fsync 지연)", "changed": true }
+      ],
+      "nextCheck": "L4-03(스토리지 쓰기 관통)과 DYN-03 시퀀스에서 fsync가 NVMe 완료까지 스레드를 블록하는 과정을 본다."
+    }
+  ],
+  "quiz": {
+    "question": "고속 네트워크 카드(NIC)와 NVMe SSD가 CPU를 거치지 않고 DRAM과 직접 데이터를 주고받는 메커니즘은 무엇인가요?",
+    "choices": [
+      "DNS 재귀 조회",
+      "PCIe DMA (Direct Memory Access)",
+      "TLS 1.3 핸드셰이크",
+      "Kubernetes ReplicaSet 조정 루프"
+    ],
+    "answer": 1
+  }
+}

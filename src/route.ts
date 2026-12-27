@@ -12,19 +12,31 @@ export interface BookRoute {
   sectionId?: string;
 }
 
-export interface SimRoute {
-  topic: string;
-  simId: string;
+export interface PortalTarget {
+  topic?: string;
+  mapId: string;
 }
 
-const TOPIC_ID = /^[a-z0-9_-]+$/;
-const MAP_ID = /^(C1|C2|C3|C4|DYN|ST|ANAT)-\d{2}$/;
+export const TOPIC_ID_RE = /^[a-z0-9_-]+$/;
+export const MAP_ID_RE = /^(SYS|L\d+|C\d+|DYN|ST|ANAT)-\d{2}$/;
+
+/** 포털 대상을 파싱한다. "C2-04"(같은 주제) 또는 "k8s:C3-01"(다른 주제) 형식을 지원한다. */
+export function parsePortalTarget(raw: string): PortalTarget | null {
+  const idx = raw.indexOf(":");
+  if (idx === -1) {
+    return MAP_ID_RE.test(raw) ? { mapId: raw } : null;
+  }
+  const topic = raw.slice(0, idx);
+  const mapId = raw.slice(idx + 1);
+  if (!TOPIC_ID_RE.test(topic) || !MAP_ID_RE.test(mapId)) return null;
+  return { topic, mapId };
+}
 
 /** 해시 주소를 상태로 바꾼다. 형식은 #/<주제>/<지도>[/<종류>/<키>]이다. */
 export function parseHash(hash: string): Route | null {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const [topic, mapId, type, key] = parts;
-  if (!topic || !TOPIC_ID.test(topic) || !mapId || !MAP_ID.test(mapId)) return null;
+  if (!topic || !TOPIC_ID_RE.test(topic) || !mapId || !MAP_ID_RE.test(mapId)) return null;
   let selection: Selection | null = null;
   if ((type === "node" || type === "edge" || type === "state" || type === "transition" || type === "anatomy") && key) {
     selection = { type, id: key };
@@ -37,16 +49,8 @@ export function parseHash(hash: string): Route | null {
 export function parseBookHash(hash: string): BookRoute | null {
   const parts = hash.replace(/^#\/?/, "").split("/");
   const [topic, kind, chapterId, sectionId] = parts;
-  if (!topic || !TOPIC_ID.test(topic) || kind !== "book" || !chapterId) return null;
+  if (!topic || !TOPIC_ID_RE.test(topic) || kind !== "book" || !chapterId) return null;
   return sectionId ? { topic, chapterId, sectionId } : { topic, chapterId };
-}
-
-/** 시뮬레이터 해시 주소를 읽는다. 형식은 #/<주제>/sim/<시뮬레이터>이다. */
-export function parseSimHash(hash: string): SimRoute | null {
-  const parts = hash.replace(/^#\/?/, "").split("/");
-  const [topic, kind, simId] = parts;
-  if (!topic || !TOPIC_ID.test(topic) || kind !== "sim" || !simId) return null;
-  return { topic, simId };
 }
 
 export function formatHash(route: Route): string {
@@ -59,8 +63,4 @@ export function formatHash(route: Route): string {
 
 export function formatBookHash(topic: string, chapterId: string, sectionId?: string): string {
   return sectionId ? `#/${topic}/book/${chapterId}/${sectionId}` : `#/${topic}/book/${chapterId}`;
-}
-
-export function formatSimHash(topic: string, simId: string): string {
-  return `#/${topic}/sim/${simId}`;
 }

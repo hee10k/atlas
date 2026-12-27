@@ -43,13 +43,5 @@
     "DMA": "장치와 RAM이 CPU 복사 개입 없이 직접 데이터를 주고받아 인터럽트·복사 부담을 낮추는 전송 방식이다.",
     "namespace / cgroup v2": "namespace는 프로세스 시야를 격리하고, cgroup v2는 CPU·메모리·I/O 사용 한도를 계층적으로 강제한다.",
     "eBPF": "커널 소스를 수정하거나 재기동하지 않고 안전한 바이트코드로 지연·I/O·스케줄 이벤트를 계측하는 엔진이다."
-  },
-  "simulators": [
-    {
-      "id": "os-kernel",
-      "title": "Linux 커널 상태 시뮬레이터",
-      "summary": "4코어·16GiB 호스트에서 CPU 포화, D-상태 Load 폭증, 페이지 캐시 vs 익명 누수(OOM), Futex 교착 상태와 해소를 실시간 실험한다.",
-      "defaultMapId": "C2-01"
-    }
-  ]
+  }
 }

@@ -1,0 +1,74 @@
+{
+  "id": "L3-02",
+  "level": "component",
+  "depth": 2,
+  "layerLabel": "L3 · K8s ↔ OS 경계",
+  "title": "[K8s ↔ OS 경계] kubelet · CRI · pause · Namespace · cgroup v2 · OverlayFS",
+  "order": 7,
+  "question": "Kubernetes의 추상적인 Pod YAML 선언은 워커 노드에서 어떻게 실제 Linux Namespace, cgroup v2, OverlayFS 프로세스로 번역되나요?",
+  "summary": "Kubernetes와 Linux OS가 맞닿는 핵심 이음새다. kubelet이 CRI gRPC로 containerd·runc를 호출하면 pause 샌드박스가 Pod 공유 네임스페이스를 열고, 커널이 Namespace·cgroup v2·OverlayFS를 조립해 실제 앱 컨테이너를 띄운다.",
+  "analogy": "설계 지시서(PodSpec)를 받은 현장 소장(kubelet)이 공정 반장(containerd)에게 방 칸막이(Namespace), 계량기 차단기(cgroup v2), 바닥재(OverlayFS) 설치를 일괄 발주하는 과정이다.",
+  "detail": "CRI 포털(k8s:ANAT-01)과 Namespace 포털(os:C3-06)로 전문 지도로 건너뛸 수 있으며, 더블클릭으로 프로세스 생성(L4-04), OOM 연쇄(L4-02), 스토리지(L4-03)로 내려간다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_rt", "label": "K8s 노드 런타임 체인", "tone": "teal" },
+      { "id": "g_os_iso", "label": "Linux 커널 격리 프리미티브", "tone": "purple" }
+    ],
+    "nodes": [
+      { "id": "kubelet_agent", "group": "g_rt", "drill": "L4-04", "x": 0, "y": 0 },
+      { "id": "cri_runtime", "group": "g_rt", "drill": "L4-04", "portal": "k8s:ANAT-01", "x": 1, "y": 0 },
+      { "id": "pause_sandbox", "group": "g_rt", "drill": "L4-04", "x": 2, "y": 0 },
+      { "id": "linux_ns", "group": "g_os_iso", "portal": "os:C3-06", "x": 0, "y": 1 },
+      { "id": "cgroup_v2", "group": "g_os_iso", "drill": "L4-02", "x": 1, "y": 1 },
+      { "id": "overlay_fs", "group": "g_os_iso", "drill": "L4-03", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "kubelet_agent", "to": "cri_runtime" },
+      { "from": "cri_runtime", "to": "pause_sandbox" },
+      { "from": "cri_runtime", "to": "linux_ns" },
+      { "from": "cri_runtime", "to": "cgroup_v2" },
+      { "from": "pause_sandbox", "to": "overlay_fs" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l3-02-podup",
+      "label": "01 Pod 샌드박스 · NS · cgroup 조립",
+      "summary": "kubelet의 RunPodSandbox 요청으로 pause 프로세스가 NetNS를 열고, 앱 컨테이너가 그 NetNS에 합류하면서 cpu.max·memory.max와 OverlayFS 루트를 부여받는다.",
+      "statusStrip": "정상: kubelet -> CRI -> pause(NetNS) + cgroup v2 + OverlayFS 기동 완료",
+      "highlightNodes": ["kubelet_agent", "cri_runtime", "pause_sandbox", "linux_ns", "cgroup_v2", "overlay_fs"],
+      "highlightEdges": ["kubelet_agent--cri_runtime", "cri_runtime--pause_sandbox", "cri_runtime--linux_ns", "cri_runtime--cgroup_v2", "pause_sandbox--overlay_fs"],
+      "terminal": "$ crictl pods --name orders-7c9d\nPOD ID        CREATED        STATE   NAME\na91f20c3b8e1  2 minutes ago  Ready   orders-7c9d\n$ ls -l /proc/$(pgrep -n orders-app)/ns/net /proc/$(pgrep -n pause)/ns/net\n# 두 프로세스가 완전히 동일한 net:[4026532481] inode를 공유",
+      "diff": [
+        { "field": "YAML limits", "before": "cpu: 500m, memory: 512Mi", "after": "cpu.max=50000 100000, memory.max=536870912", "changed": true }
+      ],
+      "nextCheck": "kubelet·CRI를 더블클릭해 L4-04와 ANAT-02에서 Pod 하나의 풀스택 실체 해부도를 확인한다."
+    },
+    {
+      "id": "int-l3-02-throttle",
+      "label": "02 CPU limits 스로틀링 · p99 지연",
+      "summary": "Pod의 resources.limits.cpu가 cgroup v2 cpu.max로 강제되면서 짧은 버스트 트래픽마다 쿼터를 조기 소진해 nr_throttled와 응답 지연이 급증한다.",
+      "statusStrip": "병목: cgroup v2 cpu.max 초과 -> 스로틀링 -> API p99 지연 급등",
+      "highlightNodes": ["kubelet_agent", "cri_runtime", "cgroup_v2"],
+      "highlightEdges": ["kubelet_agent--cri_runtime", "cri_runtime--cgroup_v2"],
+      "faultNodes": ["cgroup_v2"],
+      "faultBadges": { "cgroup_v2": "CPU 스로틀" },
+      "terminal": "$ cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu.stat\n50000 100000\nnr_periods 4200\nnr_throttled 1680\nthrottled_usec 48210000",
+      "diff": [
+        { "field": "스로틀 비율", "before": "nr_throttled < 1%", "after": "40% 주기마다 스로틀 (100ms 정지 반복)", "changed": true }
+      ],
+      "nextCheck": "cgroup v2 노드를 더블클릭해 L4-02에서 메모리 한도 초과와 OOM Killer 연쇄도 함께 살펴본다."
+    }
+  ],
+  "quiz": {
+    "question": "Kubernetes Pod 안에서 메인 앱 컨테이너가 크래시해 재시작되어도 Pod의 IP 주소와 Network Namespace가 유지되는 이유는 무엇인가요?",
+    "choices": [
+      "kube-scheduler가 매번 같은 IP를 수동으로 재입력하기 때문이다",
+      "Pod 생성 시 함께 떠 있는 pause 샌드박스 컨테이너가 Network Namespace를 계속 붙잡고 있기 때문이다",
+      "OverlayFS가 IP 주소를 디스크에 캐싱하기 때문이다",
+      "브라우저가 이전 Pod IP를 강제로 고정하기 때문이다"
+    ],
+    "answer": 1
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "L3-01",
+  "level": "component",
+  "depth": 2,
+  "layerLabel": "L3 · Net ↔ K8s 경계",
+  "title": "[Net ↔ K8s 경계] Ingress · kube-proxy · EndpointSlice · CNI 오버레이",
+  "order": 6,
+  "question": "외부에서 들어온 L7 HTTP 요청은 어떤 Kubernetes 제어·데이터플레인 이음새를 거쳐 특정 워커 노드의 Pod NetNS로 배달되나요?",
+  "summary": "네트워크와 Kubernetes가 만나는 첫 번째 이음새다. EndpointSlice가 살아 있는 Pod IP 명부를 배포하면 Ingress 컨트롤러와 kube-proxy가 이를 Watch해 ClusterIP를 Pod IP로 DNAT하고, CNI 오버레이·veth가 패킷을 Pod NetNS 안으로 배달한다.",
+  "analogy": "실시간 입주자 전광판(EndpointSlice)을 보며 정문 안내원(Ingress)과 내선 교환기(kube-proxy)가 호수를 지정하고 전용 튜브(CNI veth)로 서류를 밀어 넣는 구조다.",
+  "detail": "Ingress(network:C4-01)와 EndpointSlice(k8s:C4-01) 포털(↗)로 각 전문 아틀라스와 연결되며, kube-proxy·CNI·Pod NetNS를 더블클릭하면 L4-01(패킷→Pod 종단간 내부)로 내려간다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      { "id": "g_ing", "label": "L7 진입 · 제어 명부", "tone": "blue" },
+      { "id": "g_cni", "label": "노드 DNAT · CNI 배달", "tone": "teal" }
+    ],
+    "nodes": [
+      { "id": "ingress_ctrl", "group": "g_ing", "portal": "network:C4-01", "x": 0, "y": 0 },
+      { "id": "endpoint_slice", "group": "g_ing", "portal": "k8s:C4-01", "x": 0, "y": 1 },
+      { "id": "kube_proxy", "group": "g_cni", "drill": "L4-01", "x": 1, "y": 0 },
+      { "id": "cni_overlay", "group": "g_cni", "drill": "L4-01", "x": 2, "y": 0 },
+      { "id": "pod_netns", "group": "g_cni", "drill": "L4-01", "x": 2, "y": 1 }
+    ],
+    "edges": [
+      { "from": "ingress_ctrl", "to": "kube_proxy" },
+      { "from": "endpoint_slice", "to": "kube_proxy" },
+      { "from": "endpoint_slice", "to": "ingress_ctrl" },
+      { "from": "kube_proxy", "to": "cni_overlay" },
+      { "from": "cni_overlay", "to": "pod_netns" }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "int-l3-01-dnat",
+      "label": "01 ClusterIP → Pod IP DNAT 정상",
+      "summary": "orders Service(10.96.24.10:80)로 들어온 트래픽이 kube-proxy 규칙에 의해 10.244.2.14:8080으로 DNAT되고 CNI veth를 타고 Pod eth0에 닿는다.",
+      "statusStrip": "정상: Ingress -> DNAT(10.96.24.10 -> 10.244.2.14) -> CNI veth -> Pod NetNS",
+      "highlightNodes": ["ingress_ctrl", "endpoint_slice", "kube_proxy", "cni_overlay", "pod_netns"],
+      "highlightEdges": ["ingress_ctrl--kube_proxy", "endpoint_slice--kube_proxy", "kube_proxy--cni_overlay", "cni_overlay--pod_netns"],
+      "terminal": "$ kubectl get svc orders && kubectl get endpointslice -l kubernetes.io/service-name=orders\norders   ClusterIP   10.96.24.10   80/TCP\norders-ab12   IPv4   8080   10.244.2.14,10.244.3.21\n$ conntrack -L -d 10.96.24.10 | head -n 1\ntcp ESTABLISHED src=10.244.1.5 dst=10.96.24.10 dport=80 [DNAT -> 10.244.2.14:8080]",
+      "diff": [
+        { "field": "목적지 IP:Port", "before": "ClusterIP 10.96.24.10:80", "after": "Pod IP 10.244.2.14:8080 (DNAT)", "changed": true }
+      ],
+      "nextCheck": "kube-proxy나 Pod NetNS를 더블클릭해 L4-01에서 커널 conntrack·veth·sk_buff·epoll 내부 체인을 확인한다."
+    },
+    {
+      "id": "int-l3-01-stale",
+      "label": "02 EndpointSlice 전파 지연 · 502",
+      "summary": "Pod가 종료되는 찰나 EndpointSlice 제거가 kube-proxy와 Ingress에 반영되기 전 요청이 날아가 연결 거부(502)가 발생한다.",
+      "statusStrip": "경합: Pod 종료 중 구 EndpointSlice 잔존 -> Ingress 502 발생",
+      "highlightNodes": ["ingress_ctrl", "endpoint_slice", "kube_proxy"],
+      "highlightEdges": ["endpoint_slice--ingress_ctrl", "ingress_ctrl--kube_proxy"],
+      "faultNodes": ["pod_netns"],
+      "faultBadges": { "pod_netns": "종료 · RST" },
+      "terminal": "$ kubectl describe pod orders-7c9d | grep -E 'Status:|PreStop'\nStatus: Terminating (preStop 미설정 -> 즉시 소켓 종료)\n# 해결: preStop: sleep 5 로 EndpointSlice 전파 완료까지 드레이닝 확보",
+      "diff": [
+        { "field": "종료 드레이닝", "before": "즉시 SIGTERM (경합 창 502)", "after": "preStop 5초 대기 후 종료 (무중단)", "changed": true }
+      ],
+      "nextCheck": "DYN-02 시퀀스에서 OOM 종료와 EndpointSlice 제거 사이의 경합 창이 502로 번지는 흐름을 본다."
+    }
+  ],
+  "quiz": {
+    "question": "롤링 배포나 스케일 다운 시 Pod가 종료될 때 일시적인 502 오류를 막기 위해 preStop 훅에서 몇 초간 대기하는 근본 이유는 무엇인가요?",
+    "choices": [
+      "DNS TTL을 0으로 초기화하기 위해서다",
+      "EndpointSlice 제거가 모든 노드의 kube-proxy와 Ingress에 비동기 전파될 시간을 벌어 주기 위해서다",
+      "OverlayFS 이미지 레이어를 다시 다운로드하기 위해서다",
+      "CPU EEVDF 스케줄러를 재시작하기 위해서다"
+    ],
+    "answer": 1
+  }
+}

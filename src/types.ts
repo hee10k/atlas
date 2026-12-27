@@ -1,6 +1,14 @@
 export type Level = "context" | "container" | "component" | "detail";
 
-export type ViewMode = "map" | "book" | "sim";
+export type ViewMode = "map" | "book";
+
+/** 주제별 유연한 추상화 계층 정의 (N-단계 깊이 지원). */
+export interface LayerMeta {
+  depth: number;
+  code: string;
+  name: string;
+  subtitle?: string;
+}
 
 export interface GraphGroup {
   id: string;
@@ -155,16 +163,13 @@ export interface BookChapter {
   sections: BookSection[];
 }
 
-export interface SimulatorMeta {
-  id: string;
-  title: string;
-  summary: string;
-  defaultMapId: string;
-}
-
 export interface Map {
   id: string;
   level: Level;
+  /** 추상화 깊이 (0부터 시작, 미지정 시 level 기본 깊이 사용). */
+  depth?: number;
+  /** 이 지도만의 계층 표시 이름 (예: "L3 · Net ↔ K8s 경계"). */
+  layerLabel?: string;
   title: string;
   order: number;
   question?: string;
@@ -219,9 +224,10 @@ export interface Topic {
   title: string;
   root: string;
   levels: Partial<Record<Level, LevelName>>;
+  /** N-단계 추상화 계층 정의 (선택). */
+  layers?: LayerMeta[];
   edgeKinds: Record<string, EdgeKind>;
   glossary: Record<string, string>;
-  simulators?: SimulatorMeta[];
 }
 
 export interface TopicBundle {

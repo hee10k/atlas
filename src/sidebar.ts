@@ -13,15 +13,22 @@ export class Sidebar {
   private model: Model;
   private readonly navigate: (route: { mapId: string; selection: Selection | null }) => void;
   private readonly toggleMark: (key: string) => void;
+  private readonly onPortal?: (portalTarget: string) => void;
   private lastMapId: string | null = null;
   private lastSelectionKey = "";
   private activeTab: SidebarTab = "guide";
   private readonly quizAnswers = new BuiltInMap<string, number>();
 
-  constructor(model: Model, navigate: (route: { mapId: string; selection: Selection | null }) => void, toggleMark: (key: string) => void) {
+  constructor(
+    model: Model,
+    navigate: (route: { mapId: string; selection: Selection | null }) => void,
+    toggleMark: (key: string) => void,
+    onPortal?: (portalTarget: string) => void,
+  ) {
     this.model = model;
     this.navigate = navigate;
     this.toggleMark = toggleMark;
+    this.onPortal = onPortal;
     this.el = document.getElementById("sidebar-body")!;
   }
 
@@ -36,15 +43,11 @@ export class Sidebar {
     this.activeTab = tab;
   }
 
-  renderModeNotice(mode: Exclude<ViewMode, "map">, onBackToMap: () => void): void {
-    const title = mode === "book" ? "책 읽기 모드" : "시뮬레이터 모드";
-    const desc = mode === "book"
-      ? "지도와 연결된 본문 챕터 보기는 후속 단계에서 연결됩니다. 상단 보기 모드에서 지도로 돌아갈 수 있습니다."
-      : "상태 변화 시뮬레이터 제어 패널은 후속 단계에서 연결됩니다. 상단 보기 모드에서 지도로 돌아갈 수 있습니다.";
+  renderModeNotice(_mode: Exclude<ViewMode, "map">, onBackToMap: () => void): void {
     this.el.replaceChildren(
-      html("h1", {}, title),
+      html("h1", {}, "책 읽기 모드"),
       html("p", { class: "meta" }, "준비 중"),
-      html("p", {}, desc),
+      html("p", {}, "지도와 연결된 본문 챕터 보기가 비어 있습니다. 상단 보기 모드에서 지도로 돌아갈 수 있습니다."),
       html("p", {}, html("button", { type: "button", class: "primary", onclick: onBackToMap }, "지도로 돌아가기")),
     );
   }
@@ -323,10 +326,26 @@ export class Sidebar {
         targetEl.append(heading("연결된 개념", "h2"), list);
       }
 
+      const portal = graphPortalTarget(model.map(mapId), selection.id);
       if (target) {
         targetEl.append(
           heading("하위 지도", "h2"),
           html("p", {}, html("button", { class: "primary", onclick: () => this.navigate({ mapId: target, selection: null }) }, "하위 지도 열기")),
+        );
+      }
+      if (portal && this.onPortal) {
+        const isCross = portal.includes(":");
+        targetEl.append(
+          heading(isCross ? "전문 아틀라스 심화 연결" : "연결 지도", "h2"),
+          html(
+            "p",
+            {},
+            html(
+              "button",
+              { class: "primary", onclick: () => this.onPortal?.(portal) },
+              isCross ? `전문 지도로 이동 (${portal})` : `연결 지도 열기 (${portal})`,
+            ),
+          ),
         );
       }
 
@@ -353,7 +372,7 @@ export class Sidebar {
     const readKey = mapKey(bundle.topic.id, mapId);
     targetEl.append(
       heading(map.title),
-      html("p", { class: "meta" }, `${model.levelName(map.level)} · ${map.order} / ${model.ordered().length}`),
+      html("p", { class: "meta" }, `${model.layerCode(map)} · ${model.layerName(map)} · ${map.order} / ${model.ordered().length}`),
       html("button", { type: "button", onclick: () => this.toggleMark(readKey) }, marked ? "★ 북마크됨" : "☆ 북마크"),
     );
     this.appendRichGuide(targetEl, map);
@@ -531,6 +550,10 @@ function selectionKey(selection: Selection | null): string {
 
 function graphDrillTarget(map: Map, nodeId: string): string | undefined {
   return map.diagram.kind === "graph" ? map.diagram.nodes.find((n) => n.id === nodeId)?.drill : undefined;
+}
+
+function graphPortalTarget(map: Map, nodeId: string): string | undefined {
+  return map.diagram.kind === "graph" ? map.diagram.nodes.find((n) => n.id === nodeId)?.portal : undefined;
 }
 
 function graphChildren(map: Map): { nodeId: string; mapId: string }[] {
