@@ -98,6 +98,11 @@
       "mapId": "ANAT-02",
       "label": "컨테이너 격리 해부도",
       "kind": "anatomy"
+    },
+    {
+      "mapId": "C2-08",
+      "label": "IPC · CPU 캐시 계층 및 현대 I/O (io_uring)",
+      "kind": "graph"
     }
   ],
   "evidence": [

@@ -35,7 +35,8 @@
         "id": "udp_core",
         "group": "l4_stack",
         "x": 1,
-        "y": 2
+        "y": 2,
+        "drill": "C4-03"
       },
       {
         "id": "cc_engine",
@@ -146,5 +147,13 @@
       "손실 기반 혼잡 제어(CUBIC 등)는 세그먼트 손실을 망 혼잡 신호로 보고 재전송과 함께 `cwnd`를 축소합니다.",
       "커널은 활성 TCP 연결을 UDP로 자동 전환하지 않습니다."
     ]
-  }
+  },
+  "deepNote": "TCP 3-Way Handshake의 SYN에 포함되는 MSS, Window Scale, SACK Permitted, Timestamp 옵션은 이후 연결 수명 전체의 최대 처리량을 좌우합니다. 특히 Window Scale은 SYN과 SYN-ACK에서만 협상되므로 중간 캡처만 보면 실제 배율을 알기 어렵습니다.",
+  "relatedViews": [
+    {
+      "mapId": "C4-03",
+      "label": "UDP · QUIC · HTTP/3 · 타이머",
+      "kind": "graph"
+    }
+  ]
 }

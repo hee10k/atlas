@@ -14,7 +14,8 @@
       {
         "id": "proc_ctx",
         "x": 0,
-        "y": 1
+        "y": 1,
+        "drill": "C2-07"
       },
       {
         "id": "task_struct",
@@ -36,7 +37,8 @@
       {
         "id": "cpu_core",
         "x": 3,
-        "y": 1
+        "y": 1,
+        "drill": "C3-07"
       }
     ],
     "edges": [
@@ -140,5 +142,13 @@
       "스왑 스래싱이라면 si/so와 wa, sy가 급증하지만 여기서는 사용자 공간 연산(us)이 96%를 점유합니다.",
       "뮤텍스 교착 상태에서는 스레드들이 S 상태로 잠들어 CPU 유휴(id)가 90% 이상으로 높게 유지됩니다."
     ]
-  }
+  },
+  "deepNote": "fork/exec/waitpid 생명 주기, Open File Description 공유, HardIRQ/SoftIRQ 분할과 선점형 전환까지 한 축으로 맞물려 실제 CPU 사용률과 문맥 전환 비용을 만듭니다.",
+  "relatedViews": [
+    {
+      "mapId": "C2-07",
+      "label": "프로세스 생성 · 교체 · 종료 · 시그널 및 FD 공유",
+      "kind": "graph"
+    }
+  ]
 }

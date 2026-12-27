@@ -75,6 +75,11 @@
       "mapId": "DYN-05",
       "label": "MTU 블랙홀 · PMTUD 진단 시퀀스",
       "kind": "sequence"
+    },
+    {
+      "mapId": "C3-07",
+      "label": "라우팅 알고리즘 (OSPF·RIP·BGP)",
+      "kind": "graph"
     }
   ],
   "evidence": [
@@ -163,5 +168,6 @@
       "BGP RIB 경로 누락은 라우팅 블랙홀이나 Network Unreachable을 일으키며 conntrack 테이블 포화 오류와는 무관합니다.",
       "IPv4 헤더 체크섬 오류는 패킷을 무음 폐기하며, ICMP Echo 차단으로도 conntrack 엔트리 포화는 해소되지 않습니다."
     ]
-  }
+  },
+  "deepNote": "Linux netfilter conntrack 테이블 크기를 늘릴 때는 nf_conntrack_max뿐 아니라 해시 버킷 수(hashsize = max / 4 수준)도 함께 조정해야 조회 시 체인 충돌로 인한 SoftIRQ CPU 급등을 피할 수 있습니다."
 }

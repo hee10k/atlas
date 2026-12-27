@@ -1,0 +1,197 @@
+{
+  "id": "C2-07",
+  "level": "container",
+  "depth": 3,
+  "title": "프로세스 생성 · 교체 · 종료 · 시그널 및 FD 공유",
+  "order": 26,
+  "question": "fork와 execve가 분리된 이유와, 종료 회수 누락·FD 유출·시그널 차이가 장애로 번지는 경로는 무엇인가요?",
+  "summary": "Linux는 fork()의 Copy-on-Write 복제와 execve()의 주소 공간 교체를 분리해, 그 사이에서 FD 리다이렉션과 O_CLOEXEC 정리를 수행합니다. 종료 시에는 부모의 waitpid() 회수가 없으면 좀비가 쌓이고, 부모가 먼저 끝나면 PID 1이나 subreaper가 고아를 거둡니다.",
+  "analogy": "빈 작업실을 그대로 복제한 뒤(fork) 필요한 도구 상자만 정리해 놓고(FD·O_CLOEXEC) 새 설계도로 내부를 갈아 끼우는(execve) 절차입니다. 퇴실할 때 관리자가 열쇠를 회수하지 않으면(waitpid 누락) 명부만 남는 좀비가 됩니다.",
+  "detail": "fork()와 dup2()는 같은 Open File Description(struct file)을 공유하므로 파일 오프셋과 상태 플래그(O_NONBLOCK 등)도 함께 바뀝니다. 또한 SIGTERM은 핸들러로 안전 종료를 유도할 수 있지만, SIGKILL은 커널이 즉시 집행하므로 가로채거나 무시할 수 없습니다.",
+  "deepNote": "Linux glibc의 fork()는 내부적으로 clone()을 호출해 페이지 테이블을 읽기 전용(CoW)으로 공유합니다. subreaper(PR_SET_CHILD_SUBREAPER)는 컨테이너나 systemd처럼 중간 감독자가 손자 프로세스의 종료 코드를 직접 수거하게 합니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "lifecycle",
+        "label": "프로세스 생명 주기",
+        "tone": "blue"
+      },
+      {
+        "id": "fd_sig",
+        "label": "FD 공유 · 시그널 제어",
+        "tone": "purple"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "fork_cow",
+        "group": "lifecycle",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "execve_img",
+        "group": "lifecycle",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "waitpid_reap",
+        "group": "lifecycle",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "orphan_subreaper",
+        "group": "lifecycle",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "ofd_share",
+        "group": "fd_sig",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "o_cloexec",
+        "group": "fd_sig",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "sig_term_kill",
+        "group": "fd_sig",
+        "x": 2,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "fork_cow",
+        "to": "execve_img"
+      },
+      {
+        "from": "execve_img",
+        "to": "waitpid_reap"
+      },
+      {
+        "from": "waitpid_reap",
+        "to": "orphan_subreaper"
+      },
+      {
+        "from": "fork_cow",
+        "to": "ofd_share"
+      },
+      {
+        "from": "ofd_share",
+        "to": "o_cloexec"
+      },
+      {
+        "from": "o_cloexec",
+        "to": "execve_img"
+      },
+      {
+        "from": "sig_term_kill",
+        "to": "waitpid_reap"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-02",
+      "label": "프로세스 · 스레드 · CPU 스케줄링",
+      "kind": "graph"
+    },
+    {
+      "mapId": "ST-01",
+      "label": "프로세스 · 스레드 상태 머신",
+      "kind": "state"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "os-c2-07-normal",
+      "label": "정상 fork · exec · 회수",
+      "summary": "O_CLOEXEC가 설정된 소켓은 execve 시 자동 닫히고, SIGTERM 종료 후 부모가 waitpid()로 즉시 회수합니다.",
+      "statusStrip": "상태: 정상 · O_CLOEXEC 활성 · 좀비 0개",
+      "highlightNodes": [
+        "fork_cow",
+        "execve_img",
+        "waitpid_reap",
+        "ofd_share",
+        "o_cloexec",
+        "sig_term_kill"
+      ],
+      "highlightEdges": [
+        "fork_cow--execve_img",
+        "execve_img--waitpid_reap",
+        "fork_cow--ofd_share",
+        "ofd_share--o_cloexec",
+        "o_cloexec--execve_img",
+        "sig_term_kill--waitpid_reap"
+      ],
+      "terminal": "$ strace -f -e trace=clone,execve,wait4 ./launcher\nclone(...) = 7412\n[pid 7412] execve(\"/usr/bin/worker\", ...) = 0\nwait4(7412, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 7412\n$ ps -eo pid,ppid,stat,comm | grep ' Z'\n(출력 없음)",
+      "nextCheck": "프로세스 상태 머신에서 Z 상태가 X로 수거되는 전이를 확인합니다."
+    },
+    {
+      "id": "os-c2-07-zombie-leak",
+      "label": "좀비 누적 · FD 유출",
+      "summary": "O_CLOEXEC 누락으로 리슨 소켓이 자식에 새어 나가고, waitpid()를 빠뜨린 부모 아래 좀비가 쌓입니다.",
+      "statusStrip": "상태: 결함 · 좀비 48개 · 리슨 FD 중복 점유",
+      "highlightNodes": [
+        "fork_cow",
+        "execve_img",
+        "ofd_share"
+      ],
+      "highlightEdges": [
+        "fork_cow--execve_img",
+        "execve_img--waitpid_reap",
+        "fork_cow--ofd_share",
+        "ofd_share--o_cloexec",
+        "o_cloexec--execve_img"
+      ],
+      "faultNodes": [
+        "waitpid_reap",
+        "o_cloexec"
+      ],
+      "faultBadges": {
+        "waitpid_reap": "좀비 누적",
+        "o_cloexec": "FD 유출"
+      },
+      "terminal": "$ ps -eo pid,ppid,stat,comm | grep -c ' Z '\n48\n$ lsof -i :8080\nserver  1200  app  3u  IPv4  TCP *:8080 (LISTEN)\nhelper  7455  app  3u  IPv4  TCP *:8080 (LISTEN)",
+      "diff": [
+        {
+          "field": "좀비 프로세스 수",
+          "before": "0",
+          "after": "48 (waitpid 누락)",
+          "changed": true
+        },
+        {
+          "field": "포트 8080 FD 보유",
+          "before": "server 단독",
+          "after": "helper까지 중복 상속",
+          "changed": true
+        }
+      ],
+      "nextCheck": "O_CLOEXEC·SOCK_CLOEXEC를 기본 지정하고 SIGCHLD에서 waitpid(-1, ..., WNOHANG) 루프로 수거합니다."
+    }
+  ],
+  "quiz": {
+    "question": "부모 프로세스가 fork() 후 execve()로 외부 도우미 바이너리를 실행할 때, 부모가 열어 둔 8080 포트 소켓이 도우미에 그대로 넘어가 부모 재기동 후에도 포트가 해제되지 않는 일을 막는 플래그는 무엇인가요?",
+    "choices": [
+      "부모 프로세스에서 SIGKILL 시그널을 무시하도록 핸들러를 미리 등록해 둡니다.",
+      "O_CLOEXEC 또는 SOCK_CLOEXEC 플래그를 지정합니다.",
+      "PR_SET_CHILD_SUBREAPER를 호출해 고아 프로세스 입양 대상을 현재 프로세스로 바꿉니다.",
+      "fork() 직후 부모와 자식의 Open File Description 오프셋을 별도 파일로 복사합니다."
+    ],
+    "answer": 1,
+    "choiceExplanations": [
+      "SIGKILL은 커널이 강제 집행하므로 사용자 핸들러로 무시하거나 가로챌 수 없습니다.",
+      "CLOEXEC 플래그가 켜진 FD는 execve()가 새 실행 이미지를 적재하는 순간 커널이 자동으로 닫아 FD 유출을 막습니다.",
+      "subreaper는 종료된 고아 프로세스의 waitpid() 회수 주체를 바꿀 뿐 FD 상속을 차단하지 않습니다.",
+      "fork()로 상속된 FD는 같은 Open File Description을 공유하며 오프셋을 따로 복사해도 소켓 참조 수는 줄지 않습니다."
+    ]
+  }
+}

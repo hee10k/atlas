@@ -97,6 +97,11 @@
       "mapId": "DYN-02",
       "label": "경합 Futex 수면·기상 시퀀스",
       "kind": "sequence"
+    },
+    {
+      "mapId": "C3-08",
+      "label": "동기화 확장 및 메모리 오더링",
+      "kind": "graph"
     }
   ],
   "evidence": [

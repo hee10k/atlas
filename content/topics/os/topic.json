@@ -3,25 +3,86 @@
   "title": "운영체제 · Linux",
   "root": "C1-01",
   "levels": {
-    "context": { "name": "권한 경계", "c4": "Context" },
-    "container": { "name": "커널 서브시스템", "c4": "Container" },
-    "component": { "name": "핵심 자료구조", "c4": "Component" },
-    "detail": { "name": "동작 시퀀스", "c4": "Detail" }
+    "context": {
+      "name": "권한 경계",
+      "c4": "Context"
+    },
+    "container": {
+      "name": "커널 서브시스템",
+      "c4": "Container"
+    },
+    "component": {
+      "name": "핵심 자료구조",
+      "c4": "Component"
+    },
+    "detail": {
+      "name": "동작 시퀀스",
+      "c4": "Detail"
+    }
   },
   "layers": [
-    { "depth": 0, "code": "L1", "name": "권한 경계", "subtitle": "User ↔ Kernel" },
-    { "depth": 1, "code": "L2", "name": "커널 전체 허브", "subtitle": "5대 서브시스템" },
-    { "depth": 2, "code": "L3", "name": "서브시스템 구조", "subtitle": "CPU·락·메모리·VFS·I/O" },
-    { "depth": 3, "code": "L4", "name": "핵심 자료구조", "subtitle": "커널 내부 구현" },
-    { "depth": 4, "code": "L5", "name": "동작 원리 · 해부", "subtitle": "시퀀스·상태·해부도" }
+    {
+      "depth": 0,
+      "code": "L1",
+      "name": "권한 경계",
+      "subtitle": "User ↔ Kernel"
+    },
+    {
+      "depth": 1,
+      "code": "L2",
+      "name": "커널 전체 허브",
+      "subtitle": "5대 서브시스템"
+    },
+    {
+      "depth": 2,
+      "code": "L3",
+      "name": "서브시스템 구조",
+      "subtitle": "CPU·락·메모리·VFS·I/O"
+    },
+    {
+      "depth": 3,
+      "code": "L4",
+      "name": "핵심 자료구조",
+      "subtitle": "커널 내부 구현"
+    },
+    {
+      "depth": 4,
+      "code": "L5",
+      "name": "동작 원리 · 해부",
+      "subtitle": "시퀀스·상태·해부도"
+    }
   ],
   "edgeKinds": {
-    "syscall": { "name": "시스템 콜", "color": "#2563eb", "pattern": "solid" },
-    "memory": { "name": "메모리·캐시", "color": "#0d9488", "pattern": "dash" },
-    "sync": { "name": "동기화·락", "color": "#7c3aed", "pattern": "dot" },
-    "io": { "name": "I/O·저장", "color": "#16a34a", "pattern": "solid" },
-    "hw": { "name": "하드웨어", "color": "#d97706", "pattern": "dot" },
-    "diag": { "name": "관측·진단", "color": "#dc2626", "pattern": "dash" }
+    "syscall": {
+      "name": "시스템 콜",
+      "color": "#2563eb",
+      "pattern": "solid"
+    },
+    "memory": {
+      "name": "메모리·캐시",
+      "color": "#0d9488",
+      "pattern": "dash"
+    },
+    "sync": {
+      "name": "동기화·락",
+      "color": "#7c3aed",
+      "pattern": "dot"
+    },
+    "io": {
+      "name": "I/O·저장",
+      "color": "#16a34a",
+      "pattern": "solid"
+    },
+    "hw": {
+      "name": "하드웨어",
+      "color": "#d97706",
+      "pattern": "dot"
+    },
+    "diag": {
+      "name": "관측·진단",
+      "color": "#dc2626",
+      "pattern": "dash"
+    }
   },
   "glossary": {
     "Ring 3 / Ring 0": "사용자 모드(제한 권한)와 커널 모드(전체 하드웨어 제어 권한)의 CPU 보호 등급입니다.",
@@ -59,6 +120,16 @@
     "OverlayFS": "읽기 전용 이미지 계층(lowerdir) 위에 쓰기 계층(upperdir)을 겹쳐 컨테이너 루트 파일시스템을 구성하는 연합 파일시스템입니다.",
     "seccomp / Capabilities": "seccomp-BPF는 위험 시스템 콜을 필터링하고, Capabilities는 root 권한을 세부 단위로 쪼개 최소 권한만 부여합니다.",
     "PSI": "CPU·메모리·I/O 자원 부족으로 태스크가 정체된 시간 비율(some/full)을 정량화하는 Linux 압력 지표입니다.",
-    "eBPF": "커널 소스를 수정하거나 재기동하지 않고 검증기를 통과한 바이트코드로 지연·I/O·스케줄 이벤트를 계측하는 엔진입니다."
+    "eBPF": "커널 소스를 수정하거나 재기동하지 않고 검증기를 통과한 바이트코드로 지연·I/O·스케줄 이벤트를 계측하는 엔진입니다.",
+    "fork / execve / waitpid": "fork로 Copy-on-Write 복제하고, execve로 실행 이미지를 교체하며, waitpid로 종료 상태를 수거해 좀비를 막는 프로세스 생명 주기 호출입니다.",
+    "SIGTERM / SIGKILL": "SIGTERM(15)은 핸들러로 안전 종료를 유도할 수 있지만, SIGKILL(9)은 커널이 가로채기 없이 즉시 종료시킵니다.",
+    "O_CLOEXEC": "execve() 실행 시 해당 파일 디스크립터를 커널이 자동으로 닫아 자식 프로세스로의 FD 유출을 막는 플래그입니다.",
+    "HardIRQ / SoftIRQ": "인터럽트 차단 시간을 줄이기 위해 빠른 장치 응답만 처리하는 상위부(HardIRQ)와 무거운 뒷정리를 미뤄 처리하는 하위부(SoftIRQ)의 분할 구조입니다.",
+    "vDSO": "커널이 사용자 주소 공간에 읽기 전용으로 매핑해 clock_gettime() 등을 시스템 콜 트랩 없이 실행하는 공유 페이지입니다.",
+    "Condition Variable / Spurious Wakeup": "조건이 참이 될 때까지 뮤텍스를 풀고 대기하는 도구이며, 가짜 기상(Spurious Wakeup)과 선점 소비를 걸러 내기 위해 항상 while 루프로 감싸야 합니다.",
+    "RCU": "Read-Copy-Update 기법으로, 읽는 쪽은 락 없이 즉시 참조하고 쓰는 쪽은 Grace Period가 지난 뒤 옛 복사본을 해제합니다.",
+    "Memory Barrier": "컴파일러와 CPU의 메모리 접근 재배치를 제한해 멀티코어 간 쓰기·읽기 가시성 순서를 보장하는 동기화 명령입니다.",
+    "False Sharing / MESI": "독립 변수가 같은 64B 캐시 라인에 놓여 MESI 무효화가 코어 간에 반복되며 성능이 급락하는 현상입니다.",
+    "io_uring": "사용자 공간과 커널이 공유하는 SQ/CQ 링에 파일·네트워크 I/O를 묶어 제출·수거해 시스템 콜 오버헤드를 줄이는 비동기 I/O 인터페이스입니다."
   }
 }

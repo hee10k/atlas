@@ -327,5 +327,6 @@
       "여유 메모리가 min 워터마크 아래로 내려가면 할당을 요청한 앱 스레드가 동기적으로 직접 회수에 진입해 pgsteal_direct와 PSI full이 치솟고 p99 지연이 급등합니다.",
       "아직 OOM Kill이 발생하지 않았다고 명시했으므로 SIGKILL 회수 완료 단계는 해당하지 않습니다."
     ]
-  }
+  },
+  "deepNote": "Zone별 워터마크는 /proc/zoneinfo의 min·low·high로 확인하며, kswapd 비동기 회수가 밀려 min 아래로 떨어지면 allocstall과 pgsteal_direct가 상승해 API 꼬리 지연이 급등합니다."
 }

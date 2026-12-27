@@ -80,6 +80,11 @@
       "mapId": "ST-01",
       "label": "TCP 연결 상태 머신",
       "kind": "state"
+    },
+    {
+      "mapId": "C2-08",
+      "label": "성능 기초 · CIDR · Socket API",
+      "kind": "graph"
     }
   ],
   "evidence": [
@@ -156,5 +161,6 @@
       "커널 NAPI 폴링이 비우는 속도보다 DMA 적재가 빨라 RX Ring Buffer가 포화되면 tcpdump 훅 이전의 NIC 하드웨어에서 프레임이 폐기됩니다.",
       "TLS 인증서 검증 오류는 소켓이 수립된 뒤 발생하므로 패킷은 이미 NIC와 tcpdump를 정상 통과한 상태입니다."
     ]
-  }
+  },
+  "deepNote": "수신 처리가 NAPI 기본 weight(64)와 netdev_budget(300)을 넘기면 /proc/net/softnet_stat의 time_squeeze 카운터가 올라가며 ksoftirqd가 CPU %si를 점유합니다. RSS 멀티큐와 RPS/XPS 분산, Ring Buffer 증설이 대표적인 완화 수단입니다."
 }

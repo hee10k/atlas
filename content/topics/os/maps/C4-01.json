@@ -108,6 +108,11 @@
       "mapId": "C3-02",
       "label": "CAS · Spinlock · Futex 대기 큐",
       "kind": "graph"
+    },
+    {
+      "mapId": "C3-08",
+      "label": "동기화 확장 및 메모리 오더링",
+      "kind": "graph"
     }
   ],
   "evidence": [

@@ -1,0 +1,192 @@
+{
+  "id": "C3-07",
+  "level": "component",
+  "depth": 3,
+  "title": "라우팅 알고리즘 비교 (OSPF · RIP · BGP)",
+  "order": 27,
+  "question": "내부망의 OSPF·RIP와 인터넷 백본의 BGP는 어떤 알고리즘과 기준으로 최적 경로를 고르나요?",
+  "summary": "Inter-VLAN SVI로 L3 경계를 연 내부망에서는 링크 상태(OSPF)나 거리 벡터(RIP)가 최단 경로를 FIB에 채우고, 자율 시스템(AS) 경계 재배포를 거쳐 정책 경로 벡터(BGP)가 인터넷 전역 경로를 조율합니다.",
+  "analogy": "부서 간 이동 표지판(SVI)을 만든 뒤, 전체 지도를 보며 계산(OSPF)하거나 이웃에게 거리를 묻던(RIP) 사내 안내를 국가 간 외교 협정(BGP)으로 잇는 구조입니다.",
+  "detail": "OSPF는 LSA를 공유해 Dijkstra SPF로 대역폭 비용 최단 경로를 구하고, RIP는 Bellman-Ford와 최대 15홉 제한으로 단순 홉을 셉니다. BGP는 AS_PATH로 루프를 막으면서 Local Preference와 피어링 정책을 최우선 기준으로 삼습니다.",
+  "deepNote": "동일 접두사를 여러 프로토콜이 학습할 때는 관리 거리(AD: Connected 0, Static 1, eBGP 20, OSPF 110, RIP 120, iBGP 200)가 낮은 경로를 먼저 택합니다. 대규모 OSPF 망은 Backbone Area 0을 중심으로 ABR을 배치해 SPF 재계산 영역을 격리합니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "igp_zone",
+        "label": "내부망 라우팅 (SVI · IGP)",
+        "tone": "teal"
+      },
+      {
+        "id": "egp_zone",
+        "label": "AS 경계 · BGP 정책",
+        "tone": "amber"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "svi_route",
+        "group": "igp_zone",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "ospf_lsa",
+        "group": "igp_zone",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "rip_dv",
+        "group": "igp_zone",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "igp_fib",
+        "group": "igp_zone",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "bgp_policy",
+        "group": "egp_zone",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "route_redist",
+        "group": "egp_zone",
+        "x": 3,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "svi_route",
+        "to": "ospf_lsa"
+      },
+      {
+        "from": "svi_route",
+        "to": "rip_dv"
+      },
+      {
+        "from": "ospf_lsa",
+        "to": "igp_fib"
+      },
+      {
+        "from": "rip_dv",
+        "to": "igp_fib"
+      },
+      {
+        "from": "igp_fib",
+        "to": "route_redist"
+      },
+      {
+        "from": "route_redist",
+        "to": "bgp_policy"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-07",
+      "label": "인터넷 백본 · BGP · Anycast",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-02",
+      "label": "LPM 라우팅 · conntrack 엔진",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "net-c3-07-ok",
+      "label": "정상 OSPF 수렴 · BGP 재배포",
+      "summary": "OSPF 이웃이 FULL 상태로 수렴해 최단 경로를 FIB에 반영했고, 경계 라우터가 승인된 /24 접두사만 BGP LocalPref 200으로 광고합니다.",
+      "statusStrip": "상태: 정상 · OSPF FULL · Prefix-List 통과 · BGP LocalPref 200",
+      "highlightNodes": [
+        "svi_route",
+        "ospf_lsa",
+        "igp_fib",
+        "route_redist",
+        "bgp_policy"
+      ],
+      "highlightEdges": [
+        "svi_route--ospf_lsa",
+        "ospf_lsa--igp_fib",
+        "igp_fib--route_redist",
+        "route_redist--bgp_policy"
+      ],
+      "terminal": "$ vtysh -c 'show ip ospf neighbor'\nNeighbor ID     State    Dead Time  Address       Interface\n10.0.0.2        Full/-   36.120s    10.0.12.2     vlan10\n$ vtysh -c 'show ip bgp 203.0.113.0/24'\n  64512 64520\n    198.51.100.1, localpref 200, best #1",
+      "diff": [
+        {
+          "field": "OSPF 수렴 상태",
+          "before": "EXSTART",
+          "after": "FULL (LSA 동기화 완료)",
+          "changed": true
+        },
+        {
+          "field": "BGP 광고 대역",
+          "before": "미광고",
+          "after": "203.0.113.0/24 (승인됨)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "글로벌 BGP 백본에서 IXP 피어링과 Tier-1 트랜짓 경로가 지연에 미치는 영향을 비교해 보세요."
+    },
+    {
+      "id": "net-c3-07-rip-loop",
+      "label": "RIP Count-to-Infinity · 16홉 도달 불가",
+      "summary": "Split Horizon이 꺼진 구형 RIP 구간에서 링크 단절 직후 홉 수가 계속 증가하다 16(Infinity)에 도달해 경로가 폐기되고 통신이 지연됩니다.",
+      "statusStrip": "장애: RIP metric 16 (도달 불가) · 경로 수렴 정체",
+      "highlightNodes": [
+        "svi_route",
+        "igp_fib"
+      ],
+      "highlightEdges": [
+        "svi_route--rip_dv",
+        "rip_dv--igp_fib"
+      ],
+      "faultNodes": [
+        "rip_dv"
+      ],
+      "faultBadges": {
+        "rip_dv": "16홉 루프"
+      },
+      "terminal": "$ vtysh -c 'show ip rip'\nNetwork          Next Hop         Metric From            Time\n10.10.30.0/24    10.0.12.2            16 10.0.12.2       00:18\n# metric 16 = unreachable (Count-to-Infinity로 수렴 지연 발생)",
+      "diff": [
+        {
+          "field": "RIP 홉 메트릭",
+          "before": "2 홉 (정상)",
+          "after": "16 홉 (도달 불가 루프)",
+          "changed": true
+        },
+        {
+          "field": "수렴 방식",
+          "before": "OSPF 즉시 LSA 갱신",
+          "after": "RIP 타이머 대기 지연",
+          "changed": true
+        }
+      ],
+      "nextCheck": "라우터 내부 BGP RIB와 고속 LPM 트라이(FIB)의 분리 구조를 함께 확인해 보세요."
+    }
+  ],
+  "quiz": {
+    "question": "내부 라우팅 프로토콜 중 OSPF, RIP, 그리고 외부 경로 교환 프로토콜 BGP의 경로 선택 원리를 바르게 연결한 것은 무엇인가요?",
+    "choices": [
+      "OSPF는 홉 수만 세는 거리 벡터 방식이고, RIP는 링크 상태 그래프와 Dijkstra 알고리즘을 사용한다",
+      "OSPF는 Dijkstra, RIP는 Bellman-Ford, BGP는 정책 경로 벡터",
+      "BGP는 AS 내부 VLAN 간 L2 프레임을 직접 스위칭하며, RIP는 TCP 179 포트로 AS 정책을 교환한다",
+      "OSPF·RIP·BGP 모두 최대 15홉을 넘는 경로를 무한 루프로 간주해 라우팅 테이블에서 즉시 삭제한다"
+    ],
+    "answer": 1,
+    "choiceExplanations": [
+      "OSPF가 링크 상태·Dijkstra 방식이고 RIP가 홉 수 기반 거리 벡터 방식이므로 설명이 서로 뒤바뀌었습니다.",
+      "OSPF는 LSA와 Dijkstra, RIP는 Bellman-Ford(최대 15홉), BGP는 정책과 AS_PATH 기반 경로 벡터를 씁니다.",
+      "BGP는 TCP 179번 포트 위에서 AS 간 경로를 교환하는 L3 제어 프로토콜이며, RIP는 UDP 520번을 씁니다.",
+      "최대 15홉 제한은 RIP에만 해당하며 OSPF와 BGP는 15홉이 넘는 경로도 정상 처리합니다."
+    ]
+  }
+}

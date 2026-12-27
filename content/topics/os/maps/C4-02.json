@@ -108,6 +108,11 @@
       "mapId": "C3-04",
       "label": "FD · dentry · inode · 페이지 캐시",
       "kind": "graph"
+    },
+    {
+      "mapId": "C2-08",
+      "label": "IPC · CPU 캐시 계층 및 현대 I/O (io_uring)",
+      "kind": "graph"
     }
   ],
   "evidence": [

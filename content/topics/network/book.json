@@ -197,7 +197,7 @@
     "prerequisites": [
       "1장: IP 주소와 포트"
     ],
-    "durationMin": 18,
+    "durationMin": 23,
     "sections": [
       {
         "id": "sec-net-02-lan-intro",
@@ -307,7 +307,8 @@
         "body": "스위치 내부는 세 부품으로 나뉩니다. 프레임 파서가 프리앰블과 FCS 체크섬을 검증해 손상 프레임을 걸러내면, 스위치는 출발지 MAC과 수신 포트를 MAC 학습 테이블(FDB)에 기록하고 목적지 MAC으로 출력 포트를 고릅니다. 스위치 간 트렁크 링크에서는 4바이트 802.1Q 태그를 붙이고 떼어 VLAN을 분리합니다. 반면 ARP 캐시(ip neigh)는 스위치 포워딩 경로 밖에서 호스트나 L3 라우터가 IP를 MAC으로 풀 때 유지하는 별도의 이웃 테이블입니다.",
         "predictQuestion": "L2 스위치가 아직 한 번도 본 적 없는 목적지 MAC을 가진 프레임을 받으면 어떻게 처리할까요?",
         "predictHint": "스위치가 IP 주소를 해석하지 못한다는 점과 동일 VLAN 포트 구성을 생각해 보세요.",
-        "callout": "스위치 MAC 테이블에 없는 목적지 프레임은 같은 VLAN의 모든 포트로 플러딩되므로, 잘못된 루프가 생기면 L2 트래픽 폭풍으로 번질 수 있습니다."
+        "callout": "스위치 MAC 테이블에 없는 목적지 프레임은 같은 VLAN의 모든 포트로 플러딩되므로, 잘못된 루프가 생기면 L2 트래픽 폭풍으로 번질 수 있습니다.",
+        "limit": "스위치 내부 장부가 어떻게 쌓이는지는 보았습니다. 이제 컴퓨터를 처음 켠 직후 비어 있는 상태에서 첫 ARP 방송이 어떻게 1:1 대화로 바뀌는지 시간순으로 따라가 봅니다."
       },
       {
         "id": "sec-net-dyn-01",
@@ -329,8 +330,44 @@
         "body": "클라이언트가 게이트웨이 IP는 알지만 MAC을 모를 때, 목적지 MAC을 FF:FF:FF:FF:FF:FF로 채운 ARP 요청을 보냅니다. 스위치는 이 과정에서 클라이언트의 출발지 MAC을 포트와 함께 학습한 뒤 모든 포트로 플러딩합니다. 기본 게이트웨이가 자신의 MAC을 담아 유니캐스트 ARP 응답을 돌려주면 스위치도 게이트웨이 포트를 학습하고, 그 직후부터는 불필요한 플러딩 없이 1:1 유니캐스트로 전환됩니다.",
         "predictQuestion": "외부 서버로 접속할 때 클라이언트는 ARP 요청에 누구의 IP 주소를 담아 물을까요?",
         "predictHint": "ARP 브로드캐스트는 같은 방 경계인 라우터를 넘어가지 못합니다.",
-        "limit": "같은 방 안에서는 MAC 주소와 스위치만으로 완벽히 통합니다. 하지만 다른 사무실이나 인터넷 반대편에 있는 서버는 내 방의 브로드캐스트를 들을 수 없습니다. 이제 방 밖으로 나갈 출입구가 필요합니다.",
+        "limit": "같은 방 안의 프레임 전달 흐름은 확인했습니다. 이제 프로그램이 소켓 API로 연결을 열고 CIDR 서브넷과 지연·BDP 버퍼로 성능을 가늠하는 기초를 정리합니다.",
         "callout": "tcpdump -i eth0 -nn arp 명령으로 ARP 요청만 반복되고 응답이 없다면, 물리 링크 단절이나 스위치 포트의 VLAN 오설정을 의심해야 합니다."
+      },
+      {
+        "id": "sec-net-c2-08",
+        "title": "성능 기초: CIDR 서브넷팅, 지연 4요소, BDP와 Socket API",
+        "mapId": "C2-08",
+        "caseId": "net-c2-08-ok",
+        "showEvidence": true,
+        "problem": "프로그램은 OS 커널에 어떻게 연결을 요청하고, 같은 망과 다른 망을 나누는 CIDR과 실제 속도를 좌우하는 지연·버퍼 용량은 어떻게 계산할까요?",
+        "newTerms": [
+          {
+            "term": "POSIX Socket API",
+            "plain": "프로그램이 OS 커널을 통해 네트워크를 열고 닫을 때 호출하는 표준 함수 묶음입니다."
+          },
+          {
+            "term": "CIDR 서브넷",
+            "plain": "IP 주소 뒤의 /24, /26 숫자로 네트워크와 호스트 범위를 필요한 크기만큼 나누는 표기입니다."
+          },
+          {
+            "term": "지연 4요소",
+            "plain": "패킷이 도착할 때까지 걸리는 전송, 전파, 처리, 큐잉 네 가지 시간의 합입니다."
+          },
+          {
+            "term": "BDP",
+            "plain": "대역폭과 왕복 지연(RTT)을 곱해 회선을 가득 채우기 위해 필요한 비행 중 데이터량입니다."
+          }
+        ],
+        "body": "소켓 호출(socket·bind·listen·accept·connect)이 MAC·IP·Port 3주소 체계 위에서 연결을 수립하면, CIDR 접두사가 로컬 직통과 원격 홉을 구분합니다. 고지연 링크에서 제 속도를 내려면 BDP 이상의 송수신 버퍼와 Window Scaling이 필수입니다.",
+        "paragraphs": [
+          "애플리케이션 개발자가 네트워크 코드를 작성할 때 가장 먼저 만나는 창구가 POSIX Socket API입니다. 서버는 socket()으로 파일 디스크립터를 열고 bind()로 IP:Port를 배정한 뒤 listen()과 accept()로 접속을 받으며, 통신을 마칠 때는 shutdown()과 close()로 자원을 돌려줍니다.",
+          "패킷이 떠난 뒤에는 MAC(같은 링크), IP(최종 호스트), Port(호스트 안 앱) 세 주소가 각 계층에서 역할을 나눠 맡습니다. 이때 /24나 /26 같은 CIDR 접두사로 서브넷 경계를 정확히 나누어야 불필요한 브로드캐스트와 잘못된 ARP 시도를 피할 수 있습니다.",
+          "성능을 진단할 때는 지연을 전송·전파·처리·큐잉 4요소로 분해해 봅니다. 1Gbps·40ms RTT 회선이라면 BDP가 약 5MB이므로, 커널 버퍼나 TCP 창 크기가 이보다 작으면 회선이 한가해도 속도가 크게 제한됩니다."
+        ],
+        "predictQuestion": "1Gbps 대역폭과 40ms RTT를 가진 링크에서 TCP Window Scaling이 꺼져 수신 창이 64KB로 고정되면 최대 속도는 어떻게 될까요?",
+        "predictHint": "64KB를 비트로 바꾼 뒤 0.04초(RTT)로 나누어 보세요.",
+        "limit": "한 호스트에서 소켓을 열고 BDP까지 맞췄습니다. 하지만 여러 대의 라우터가 얽힌 실제 망에서는 어떤 경로가 최적인지 스스로 계산하고 외부 망과 교환하는 규칙이 필요합니다.",
+        "callout": "sysctl net.ipv4.tcp_window_scaling과 rmem_max/wmem_max를 BDP(대역폭×RTT÷8)와 비교하면 고지연 회선의 숨은 속도 병목이 바로 보입니다."
       }
     ]
   },
@@ -347,7 +384,7 @@
     "prerequisites": [
       "2장: MAC 주소·스위치·ARP"
     ],
-    "durationMin": 22,
+    "durationMin": 27,
     "sections": [
       {
         "id": "sec-net-03-outside-room",
@@ -437,7 +474,8 @@
           }
         ],
         "body": "프레임이 기본 게이트웨이에 도착해 L2 헤더가 벗겨지면 L3 IPv4 라우팅 계층이 동작합니다. 라우터는 최장 접두사 일치(LPM) 규칙으로 다음 홉과 출구 인터페이스를 고르고, 무한 루프를 막기 위해 TTL을 1 줄인 뒤 새 링크에 맞는 MAC 헤더로 다시 감쌉니다. 사설망 경계에서는 NAT 주소 변환이, 터널 구간에서는 크기 초과를 알리는 PMTUD 제어가 함께 맞물립니다.",
-        "callout": "리눅스 호스트에서 ip route get <목적지IP>를 실행하면 커널이 LPM 테이블로 선택한 출력 인터페이스, 출발지 IP, 다음 홉 게이트웨이를 바로 확인합니다."
+        "callout": "리눅스 호스트에서 ip route get <목적지IP>를 실행하면 커널이 LPM 테이블로 선택한 출력 인터페이스, 출발지 IP, 다음 홉 게이트웨이를 바로 확인합니다.",
+        "limit": "하나의 라우터가 다음 홉과 NAT, MTU를 처리하는 원리는 알았습니다. 하지만 지구 반대편 서버까지는 수만 개의 통신사 망(AS)이 얽혀 있으므로, 서로 경로를 알리는 인터넷 백본 규칙이 필요합니다."
       },
       {
         "id": "sec-net-c2-07",
@@ -465,7 +503,44 @@
           }
         ],
         "body": "사내 L3 라우터를 벗어난 패킷은 로컬 ISP의 자율 시스템으로 들어가 글로벌 인터넷 백본을 지납니다. 전 세계 AS들은 BGP로 IP 접두사 경로를 교환하며, 단순 홉 수가 아니라 Local Preference, AS_PATH 길이, 피어링 정책으로 최적 경로를 선택합니다. IXP 직접 피어링이 있으면 지연이 크게 줄고, Anycast CDN은 전 세계 거점이 동일 IP를 광고해 가장 가까운 엣지로 트래픽을 유도합니다.",
-        "callout": "mtr --aslookup <도메인>으로 홉별 AS 번호와 지연 변화를 추적하면, 경로 우회나 특정 트랜짓 구간의 손실 지점을 빠르게 분리합니다."
+        "callout": "mtr --aslookup <도메인>으로 홉별 AS 번호와 지연 변화를 추적하면, 경로 우회나 특정 트랜짓 구간의 손실 지점을 빠르게 분리합니다.",
+        "limit": "자율 시스템(AS)들이 BGP로 경로를 교환하는 큰 흐름은 익혔습니다. 이제 내부망의 OSPF·RIP와 외부 BGP가 각자 어떤 알고리즘과 정책 기준으로 최적 경로를 고르는지 비교해 봅니다."
+      },
+      {
+        "id": "sec-net-c3-07",
+        "title": "라우팅 알고리즘 비교: OSPF, RIP, BGP와 Inter-VLAN SVI",
+        "mapId": "C3-07",
+        "caseId": "net-c3-07-ok",
+        "showEvidence": true,
+        "problem": "내부망 라우터와 인터넷 백본 라우터는 규모와 목적이 전혀 다릅니다. 각자 어떤 알고리즘으로 최적 경로를 선택하고 루프를 막을까요?",
+        "newTerms": [
+          {
+            "term": "Inter-VLAN SVI",
+            "plain": "L3 스위치 안에 둔 가상 게이트웨이 인터페이스로 분리된 VLAN끼리 고속 라우팅하는 기능입니다."
+          },
+          {
+            "term": "OSPF",
+            "plain": "전체 링크 지도(LSA)를 공유하고 Dijkstra 알고리즘으로 비용 기반 최단 경로를 구하는 내부 프로토콜입니다."
+          },
+          {
+            "term": "RIP",
+            "plain": "이웃에게 홉 수(최대 15홉)를 물어보며 Bellman-Ford로 경로를 갱신하는 단순 내부 프로토콜입니다."
+          },
+          {
+            "term": "정책 경로 벡터(BGP)",
+            "plain": "단순 거리가 아니라 운영 정책과 AS_PATH 목록으로 외부 자율 시스템 간 경로를 고르는 방식입니다."
+          }
+        ],
+        "body": "내부망은 OSPF(링크 상태·Dijkstra)나 RIP(거리 벡터·Bellman-Ford)로 최단 경로를 FIB에 채우고, 외부 경계 재배포 라우터가 승인된 접두사만 BGP 정책 경로 벡터로 교환합니다.",
+        "paragraphs": [
+          "하나의 사내망에서도 부서별 VLAN을 나눈 뒤 Inter-VLAN SVI를 통해 L3 라우팅을 열면 수많은 서브넷이 생깁니다. 소규모 망에서는 RIP가 최대 15홉 한도 안에서 단순하게 동작하지만, 단절 시 Count-to-Infinity로 수렴이 느려지는 약점이 있습니다.",
+          "대규모 기업망이나 데이터센터는 OSPF를 선호합니다. 모든 라우터가 링크 상태(LSA)를 공유해 전체 토폴로지를 파악한 뒤 Dijkstra SPF로 대역폭 비용이 가장 낮은 경로를 빠르게 계산합니다.",
+          "자율 시스템(AS) 경계를 넘는 인터넷에서는 비용보다 계약과 정책이 중요합니다. 경계 재배포 라우터가 Prefix-List로 승인된 내부 대역만 BGP로 넘기면, BGP는 Local Preference와 AS_PATH 길이로 루프를 막으며 전역 경로를 결정합니다."
+        ],
+        "predictQuestion": "동일한 내부 서브넷 경로를 OSPF(AD 110)와 RIP(AD 120)가 동시에 알고 있을 때 라우터는 어느 경로를 FIB에 설치할까요?",
+        "predictHint": "관리 거리(Administrative Distance)가 낮을수록 더 신뢰할 수 있는 경로입니다.",
+        "limit": "이제 내부 라우터와 인터넷 백본이 최적 경로를 고를 수 있습니다. 하지만 수십만 개의 경로와 수많은 연결을 고속으로 처리하려면 라우터 내부 테이블과 NAT 엔진의 구조를 열어 보아야 합니다.",
+        "callout": "vtysh에서 show ip ospf neighbor로 내부 수렴 상태를, show ip bgp로 정책 속성과 AS_PATH를 나누어 점검합니다."
       },
       {
         "id": "sec-net-c3-02",
@@ -487,7 +562,8 @@
         "body": "글로벌 BGP와 L3 라우팅은 제어 평면과 데이터 평면으로 나뉩니다. BGP가 수집한 수많은 후보 경로는 BGP RIB에 모였다가 최적 접두사만 선별되어 고속 조회용 LPM 트라이(FIB)로 내려갑니다. 패킷이 실제 전송될 때는 LPM 트라이가 출구 인터페이스를 정하고, 경계 장비라면 conntrack 테이블이 원본과 변환 주소 쌍을 기록한 뒤 TTL 감소, 체크섬 재계산, 다음 홉 MAC 교체를 마쳐 송출합니다.",
         "predictQuestion": "CPU와 대역폭 여유가 충분한 NAT 게이트웨이에서 새 연결만 버려질 때 가장 먼저 의심할 커널 테이블은 무엇인가요?",
         "predictHint": "모든 활성 NAT 세션의 원본과 변환 5-튜플을 저장하는 상태표를 떠올려 보세요.",
-        "callout": "NAT 게이트웨이에서 연결이 갑자기 끊길 때는 conntrack -S와 /proc/sys/net/netfilter/nf_conntrack_count로 테이블 포화 여부를 점검합니다."
+        "callout": "NAT 게이트웨이에서 연결이 갑자기 끊길 때는 conntrack -S와 /proc/sys/net/netfilter/nf_conntrack_count로 테이블 포화 여부를 점검합니다.",
+        "limit": "라우터 내부 테이블이 어떻게 채워지고 조회되는지 파악했습니다. 이제 사설 IP 패킷 하나가 NAT 라우터에서 주소를 바꿔 나가고 L7 프록시에서 새 연결로 갈라지는 전 과정을 시간순으로 따라가 봅니다."
       },
       {
         "id": "sec-net-dyn-02",
@@ -527,7 +603,7 @@
     "prerequisites": [
       "3장: IP 라우팅과 패킷 전달"
     ],
-    "durationMin": 20,
+    "durationMin": 25,
     "sections": [
       {
         "id": "sec-net-c2-04",
@@ -555,7 +631,8 @@
           }
         ],
         "body": "L3 IP 계층은 유실이나 순서 뒤바뀜을 책임지지 않습니다. 그 위 L4 전송 계층에서 애플리케이션은 가벼운 UDP와 신뢰성 있는 TCP 중 하나를 고릅니다. TCP는 3-Way Handshake로 연결을 연 뒤 수신자의 여유 버퍼(rwnd)와 망 혼잡 추정치(cwnd) 중 작은 값만큼만 전송해 과부하를 막습니다.",
-        "callout": "ss -ti 출력에서 rtt, cwnd, retrans를 함께 읽으면 지연이 물리 거리 때문인지 중간 패킷 손실 때문인지 바로 구분됩니다."
+        "callout": "ss -ti 출력에서 rtt, cwnd, retrans를 함께 읽으면 지연이 물리 거리 때문인지 중간 패킷 손실 때문인지 바로 구분됩니다.",
+        "limit": "TCP가 연결을 열고 속도를 조절한다는 큰 그림은 잡았습니다. 이제 그 TCP 엔진 안을 열어 상태 머신과 rwnd/cwnd, 빠른 재전송 모듈이 어떻게 협력하는지 직접 들여다봅니다."
       },
       {
         "id": "sec-net-c3-03",
@@ -581,7 +658,8 @@
         "body": "TCP 커널 구현은 네 모듈이 협력합니다. 상태 머신(FSM)이 연결 단계를 추적하는 동안, 수신 윈도우(rwnd)는 느린 앱이 넘치지 않게 흐름을 제어합니다. 동시에 혼잡 제어기(cwnd)는 Slow Start와 혼잡 회피로 가용 대역폭을 탐색하며, Fast Retransmit 감지기는 같은 ACK가 세 번 연달아 오면 누락 세그먼트를 즉시 재전송합니다.",
         "predictQuestion": "수신 측 rwnd가 10 세그먼트이고 송신 측 cwnd가 20 세그먼트일 때, TCP는 확인 없이 최대 몇 세그먼트를 보낼 수 있나요?",
         "predictHint": "송신 한도는 수신자 여유와 망 혼잡 한도 중 더 엄격한 쪽으로 결정됩니다.",
-        "callout": "대역폭이 넓은데 처리량이 오르지 않으면 송수신 소켓 버퍼(rmem/wmem)와 윈도우 스케일링 옵션이 충분한지 확인합니다."
+        "callout": "대역폭이 넓은데 처리량이 오르지 않으면 송수신 소켓 버퍼(rmem/wmem)와 윈도우 스케일링 옵션이 충분한지 확인합니다.",
+        "limit": "각 부품의 역할은 이해했습니다. 이제 실제로 연속으로 보내던 세그먼트 하나가 중간에서 사라졌을 때 중복 ACK 3회와 CUBIC 축소가 어떤 순서로 오가는지 시간순으로 확인해 봅니다."
       },
       {
         "id": "sec-net-dyn-03",
@@ -601,7 +679,8 @@
           }
         ],
         "body": "클라이언트와 서버가 SYN, SYN-ACK, ACK를 주고받아 초기 시퀀스 번호와 MSS를 합의한 뒤 데이터를 보냅니다. 중간 세그먼트가 유실되면 수신 측은 그 이후 조각을 받을 때마다 누락된 시퀀스 번호를 요구하는 중복 ACK를 돌려보냅니다. 송신 측은 중복 ACK 3회를 신호로 유실 구간만 즉시 재전송하고, 리눅스 기본 CUBIC 기준 cwnd를 0.7배로 낮춰 회복합니다.",
-        "callout": "nstat -az TcpRetransSegs TcpExtTCPFastRetrans로 빠른 재전송과 RTO 타임아웃을 비교하면 순간 유실과 심각한 단절을 구분합니다."
+        "callout": "nstat -az TcpRetransSegs TcpExtTCPFastRetrans로 빠른 재전송과 RTO 타임아웃을 비교하면 순간 유실과 심각한 단절을 구분합니다.",
+        "limit": "패킷이 사라져도 복구하며 보내는 과정은 완성되었습니다. 이제 대화가 끝났을 때 잔여 패킷 혼입과 소켓 누수를 막으며 깔끔하게 연결을 닫는 상태 머신을 살펴봅니다."
       },
       {
         "id": "sec-net-st-01",
@@ -627,8 +706,40 @@
         "body": "먼저 FIN을 보낸 능동 종료 측은 마지막 ACK 유실과 지연 패킷 혼입을 막기 위해 2MSL 동안 TIME_WAIT에 머뭅니다. 이는 정상 보호 장치이지만 짧은 요청이 폭주하면 임시 포트가 고갈될 수 있습니다. 반면 상대 FIN을 받고도 CLOSE_WAIT이 수천 개 쌓인다면 애플리케이션 코드가 close()를 부르지 않은 소켓 누수 버그입니다.",
         "predictQuestion": "`ss -tan`에서 `CLOSE_WAIT`이 수천 개 누적된다면 원인은 네트워크 방화벽일까요, 애플리케이션 코드일까요?",
         "predictHint": "상대의 FIN 패킷이 이미 커널까지 정상 도착했다는 점에 주목하세요.",
-        "limit": "이제 패킷을 잃어버리지 않고 주고받는 신뢰성 길까지 완성되었습니다. 하지만 사람이 매번 198.51.100.12 같은 숫자를 외울 수 없고, 중간에서 내용을 엿볼 위험이 있으며, 서버 한 대로 수만 명을 감당할 수도 없습니다.",
+        "limit": "TCP 연결을 안전하게 여닫는 상태 머신은 파악했습니다. 이제 소형 패킷 지연 충돌과 단일 스트림 정체 한계를 UDP 기반 QUIC·HTTP/3와 함께 넘어서 봅니다.",
         "callout": "TIME_WAIT 폭증은 HTTP Keep-Alive 커넥션 풀로 완화하고, CLOSE_WAIT 누적은 ss -tanp로 누수 프로세스를 찾아 close() 누락을 고칩니다."
+      },
+      {
+        "id": "sec-net-c4-03",
+        "title": "UDP, QUIC, HTTP/3와 TCP 타이머 심화",
+        "mapId": "C4-03",
+        "caseId": "net-c4-03-quic",
+        "showEvidence": true,
+        "problem": "TCP를 아무리 정교하게 다듬어도 패킷 1개가 유실되면 모든 HTTP/2 스트림이 함께 멈추고 작은 쓰기에 지연이 붙습니다. 현대 웹은 이 한계를 어떻게 넘었을까요?",
+        "newTerms": [
+          {
+            "term": "Sliding Window",
+            "plain": "ACK를 매번 기다리지 않고 윈도우 크기만큼 연속 전송하며 창을 앞으로 미는 기법입니다."
+          },
+          {
+            "term": "Nagle · Delayed ACK",
+            "plain": "작은 쓰기를 모으는 규칙과 ACK를 미루는 규칙이 맞물려 수십 ms 지연을 만드는 충돌입니다."
+          },
+          {
+            "term": "QUIC / HTTP/3",
+            "plain": "UDP 443 위에 TLS 1.3을 통합하고 스트림별 독립 복구를 구현한 차세대 웹 전송 규격입니다."
+          }
+        ],
+        "body": "TCP는 Sliding Window 위에서 동작하지만 Nagle과 Delayed ACK 충돌 시 40ms 지연이 생기며 단일 바이트 스트림의 HOL 블로킹이 남습니다. QUIC/HTTP/3는 UDP 443 위에 통합 TLS 1.3(1-RTT/0-RTT), Connection ID, 독립 스트림 복구를 올려 이를 해소합니다.",
+        "paragraphs": [
+          "TCP의 효율을 끌어올리는 Sliding Window 위에서 소형 요청을 두 번에 나눠 보내면 송신 측 Nagle과 수신 측 Delayed ACK가 서로 기다리며 40ms 안팎의 인위적 지연을 만듭니다. 지연 민감 서비스는 TCP_NODELAY로 이를 끕니다.",
+          "또한 L4 TCP Keepalive는 유휴 회선의 생존 여부를 확인하는 탐침이고, HTTP Keep-Alive는 한 연결로 여러 요청을 재사용하는 응용 기능입니다. 두 계층과 중간 LB의 타임아웃 순서를 맞추지 않으면 예고 없는 연결 리셋이 발생합니다.",
+          "HTTP/3(QUIC)는 한 걸음 더 나아가 UDP 443을 운반체로 택했습니다. 핸드셰이크를 TLS 1.3과 합쳐 1-RTT(재접속 0-RTT)로 줄이고, 스트림마다 따로 순서를 복구해 HOL 블로킹을 없애며, Connection ID 덕분에 Wi-Fi에서 5G로 바뀌어도 연결이 유지됩니다."
+        ],
+        "predictQuestion": "TCP 연결 위에서 돌아가는 HTTP/2와 UDP/QUIC 위에서 돌아가는 HTTP/3에서 패킷 1개가 유실되면 나머지 스트림은 어떻게 될까요?",
+        "predictHint": "전송 계층이 여러 스트림을 하나의 순서 줄로 다루는지, 독립된 줄로 다루는지 비교해 보세요.",
+        "limit": "이제 패킷을 빠르고 안정적으로 보내는 신뢰성 전송까지 깊이 살펴보았습니다. 하지만 사람이 숫자로 된 IP를 외울 수 없고 도청을 막아야 하며 대규모 요청을 분산할 관문이 필요합니다.",
+        "callout": "curl --http3-only로 QUIC 지원 여부를 확인하고, 소형 RPC 지연이 튀면 tcpdump 타임스탬프로 40ms Nagle/Delayed ACK 충돌을 점검합니다."
       }
     ]
   },
@@ -678,7 +789,8 @@
         "body": "원격 홉 경로에서 가장 먼저 만나는 관문은 경계 방화벽입니다. 방화벽 정책이 TCP 443 인입을 DROP으로 버리면 클라이언트는 응답을 받지 못한 채 SYN을 재전송하다가 연결 타임아웃 오류를 냅니다. 반대로 패킷이 목적지 호스트까지 닿았는데 포트만 닫혀 있다면 커널이 즉시 RST를 돌려보내 Connection refused 오류가 즉시 표시됩니다.",
         "predictQuestion": "외부 서버 443 포트가 닫혀 있을 때와 방화벽이 TCP 443을 DROP할 때, `curl -v`가 실패하는 속도는 어떻게 다를까요?",
         "predictHint": "상대 커널이 즉시 RST 응답을 보내는지, 아무 응답도 오지 않는지를 떠올려 보세요.",
-        "callout": "수십 초 멈춘 뒤 타임아웃이 나면 중간 방화벽 DROP을, 1초 만에 Connection refused가 뜨면 대상 포트 미오픈이나 REJECT를 우선 의심합니다."
+        "callout": "수십 초 멈춘 뒤 타임아웃이 나면 중간 방화벽 DROP을, 1초 만에 Connection refused가 뜨면 대상 포트 미오픈이나 REJECT를 우선 의심합니다.",
+        "limit": "방화벽 DROP과 즉시 RST의 차이는 분명해졌습니다. 이제 TCP 연결 위에서 도메인 이름을 찾고 TLS 1.3으로 암호화한 뒤 리버스 프록시가 요청을 넘기는 L7 응용 계층을 열어 봅니다."
       },
       {
         "id": "sec-net-c2-05",
@@ -706,7 +818,8 @@
           }
         ],
         "body": "HTTPS 요청은 먼저 재귀 DNS에서 도메인의 IP를 얻는 것으로 시작합니다. 이어 TCP 3-Way Handshake 위에서 TLS 1.3이 호스트명을 알리고 암호화 채널을 엽니다. 그 뒤 리버스 프록시가 TLS를 종료하고 내부 오리진 앱으로 HTTP 요청을 중계하는데, 이때 앱 프로세스가 죽어 있으면 프록시는 502 Bad Gateway를 돌려줍니다.",
-        "callout": "브라우저에 HTTP 502가 떴다면 DNS, 방화벽, TLS 핸드셰이크는 이미 통과한 상태이므로 프록시와 오리진 앱 사이만 확인하면 됩니다."
+        "callout": "브라우저에 HTTP 502가 떴다면 DNS, 방화벽, TLS 핸드셰이크는 이미 통과한 상태이므로 프록시와 오리진 앱 사이만 확인하면 됩니다.",
+        "limit": "DNS·TLS·HTTP·프록시가 이어지는 흐름은 잡았습니다. 이제 재귀 DNS 캐시와 권한 존, SNI/ALPN 협상, HTTP/2 멀티플렉싱이 내부에서 어떻게 나뉘어 동작하는지 더 깊이 들어가 봅니다."
       },
       {
         "id": "sec-net-c3-04",
@@ -730,7 +843,8 @@
           }
         ],
         "body": "재귀 DNS 해석기는 TTL이 남은 캐시에서 즉시 응답하거나 캐시 미스 시 루트에서 TLD를 거쳐 권한 네임서버 존을 조회합니다. 이어 TLS 1.3 키 교환 엔진이 SNI/ALPN 확장으로 가상 호스트 인증서와 프로토콜을 동시에 선택합니다. 마지막으로 HTTP/2 멀티플렉서가 단일 TCP 연결 안에서 여러 스트림을 병렬 처리해 과거 HTTP/1.1의 대기 지연을 줄입니다.",
-        "callout": "dig +trace <도메인>으로 권한 존 위임 경로를 검증하고, curl -v --http2 출력의 ALPN 줄에서 h2가 선택되었는지 확인합니다."
+        "callout": "dig +trace <도메인>으로 권한 존 위임 경로를 검증하고, curl -v --http2 출력의 ALPN 줄에서 h2가 선택되었는지 확인합니다.",
+        "limit": "전체 응용 계층 부품은 확인했습니다. 하지만 도청자가 있는 공용 망에서 어떻게 단 1-RTT 만에 비밀 열쇠를 나누고 서버 신원을 인증서 체인으로 검증하는지 TLS 1.3 내부를 열어 봅니다."
       },
       {
         "id": "sec-net-c4-02",
@@ -756,7 +870,8 @@
         "body": "TLS 1.3 클라이언트가 첫 ClientHello에 X25519 ECDHE KeyShare와 SNI, ALPN을 미리 담아 보내므로, 서버는 단 1-RTT 만에 대칭 세션키를 유도하고 이후 인증서까지 암호화해 보냅니다. 클라이언트는 Leaf에서 Intermediate를 거쳐 신뢰된 Root CA로 이어지는 체인과 개인키 서명(CertificateVerify)을 검증한 뒤 AEAD 암호화 통신을 시작합니다.",
         "predictQuestion": "브라우저에서는 잘 열리는 HTTPS 사이트가 `curl`에서만 `Verify return code: 20`으로 실패한다면 무엇이 빠졌을까요?",
         "predictHint": "서버가 배포한 인증서 PEM 파일 안에 Leaf 외에 어떤 CA 인증서가 포함되어야 하는지 생각해 보세요.",
-        "callout": "서버에 Leaf만 넣고 Intermediate CA를 빠뜨리면 curl이나 백엔드 SDK에서 Verify Error 20이 발생하므로 반드시 fullchain을 배포합니다."
+        "callout": "서버에 Leaf만 넣고 Intermediate CA를 빠뜨리면 curl이나 백엔드 SDK에서 Verify Error 20이 발생하므로 반드시 fullchain을 배포합니다.",
+        "limit": "TLS 1.3의 키 교환과 인증서 검증 원리는 이해했습니다. 이제 DNS 질의부터 핸드셰이크, HTTP/2 200 OK 응답까지 한 번의 접속이 흘러가는 순서를 시간순으로 묶어 봅니다."
       },
       {
         "id": "sec-net-dyn-04",
@@ -776,7 +891,8 @@
           }
         ],
         "body": "클라이언트가 재귀 DNS에 질의해 IP를 돌려받으면 TCP 연결 직후 ClientHello를 보내고 서버의 ServerHello, 암호화된 인증서, Finished를 검증합니다. 이어 HTTP/2 GET 요청이 리버스 프록시를 거쳐 앱 서버에 전달되고 200 OK 응답이 돌아옵니다.",
-        "callout": "curl -v에서 Could not resolve host는 DNS, SSL certificate problem은 TLS 체인, 502 Bad Gateway는 백엔드 앱 계층 문제로 바로 분류합니다."
+        "callout": "curl -v에서 Could not resolve host는 DNS, SSL certificate problem은 TLS 체인, 502 Bad Gateway는 백엔드 앱 계층 문제로 바로 분류합니다.",
+        "limit": "한 명의 요청을 안전하게 처리하는 전 과정은 끝났습니다. 이제 수만 명이 동시에 몰릴 때 암호화를 풀지 않고도 트래픽을 여러 서버에 고르게 나누는 L4 로드밸런서를 살펴봅니다."
       },
       {
         "id": "sec-net-c4-01",
@@ -846,7 +962,8 @@
         "body": "L7 TLS/HTTP 페이로드 앞에 L4 TCP 헤더(20B), L3 IPv4 헤더(20B), L2 이더넷 헤더(14B)와 끝부분 FCS(4B)가 차례로 덧씌워집니다. 라우터 홉마다 MAC과 TTL(-1), 체크섬만 바뀌고 종단 IP와 포트는 보존됩니다. 표준 이더넷 MTU 1500B에서 IP와 TCP 기본 헤더 40B를 뺀 1460B가 기본 TCP MSS 기준선입니다.",
         "predictQuestion": "표준 이더넷(MTU 1500B)에서 옵션 없는 IPv4(20B)와 TCP(20B)를 쓸 때 기본 TCP MSS는 몇 바이트인가요?",
         "predictHint": "MTU 1500B는 L2 헤더(14B)와 FCS(4B)를 제외한 L3 페이로드 최대 크기입니다.",
-        "callout": "각 헤더 필드의 바이트 크기와 홉별 변경 여부를 알면 tcpdump -vvv 패킷 분석 속도가 크게 빨라집니다."
+        "callout": "각 헤더 필드의 바이트 크기와 홉별 변경 여부를 알면 tcpdump -vvv 패킷 분석 속도가 크게 빨라집니다.",
+        "limit": "표준 이더넷 한 장 안의 바이트 배치는 파악했습니다. 하지만 중간 터널 때문에 크기가 줄어든 구간에서 큰 패킷이 조용히 버려지면 어떤 현상이 생기는지 시간순으로 진단해 봅니다."
       },
       {
         "id": "sec-net-dyn-05",
@@ -872,7 +989,8 @@
         "body": "작은 SYN/ACK나 짧은 GET 요청은 1400B 크기의 VPN이나 오버레이 터널을 무리 없이 지나갑니다. 그러나 큰 TLS 인증서나 응답 본문이 DF 비트가 켜진 1500B 패킷으로 송출되면 터널 경계에서 폐기되고, 이를 알려야 할 ICMP Type 3 Code 4마저 방화벽에 막히면 연결이 조용히 멈춥니다.",
         "predictQuestion": "경로 MTU가 1400B인 터널에서 `ping -M do -s 1372`는 통과하고 `-s 1472`는 실패하는 이유는 무엇일까요?",
         "predictHint": "ICMP 페이로드에 IPv4 헤더(20B)와 ICMP 헤더(8B)를 더해 보세요.",
-        "callout": "연결은 ESTABLISHED인데 대용량 응답만 멈춘다면 ping -M do -s 1472로 경로 MTU를 실측하고 MSS Clamping을 검토합니다."
+        "callout": "연결은 ESTABLISHED인데 대용량 응답만 멈춘다면 ping -M do -s 1472로 경로 MTU를 실측하고 MSS Clamping을 검토합니다.",
+        "limit": "MTU 블랙홀이 생기는 과정은 보았습니다. 이제 IPv6와 VXLAN, WireGuard 터널을 겹쳐 쓸 때 실제로 몇 바이트를 남겨 두어야 하는지 정확한 오버헤드 계산으로 넘어갑니다."
       },
       {
         "id": "sec-net-anat-02",
@@ -910,7 +1028,7 @@
     "prerequisites": [
       "6장: 패킷 해부와 MTU"
     ],
-    "durationMin": 22,
+    "durationMin": 27,
     "sections": [
       {
         "id": "sec-net-c2-06",
@@ -934,7 +1052,8 @@
           }
         ],
         "body": "퍼블릭 서브넷과 프라이빗 서브넷을 가르는 차이는 기본 경로가 인터넷 게이트웨이(IGW)를 향하느냐 NAT 게이트웨이를 향하느냐에 있습니다. 외부 인입 트래픽은 서브넷 경계의 stateless NACL과 인스턴스 앞의 stateful Security Group을 차례로 통과해야 워크로드에 닿습니다.",
-        "callout": "연결이 열리지 않을 때는 VPC 라우트 테이블, NACL 양방향 규칙, Security Group, 호스트 방화벽과 리슨 포트 네 관문을 순서대로 대조합니다."
+        "callout": "연결이 열리지 않을 때는 VPC 라우트 테이블, NACL 양방향 규칙, Security Group, 호스트 방화벽과 리슨 포트 네 관문을 순서대로 대조합니다.",
+        "limit": "클라우드 VPC의 전체 배치와 서브넷 경계는 그렸습니다. 이제 패킷이 라우트 테이블, stateless NACL, stateful Security Group을 직렬로 지나며 어디서 막히는지 실제 tcpdump/ss 증거로 검증합니다."
       },
       {
         "id": "sec-net-c3-05",
@@ -956,7 +1075,44 @@
         "body": "NACL은 상태를 기억하지 않는 stateless 필터이므로 인바운드 443을 열어도 아웃바운드에 임시 포트 대역(1024-65535)을 허용하지 않으면 응답이 막힙니다. 반면 Security Group은 stateful이므로 허용된 요청의 응답을 자동 통과시킵니다.",
         "predictQuestion": "NACL에 Rule 100 ALLOW 전체, Rule 120 DENY 특정 IP를 차례로 두면 그 특정 IP는 차단될까요, 통과할까요?",
         "predictHint": "NACL은 규칙 번호가 낮은 순으로 처음 일치하는 규칙 하나만 적용합니다.",
-        "callout": "Security Group이 정상인데 응답만 사라진다면 NACL의 아웃바운드 임시 포트 규칙과 DENY 규칙의 번호 순서를 확인합니다."
+        "callout": "Security Group이 정상인데 응답만 사라진다면 NACL의 아웃바운드 임시 포트 규칙과 DENY 규칙의 번호 순서를 확인합니다.",
+        "limit": "VPC 경계 방화벽 검증은 마쳤습니다. 이제 외부 공격과 주소 할당·진단을 다루는 DHCP, ICMP, DAI, SYN Cookies, DNSSEC, RPKI 보안 계층을 한 번에 점검해 봅니다."
+      },
+      {
+        "id": "sec-net-c3-08",
+        "title": "DHCP, ICMP와 L2~L7 핵심 네트워크 보안",
+        "mapId": "C3-08",
+        "caseId": "net-c3-08-ok",
+        "showEvidence": true,
+        "problem": "방화벽을 열어 둔 정상 서비스도 ARP 스푸핑, SYN Flood, DNS 위조, BGP 하이재킹에 노출될 수 있습니다. 각 계층은 어떤 방어 수단으로 자신을 지킬까요?",
+        "newTerms": [
+          {
+            "term": "DHCP DORA",
+            "plain": "Discover·Offer·Request·ACK 4단계로 IP와 게이트웨이 정보를 자동 임대받는 절차입니다."
+          },
+          {
+            "term": "DAI",
+            "plain": "DHCP 바인딩 명부와 대조해 거짓 ARP 응답(스푸핑)을 스위치에서 차단하는 기능입니다."
+          },
+          {
+            "term": "SYN Cookies",
+            "plain": "반개방 큐가 찼을 때 상태를 저장하지 않고 ISN에 검증값을 담아 SYN Flood를 견디는 기법입니다."
+          },
+          {
+            "term": "DNSSEC · DoH · RPKI",
+            "plain": "DNS 서명 검증(DNSSEC), 질의 암호화(DoH), BGP 경로 소유권 검증(RPKI)을 맡는 보안 표준입니다."
+          }
+        ],
+        "body": "DHCP DORA가 할당한 주소 정보는 DAI의 검증 기준이 되고, ICMP는 진단과 PMTUD를 유지합니다. 그 위에서 SYN Cookies, DNSSEC/DoH, RPKI가 계층별 위조와 폭주를 차단하며 PROXY Protocol이 L4 LB 뒤 원본 IP를 보존합니다.",
+        "paragraphs": [
+          "단말이 망에 붙으면 DHCP DORA로 IP와 기본 게이트웨이, DNS를 자동 임대받습니다. 스위치의 DHCP Snooping이 기록한 바인딩 표는 DAI가 거짓 ARP 응답을 걸러 내는 신뢰 기준으로 곧바로 쓰입니다.",
+          "외부 경계에서는 ICMP를 무조건 다 막지 않고 진단과 PMTUD(Type 3 Code 4) 경로를 열어 두되, 대량 SYN Flood에는 커널 SYN Cookies로 메모리 고갈 없이 정상 핸드셰이크를 이어 갑니다.",
+          "이름과 경로의 신뢰는 DNSSEC/DoH와 RPKI가 지킵니다. DNSSEC으로 서명을 검증하고 DoH로 질의를 암호화하며, RPKI로 정당한 AS가 광고한 BGP 경로인지 검증합니다. 마지막으로 L4 로드밸런서를 지날 때는 PROXY Protocol로 원본 클라이언트 IP를 백엔드에 전달합니다."
+        ],
+        "predictQuestion": "DNSSEC 서명 검증을 통과했는데도 공용 Wi-Fi에서 내가 조회한 도메인 목록을 제3자가 엿볼 수 있을까요?",
+        "predictHint": "DNSSEC은 무결성·인증 서명일 뿐 페이로드 암호화가 아니라는 점에 주목하세요.",
+        "limit": "이제 외부 보안과 프로토콜 방어 계층까지 모두 정리했습니다. 다음 절에서는 패킷이 서버 랜카드에 닿은 뒤 리눅스 커널 메모리 안에서 어떻게 처리되는지 마지막 부품들을 열어 봅니다.",
+        "callout": "방어 도구는 계층마다 책임이 다릅니다. DAI(L2), RPKI(L3), SYN Cookies(L4), DNSSEC/DoH(L7)로 나누어 점검합니다."
       },
       {
         "id": "sec-net-c3-06",
@@ -982,7 +1138,8 @@
         "body": "NIC는 CPU 개입 없이 DMA로 프레임을 RX Ring Buffer에 적재한 뒤 인터럽트를 올립니다. 폭주 시 커널은 NAPI SoftIRQ 폴링(기본 weight 64, netdev_budget 300)으로 전환해 배치로 꺼내며, sk_buff 포인터만 이동해 IP/TCP/Netfilter를 복사 없이 통과시킨 뒤 소켓 수신 버퍼에 올립니다.",
         "predictQuestion": "트래픽 폭주 때 `tcpdump`에는 안 찍히는데 `ethtool -S`의 `rx_missed_errors`만 늘어난다면 어디서 버려진 걸까요?",
         "predictHint": "tcpdump 캡처 지점이 커널 수신 경로의 어느 위치에 있는지 떠올려 보세요.",
-        "callout": "RX Ring Buffer 넘침 드롭은 tcpdump에 찍히지 않으므로 반드시 ethtool -S eth0의 rx_missed_errors를 확인합니다."
+        "callout": "RX Ring Buffer 넘침 드롭은 tcpdump에 찍히지 않으므로 반드시 ethtool -S eth0의 rx_missed_errors를 확인합니다.",
+        "limit": "NIC에서 소켓 버퍼까지 호스트 내부 수신 경로도 모두 보았습니다. 이제 마지막 절에서 DNS 실패, 방화벽 차단, 502 장애를 dig·curl·tcpdump·ss 순서로 잘라 내는 실전 장애 추적으로 마무리합니다."
       },
       {
         "id": "sec-net-dyn-06",

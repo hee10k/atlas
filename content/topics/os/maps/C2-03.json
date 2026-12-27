@@ -36,7 +36,8 @@
       {
         "id": "lock_order",
         "x": 3,
-        "y": 2
+        "y": 2,
+        "drill": "C3-08"
       }
     ],
     "edges": [

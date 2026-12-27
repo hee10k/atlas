@@ -1,0 +1,209 @@
+{
+  "id": "C3-07",
+  "level": "component",
+  "depth": 3,
+  "title": "인터럽트 · 예외 · 트랩 및 선점형 문맥 전환",
+  "order": 27,
+  "question": "사용자 공간에서 커널로 진입하는 세 가지 경로와 인터럽트 분할·선점형 문맥 전환은 어떻게 이어지나요?",
+  "summary": "커널 진입은 동기 예외(#PF, 0 나누기), 소프트웨어 트랩(syscall), 비동기 IRQ(타이머·장치)로 나뉩니다. 모두 pt_regs와 커널 스택에 상태를 저장하며, 장치 IRQ는 빠른 HardIRQ와 지연 처리 SoftIRQ/ksoftirqd로 쪼개고 선점형 전환을 수행합니다.",
+  "analogy": "갑자기 걸려 온 비상 전화(IRQ), 작업 중 터진 안전 경보(예외), 정식으로 접수한 민원 창구(syscall)가 모두 같은 접수 데스크(pt_regs)를 거칩니다. 긴 뒷정리는 전담 직원(SoftIRQ)에게 넘기고 데스크는 바로 비웁니다.",
+  "detail": "clock_gettime() 같은 빈번한 읽기 전용 호출은 커널이 매핑한 vDSO 공유 페이지에서 Ring 3 그대로 실행해 트랩 비용을 아낍니다. 반면 타이머 IRQ가 타임슬라이스 만료를 알리면 NEED_RESCHED가 세워지고 커널 복귀 경계에서 선점형 문맥 전환이 일어납니다.",
+  "deepNote": "HardIRQ는 인터럽트가 꺼진 짧은 문맥에서 수면할 수 없으므로 NAPI 수신 처리나 타이머 콜백을 SoftIRQ로 미룹니다. SoftIRQ 부하가 지속되면 per-CPU ksoftirqd 커널 스레드가 이를 이어받아 스케줄러 공정성을 지킵니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "entry_src",
+        "label": "커널 진입 경로",
+        "tone": "blue"
+      },
+      {
+        "id": "fast_bypass",
+        "label": "무트랩 최적화",
+        "tone": "teal"
+      },
+      {
+        "id": "irq_handle",
+        "label": "문맥 저장 · 분할 처리",
+        "tone": "purple"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "sw_trap",
+        "group": "entry_src",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "sync_exc",
+        "group": "entry_src",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "async_irq",
+        "group": "entry_src",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "vdso_page",
+        "group": "fast_bypass",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "pt_regs_stack",
+        "group": "irq_handle",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "hard_irq",
+        "group": "irq_handle",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "soft_irq",
+        "group": "irq_handle",
+        "x": 3,
+        "y": 1
+      },
+      {
+        "id": "preempt_switch",
+        "group": "irq_handle",
+        "x": 2,
+        "y": 2
+      }
+    ],
+    "edges": [
+      {
+        "from": "sw_trap",
+        "to": "vdso_page"
+      },
+      {
+        "from": "sw_trap",
+        "to": "pt_regs_stack"
+      },
+      {
+        "from": "sync_exc",
+        "to": "pt_regs_stack"
+      },
+      {
+        "from": "async_irq",
+        "to": "pt_regs_stack"
+      },
+      {
+        "from": "pt_regs_stack",
+        "to": "hard_irq"
+      },
+      {
+        "from": "hard_irq",
+        "to": "soft_irq"
+      },
+      {
+        "from": "pt_regs_stack",
+        "to": "preempt_switch"
+      },
+      {
+        "from": "soft_irq",
+        "to": "preempt_switch"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "DYN-01",
+      "label": "시스템 콜 트랩 왕복",
+      "kind": "sequence"
+    },
+    {
+      "mapId": "C3-01",
+      "label": "EEVDF/CFS 런큐와 task_struct",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-07-normal",
+      "label": "정상 IRQ 분할 · vDSO",
+      "summary": "clock_gettime()은 vDSO로 트랩 없이 끝나고, 장치 인터럽트는 HardIRQ·SoftIRQ가 코어별로 균등 처리됩니다.",
+      "statusStrip": "상태: 정상 · %hi 0.2% · %si 1.4% · vDSO 무트랩",
+      "highlightNodes": [
+        "sw_trap",
+        "vdso_page",
+        "async_irq",
+        "pt_regs_stack",
+        "hard_irq",
+        "soft_irq"
+      ],
+      "highlightEdges": [
+        "sw_trap--vdso_page",
+        "async_irq--pt_regs_stack",
+        "pt_regs_stack--hard_irq",
+        "hard_irq--soft_irq"
+      ],
+      "terminal": "$ strace -e trace=clock_gettime ./tick_100k\n+++ exited with 0 +++  # vDSO 경로라 syscall 0회\n$ mpstat -P 0-3 1 1\nCPU  %usr  %sys  %irq  %soft  %idle\n  0  18.2   3.1   0.2    1.4   77.1\n  1  17.9   2.8   0.2    1.2   77.9",
+      "nextCheck": "시스템 콜 트랩 왕복 시퀀스와 비자발적 문맥 전환 지표를 함께 비교합니다."
+    },
+    {
+      "id": "os-c3-07-ksoftirqd",
+      "label": "ksoftirqd 포화 · 선점 지연",
+      "summary": "NIC 수신 SoftIRQ가 CPU0에 편중되면서 %si가 94%에 달하고 일반 앱 태스크의 선점 복귀가 밀립니다.",
+      "statusStrip": "상태: 포화 · CPU0 %si 94% · ksoftirqd/0 점유",
+      "highlightNodes": [
+        "async_irq",
+        "pt_regs_stack",
+        "hard_irq"
+      ],
+      "highlightEdges": [
+        "async_irq--pt_regs_stack",
+        "pt_regs_stack--hard_irq",
+        "hard_irq--soft_irq",
+        "soft_irq--preempt_switch"
+      ],
+      "faultNodes": [
+        "soft_irq",
+        "preempt_switch"
+      ],
+      "faultBadges": {
+        "soft_irq": "%si 94%",
+        "preempt_switch": "선점 지연"
+      },
+      "terminal": "$ mpstat -P 0-1 1 1\nCPU  %usr  %sys  %irq  %soft  %idle\n  0   2.1   1.4   1.8   94.2    0.5\n  1  19.0   2.4   0.1    0.4   78.1\n$ ps -eo pid,pcpu,comm | grep ksoftirqd\n   12 91.4 ksoftirqd/0",
+      "diff": [
+        {
+          "field": "CPU0 %soft",
+          "before": "1.4%",
+          "after": "94.2% (ksoftirqd/0 포화)",
+          "changed": true
+        },
+        {
+          "field": "앱 선점 응답",
+          "before": "수십 µs",
+          "after": "수십 ms 지연",
+          "changed": true
+        }
+      ],
+      "nextCheck": "RSS/RPS와 IRQ affinity를 조정해 SoftIRQ 부하를 여러 코어로 분산합니다."
+    }
+  ],
+  "quiz": {
+    "question": "Linux 커널이 하드웨어 인터럽트를 Top-Half(HardIRQ)와 Bottom-Half(SoftIRQ · ksoftirqd)로 분리하는 가장 핵심적인 이유는 무엇인가요?",
+    "choices": [
+      "사용자 공간 프로세스가 하드웨어 장치 레지스터에 직접 쓰기 명령을 보내도록 허용하기 위해서입니다.",
+      "모든 페이지 폴트(#PF) 예외를 디스크 스왑 없이 vDSO 공유 페이지 안에서 즉시 해결하기 위해서입니다.",
+      "타임슬라이스가 만료된 스레드의 pt_regs 저장 단계를 생략하고 바로 사용자 모드로 복귀하기 위해서입니다.",
+      "인터럽트 차단 시간을 줄이고 무거운 처리를 뒤로 미루기 위해서입니다."
+    ],
+    "answer": 3,
+    "choiceExplanations": [
+      "사용자 공간은 보안과 안정성 때문에 하드웨어 레지스터에 직접 접근할 수 없습니다.",
+      "vDSO는 읽기 전용 시간 조회 같은 일부 호출을 최적화하며 페이지 폴트 예외는 커널 메모리 관리자가 처리합니다.",
+      "선점형 문맥 전환 시에는 반드시 pt_regs와 커널 스택에 레지스터 상태를 저장해야 안전하게 복귀할 수 있습니다.",
+      "HardIRQ는 최소 작업만 마쳐 인터럽트 지연을 줄이고, 긴 패킷·타이머 처리는 SoftIRQ나 ksoftirqd로 넘깁니다."
+    ]
+  }
+}

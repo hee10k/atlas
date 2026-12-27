@@ -203,6 +203,11 @@
       "mapId": "C3-01",
       "label": "EEVDF/CFS 런큐와 task_struct",
       "kind": "graph"
+    },
+    {
+      "mapId": "C2-07",
+      "label": "프로세스 생성 · 교체 · 종료 · 시그널 및 FD 공유",
+      "kind": "graph"
     }
   ],
   "evidence": [
@@ -282,5 +287,6 @@
       "Linux Load Average는 R과 D 상태를 함께 합산하므로, %us가 낮고 %wa와 Load가 동시에 높으면 디스크·저널 대기 중인 D 상태 급증이 유력합니다.",
       "T 상태는 SIGSTOP이나 디버거로 일시 정지된 상태로 런큐나 I/O 대기에 속하지 않아 Load를 올리지 않습니다."
     ]
-  }
+  },
+  "deepNote": "fork()로 NEW에서 탄생한 자식은 exit() 시 SIGCHLD를 보내며 Z(EXIT_ZOMBIE)로 멈추고, 부모 또는 subreaper의 waitpid() 회수가 끝나야 X(EXIT_DEAD)로 슬랩 캐시에 반환됩니다."
 }

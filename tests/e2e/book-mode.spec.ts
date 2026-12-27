@@ -244,3 +244,25 @@ test("신규 K8s Gateway API 절 딥링크가 C2-10 지도와 서사 카드를 �
   await expect(sec.locator(".book-limit")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("신규 Network QUIC 절과 OS 프로세스 수명주기 절 딥링크가 오류 없이 열린다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+  for (const [url, mapId, secId] of [
+    ["/#/network/book/ch4-reliable-tcp/sec-net-c4-03", "C4-03", "sec-net-c4-03"],
+    ["/#/os/book/ch2-process-sched/sec-os-c2-07", "C2-07", "sec-os-c2-07"],
+  ] as const) {
+    await page.goto(url);
+    await expect(page.locator("#book-pane")).toBeVisible();
+    await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", mapId);
+    const sec = page.locator(`#book-pane section.book-sec[data-section="${secId}"]`);
+    await expect(sec).toBeVisible();
+    await expect(sec.locator(".book-problem")).toBeVisible();
+    await expect(sec.locator(".book-terms")).toBeVisible();
+    await expect(sec.locator(".book-limit")).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});

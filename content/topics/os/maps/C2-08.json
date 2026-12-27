@@ -1,0 +1,190 @@
+{
+  "id": "C2-08",
+  "level": "container",
+  "depth": 3,
+  "title": "IPC · CPU 캐시 계층 및 현대 I/O (io_uring)",
+  "order": 29,
+  "question": "IPC·캐시 일관성·메모리 할당 정책과 io_uring이 고성능 서버의 꼬리 지연을 어떻게 좌우하나요?",
+  "summary": "프로세스 간 통신(Pipe, 공유 메모리, Unix Domain Socket)과 CPU 캐시 라인(64B MESI)·NUMA 배치는 데이터 이동 비용을 결정합니다. 저장 경로는 O_DIRECT·fdatasync와 SQ/CQ 공유 링 기반 io_uring으로 시스템 콜과 복사 부담을 줄입니다.",
+  "analogy": "옆 사무실로 서류를 보낼 때 등기 우편 대신 전용 쪽문(UDS)이나 공용 탁자(SHM)를 쓰는 것과 같습니다. 단, 두 직원이 같은 메모장 한 줄(64B 캐시 라인)에 번갈아 적으면 지우개 가루만 쌓여(False Sharing) 느려집니다.",
+  "detail": "epoll은 준비 여부만 알려 주지만, io_uring은 사용자·커널이 공유하는 SQ/CQ 링에 읽기·쓰기·네트워크 요청을 묶어 제출하고 결과를 수거해 syscall 왕복을 크게 줄입니다. 메모리 쪽에서는 Overcommit 정책, Transparent Huge Pages(THP) 지연, 멀티스레드 ptmalloc2 아레나 팽창도 함께 점검해야 합니다.",
+  "deepNote": "x86_64와 다수 ARM 서버의 캐시 라인은 64바이트입니다. 서로 다른 스레드가 독립 카운터 두 개를 갱신하더라도 같은 64B 라인에 놓이면 MESI 무효화 트래픽(False Sharing)이 폭증하므로 alignas(64) 패딩으로 분리합니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "ipc_mem",
+        "label": "IPC · 캐시 계층 · 메모리 정책",
+        "tone": "teal"
+      },
+      {
+        "id": "modern_io",
+        "label": "현대 저지연 · 비동기 I/O",
+        "tone": "blue"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "ipc_channels",
+        "group": "ipc_mem",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "cpu_cache_mesi",
+        "group": "ipc_mem",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "false_share_numa",
+        "group": "ipc_mem",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "alloc_thp_oc",
+        "group": "ipc_mem",
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": "direct_fdatasync",
+        "group": "modern_io",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "epoll_vs_uring",
+        "group": "modern_io",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "uring_sq_cq",
+        "group": "modern_io",
+        "x": 2,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "ipc_channels",
+        "to": "cpu_cache_mesi"
+      },
+      {
+        "from": "cpu_cache_mesi",
+        "to": "false_share_numa"
+      },
+      {
+        "from": "false_share_numa",
+        "to": "alloc_thp_oc"
+      },
+      {
+        "from": "ipc_channels",
+        "to": "direct_fdatasync"
+      },
+      {
+        "from": "direct_fdatasync",
+        "to": "epoll_vs_uring"
+      },
+      {
+        "from": "epoll_vs_uring",
+        "to": "uring_sq_cq"
+      },
+      {
+        "from": "cpu_cache_mesi",
+        "to": "epoll_vs_uring"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-05",
+      "label": "epoll · DMA · cgroup v2 · eBPF",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C4-02",
+      "label": "블록 I/O · NVMe SQ/CQ & DMA",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "os-c2-08-uring-fast",
+      "label": "io_uring 배칭 · 캐시 정렬",
+      "summary": "O_DIRECT 쓰기를 io_uring SQ/CQ 링으로 묶어 제출하고 카운터를 64B 정렬해 syscall과 캐시 미스를 줄입니다.",
+      "statusStrip": "상태: 정상 · io_uring 배칭 32건 · False Sharing 0",
+      "highlightNodes": [
+        "ipc_channels",
+        "cpu_cache_mesi",
+        "direct_fdatasync",
+        "epoll_vs_uring",
+        "uring_sq_cq"
+      ],
+      "highlightEdges": [
+        "ipc_channels--cpu_cache_mesi",
+        "ipc_channels--direct_fdatasync",
+        "direct_fdatasync--epoll_vs_uring",
+        "epoll_vs_uring--uring_sq_cq",
+        "cpu_cache_mesi--epoll_vs_uring"
+      ],
+      "terminal": "$ strace -c -e trace=io_uring_enter ./db_bench\n  calls=1250  (요청 40,000건을 32건씩 배칭)\n$ perf c2c report --stdio | tail -n 3\n  No HITM contention hotspots detected",
+      "nextCheck": "블록 I/O 계층의 NVMe SQ/CQ와 io_uring SQ/CQ의 차이를 비교합니다."
+    },
+    {
+      "id": "os-c2-08-false-sharing",
+      "label": "False Sharing · THP 지연",
+      "summary": "같은 64B 캐시 라인의 인접 카운터를 두 코어가 갱신해 HITM이 치솟고 THP 컴팩션으로 응답이 튑니다.",
+      "statusStrip": "상태: 병목 · HITM 급증 · THP 컴팩션 지연",
+      "highlightNodes": [
+        "cpu_cache_mesi"
+      ],
+      "highlightEdges": [
+        "cpu_cache_mesi--false_share_numa",
+        "false_share_numa--alloc_thp_oc"
+      ],
+      "faultNodes": [
+        "false_share_numa",
+        "alloc_thp_oc"
+      ],
+      "faultBadges": {
+        "false_share_numa": "캐시 바운싱",
+        "alloc_thp_oc": "THP 지연"
+      },
+      "terminal": "$ perf stat -e cache-misses,dTLB-load-misses ./counter_unpadded\n   48,910,442  cache-misses  # 64B 라인 경합\n$ grep -E 'compact_stall|thp_collapse' /proc/vmstat\ncompact_stall 4120",
+      "diff": [
+        {
+          "field": "cache-misses",
+          "before": "1.1M (64B 패딩)",
+          "after": "48.9M (False Sharing)",
+          "changed": true
+        },
+        {
+          "field": "compact_stall",
+          "before": "0",
+          "after": "4,120 (THP 지연)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "스레드별 변수를 64B 경계로 정렬하고 DB 서버에서는 THP를 madvise로 조정합니다."
+    }
+  ],
+  "quiz": {
+    "question": "고성능 비동기 I/O에서 io_uring이 기존 epoll 기반 일반 read/write 루프보다 시스템 콜 오버헤드를 크게 줄이는 핵심 구조는 무엇인가요?",
+    "choices": [
+      "모든 네트워크 소켓 패킷을 디스크 페이지 캐시에 강제 복사해 커널 인터럽트를 영구히 꺼 둡니다.",
+      "프로세스마다 ptmalloc2 아레나를 하나로 통합해 모든 스레드가 단일 전역 힙 락을 쓰게 합니다.",
+      "공유 SQ/CQ 링으로 요청 제출과 완료 수거를 묶어 처리합니다.",
+      "Overcommit 설정을 비활성화해 물리 RAM보다 큰 가상 주소 공간 할당을 커널이 모두 거절합니다."
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "io_uring은 페이지 캐시 강제 복사나 인터럽트 영구 차단이 아니라 요청·완료 링 배칭으로 왕복을 줄입니다.",
+      "ptmalloc2 아레나는 메모리 할당기 구조이며 단일 힙 락 통합은 오히려 경합을 키웁니다.",
+      "사용자 공간과 커널이 공유하는 SQ/CQ 링에 I/O 요청을 모아 넣고 결과를 꺼내므로 매 건마다 syscall을 호출하지 않아도 됩니다.",
+      "Overcommit 설정은 메모리 할당 승인 정책이며 I/O 시스템 콜 배칭 구조와 무관합니다."
+    ]
+  }
+}

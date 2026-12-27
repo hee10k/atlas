@@ -38,9 +38,9 @@
       {
         "id": "tier1_transit",
         "group": "internet_core",
-        "portal": "C3-02",
         "x": 1,
-        "y": 2
+        "y": 2,
+        "drill": "C3-07"
       },
       {
         "id": "anycast_cdn",
@@ -152,5 +152,13 @@
       "NAT 라우터의 SNAT은 출발지 사설 IP를 공인 IP로 바꿀 뿐, 전 세계 목적지 거점 선택 기능은 없습니다.",
       "Fast Retransmit과 Window Scaling은 단일 TCP 연결의 손실 복구와 버퍼 확장을 위한 L4 메커니즘입니다."
     ]
-  }
+  },
+  "deepNote": "BGP 경로 선택은 Weight와 Local Preference(정책)가 AS_PATH 길이보다 우선하므로, 물리적으로 더 가까운 경로라도 사업자 계약이나 피어링 정책에 따라 해외 트랜짓으로 우회할 수 있습니다.",
+  "relatedViews": [
+    {
+      "mapId": "C3-07",
+      "label": "라우팅 알고리즘 (OSPF·RIP·BGP)",
+      "kind": "graph"
+    }
+  ]
 }

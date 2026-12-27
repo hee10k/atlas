@@ -149,5 +149,12 @@
       "NACL은 stateless 필터이며, SG의 아웃바운드 규칙을 삭제해도 NACL Rule 100의 인바운드 허용 평가 순서는 달라지지 않습니다.",
       "기본 거부(*)만 남기면 공격 IP뿐 아니라 정상 사용자 트래픽까지 전부 차단됩니다."
     ]
-  }
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-08",
+      "label": "DHCP · ICMP · 핵심 보안",
+      "kind": "graph"
+    }
+  ]
 }

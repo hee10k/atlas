@@ -1,0 +1,200 @@
+{
+  "id": "C3-08",
+  "level": "component",
+  "depth": 3,
+  "title": "DHCP · ICMP 및 네트워크 핵심 보안",
+  "order": 29,
+  "question": "호스트가 IP를 받고 망을 진단하는 과정과, L2~L7 핵심 네트워크 공격은 각각 어떤 장치로 방어하나요?",
+  "summary": "DHCP DORA가 IP와 바인딩 테이블을 만들고 ICMP가 도달성과 PMTUD를 진단합니다. 보안 측면에서는 DAI(ARP 스푸핑), SYN Cookies(SYN Flood), DNSSEC/DoH(DNS 위조·도청), RPKI(BGP 하이재킹), PROXY Protocol(원본 IP 보존)이 계층별로 방어합니다.",
+  "analogy": "출입증을 발급(DHCP)하고 도로를 점검(ICMP)하는 기본 운영 위에, L2·L3·L4·L7마다 위조와 도청을 막는 전담 보안 요원을 세운 구조입니다.",
+  "detail": "각 계층의 보안은 독립된 책임으로 작동합니다. 스위치의 DAI는 DHCP 바인딩으로 거짓 ARP를 막고, 커널의 SYN Cookies는 상태 테이블 없이 Flood를 버티며, DNSSEC/DoH와 RPKI는 이름과 경로의 진위를 증명합니다. 마지막으로 L4 LB 뒤에서는 PROXY Protocol이 원본 클라이언트 IP를 안전하게 전달합니다.",
+  "deepNote": "IPv6에서는 ARP와 DHCPv4 대신 NDP(ICMPv6)와 SLAAC/DHCPv6를 쓰므로 방화벽에서 ICMPv6를 차단하면 주소 할당과 이웃 탐색 자체가 실패합니다. 또한 DNSSEC의 AD 플래그는 검증 리졸버가 서명을 통과시켰음을 뜻하므로 클라이언트와 리졸버 사이 구간은 DoH/DoT로 보호해야 합니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "net_ctrl",
+        "label": "주소 할당 · 제어 진단",
+        "tone": "teal"
+      },
+      {
+        "id": "sec_shield",
+        "label": "L2~L7 핵심 보안 방어",
+        "tone": "rose"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "dhcp_dora",
+        "group": "net_ctrl",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "icmp_diag",
+        "group": "net_ctrl",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "dai_arp_sec",
+        "group": "sec_shield",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "syn_cookies",
+        "group": "sec_shield",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "dnssec_doh",
+        "group": "sec_shield",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "rpki_rov",
+        "group": "sec_shield",
+        "x": 2,
+        "y": 2
+      },
+      {
+        "id": "proxy_proto",
+        "group": "sec_shield",
+        "x": 3,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "dhcp_dora",
+        "to": "dai_arp_sec"
+      },
+      {
+        "from": "icmp_diag",
+        "to": "syn_cookies"
+      },
+      {
+        "from": "dai_arp_sec",
+        "to": "dnssec_doh"
+      },
+      {
+        "from": "syn_cookies",
+        "to": "rpki_rov"
+      },
+      {
+        "from": "dnssec_doh",
+        "to": "proxy_proto"
+      },
+      {
+        "from": "rpki_rov",
+        "to": "proxy_proto"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-05",
+      "label": "VPC 라우트 · NACL · SG · 관측",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C2-06",
+      "label": "클라우드 VPC 보안 경계",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "net-c3-08-ok",
+      "label": "정상 DHCP · DNSSEC · RPKI 검증 통과",
+      "summary": "DHCP 임대로 생성된 바인딩이 정상 유지되고, DNSSEC(AD 플래그)와 RPKI(valid) 검증을 모두 통과한 트래픽이 PROXY Protocol로 원본 IP를 보존하며 유입됩니다.",
+      "statusStrip": "상태: 정상 · DHCP Bound · DNSSEC AD=1 · RPKI valid",
+      "highlightNodes": [
+        "dhcp_dora",
+        "dai_arp_sec",
+        "dnssec_doh",
+        "rpki_rov",
+        "proxy_proto"
+      ],
+      "highlightEdges": [
+        "dhcp_dora--dai_arp_sec",
+        "dai_arp_sec--dnssec_doh",
+        "dnssec_doh--proxy_proto",
+        "rpki_rov--proxy_proto"
+      ],
+      "terminal": "$ dig +dnssec +noall +comments +answer cloudflare.com A | grep -E 'flags:|RRSIG'\n;; flags: qr rd ra ad; QUERY: 1, ANSWER: 3  # ad = DNSSEC 검증 통과\n$ vtysh -c 'show ip bgp rpki valid' | head -n 4\n   Network          Next Hop         Metric\n*> 203.0.113.0/24   198.51.100.1          0",
+      "diff": [
+        {
+          "field": "DNSSEC 응답 플래그",
+          "before": "미검증",
+          "after": "ad (Authenticated Data)",
+          "changed": true
+        },
+        {
+          "field": "BGP RPKI 판정",
+          "before": "unknown",
+          "after": "valid (ROA 일치)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "VPC 라우트 테이블과 NACL/SG 직렬 평가 구성을 함께 살펴보며 경계 보안을 점검해 보세요."
+    },
+    {
+      "id": "net-c3-08-synflood",
+      "label": "SYN Flood 유입 · SYN Cookies 발동",
+      "summary": "위조된 출발지 IP로 SYN 폭주가 들어와 반개방 큐가 포화되자 커널이 SYN Cookies 모드로 전환해 정상 클라이언트의 접속을 방어합니다.",
+      "statusStrip": "경고: SYN Flood 감지 · TcpExtSyncookiesSent 급증 · 큐 보호 중",
+      "highlightNodes": [
+        "icmp_diag",
+        "rpki_rov",
+        "proxy_proto"
+      ],
+      "highlightEdges": [
+        "icmp_diag--syn_cookies",
+        "syn_cookies--rpki_rov",
+        "rpki_rov--proxy_proto"
+      ],
+      "faultNodes": [
+        "syn_cookies"
+      ],
+      "faultBadges": {
+        "syn_cookies": "Cookies 발동"
+      },
+      "terminal": "$ ss -s | grep -i tcp\nTCP:   18420 (estab 412, synrecv 16384, timewait 910)\n$ nstat -az TcpExtSyncookiesSent TcpExtSyncookiesRecv TcpExtListenOverflows\nTcpExtSyncookiesSent            48210              0.0\nTcpExtSyncookiesRecv            1204               0.0\nTcpExtListenOverflows           1520               0.0",
+      "diff": [
+        {
+          "field": "SYN_RECV 큐 상태",
+          "before": "수 개 (정상)",
+          "after": "16,384 (백로그 포화)",
+          "changed": true
+        },
+        {
+          "field": "SYN Cookies 전송",
+          "before": "0건",
+          "after": "48,210건 (무상태 방어 활성)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "클라우드 VPC의 퍼블릭 LB·NACL·Security Group 계층 배치와 방어 책임을 비교해 보세요."
+    }
+  ],
+  "quiz": {
+    "question": "SYN Flood 공격으로 반개방(SYN_RECV) 큐가 가득 차 정상 접속이 막힐 때, 서버 커널이 메모리 고갈 없이 핸드셰이크를 유지하는 방어 기법은 무엇인가요?",
+    "choices": [
+      "DHCP DORA 브로드캐스트로 공격자의 사설 IP 임대를 강제 회수하고 MAC 주소를 삭제한다",
+      "모든 ICMP Echo 응답과 Type 3 Code 4 패킷을 차단해 경로 MTU 탐색을 비활성화한다",
+      "SYN Cookies로 연결 상태를 저장하지 않고 ISN에 암호화 검증값을 인코딩한다",
+      "PROXY Protocol 헤더에 공격자 IP를 기록해 DNSSEC 권한 네임서버로 질의를 우회한다"
+    ],
+    "answer": 2,
+    "choiceExplanations": [
+      "DHCP는 같은 로컬 LAN 안에서만 동작하므로 외부 인터넷의 SYN Flood 공격자를 회수할 수 없습니다.",
+      "ICMP Type 3 Code 4를 차단하면 정상 사용자의 PMTUD가 고장 나 MTU 블랙홀 장애만 유발합니다.",
+      "SYN Cookies는 반개방 상태를 커널 메모리에 쌓는 대신 초기 시퀀스 번호(ISN)에 검증값을 넣어 마지막 ACK 수신 시에만 소켓을 할당합니다.",
+      "PROXY Protocol은 L4 LB가 원본 IP를 백엔드에 알리는 규격이며 DNSSEC 질의 우회 기능이 아닙니다."
+    ]
+  }
+}

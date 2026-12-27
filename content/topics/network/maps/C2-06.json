@@ -52,9 +52,9 @@
       {
         "id": "sg_filter",
         "group": "vpc_net",
-        "portal": "DYN-06",
         "x": 3,
-        "y": 1
+        "y": 1,
+        "drill": "C3-08"
       },
       {
         "id": "priv_workload",
@@ -167,5 +167,13 @@
       "Security Group이 열려 있어도 서브넷 라우트 테이블에 IGW 또는 NAT GW 경로가 없으면 패킷이 VPC 밖으로 나가지 못합니다.",
       "퍼블릭 서브넷 LB가 외부 인바운드를 받아 프라이빗 워크로드로 넘기고, 프라이빗 서브넷의 기본 경로(0.0.0.0/0)는 퍼블릭 서브넷의 NAT GW를 가리켜 아웃바운드 SNAT을 수행합니다."
     ]
-  }
+  },
+  "deepNote": "VPC의 관리형 NAT 게이트웨이는 단일 공인 IP당 동일 목적지 IP:Port 조합으로 약 55,000개의 동시 포트만 할당할 수 있어, 짧은 아웃바운드 연결 폭주 시 보조 공인 IP 추가나 커넥션 풀 재사용이 필요합니다.",
+  "relatedViews": [
+    {
+      "mapId": "C3-08",
+      "label": "DHCP · ICMP · 핵심 보안",
+      "kind": "graph"
+    }
+  ]
 }

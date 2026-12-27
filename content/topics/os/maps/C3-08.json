@@ -1,0 +1,179 @@
+{
+  "id": "C3-08",
+  "level": "component",
+  "depth": 3,
+  "title": "동기화 확장 및 메모리 오더링",
+  "order": 28,
+  "question": "뮤텍스 외의 동기화 도구들과 멀티코어 메모리 오더링(RCU · Acquire-Release)은 언제, 왜 필요한가요?",
+  "summary": "조건 변수는 while 루프로 Spurious Wakeup을 걸러야 하고, 세마포어는 자원 개수를 제한합니다. 읽기 편중에서는 RWLock 기아 문제를 피하려 RCU 무잠금 읽기를 쓰며, ARM64 같은 약한 메모리 모델에서는 Acquire-Release 배리어로 순서를 강제합니다.",
+  "analogy": "식당 대기자 호출벨(조건 변수)은 호명돼도 빈자리를 다시 확인해야 합니다. 입장 정원 팔찌(세마포어), 도서관 열람석(RWLock), 새 판본을 통째로 갈아 끼워 읽는 게시판(RCU)은 각각 어울리는 상황이 다릅니다.",
+  "detail": "RWLock은 읽기를 계속 허용하면 Writer Starvation이, 쓰기를 우선하면 Reader Starvation이 생깁니다. 반면 Linux RCU는 읽는 쪽이 락을 전혀 잡지 않고, 쓰는 쪽은 복사본을 갱신한 뒤 Grace Period가 끝난 다음 옛 버전을 해제해 읽기 확장성을 극대화합니다.",
+  "deepNote": "x86_64의 TSO는 Store-Store와 Load-Load 순서를 하드웨어가 대체로 지키지만, ARM64는 Store-Load뿐 아니라 일반 Load-Load·Store-Store까지 재배치할 수 있어 smp_store_release/smp_load_acquire(C++11 memory_order_release/acquire) 쌍이 필수입니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "sleep_sync",
+        "label": "수면 · 공유 동기화 도구",
+        "tone": "purple"
+      },
+      {
+        "id": "ordering_rcu",
+        "label": "무잠금 읽기 · 메모리 오더링",
+        "tone": "teal"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "cond_var",
+        "group": "sleep_sync",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "sem_counter",
+        "group": "sleep_sync",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "rw_lock",
+        "group": "sleep_sync",
+        "x": 2,
+        "y": 0
+      },
+      {
+        "id": "arm64_weak",
+        "group": "ordering_rcu",
+        "x": 0,
+        "y": 1
+      },
+      {
+        "id": "mem_barrier",
+        "group": "ordering_rcu",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "id": "rcu_grace",
+        "group": "ordering_rcu",
+        "x": 2,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "cond_var",
+        "to": "sem_counter"
+      },
+      {
+        "from": "sem_counter",
+        "to": "rw_lock"
+      },
+      {
+        "from": "sem_counter",
+        "to": "mem_barrier"
+      },
+      {
+        "from": "rw_lock",
+        "to": "rcu_grace"
+      },
+      {
+        "from": "rcu_grace",
+        "to": "mem_barrier"
+      },
+      {
+        "from": "mem_barrier",
+        "to": "arm64_weak"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C3-02",
+      "label": "CAS · Spinlock · Futex 대기 큐",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C4-01",
+      "label": "Futex 빠른 경로 vs 느린 경로",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "os-c3-08-rcu-ok",
+      "label": "RCU 읽기 확장 · 배리어 정상",
+      "summary": "64코어에서 읽기 99% 설정 테이블을 RCU로 전환하자 캐시 바운싱이 사라지고 Release-Acquire 쌍으로 가시성이 보장됩니다.",
+      "statusStrip": "상태: 정상 · RCU 무잠금 읽기 · 배리어 짝 일치",
+      "highlightNodes": [
+        "rw_lock",
+        "rcu_grace",
+        "mem_barrier",
+        "arm64_weak"
+      ],
+      "highlightEdges": [
+        "rw_lock--rcu_grace",
+        "rcu_grace--mem_barrier",
+        "mem_barrier--arm64_weak"
+      ],
+      "terminal": "$ perf stat -e cache-misses ./config_lookup_rcu\n   1,240,118  cache-misses  # RWLock 대비 92% 감소\n# Acquire-Release 쌍: smp_store_release(ptr, new) / smp_load_acquire(ptr)",
+      "nextCheck": "Futex 빠른 경로의 Acquire/Release 배리어 사용과 RWLock 기아 사례를 대조합니다."
+    },
+    {
+      "id": "os-c3-08-starve-reorder",
+      "label": "RWLock 기아 · ARM64 재배치",
+      "summary": "읽기 폭주로 쓰기가 굶고, x86에서는 우연히 통과한 무배리어 플래그가 ARM64에서 데이터보다 먼저 관측됩니다.",
+      "statusStrip": "상태: 결함 · Writer 대기 4.2s · ARM64 재배치 실패",
+      "highlightNodes": [
+        "sem_counter",
+        "mem_barrier"
+      ],
+      "highlightEdges": [
+        "sem_counter--rw_lock",
+        "sem_counter--mem_barrier",
+        "mem_barrier--arm64_weak"
+      ],
+      "faultNodes": [
+        "rw_lock",
+        "arm64_weak"
+      ],
+      "faultBadges": {
+        "rw_lock": "쓰기 기아",
+        "arm64_weak": "재배치 버그"
+      },
+      "terminal": "$ ./tsan_arm64_test\nWARNING: ThreadSanitizer: data race (ready=1 observed before payload init)\n# RWLock writer queue wait: 4,210 ms under continuous 32-reader load",
+      "diff": [
+        {
+          "field": "쓰기 락 대기 시간",
+          "before": "0.1ms",
+          "after": "4,210ms (Writer Starvation)",
+          "changed": true
+        },
+        {
+          "field": "ARM64 가시성 오류",
+          "before": "0건 (배리어 적용)",
+          "after": "간헐적 초기화 전 데이터 관측",
+          "changed": true
+        }
+      ],
+      "nextCheck": "조건 변수는 while 루프로 감싸고, 공유 플래그 발행·조회는 Release-Acquire 원자 연산을 사용합니다."
+    }
+  ],
+  "quiz": {
+    "question": "Condition Variable의 wait()를 if 문이 아닌 while 문으로 감싸 조건을 다시 검사해야 하는 이유는 무엇인가요?",
+    "choices": [
+      "Spurious Wakeup과 다른 스레드의 선점 소비 때문입니다.",
+      "if 문에서는 커널의 Futex 해시 버킷 락이 자동으로 해제되지 않아 영구 교착 상태가 되기 때문입니다.",
+      "while 문을 사용해야 ARM64 CPU가 읽기 전용 페이지 테이블 캐시(TLB)를 자동으로 비워 주기 때문입니다.",
+      "Condition Variable은 내부적으로 RCU Grace Period가 끝날 때마다 조건을 거짓으로 초기화하기 때문입니다."
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "신호 없이 깨어나는 Spurious Wakeup이 있거나, 깨어난 직후 다른 스레드가 먼저 조건을 소진할 수 있어 while로 재확인해야 합니다.",
+      "wait()가 뮤텍스를 풀고 잠들었다가 다시 잠그는 규칙은 if/while 구문과 무관합니다.",
+      "TLB 무효화는 가상 주소 매핑 변경 시 발생하며 조건 변수 반복문과는 관계없습니다.",
+      "Condition Variable과 RCU Grace Period는 별개의 동기화 기법입니다."
+    ]
+  }
+}

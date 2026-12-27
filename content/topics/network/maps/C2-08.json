@@ -1,0 +1,197 @@
+{
+  "id": "C2-08",
+  "level": "container",
+  "depth": 2,
+  "title": "네트워크 성능 기초 · CIDR 서브넷팅 및 Socket API",
+  "order": 26,
+  "question": "애플리케이션이 소켓으로 통신을 열고 서브넷을 나눌 때, 지연과 버퍼 용량은 어떻게 계산하나요?",
+  "summary": "POSIX Socket API가 MAC·IP·Port 3주소 체계 위에서 연결을 열고, CIDR 서브넷 분할이 같은 망과 원격 홉을 가릅니다. 실제 성능은 지연 4요소(전송·전파·처리·큐잉)와 BDP(대역폭×RTT) 버퍼 설계로 결정됩니다.",
+  "analogy": "전화선을 개통(socket/bind)해 주소 체계에 맞춰 구역을 나눈 뒤(CIDR), 도로 이동 시간(지연 4요소)에 맞춰 파이프 용량(BDP)을 정하는 기초 설계도입니다.",
+  "detail": "프로세스는 socket()으로 fd를 만들고 bind()·listen()·accept() 또는 connect()로 세션을 수립하며 shutdown()·close()로 정리합니다. 네트워크 계층은 /24나 /26 같은 CIDR 접두사로 브로드캐스트 도메인을 쪼개고, 대역폭×RTT(BDP) 이상의 소켓 버퍼가 확보되어야 고지연 회선에서 제 속도를 냅니다.",
+  "deepNote": "Linux 커널은 tcp_rmem/tcp_wmem 자동 튜닝을 지원하지만, tcp_window_scaling=0이거나 rmem_max/wmem_max가 BDP보다 작으면 단일 연결 처리량이 회선 용량에 미달합니다. 지연 4요소 중 큐잉 지연은 tcpdump 타임스탬프와 tc -s qdisc의 backlog·dropped 카운터로 분리할 수 있습니다.",
+  "diagram": {
+    "kind": "graph",
+    "groups": [
+      {
+        "id": "host_api",
+        "label": "호스트 Socket API · 주소",
+        "tone": "purple"
+      },
+      {
+        "id": "addr_perf",
+        "label": "CIDR · 지연 · BDP 성능",
+        "tone": "blue"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "posix_sock",
+        "group": "host_api",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "addr_roles",
+        "group": "host_api",
+        "x": 0,
+        "y": 2
+      },
+      {
+        "id": "conn_lifecycle",
+        "group": "host_api",
+        "x": 1,
+        "y": 0
+      },
+      {
+        "id": "cidr_subnet",
+        "group": "addr_perf",
+        "x": 1,
+        "y": 2
+      },
+      {
+        "id": "delay_budget",
+        "group": "addr_perf",
+        "x": 2,
+        "y": 1
+      },
+      {
+        "id": "bdp_pipe",
+        "group": "addr_perf",
+        "x": 3,
+        "y": 1
+      }
+    ],
+    "edges": [
+      {
+        "from": "posix_sock",
+        "to": "conn_lifecycle"
+      },
+      {
+        "from": "posix_sock",
+        "to": "addr_roles"
+      },
+      {
+        "from": "conn_lifecycle",
+        "to": "delay_budget"
+      },
+      {
+        "from": "addr_roles",
+        "to": "cidr_subnet"
+      },
+      {
+        "from": "cidr_subnet",
+        "to": "delay_budget"
+      },
+      {
+        "from": "delay_budget",
+        "to": "bdp_pipe"
+      }
+    ]
+  },
+  "relatedViews": [
+    {
+      "mapId": "C2-03",
+      "label": "L3 IPv4 라우팅 · NAT · MTU",
+      "kind": "graph"
+    },
+    {
+      "mapId": "C3-06",
+      "label": "커널 네트워크 스택 · Ring Buffer",
+      "kind": "graph"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "net-c2-08-ok",
+      "label": "정상 CIDR 분할 · BDP 버퍼 확보",
+      "summary": "0.0.0.0:8080 바인딩과 /26 서브넷 판정이 정상이며, 1Gbps·40ms RTT(BDP 5MB)를 감당할 수 있도록 rmem_max/wmem_max가 8MB 이상 확보되어 있습니다.",
+      "statusStrip": "상태: 정상 · BDP 5MB <= rmem_max 16MB · window_scaling=1",
+      "highlightNodes": [
+        "posix_sock",
+        "addr_roles",
+        "conn_lifecycle",
+        "cidr_subnet",
+        "delay_budget",
+        "bdp_pipe"
+      ],
+      "highlightEdges": [
+        "posix_sock--conn_lifecycle",
+        "posix_sock--addr_roles",
+        "conn_lifecycle--delay_budget",
+        "addr_roles--cidr_subnet",
+        "cidr_subnet--delay_budget",
+        "delay_budget--bdp_pipe"
+      ],
+      "terminal": "$ ss -lntp 'sport = :8080'\nLISTEN 0 4096 0.0.0.0:8080 0.0.0.0:* users:((\"app\",pid=910,fd=6))\n$ ip route get 10.20.0.42\n10.20.0.42 dev eth0 src 10.20.0.10  # /26 같은 서브넷 직통\n$ sysctl net.ipv4.tcp_window_scaling net.core.rmem_max\nnet.ipv4.tcp_window_scaling = 1\nnet.core.rmem_max = 16777216",
+      "diff": [
+        {
+          "field": "BDP (1Gbps × 40ms)",
+          "before": "계산 전",
+          "after": "5MB (5,000,000B)",
+          "changed": true
+        },
+        {
+          "field": "커널 rmem_max",
+          "before": "212KB",
+          "after": "16MB (충분)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "라우팅 테이블의 LPM 매칭과 MTU/PMTUD 경계가 실제 홉 전달과 어떻게 맞물리는지 확인해 보세요."
+    },
+    {
+      "id": "net-c2-08-bdp-cap",
+      "label": "BDP 대비 소켓 버퍼 부족 · 속도 제한",
+      "summary": "tcp_window_scaling이 꺼져 수신 창이 64KB로 고정되면서, 1Gbps·40ms 링크의 실제 처리량이 약 13Mbps로 급감했습니다.",
+      "statusStrip": "장애: Window 64KB 고정 · 1Gbps 회선에서 13Mbps 병목",
+      "highlightNodes": [
+        "posix_sock",
+        "conn_lifecycle",
+        "delay_budget"
+      ],
+      "highlightEdges": [
+        "posix_sock--conn_lifecycle",
+        "conn_lifecycle--delay_budget",
+        "delay_budget--bdp_pipe"
+      ],
+      "faultNodes": [
+        "bdp_pipe"
+      ],
+      "faultBadges": {
+        "bdp_pipe": "버퍼 병목"
+      },
+      "terminal": "$ sysctl net.ipv4.tcp_window_scaling\nnet.ipv4.tcp_window_scaling = 0\n$ ss -ti dst 10.20.0.42:8080\nESTAB 0 0 10.20.0.10:51204 10.20.0.42:8080\n  cubic rtt:40.2/1.1 cwnd:45 snd_wnd:65535 send 13.0Mbps",
+      "diff": [
+        {
+          "field": "snd_wnd / Window Scale",
+          "before": "5MB+ / 활성",
+          "after": "64KB 고정 / 비활성",
+          "changed": true
+        },
+        {
+          "field": "최대 처리량",
+          "before": "1Gbps 근접",
+          "after": "약 13Mbps (64KB×8 / 0.04s)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "리눅스 커널 수신 스택의 RX Ring Buffer와 소켓 버퍼 튜닝 지점을 함께 점검해 보세요."
+    }
+  ],
+  "quiz": {
+    "question": "대역폭이 1Gbps이고 왕복 지연(RTT)이 40ms인 링크를 가득 채우려면 이론상 최소 얼마의 BDP(비행 중 데이터) 버퍼가 필요한가요?",
+    "choices": [
+      "약 5MB (1Gbps × 0.04s ÷ 8)",
+      "약 40MB (대역폭 값에 RTT 숫자 40을 비트 변환 없이 곱함)",
+      "약 1.5KB (표준 이더넷 MTU 값 하나만 버퍼로 할당하면 충분함)",
+      "약 64KB (모든 고지연 회선에서 윈도우 스케일링 없이 고정됨)"
+    ],
+    "answer": 0,
+    "choiceExplanations": [
+      "1Gbps(= 1,000Mbps)에 0.04초를 곱하면 40Mbit이며, 바이트로 나누기 8을 하면 약 5MB가 됩니다.",
+      "bps와 ms 단위를 변환하지 않고 직접 곱하면 실제 버퍼 크기가 8배 이상 크게 잘못 계산됩니다.",
+      "MTU 1.5KB 하나만 보내고 40ms를 기다리면 Stop-and-Wait 수준인 약 300kbps밖에 나오지 않습니다.",
+      "64KB는 Window Scaling이 꺼졌을 때의 레거시 상한이며 고지연 회선의 적정 BDP가 아닙니다."
+    ]
+  }
+}

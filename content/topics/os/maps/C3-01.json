@@ -89,6 +89,11 @@
       "mapId": "DYN-01",
       "label": "시스템 콜 트랩 왕복",
       "kind": "sequence"
+    },
+    {
+      "mapId": "C3-07",
+      "label": "인터럽트 · 예외 · 트랩 및 선점형 문맥 전환",
+      "kind": "graph"
     }
   ],
   "evidence": [
