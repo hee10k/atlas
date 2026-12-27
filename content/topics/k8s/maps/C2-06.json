@@ -182,25 +182,25 @@
       "highlightNodes": [
         "user",
         "ingress",
-        "nw_clusterip",
         "kproxy",
-        "cm"
+        "cm",
+        "pod"
       ],
       "highlightEdges": [
         "user--ingress",
         "ingress--nw_ep",
         "nw_clusterip--kproxy",
         "kproxy--nw_ep",
-        "kproxy--apiserver",
-        "cm--nw_ep"
+        "cm--nw_ep",
+        "pod--nw_clusterip"
       ],
       "faultNodes": [
         "nw_ep",
-        "apiserver"
+        "nw_clusterip"
       ],
       "faultBadges": {
         "nw_ep": "주소 0개",
-        "apiserver": "selector 불일치"
+        "nw_clusterip": "selector 불일치"
       },
       "terminal": "$ kubectl get svc api -o jsonpath=\"{.spec.selector}\"\n{\"app\":\"backend\"}\n\n$ kubectl get pods --show-labels\nNAME    READY   STATUS    IP            LABELS\napi-1   1/1     Running   10.244.1.11   app=api\napi-2   1/1     Running   10.244.2.12   app=api\napi-3   1/1     Running   10.244.1.13   app=api\n\n$ kubectl get endpointslices -l kubernetes.io/service-name=api\nNAME        ADDRESSTYPE   PORTS   ENDPOINTS   AGE\napi-8f2k9   IPv4          <unset> <unset>     12m\n\n$ kubectl describe svc api | grep ^Endpoints\nEndpoints:         <none>\n\n$ curl -i http://10.96.42.15/healthz\ncurl: (7) Failed to connect to 10.96.42.15 port 80: Connection refused",
       "diff": [
