@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { TopicBundle } from "../../src/types.ts";
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -184,21 +185,19 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (req.resourceType() !== "document" || url.pathname !== "/") {
+    if (url.pathname !== "/topics/k8s.json") {
       await route.continue();
       return;
     }
     const response = await route.fetch();
-    const body = await response.text();
-    const patched = body.replace(
-      /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
-      (_m, raw: string) => {
-        const data = JSON.parse(raw);
-        const topic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
-        const c1 = topic.maps.find((m: { id: string }) => m.id === "C1-01");
-        c1.diagram.groups = [{ id: "g-ext", label: "클러스터 경계", tone: "blue" }];
-        c1.diagram.nodes[2].group = "g-ext";
-        c1.diagram.nodes[2].portal = "C3-01";
+    const topic = JSON.parse(await response.text()) as TopicBundle;
+    {
+        const c1 = topic.maps.find((m) => m.id === "C1-01")!;
+        if (c1.diagram.kind !== "graph") throw new Error("C1-01은 그래프 지도여야 한다");
+        const graph = c1.diagram;
+        graph.groups = [{ id: "g-ext", label: "클러스터 경계", tone: "blue" }];
+        graph.nodes[2].group = "g-ext";
+        graph.nodes[2].portal = "C3-01";
         topic.elements.nodes.user.roleLine = "요청을 클러스터로 전달하는 진입 역할 설명 텍스트";
         c1.evidence = [
           {
@@ -222,10 +221,8 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
             nextCheck: "응답 지연을 점검한다.",
           },
         ];
-        return `<script type="application/json" id="atlas-data">${JSON.stringify(data)}</script>`;
-      },
-    );
-    await route.fulfill({ response, body: patched });
+    }
+    await route.fulfill({ response, body: JSON.stringify(topic), headers: { ...response.headers(), "content-type": "application/json; charset=utf-8" } });
   });
 
   await page.goto("/#/k8s/C1-01");
@@ -294,19 +291,17 @@ test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0�
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (req.resourceType() !== "document" || url.pathname !== "/") {
+    if (url.pathname !== "/topics/k8s.json") {
       await route.continue();
       return;
     }
     const response = await route.fetch();
-    const body = await response.text();
-    const patched = body.replace(
-      /<script type="application\/json" id="atlas-data">([\s\S]*?)<\/script>/,
-      (_m, raw: string) => {
-        const data = JSON.parse(raw);
-        const topic = data.topics.find((t: { topic: { id: string } }) => t.topic.id === "k8s");
-        const c1 = topic.maps.find((m: { id: string }) => m.id === "C1-01");
-        c1.diagram.edges.push({ from: "cluster", to: "user" });
+    const topic = JSON.parse(await response.text()) as TopicBundle;
+    {
+        const c1 = topic.maps.find((m) => m.id === "C1-01")!;
+        if (c1.diagram.kind !== "graph") throw new Error("C1-01은 그래프 지도여야 한다");
+        const graph = c1.diagram;
+        graph.edges.push({ from: "cluster", to: "user" });
         topic.elements.edges["cluster--user"] = {
           from: "cluster",
           to: "user",
@@ -314,10 +309,8 @@ test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0�
           kind: "data",
           explanation: "클러스터가 사용자에게 응답을 돌려준다.",
         };
-        return `<script type="application/json" id="atlas-data">${JSON.stringify(data)}</script>`;
-      },
-    );
-    await route.fulfill({ response, body: patched });
+    }
+    await route.fulfill({ response, body: JSON.stringify(topic), headers: { ...response.headers(), "content-type": "application/json; charset=utf-8" } });
   });
 
   await page.goto("/#/k8s/C1-01");
