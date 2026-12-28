@@ -70,7 +70,7 @@
     ]
   },
   "evidence": [
-    {
+{
       "id": "os-c2-06-epoll",
       "label": "epoll 저지연 정상",
       "summary": "DMA와 인터럽트가 준비된 소켓만 epoll에 통지해 수만 연결에서도 CPU와 지연이 안정적입니다.",
@@ -85,9 +85,29 @@
         "irq_dma--epoll_loop"
       ],
       "terminal": "$ cat /proc/pressure/cpu\nsome avg10=0.20 avg60=0.18 avg300=0.15 total=182041\n$ ss -s\nTCP:   18420 (estab 18100, closed 280)",
-      "nextCheck": "cgroup 스로틀 사례에서 컨테이너 CPU 제한 지연을 확인합니다."
+      "nextCheck": "cgroup 스로틀 사례에서 컨테이너 CPU 제한 지연을 확인합니다.",
+      "diff": [
+        {
+          "field": "nr_throttled",
+          "before": "0 / 1000",
+          "after": "0 / 1000",
+          "changed": false
+        },
+        {
+          "field": "PSI cpu some",
+          "before": "0.2%",
+          "after": "0.2%",
+          "changed": false
+        },
+        {
+          "field": "cpu.max",
+          "before": "80000 100000",
+          "after": "80000 100000",
+          "changed": false
+        }
+      ]
     },
-    {
+{
       "id": "os-c2-06-throttle",
       "label": "cgroup v2 스로틀",
       "summary": "호스트 코어는 여유롭지만 컨테이너 cpu.max 한도 초과로 스로틀 지연이 누적됩니다.",
@@ -110,7 +130,7 @@
       "diff": [
         {
           "field": "nr_throttled",
-          "before": "0",
+          "before": "0 / 1000",
           "after": "412 / 1000",
           "changed": true
         },
@@ -119,9 +139,126 @@
           "before": "0.2%",
           "after": "28.4%",
           "changed": true
+        },
+        {
+          "field": "cpu.max",
+          "before": "80000 100000",
+          "after": "50000 100000",
+          "changed": true
         }
       ],
-      "nextCheck": "namespace·cgroup v2·OverlayFS가 조합된 컨테이너 격리 내부 구성을 확인합니다."
+      "nextCheck": "복구 사례에서 cpu.max를 되돌린 뒤 같은 필드가 어떻게 바뀌는지 확인합니다."
+    },
+{
+      "id": "os-c2-06-limit-cpu-recovery",
+      "label": "cpu.max 상향 후 복구",
+      "summary": "cpu.max를 기간당 80ms로 되돌린 뒤 스로틀이 사라지고 이벤트 루프 지연이 돌아옵니다.",
+      "statusStrip": "상태: 복구 · nr_throttled 증가 없음 · PSI cpu 0.6%",
+      "highlightNodes": [
+        "epoll_loop",
+        "ns_cgroup",
+        "ebpf_diag"
+      ],
+      "highlightEdges": [
+        "epoll_loop--ns_cgroup",
+        "ns_cgroup--ebpf_diag"
+      ],
+      "terminal": "$ cat /sys/fs/cgroup/app.slice/cpu.max\n80000 100000\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0\n$ cat /proc/pressure/cpu\nsome avg10=0.60 avg60=0.55 avg300=0.52 total=183940",
+      "diff": [
+        {
+          "field": "nr_throttled",
+          "before": "412 / 1000",
+          "after": "0 / 1000",
+          "changed": true
+        },
+        {
+          "field": "PSI cpu some",
+          "before": "28.4%",
+          "after": "0.6%",
+          "changed": true
+        },
+        {
+          "field": "cpu.max",
+          "before": "50000 100000",
+          "after": "80000 100000",
+          "changed": true
+        }
+      ],
+      "nextCheck": "파일 디스크립터 한도에 걸린 사례에서 accept가 실패하는 모습을 확인합니다."
+    },
+{
+      "id": "os-c2-06-limit-fd-exhausted",
+      "label": "파일 디스크립터 소프트 한도 고갈",
+      "summary": "소프트 한도 1024에 닿아 accept가 EMFILE을 돌려주고 새 연결이 이벤트 루프에 들어오지 못합니다.",
+      "statusStrip": "상태: 장애 · accept EMFILE · 소켓 1,024 / 소프트 한도 1,024",
+      "highlightNodes": [
+        "epoll_loop",
+        "ns_cgroup",
+        "ebpf_diag"
+      ],
+      "highlightEdges": [
+        "epoll_loop--ns_cgroup",
+        "ns_cgroup--ebpf_diag"
+      ],
+      "terminal": "$ grep 'open files' /proc/4100/limits\nMax open files            1024                 1048576              files\n$ ls /proc/4100/fd | wc -l\n1024\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0",
+      "diff": [
+        {
+          "field": "소프트 한도",
+          "before": "1024",
+          "after": "1024",
+          "changed": false
+        },
+        {
+          "field": "열린 파일 디스크립터",
+          "before": "900",
+          "after": "1024",
+          "changed": true
+        },
+        {
+          "field": "accept 결과",
+          "before": "새 소켓",
+          "after": "EMFILE",
+          "changed": true
+        }
+      ],
+      "nextCheck": "같은 프로세스의 소프트 한도를 올린 복구 사례에서 accept가 다시 성공하는지 확인합니다."
+    },
+{
+      "id": "os-c2-06-limit-fd-recovery",
+      "label": "소프트 한도 상향 후 복구",
+      "summary": "프로그램이 시작될 때 소프트 한도를 65,536으로 올려 다시 연결을 받습니다. 한도를 올린 뒤에도 열린 수가 계속 늘면 닫지 않는 소켓을 찾습니다.",
+      "statusStrip": "상태: 복구 · accept 성공 · 소켓 1,100 / 소프트 한도 65,536",
+      "highlightNodes": [
+        "epoll_loop",
+        "ns_cgroup",
+        "ebpf_diag"
+      ],
+      "highlightEdges": [
+        "epoll_loop--ns_cgroup",
+        "ns_cgroup--ebpf_diag"
+      ],
+      "terminal": "$ grep 'open files' /proc/4100/limits\nMax open files            65536                1048576              files\n$ ls /proc/4100/fd | wc -l\n1100\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0",
+      "diff": [
+        {
+          "field": "소프트 한도",
+          "before": "1024",
+          "after": "65536",
+          "changed": true
+        },
+        {
+          "field": "열린 파일 디스크립터",
+          "before": "1024",
+          "after": "1100",
+          "changed": true
+        },
+        {
+          "field": "accept 결과",
+          "before": "EMFILE",
+          "after": "새 소켓",
+          "changed": true
+        }
+      ],
+      "nextCheck": "cgroup 스로틀 사례에서 컨테이너 CPU 제한 지연을 확인합니다."
     }
   ],
   "quiz": {

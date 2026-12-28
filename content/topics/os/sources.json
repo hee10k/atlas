@@ -294,5 +294,69 @@
     "section": "DESCRIPTION: removes the link and decrements link count; the file is removed once no other references exist",
     "productVersion": "Linux man-pages 6.20",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-epoll",
+    "title": "epoll(7)",
+    "url": "https://man7.org/linux/man-pages/man7/epoll.7.html",
+    "section": "Level-triggered and edge-triggered; I/O event multiplexing",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-epoll-wait",
+    "title": "epoll_wait(2)",
+    "url": "https://man7.org/linux/man-pages/man2/epoll_wait.2.html",
+    "section": "DESCRIPTION: blocks until a file descriptor becomes ready; RETURN VALUE",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-getrlimit",
+    "title": "getrlimit(2)",
+    "url": "https://man7.org/linux/man-pages/man2/getrlimit.2.html",
+    "section": "DESCRIPTION: soft limit, hard limit; RLIMIT_NOFILE",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-prlimit",
+    "title": "prlimit(2)",
+    "url": "https://man7.org/linux/man-pages/man2/prlimit.2.html",
+    "section": "DESCRIPTION: prlimit(); rlim_cur, rlim_max",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-napi",
+    "title": "NAPI",
+    "url": "https://docs.kernel.org/6.12/networking/napi.html",
+    "section": "NAPI processing in software interrupt context; budget",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-eventpoll",
+    "title": "fs/eventpoll.c",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/fs/eventpoll.c",
+    "section": "ep_poll; ep_send_events; ready list",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cgroup-pids",
+    "title": "cgroup v2 pids controller",
+    "url": "https://docs.kernel.org/6.12/_sources/admin-guide/cgroup-v2.rst.txt",
+    "section": "Process Number Controller: pids.max, pids.current",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-bpf-docs",
+    "title": "BPF Documentation",
+    "url": "https://docs.kernel.org/6.12/bpf/index.html",
+    "section": "BPF Documentation index; tracing programs",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
   }
 ]
