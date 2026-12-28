@@ -303,6 +303,15 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - `os-c2-05-buffered`, `os-c2-05-dirty-stall`, `os-c2-05-dirty-recovered`: `linux-proc-meminfo`, `linux-sysctl-vm-dirty`, `linux-writeback`. Dirty와 Writeback은 순간값이다. 쓰기 지연과 함께 늘어도 장치 포화나 저널 지연을 단정하지 않는다.
 - `sec-os-c2-05-unlinked`, `os-c2-05-unlinked`, 지도 퀴즈 ④: `linux-unlink-man`, `lsof-plus-l1`, `gnu-df`, `gnu-du`. 링크 수가 0이어도 프로세스가 파일을 열어 두면 블록이 남는다. `SIZE/OFF`와 실제 할당량은 구별한다.
 
+#### 넷째 편집분 기술 검수 기록 · 2026-12-28
+
+[운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-06` · 집필본 `943f57b`, 수정본 `0249bc5` · EventLoopProof **재검수 통과**. 검수자는 Linux man-pages 6.20의 epoll(7), epoll_wait(2), getrlimit(2), accept(2)와 Linux 6.12의 NAPI 문서, `fs/eventpoll.c`, cgroup v2 문서, BPF 문서 색인을 대조했다. 재현용 출력의 수치는 검수자가 서로 모순이 없는지 계산해 확인했으며 실제 부하에서 측정한 값은 아니다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- `sec-os-c2-06`과 01절 퀴즈: `man7-epoll`, `man7-epoll-wait`, `linux-napi`, `linux-eventpoll`. 에지 트리거는 준비 상태로 바뀐 때에만 알린다. 읽지 않은 데이터가 남아 있어도 새 데이터가 오기 전까지 다시 알리지 않으므로 `read`가 `EAGAIN`을 돌려줄 때까지 읽는다.
+- `sec-os-c2-06-limit`과 02절 퀴즈: `man7-getrlimit`, `man7-prlimit`, `linux-cgroup-pids`, `linux-bpf-docs`. 소프트 한도에 닿으면 `accept`가 `EMFILE`을 돌려주고, 특권 없이 하드 한도까지 소프트 한도를 올릴 수 있다. `pids.max`에 닿으면 `fork`나 `clone`이 실패한다.
+- `os-c2-06-throttle`, `os-c2-06-limit-cpu-recovery`: `nr_throttled`는 스로틀된 기간 수, `throttled_usec`는 그룹이 멈춰 있던 시간의 합이다. 여러 CPU가 걸린 기간에는 기간 수에 한 기간 길이를 곱한 값보다 커질 수 있다.
+- `os-c2-06-limit-fd-exhausted`, `os-c2-06-limit-fd-recovery`: `man7-getrlimit`. `/proc/<pid>/limits`의 `Max open files` 줄은 소프트 한도, 하드 한도, 단위 순으로 출력된다. 한도는 프로세스마다 있으므로 장애 표시를 `ns_cgroup`이 아니라 `epoll_loop`에 붙인다.
+
 ### 7.4 대표 수업 실습
 
 - [ ] 세 대표 수업마다 독자가 직접 실행해 보는 실습을 하나 둔다. 실습은 그 수업의 정상 상태를 만들고, 장애를 일으키고, 확인 명령으로 원인을 좁히고, 복구하는 순서로 구성한다.
