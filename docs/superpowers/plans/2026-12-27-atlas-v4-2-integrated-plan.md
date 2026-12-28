@@ -191,9 +191,9 @@
 
 **수정**: `package.json`, `scripts/build.ts`, `scripts/embed.ts`, `scripts/check-bundle.ts`, `scripts/serve.ts`, `template.html`, `src/app.ts`, `src/route.ts`, `.github/workflows/ci.yml`, `.gitignore`, `README.md`. **신규**: `src/loader.ts`, `tests/e2e/loading.spec.ts`, `tests/e2e/standalone.spec.ts`. 기존 `tests/unit/embed.test.ts`, `tests/unit/bundle.test.ts`, `tests/unit/route.test.ts`도 두 출력 형식에 맞춘다.
 
-- [ ] **웹**: `npm run build`는 `dist/index.html`, 주제별 `dist/topics/<id>.json`, `dist/search-index.json`과 콘텐츠 해시를 담은 목록을 만든다. 사이트의 하위 경로를 기준으로 상대 URL을 해석한다. 첫 주소의 주제만 읽고, 검색 인덱스는 처음 검색할 때 불러온다. 해시로 버전을 구분하고 서로 다른 빌드의 파일을 섞지 않는다.
+- [ ] **웹**: `npm run build`는 `dist/index.html`, 주제별 `dist/topics/<id>.json`, `dist/search-index.json`과 콘텐츠 해시를 담은 목록을 만든다. 사이트의 하위 경로를 기준으로 상대 URL을 해석한다. 첫 주소의 주제만 읽고, 검색 인덱스는 처음 검색할 때 불러온다. 해시로 버전을 구분하고 서로 다른 빌드의 파일을 섞지 않는다. **2026-12-28 부분 구현**: 주제별 `dist/topics/<id>.json`과 해시 목록 `dist/manifest.json`, 첫 주소의 주제만 읽기를 적용했다. `dist/search-index.json` 분리는 남아 있다. 실행 계획서는 `docs/superpowers/plans/2026-12-28-atlas-lazy-loading-plan.md`다.
 - [ ] **오프라인**: 현재 없는 `npm run build:standalone`을 추가한다. `artifacts/atlas.html`에 동일한 세 주제, 검색 인덱스, 스크립트, 스타일을 모두 내장한다. 하나의 콘텐츠 접근 인터페이스에서 내장 데이터와 HTTP만 교체한다. `file://`와 네트워크 차단 상태에서 검색·책·지도·주제 이동이 가능해야 한다.
-- [ ] **전환 상태**: 주제 이동 중에는 직전 본문과 선택을 유지한다. `AbortController`와 최신 요청 식별자로 늦게 도착한 응답을 배제한다. 성공한 경우에만 선택·화면·방문 기록을 함께 확정한다. 실패 시 오류와 재시도를 표시하고 취소 시 원위치로 돌아간다. 최초 진입 실패는 빈 화면 대신 요청한 주소와 재시도 수단을 표시한다.
+- [x] **전환 상태**: 주제 이동 중에는 직전 본문과 선택을 유지한다. `AbortController`와 최신 요청 식별자로 늦게 도착한 응답을 배제한다. 성공한 경우에만 선택·화면·방문 기록을 함께 확정한다. 실패 시 오류와 재시도를 표시하고 취소 시 원위치로 돌아간다. 최초 진입 실패는 빈 화면 대신 요청한 주소와 재시도 수단을 표시한다. **2026-12-28 구현**: 주제 파일이 도착할 때까지 이전 화면을 두고, 최신 요청 식별자로 늦은 응답을 버린다. 실패 시 오류와 다시 시도 버튼을 보인다.
 - [ ] **예산**: 세 주제의 첫 진입과 대표 절 직행을 각각 빈 캐시로 측정한다. 최초 지도 또는 해당 절을 조작할 수 있을 때까지 필요한 HTML·JS·CSS·목록·콘텐츠·이미지의 gzip 합을 **250,000바이트 이하**로 제한한다. 초기 자동 요청도 포함한다. 초과하면 본문·증거를 지도 또는 장 단위로 나눠 현재 화면에 필요한 자료부터 읽는다. 핵심 내용을 빼거나 빈 화면을 완료로 세지 않는다.
 - [ ] 기존 2MiB 단일 파일 검사를 웹 전송량 검사와 오프라인 완전성·재현성 검사로 한 번에 교체한다. 이전까지는 기존 제한을 유지한다. 오프라인 크기와 전 버전 대비 증감도 기록한다. 동일 입력의 두 빌드에서 파일 목록·내용 해시가 같아야 한다.
 - [ ] **CI 전환**: 검증 작업에서 실제로 검사한 `dist/`를 Pages 아티팩트로 올리고, 배포 작업은 별도 체크아웃의 `dist/`에 의존하지 않는다. 오프라인 파일은 별도 다운로드 아티팩트로 제공한다. 새 전달 경로 검증과 함께 `dist/` 추적 및 기존 Git 차이 검사를 제거한다. 생성 파일이 없는 깨끗한 환경에서도 빌드·배포가 가능해야 한다.

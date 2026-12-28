@@ -27,7 +27,7 @@ Kubernetes, 네트워크, 운영체제 3대 시스템 도메인을 5단계 단�
 - **통합 검색 (`/`, `Cmd/Ctrl+K`)**: 그래프 노드·지도뿐 아니라 상태 머신 상태(`CrashLoopBackOff`, `TIME_WAIT`), 해부도 필드(`VXLAN`, `4단계 페이지 테이블`), 용어 사전까지 키보드(`↑`/`↓`/`Enter`)로 바로 이동합니다.
 - **통합 오버레이 접근성 (`OverlayManager`)**: 계층 트리 드로어·토픽 메뉴·설정·미고정 인스펙터는 바깥 클릭, `focusin`/`focusout`, `Escape`, 항목 선택 시 자동으로 닫히며 포커스를 복원합니다.
 - **시각 회귀 CI**: Playwright E2E에서 4개 뷰포트(`1440×900`, `1024×768`, `390×844`, `320×640`) 가로 넘침 0건과 전체 55개 그래프 지도 충돌·텍스트 폭 초과 0건을 확인합니다.
-- **단일 파일 번들 예산**: 외부 HTTP(S) 참조 0건, 내장 JSON 엠대시 0건, 연속 빌드 바이트 단위 동일성, UTF-8 기준 `1536 KB`(1.5 MB) 예산 이내를 자동 검증합니다.
+- **주제별 로딩과 번들 예산**: 빌드 결과는 셸 `dist/index.html`과 주제별 `dist/topics/<id>.json`, 해시 목록 `dist/manifest.json`으로 나뉩니다. 첫 주소에서는 첫 주제만 내려받고, 다른 주제는 사용자가 이동할 때 읽습니다. 외부 HTTP(S) 참조 0건, 주제 JSON 엠대시 0건, 연속 빌드 바이트 단위 동일성, UTF-8 기준 셸 `2048 KB` 예산 이내를 자동 검증합니다.
 
 ## 실행 및 명령어
 
@@ -41,8 +41,8 @@ npm run dev
 | 명령 | 실행 내용 |
 |---|---|
 | `npm run dev` | 빌드 후 로컬 개발 서버(`127.0.0.1:4173`) 시작 |
-| `npm run build` | TypeScript 타입 검사 후 콘텐츠·단일 부모 `drill`·크로스-토픽 포털을 검증해 `dist/index.html` 생성 |
-| `npm run check:bundle` | 연속 빌드 재현성, `1536 KB` 예산, 외부 참조 0건, 내장 JSON 엠대시 0건, `dist/index.html` 일치 여부 검증 |
+| `npm run build` | TypeScript 타입 검사 후 콘텐츠·단일 부모 `drill`·크로스-토픽 포털을 검증해 `dist/index.html`과 `dist/topics/*.json`, `dist/manifest.json` 생성 |
+| `npm run check:bundle` | 연속 빌드 재현성, 셸 `2048 KB` 예산, 외부 참조 0건, 주제 JSON 엠대시 0건, `dist/` 파일 일치 여부 검증 |
 | `npm test` | TypeScript 타입 검사 및 단위 테스트 실행 |
 | `npm run test:e2e` | 빌드 후 4개 뷰포트 시각 회귀와 3개 주제 전수 Playwright E2E 테스트 실행 |
 | `npm run check` | `build`, `check:bundle`, `test`, `test:e2e`를 순서대로 전체 검증 |
