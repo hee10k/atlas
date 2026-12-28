@@ -4,6 +4,8 @@ const node = (page: Page, id: string) => page.locator(`#world .node[data-id="${i
 const drillBtn = (page: Page, id: string) => page.locator(`#world .drill-badge[data-node-id="${id}"]`);
 
 async function clickEdge(page: Page, id: string): Promise<void> {
+  // 첫 주제는 비동기로 불러오므로 선이 그려질 때까지 기다린다.
+  await page.locator(`#world .edge[data-id="${id}"] .hit`).waitFor({ state: "attached" });
   const pt = await page.evaluate((edgeId) => {
     const r = document.querySelector(`#world .edge[data-id="${edgeId}"] .hit`)!.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -14,6 +16,10 @@ async function clickEdge(page: Page, id: string): Promise<void> {
 async function selectTopic(page: Page, topicId: string): Promise<void> {
   await page.locator("#topic-btn").click();
   await page.locator(`#topic-menu button[data-topic-id="${topicId}"]`).click();
+  // 주제는 비동기로 불러오므로 주소가 바뀐 뒤 지도가 그려질 때까지 기다린다.
+  await expect(page.locator("#topic-btn .topic-label")).toHaveText(
+    topicId === "k8s" ? "Kubernetes" : topicId === "network" ? "네트워크 · TCP/IP" : "운영체제 · Linux",
+  );
 }
 
 test("초기 진입 시 Kubernetes 5단계 아틀라스 100% 풀스크린 캔버스가 열리고 시뮬레이션 모드는 없다", async ({ page }) => {

@@ -3,7 +3,13 @@ import { uiIcon } from "./icons.ts";
 import type { Model } from "./model.ts";
 import type { Graph } from "./graph.ts";
 import type { Camera } from "./camera.ts";
-import { DASH, DEFAULT_EDGE_KINDS, type DepthLens, type Map, type TopicBundle, type ViewMode } from "./types.ts";
+import { DASH, DEFAULT_EDGE_KINDS, type DepthLens, type Map, type ViewMode } from "./types.ts";
+
+export interface TopicMenuItem {
+  id: string;
+  title: string;
+  mapCount: number;
+}
 
 export class Hud {
   private readonly crumb = document.getElementById("crumb")!;
@@ -91,9 +97,9 @@ export class Hud {
     this.renderedCaseKey = null;
   }
 
-  renderTopics(topics: TopicBundle[], activeTopicId: string, onSelect: (topicId: string) => void): void {
-    const active = topics.find((t) => t.topic.id === activeTopicId) ?? topics[0];
-    this.updateTopicButton(active?.topic.title ?? "Atlas");
+  renderTopics(topics: TopicMenuItem[], activeTopicId: string, onSelect: (topicId: string) => void): void {
+    const active = topics.find((t) => t.id === activeTopicId) ?? topics[0];
+    this.updateTopicButton(active?.title ?? "Atlas");
     this.topicMenu.replaceChildren(
       html("p", { class: "popover-title" }, "아틀라스 주제 전환"),
       ...topics.map((t) =>
@@ -103,15 +109,15 @@ export class Hud {
             type: "button",
             role: "menuitemradio",
             class: "topic-option",
-            "data-topic-id": t.topic.id,
-            "aria-checked": String(t.topic.id === activeTopicId),
+            "data-topic-id": t.id,
+            "aria-checked": String(t.id === activeTopicId),
             onclick: () => {
               this.closeTopicMenu();
-              onSelect(t.topic.id);
+              onSelect(t.id);
             },
           },
-          html("span", { class: "topic-opt-title" }, t.topic.title),
-          html("span", { class: "topic-opt-count" }, `${t.maps.length}장`),
+          html("span", { class: "topic-opt-title" }, t.title),
+          html("span", { class: "topic-opt-count" }, `${t.mapCount}장`),
         ),
       ),
     );
@@ -124,9 +130,9 @@ export class Hud {
     );
   }
 
-  syncTopic(topics: TopicBundle[], activeTopicId: string): void {
-    const active = topics.find((t) => t.topic.id === activeTopicId);
-    if (active) this.updateTopicButton(active.topic.title);
+  syncTopic(topics: TopicMenuItem[], activeTopicId: string): void {
+    const active = topics.find((t) => t.id === activeTopicId);
+    if (active) this.updateTopicButton(active.title);
     this.topicMenu.querySelectorAll<HTMLButtonElement>(".topic-option").forEach((btn) => {
       btn.setAttribute("aria-checked", String(btn.dataset.topicId === activeTopicId));
     });

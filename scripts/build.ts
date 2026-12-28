@@ -83,9 +83,17 @@ export async function buildSite(root: string): Promise<SiteOutput> {
   const template = readFileSync(join(root, "template.html"), "utf8");
   const css = readFileSync(join(root, "src", "style.css"), "utf8");
   const fill = (s: string): (() => string) => () => s;
-  const indexHtml = template.replace("/*STYLE*/", fill(css)).replace("/*APP*/", fill(bundle));
+  const shell = template.replace("/*STYLE*/", fill(css)).replace("/*APP*/", fill(bundle));
+  const manifest = buildManifest(shell, topicFiles);
+  const menu = Object.fromEntries(
+    topics.map((t) => [
+      t.topic.id,
+      { file: `topics/${t.topic.id}.json`, hash: manifest.topics[t.topic.id]!.hash, title: t.topic.title, root: t.topic.root, mapCount: t.maps.length },
+    ]),
+  );
+  const indexHtml = shell.replace("/*MANIFEST*/", fill(escapeForScript({ version: manifest.version, topics: menu })));
 
-  return { indexHtml, topicFiles, manifest: buildManifest(indexHtml, topicFiles) };
+  return { indexHtml, topicFiles, manifest };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
