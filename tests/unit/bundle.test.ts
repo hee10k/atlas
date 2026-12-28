@@ -1,45 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSite } from "../../scripts/build.ts";
-import { BUNDLE_BUDGET_BYTES, verifyBundle } from "../../scripts/check-bundle.ts";
+import { BUNDLE_BUDGET_BYTES, verifyShell, verifyTopicJson } from "../../scripts/check-bundle.ts";
+import type { TopicBundle } from "../../src/types.ts";
 
-test("통합 단일 번들은 2MB 예산 이내이며 외부 CDN 없이 3개 주제를 결정적으로 재현하고 전 지도 100% 책 커버리지와 퀴즈 품질 게이트를 보장한다", async () => {
+test("웹 출력은 셸 2MB 예산 이내이며 외부 CDN 없이 3개 주제를 결정적으로 재현하고 전 지도 100% 책 커버리지와 퀴즈 품질 게이트를 보장한다", async () => {
   const a = await buildSite(process.cwd());
   const b = await buildSite(process.cwd());
-  assert.equal(a, b);
+  assert.equal(a.indexHtml, b.indexHtml);
+  assert.equal(JSON.stringify(a.manifest), JSON.stringify(b.manifest));
   assert.ok(
-    Buffer.byteLength(a, "utf8") <= BUNDLE_BUDGET_BYTES,
-    `번들 크기 초과: ${Buffer.byteLength(a, "utf8")} bytes`,
+    Buffer.byteLength(a.indexHtml, "utf8") <= BUNDLE_BUDGET_BYTES,
+    `번들 크기 초과: ${Buffer.byteLength(a.indexHtml, "utf8")} bytes`,
   );
-  assert.doesNotMatch(a, /<script\b[^>]*\bsrc\s*=\s*["']?https?:\/\//i);
-  assert.doesNotMatch(a, /<link\b[^>]*\bhref\s*=\s*["']?https?:\/\//i);
+  assert.doesNotMatch(a.indexHtml, /<script\b[^>]*\bsrc\s*=\s*["']?https?:\/\//i);
+  assert.doesNotMatch(a.indexHtml, /<link\b[^>]*\bhref\s*=\s*["']?https?:\/\//i);
 
-  const stats = verifyBundle(a);
-  assert.equal(stats.externalRefs, 0);
-  assert.equal(stats.emDashes, 0);
-  assert.deepEqual(stats.topicIds, ["k8s", "network", "os"]);
+  const shell = verifyShell(a.indexHtml);
+  assert.equal(shell.externalRefs, 0);
 
-  const dataMatch = a.match(/<script\s+type="application\/json"\s+id="atlas-data">([\s\S]*?)<\/script>/);
-  assert.ok(dataMatch && dataMatch[1] !== undefined);
-  assert.doesNotMatch(dataMatch[1], /—/);
-  const parsed = JSON.parse(dataMatch[1]) as {
-    topics: Array<{
-      topic: { id: string };
-      maps: Array<{
-        id: string;
-        quiz?: { choices: string[]; answer: number; choiceExplanations?: string[] };
-      }>;
-      chapters?: Array<{
-        id: string;
-        learningObjectives?: string[];
-        sections: Array<{ mapId: string }>;
-      }>;
-    }>;
-  };
-  const mapCounts = Object.fromEntries(parsed.topics.map((t) => [t.topic.id, t.maps.length]));
+  const topics = a.topicFiles.map((t) => JSON.parse(t.json) as TopicBundle);
+  assert.deepEqual(
+    topics.map((t) => t.topic.id),
+    ["k8s", "network", "os"],
+  );
+  for (const t of a.topicFiles) assert.equal(verifyTopicJson(t.json).emDashes, 0);
+
+  const mapCounts = Object.fromEntries(topics.map((t) => [t.topic.id, t.maps.length]));
   assert.deepEqual(mapCounts, { k8s: 41, network: 29, os: 29 });
 
-  for (const t of parsed.topics) {
+  for (const t of topics) {
     const covered = new Set((t.chapters ?? []).flatMap((c) => c.sections.map((s) => s.mapId)));
     const missing = t.maps.map((m) => m.id).filter((id) => !covered.has(id));
     assert.deepEqual(missing, [], `${t.topic.id}: book.json 누락 지도 존재`);
@@ -76,29 +66,32 @@ test("통합 단일 번들은 2MB 예산 이내이며 외부 CDN 없이 3개 주
   }
 });
 
-test("verifyBundle은 외부 참조, @font-face CDN, 엠대시, 크기 초과 번들을 거부한다", () => {
+test("verifyShell은 외부 참조, @font-face CDN, 매니페스트 누락, 크기 초과 번들을 거부한다", () => {
   const validHtml =
-    '<!doctype html><html><head><style>body{color:#000}</style></head><body><script type="application/json" id="atlas-data">{"topics":[{"topic":{"id":"k8s"}}]}</script></body></html>';
+    '<!doctype html><html><head><style>body{color:#000}</style></head><body><script type="application/json" id="atlas-manifest">{"topics":{}}</script></body></html>';
 
   assert.throws(
-    () => verifyBundle(validHtml.replace("</body>", '<script src="https://cdn.example.com/a.js"></script></body>')),
+    () => verifyShell(validHtml.replace("</body>", '<script src="https://cdn.example.com/a.js"></script></body>')),
     /외부 리소스/,
   );
   assert.throws(
-    () => verifyBundle(validHtml.replace("</head>", '<link rel="stylesheet" href="https://fonts.example.com/a.css"></head>')),
+    () => verifyShell(validHtml.replace("</head>", '<link rel="stylesheet" href="https://fonts.example.com/a.css"></head>')),
     /외부 리소스/,
   );
   assert.throws(
-    () => verifyBundle(validHtml.replace("body{color:#000}", '@font-face{src:url("https://fonts.example.com/a.woff2")}')),
+    () => verifyShell(validHtml.replace("body{color:#000}", '@font-face{src:url("https://fonts.example.com/a.woff2")}')),
     /외부 리소스/,
   );
   assert.throws(
-    () => verifyBundle(validHtml.replace("body{color:#000}", '@import "https://fonts.example.com/a.css";')),
+    () => verifyShell(validHtml.replace("body{color:#000}", '@import "https://fonts.example.com/a.css";')),
     /외부 리소스/,
   );
-  assert.throws(
-    () => verifyBundle(validHtml.replace('{"id":"k8s"}', '{"id":"k8s","title":"A—B"}')),
-    /엠대시/,
-  );
-  assert.throws(() => verifyBundle(validHtml, 32), /번들 크기 초과/);
+  assert.throws(() => verifyShell('<!doctype html><html><body></body></html>'), /atlas-manifest/);
+  assert.throws(() => verifyShell(validHtml, 32), /번들 크기 초과/);
+});
+
+test("verifyTopicJson은 엠대시가 든 주제 JSON을 거부하고 JSON이 아닌 문자열은 파싱에 실패한다", () => {
+  assert.equal(verifyTopicJson('{"title":"A-B"}').emDashes, 0);
+  assert.equal(verifyTopicJson('{"title":"A—B"}').emDashes, 1);
+  assert.throws(() => verifyTopicJson("{"), SyntaxError);
 });

@@ -3,9 +3,10 @@ import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 import { escapeForScript } from "./embed.ts";
+import { buildManifest, type Manifest, type TopicFile } from "./manifest.ts";
 import { readTopic } from "./validate.ts";
 import { parsePortalTarget } from "../src/route.ts";
-import type { AtlasData, TopicBundle } from "../src/types.ts";
+import type { TopicBundle } from "../src/types.ts";
 
 const PREFERRED_TOPIC_ORDER = ["k8s", "network", "os"] as const;
 
@@ -60,7 +61,13 @@ async function bundleApp(root: string): Promise<string> {
   return result.outputFiles[0]!.text;
 }
 
-export async function buildSite(root: string): Promise<string> {
+export interface SiteOutput {
+  indexHtml: string;
+  topicFiles: TopicFile[];
+  manifest: Manifest;
+}
+
+export async function buildSite(root: string): Promise<SiteOutput> {
   const topicsDir = join(root, "content", "topics");
   const rawNames = (await readdir(topicsDir, { withFileTypes: true }))
     .filter((d) => d.isDirectory())
@@ -70,21 +77,27 @@ export async function buildSite(root: string): Promise<string> {
 
   const topics = names.map((name) => readTopic(resolve(topicsDir, name)));
   validateCrossTopicPortals(topics);
-  const data: AtlasData = { topics };
   const bundle = await bundleApp(root);
+  const topicFiles: TopicFile[] = topics.map((t) => ({ id: t.topic.id, json: escapeForScript(t) }));
 
   const template = readFileSync(join(root, "template.html"), "utf8");
   const css = readFileSync(join(root, "src", "style.css"), "utf8");
   const fill = (s: string): (() => string) => () => s;
-  return template
-    .replace("/*STYLE*/", fill(css))
-    .replace("/*DATA*/", fill(escapeForScript(data)))
-    .replace("/*APP*/", fill(bundle));
+  const indexHtml = template.replace("/*STYLE*/", fill(css)).replace("/*APP*/", fill(bundle));
+
+  return { indexHtml, topicFiles, manifest: buildManifest(indexHtml, topicFiles) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
-  const html = await buildSite(process.cwd());
+  const out = await buildSite(process.cwd());
   mkdirSync("dist", { recursive: true });
-  writeFileSync(join("dist", "index.html"), html);
-  console.log(`dist/index.html ${(html.length / 1024).toFixed(0)}KB`);
+  mkdirSync("dist/topics", { recursive: true });
+  writeFileSync(join("dist", "index.html"), out.indexHtml);
+  for (const t of out.topicFiles) writeFileSync(join("dist", "topics", `${t.id}.json`), t.json);
+  writeFileSync(join("dist", "manifest.json"), JSON.stringify(out.manifest, null, 2) + "\n");
+  const total = out.topicFiles.reduce((n, t) => n + Buffer.byteLength(t.json, "utf8"), 0);
+  console.log(
+    `dist/index.html ${(out.indexHtml.length / 1024).toFixed(0)}KB + topics ${(total / 1024).toFixed(0)}KB (${out.topicFiles.length}개)`,
+  );
 }
+
