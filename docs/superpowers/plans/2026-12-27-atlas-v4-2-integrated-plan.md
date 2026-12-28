@@ -191,13 +191,14 @@
 
 **수정**: `package.json`, `scripts/build.ts`, `scripts/embed.ts`, `scripts/check-bundle.ts`, `scripts/serve.ts`, `template.html`, `src/app.ts`, `src/route.ts`, `.github/workflows/ci.yml`, `.gitignore`, `README.md`. **신규**: `src/loader.ts`, `tests/e2e/loading.spec.ts`, `tests/e2e/standalone.spec.ts`. 기존 `tests/unit/embed.test.ts`, `tests/unit/bundle.test.ts`, `tests/unit/route.test.ts`도 두 출력 형식에 맞춘다.
 
-- [ ] **웹**: `npm run build`는 `dist/index.html`, 주제별 `dist/topics/<id>.json`, `dist/search-index.json`과 콘텐츠 해시를 담은 목록을 만든다. 사이트의 하위 경로를 기준으로 상대 URL을 해석한다. 첫 주소의 주제만 읽고, 검색 인덱스는 처음 검색할 때 불러온다. 해시로 버전을 구분하고 서로 다른 빌드의 파일을 섞지 않는다. **2026-12-28 부분 구현**: 주제별 `dist/topics/<id>.json`과 해시 목록 `dist/manifest.json`, 첫 주소의 주제만 읽기를 적용했다. `dist/search-index.json` 분리는 남아 있다. 실행 계획서는 `docs/superpowers/plans/2026-12-28-atlas-lazy-loading-plan.md`다.
-- [ ] **오프라인**: 현재 없는 `npm run build:standalone`을 추가한다. `artifacts/atlas.html`에 동일한 세 주제, 검색 인덱스, 스크립트, 스타일을 모두 내장한다. 하나의 콘텐츠 접근 인터페이스에서 내장 데이터와 HTTP만 교체한다. `file://`와 네트워크 차단 상태에서 검색·책·지도·주제 이동이 가능해야 한다.
-- [x] **전환 상태**: 주제 이동 중에는 직전 본문과 선택을 유지한다. `AbortController`와 최신 요청 식별자로 늦게 도착한 응답을 배제한다. 성공한 경우에만 선택·화면·방문 기록을 함께 확정한다. 실패 시 오류와 재시도를 표시하고 취소 시 원위치로 돌아간다. 최초 진입 실패는 빈 화면 대신 요청한 주소와 재시도 수단을 표시한다. **2026-12-28 구현**: 주제 파일이 도착할 때까지 이전 화면을 두고, 최신 요청 식별자로 늦은 응답을 버린다. 실패 시 오류와 다시 시도 버튼을 보인다.
-- [ ] **예산**: 세 주제의 첫 진입과 대표 절 직행을 각각 빈 캐시로 측정한다. 최초 지도 또는 해당 절을 조작할 수 있을 때까지 필요한 HTML·JS·CSS·목록·콘텐츠·이미지의 gzip 합을 **250,000바이트 이하**로 제한한다. 초기 자동 요청도 포함한다. 초과하면 본문·증거를 지도 또는 장 단위로 나눠 현재 화면에 필요한 자료부터 읽는다. 핵심 내용을 빼거나 빈 화면을 완료로 세지 않는다.
-- [ ] 기존 2MiB 단일 파일 검사를 웹 전송량 검사와 오프라인 완전성·재현성 검사로 한 번에 교체한다. 이전까지는 기존 제한을 유지한다. 오프라인 크기와 전 버전 대비 증감도 기록한다. 동일 입력의 두 빌드에서 파일 목록·내용 해시가 같아야 한다.
-- [ ] **CI 전환**: 검증 작업에서 실제로 검사한 `dist/`를 Pages 아티팩트로 올리고, 배포 작업은 별도 체크아웃의 `dist/`에 의존하지 않는다. 오프라인 파일은 별도 다운로드 아티팩트로 제공한다. 새 전달 경로 검증과 함께 `dist/` 추적 및 기존 Git 차이 검사를 제거한다. 생성 파일이 없는 깨끗한 환경에서도 빌드·배포가 가능해야 한다.
-- [ ] **회귀 증거**: `/atlas/` 아래 직접 링크, A→B→C 빠른 이동과 역순 응답, 404·잘못된 JSON·이전 버전 캐시·재시도·뒤로 가기, 오프라인 외부 요청 0건을 검증한다. 미리 보기와 실제 Pages에서 모두 기존 주소를 연다. 배포 실패 시 마지막 정상 웹 아티팩트 전체를 다시 배포한다. HTML만 되돌리지 않는다.
+- [x] **웹**: `npm run build`로 `dist/index.html`, `topics/<id>.json`, `guides/<id>/<mapId>.json`, `search-index.json`, `manifest.json`을 만든다. 첫 주소의 주제만 읽고, 노드 상세 해설은 지도를 기준으로, 검색 색인은 첫 검색어 입력 때 불러온다. 상대 경로를 사용하며 셸에 기록한 해시와 다른 파일은 사용하지 않는다.
+- [x] **오프라인**: `npm run build:standalone`으로 `artifacts/atlas.html`을 만든다. 동일한 로더가 HTTP 대신 내장 자료를 읽는다. 네트워크를 차단한 `file://`에서 책·노드 해설·검색·지도·주제 이동을 확인했다. 외부 요청은 0건이었다.
+- [x] **전환 상태**: 이전 본문과 선택은 요청이 끝날 때까지 유지한다. `AbortController`와 요청 식별자로 늦게 도착한 응답을 배제한다. 성공한 경우에만 선택·화면·방문 기록을 확정한다. 실패하면 같은 주소로 다시 시도하거나 취소할 수 있다. 첫 요청이 실패하면 요청한 주소를 보여 준다.
+- [x] **예산**: 각 주제의 첫 지도와 대표 절에 빈 캐시로 직접 진입했다. 조작 가능한 화면까지의 자동 요청은 HTML과 주제 JSON 두 건뿐이다. gzip 합은 각 경로에서 **250,000바이트 이하**여야 한다. 2026-12-28 `5d0081d1` 기준 Kubernetes 237,052바이트, 네트워크 197,508바이트, 운영체제 203,502바이트였다.
+- [x] **완전성·재현성**: 2MiB 단일 파일 검사 대신 웹 전송량과 오프라인 원본 복원을 검사한다. 연속 두 빌드의 파일 목록과 내용을 비교하고 디스크 파일도 대조한다. `5d0081d1`의 오프라인 파일은 2,646,955바이트로 이전 단일 파일보다 600,174바이트 늘었다.
+- [x] **CI 구성**: 생성 파일 없이 두 출력물을 빌드했다. `dist/` 추적과 Git 차이 검사를 제거했다. 검증 작업에서 검사한 `dist/` 전체를 Pages 아티팩트로, 오프라인 파일을 `atlas-offline`으로 올리도록 바꿨다. 배포 작업은 체크아웃 없이 검증 작업의 아티팩트를 사용한다.
+- [x] **로컬 회귀**: `/atlas/` 하위 경로, A→B→C의 역순 응답, 취소, 404, 잘못된 JSON, 이전 버전, 재시도, 뒤로 가기와 앞으로 가기를 검사했다. [기존 Pages](https://hee10k.github.io/atlas/)에서도 세 주제의 첫 지도와 `sec-c2-06-01`, `sec-net-c2-04`, `sec-os-c2-05`를 열어 기존 주소를 확인했다.
+- [ ] **배포 후 확인**: 새 버전으로 GitHub Actions를 실행한 뒤 두 아티팩트와 실제 Pages의 같은 주소를 확인한다. 배포 실패 시 마지막 정상 웹 아티팩트 전체를 다시 배포한다. HTML만 되돌리지 않는다.
 
 ## 7. P1 · 기존 99개 완성 — A~D를 같은 단원에 적용
 
@@ -228,7 +229,7 @@
 | network/C2-06 · `sec-net-c2-06` | 외부 요청: `igw_edge → l4_transport → nacl_gate → sg_filter → priv_workload` | 내부에서 시작한 외부 연결: `priv_workload → nat_gw → igw_edge` | |
 | network/C3-06 · `sec-net-c3-06` | 수신과 처리 예약: `nic_dma → ring_buffer → napi_softirq` | 앱이 읽기까지: `napi_softirq → sk_buff_core → socket_buf` | 링에서 버린 패킷과 소켓에서 기다리는 데이터를 구분한다. |
 | os/C2-04 · `sec-os-c2-04` | 주소 변환과 예외 분기(기존 01·02절): `va_space → tlb_cache → page_table`, `page_table → page_fault` | 폴트 처리(03절): `page_fault → ram_frame`, `page_fault → page_cache` | 회수 압력(04절): `ram_frame → reclaim_oom` |
-| os/C2-05 · `sec-os-c2-05` | 쓰기를 받아들이는 곳: `app_io → vfs_layer → page_cache` | 저장 장치까지의 경로: `page_cache → journal_fs → blk_nvme` | |
+| os/C2-05 · `sec-os-c2-05` | 쓰기를 받아들이는 곳: `app_io → vfs_layer → page_cache` | 저장 장치까지의 경로: `page_cache → journal_fs → blk_nvme` | 이름을 지운 뒤에도 파일이 열린 경우: `app_io → vfs_layer` |
 | os/C2-06 · `sec-os-c2-06` | 수신과 이벤트 처리: `net_client → irq_dma → epoll_loop` | 실행 제한을 관찰하는 곳: `epoll_loop → ns_cgroup → ebpf_diag` | |
 
 OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 않는다. 대표 수업 3개와 허브 13개, 주제별 시작 지도 3개를 `주제/지도`로 합치면 `os/C2-04`만 겹쳐 **18개**다. 승인 대상 목록은 그대로 두고, 기존 합계 16개를 18개로 바로잡았다.
@@ -292,6 +293,15 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - [운영체제 출처](../../../content/topics/os/sources.json) · `os/ANAT-02` · Linux v6.12 · ContainerAnatomyProof **재검수 통과**. 컨테이너 상한 OOM과 호스트 OOM은 `oom-kill:` 로그의 `constraint` 값으로 구분한다.
   - 02절 `sec-os-anat-02-oom`과 `os-anat-02-memmax`, `os-anat-02-hostoom`: `linux-oom-kill`, `linux-memcontrol-oom`, `linux-oom-kill-constraint`, `linux-cgroup-memory`. `oom-kill:` 줄이 `Killed process` 줄보다 먼저 찍히고, `oom_memcg=` 또는 `global_oom`과 `task_memcg=`가 이어진다. 호스트 OOM으로 종료된 컨테이너의 `memory.events`에는 `max`와 `oom`이 0인 채 `oom_kill`만 1이 될 수 있다.
   - 01·03절 `sec-os-anat-02`, `sec-os-anat-02-layers`와 `os-anat-02-inspect`: `linux-proc-pid-status`, `linux-pid-namespaces`, `linux-cgroup-procs-path`. `NSpid`는 읽는 쪽 네임스페이스부터 안쪽 순서로 적힌다.
+
+#### 셋째 편집분 기술 검수 기록 · 2026-12-28
+
+[운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-05` · 집필본 `ab205a0a`, 수정본 `14dfe852` · StorageProof **재검수 통과**. 검수자는 Linux v6.12 구현과 문서, Linux man-pages 6.20, lsof 4.99.7, GNU coreutils의 df 9.13과 du 9.12를 대조했다. df는 접속 지연으로 내려받아 둔 공식 원문을 사용했다. 장애 수치는 설명용 예시이며 실제 장치에서 측정한 값이 아니다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- `sec-os-c2-05`: `linux-vfs`, `linux-write-man`. 4MiB를 요청해 2MiB가 반환되면 남은 2MiB를 이어 쓴다. 양수 반환만으로 전체 쓰기나 저장 장치 기록이 끝났다고 판단하지 않는다.
+- `sec-os-c2-05-persist`: `linux-ext4-journal`, `linux-blk-mq`, `linux-fsync-man`. 02절 문제는 출력 없이도 답을 고를 수 있어 고쳤다. 파일 동기화만 성공했으면 ③, 파일 동기화가 빠졌으면 ①, 부분 쓰기면 ②, 파일과 상위 디렉터리 동기화까지 모두 성공했으면 ④다.
+- `os-c2-05-buffered`, `os-c2-05-dirty-stall`, `os-c2-05-dirty-recovered`: `linux-proc-meminfo`, `linux-sysctl-vm-dirty`, `linux-writeback`. Dirty와 Writeback은 순간값이다. 쓰기 지연과 함께 늘어도 장치 포화나 저널 지연을 단정하지 않는다.
+- `sec-os-c2-05-unlinked`, `os-c2-05-unlinked`, 지도 퀴즈 ④: `linux-unlink-man`, `lsof-plus-l1`, `gnu-df`, `gnu-du`. 링크 수가 0이어도 프로세스가 파일을 열어 두면 블록이 남는다. `SIZE/OFF`와 실제 할당량은 구별한다.
 
 ### 7.4 대표 수업 실습
 
