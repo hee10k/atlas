@@ -110,5 +110,13 @@
     "section": "Network ACL rules · Security group rules",
     "productVersion": "Amazon VPC User Guide",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.cli-create-network-acl-entry",
+    "title": "AWS CLI Reference: ec2 create-network-acl-entry",
+    "url": "https://docs.aws.amazon.com/cli/latest/reference/ec2/create-network-acl-entry.html",
+    "section": "Options: --egress | --ingress, --protocol, --port-range, --rule-number",
+    "productVersion": "AWS CLI v2",
+    "checkedAt": "2026-12-28"
   }
 ]

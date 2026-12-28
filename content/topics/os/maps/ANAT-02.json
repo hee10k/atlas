@@ -235,7 +235,7 @@
         "faultBadges": {
           "ct_cg_mem": "OOM 137"
         },
-        "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.max\n536870912\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 12\noom 1\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'memory: usage|oom-kill|Memory cgroup out' | tail -n 3\n[Sat Dec 26 15:04:11 2026] memory: usage 524288kB, limit 524288kB, failcnt 12\n[Sat Dec 26 15:04:11 2026] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0\n[Sat Dec 26 15:04:11 2026] Memory cgroup out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n$ free -h   # 호스트 전체는 여전히 여유로움 (재현용 출력)\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
+        "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.max\n536870912\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 12\noom 1\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'memory: usage|oom-kill|Memory cgroup out' | tail -n 3\n[Sat Dec 26 15:04:11 2026] memory: usage 524288kB, limit 524288kB, failcnt 12\n[Sat Dec 26 15:04:11 2026] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=,mems_allowed=0-1,oom_memcg=/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope,task_memcg=/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope,task=app-server,pid=18420,uid=0\n[Sat Dec 26 15:04:11 2026] Memory cgroup out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n$ free -h   # 호스트 전체는 여전히 여유로움 (재현용 출력)\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi",
       "diff": [
         {
           "field": "컨테이너 종료 코드",
@@ -279,7 +279,7 @@
       "faultBadges": {
         "ct_cg_mem": "한도 아님"
       },
-      "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'oom-kill|Out of memory' | tail -n 2\n[Sat Dec 26 16:20:03 2026] Out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n[Sat Dec 26 16:20:03 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0\n$ free -h   # 호스트 전체가 고갈된 상태 (재현용 출력)\nMem:   16Gi  15.6Gi   120Mi    4Mi   280Mi   240Mi",
+      "terminal": "$ CG=/sys/fs/cgroup/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope\n$ cat $CG/memory.events\nlow 0\nhigh 84\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n$ dmesg -T | grep -E 'oom-kill|Out of memory' | tail -n 2\n[Sat Dec 26 16:20:03 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=,mems_allowed=0-1,global_oom,task_memcg=/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope,task=app-server\n[Sat Dec 26 16:20:03 2026] Out of memory: Killed process 18420 (app-server) total-vm:2102528kB, anon-rss:514200kB, file-rss:9480kB, shmem-rss:0kB, UID:0 pgtables:3160kB oom_score_adj:0\n$ free -h   # 호스트 전체가 고갈된 상태 (재현용 출력)\nMem:   16Gi  15.6Gi   120Mi    4Mi   280Mi   240Mi",
       "diff": [
         {
           "field": "컨테이너 종료 코드",
@@ -310,7 +310,7 @@
     }
   ],
   "quiz": {
-    "question": "컨테이너 안의 앱이 ExitCode 137로 종료됐습니다. 호스트에서 다음 출력을 보았을 때 원인을 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)\n\n$ free -h\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi\n$ dmesg -T | grep oom-kill\noom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0-1,task=app-server,pid=18420,uid=0",
+    "question": "컨테이너 안의 앱이 ExitCode 137로 종료됐습니다. 호스트에서 다음 출력을 보았을 때 원인을 가장 바르게 해석한 것은 무엇인가요? (재현용 출력)\n\n$ free -h\nMem:   16Gi   4.2Gi   8.1Gi   120Mi   3.7Gi   11.4Gi\n$ dmesg -T | grep 'oom-kill:'\n[Sat Dec 26 15:04:11 2026] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=,mems_allowed=0-1,oom_memcg=/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope,task_memcg=/kubepods.slice/kubepods-burstable.slice/pod-api/cri-containerd-9f1a.scope,task=app-server,pid=18420,uid=0",
     "choices": [
       "호스트 전체 메모리가 고갈되어 OOM 킬러가 노드의 모든 프로세스 중에서 희생자를 고른 것이다",
       "해당 컨테이너가 속한 cgroup의 memory.max에 도달해 그 cgroup 안에서만 희생자가 선정된 것이다",

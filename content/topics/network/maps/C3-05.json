@@ -147,7 +147,7 @@
         "nacl_stateless--sg_stateful",
         "sg_stateful--pkt_probe"
       ],
-      "terminal": "$ aws ec2 create-network-acl-entry --network-acl-id acl-0abc --rule-number 110 --protocol 6 --rule-action allow --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0\n$ tcpdump -nn -c 3 'tcp port 443'\n14:45:02.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:45:02.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:45:02.011 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [.], ack 501\n$ ss -tanp state established 'sport = :443'\nESTAB 0 0 10.10.20.11:443 203.0.113.10:52340 users:((\"envoy\",pid=1024,fd=18))",
+      "terminal": "$ aws ec2 create-network-acl-entry --network-acl-id acl-0abc --egress --rule-number 110 --protocol tcp --rule-action allow --port-range From=1024,To=65535 --cidr-block 0.0.0.0/0\n$ tcpdump -nn -c 3 'tcp port 443'\n14:45:02.001 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [S], seq 100\n14:45:02.001 IP 10.10.20.11.443 > 203.0.113.10.52340: Flags [S.], seq 500, ack 101\n14:45:02.011 IP 203.0.113.10.52340 > 10.10.20.11.443: Flags [.], ack 501\n$ ss -tanp state established 'sport = :443'\nESTAB 0 0 10.10.20.11:443 203.0.113.10:52340 users:((\"envoy\",pid=1024,fd=18))",
       "diff": [
         {
           "field": "NACL Egress 규칙",

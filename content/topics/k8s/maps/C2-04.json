@@ -361,7 +361,7 @@
         "st_vol--wk_app"
       ],
       "terminal": "재현용 출력입니다.\n$ kubectl get pod api-1 -o jsonpath='{range .status.initContainerStatuses[*]}{.name}={.started}/{.ready} {end}{\"\\n\"}'\nlog-shipper=True/True init-config=Completed\n\n$ kubectl get pod api-1\nNAME    READY   STATUS    RESTARTS   AGE\napi-1   2/2     Running   0          1m",
-      "nextCheck": "kubectl get pod api-1 -o yaml에서 사이드카가 initContainers에 restartPolicy: Always로 들어 있는지 확인합니다. 다음 Init이 아직 시작 전이라면 그 Init의 started가 False로 보입니다."
+      "nextCheck": "kubectl get pod api-1 -o yaml에서 사이드카가 initContainers에 restartPolicy: Always로 들어 있는지 확인합니다. 다음 Init이 아직 시작 전이라면 그 Init의 started는 false로 취급되며 출력에는 null로 보입니다."
     },
     {
       "id": "c2-04-recovered",
