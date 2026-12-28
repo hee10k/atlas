@@ -1,6 +1,6 @@
 import { html } from "./dom.ts";
 import { uiIcon } from "./icons.ts";
-import type { TopicLoader } from "./loader.ts";
+import type { Guide, TopicLoader } from "./loader.ts";
 import type { Model } from "./model.ts";
 import { formatHash } from "./route.ts";
 import { mapKey, store } from "./store.ts";
@@ -21,24 +21,34 @@ export function renderNodeGuide(
 ): void {
   const status = html("p", { class: "meta guide-status", role: "status" });
   target.append(status);
-  const request = async (): Promise<void> => {
+  const key = `${topicId}/${mapId}`;
+  function show(guide: Guide): void {
+    if (!status.isConnected) return;
+    target.replaceChildren();
+    render({ summary, ...guide[nodeId] });
+  }
+  async function request(): Promise<void> {
     status.textContent = "상세 해설을 불러오는 중입니다.";
-    let fields: Partial<NodeInfo>;
+    delete status.dataset.failedGuide;
+    let guide: Guide;
     try {
-      fields = (await load(topicId, mapId))[nodeId] ?? {};
+      guide = await load(topicId, mapId);
     } catch {
       if (!status.isConnected) return;
+      status.dataset.failedGuide = key;
       status.replaceChildren(
         "상세 해설을 불러오지 못했습니다. ",
         html("button", { type: "button", class: "primary guide-retry", onclick: request }, "다시 시도"),
       );
       return;
     }
-    if (!status.isConnected) return;
-    const { analogy, detail, example, pitfall, deepNote } = fields;
-    target.replaceChildren();
-    render({ summary, analogy, detail, example, pitfall, deepNote });
-  };
+    show(guide);
+    // 같은 파일을 기다리던 다른 카드도 한 번의 재시도로 복구한다.
+    document.querySelectorAll(`[data-failed-guide="${CSS.escape(key)}"]`).forEach((sibling) => {
+      sibling.dispatchEvent(new CustomEvent("guide-ready", { detail: guide }));
+    });
+  }
+  status.addEventListener("guide-ready", (event) => show((event as CustomEvent<Guide>).detail));
   void request();
 }
 

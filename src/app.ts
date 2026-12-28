@@ -83,6 +83,10 @@ const legendPopoverEl = document.getElementById("legend-popover")!;
 
 let workspace: Workspace | undefined;
 let committedHash = "";
+// 처음 연 주소도 불러오는 도중에 뒤로 가기 대상이 될 수 있다.
+let entryIndex: number = history.state?.atlasIndex ?? 0;
+let committedIndex = entryIndex;
+history.replaceState({ atlasIndex: entryIndex }, "", history.state?.atlasPending ?? location.href);
 let requestId = 0;
 let controller: AbortController | undefined;
 let retry: (() => void) | undefined;
@@ -98,9 +102,13 @@ function cancelNavigation(keepRetry = false): void {
 
 function commitHash(hash: string, push = false): void {
   // 주소창에서 직접 바꾼 해시는 브라우저가 이미 추가한 항목을 사용한다.
-  if (push && hash !== location.hash && !history.state?.atlasPending) history.pushState(null, "", hash);
-  else if (hash !== location.hash || history.state?.atlasPending) history.replaceState(null, "", hash);
+  if (push && hash !== location.hash && !history.state?.atlasPending) {
+    history.pushState({ atlasIndex: ++entryIndex }, "", hash);
+  } else if (hash !== location.hash || history.state?.atlasPending) {
+    history.replaceState({ atlasIndex: entryIndex }, "", hash);
+  }
   committedHash = hash;
+  committedIndex = entryIndex;
 }
 
 async function navigate(hash: string, push = false): Promise<void> {
@@ -116,7 +124,7 @@ async function navigate(hash: string, push = false): Promise<void> {
     workspace?.stop();
     // 네이티브 해시 이동도 로드가 끝날 때까지 이전 지도의 주소를 표시한다.
     if (committedHash && location.hash !== committedHash) {
-      history.replaceState({ atlasPending: true }, "", committedHash);
+      history.replaceState({ atlasIndex: entryIndex, atlasPending: hash }, "", committedHash);
     }
     const previousHash = location.hash;
     const id = requestId;
@@ -1426,7 +1434,12 @@ function boot(firstBundle: TopicBundle): Workspace {
 
 function stayHere(): void {
   cancelNavigation();
-  if (history.state?.atlasPending) history.back();
+  const destination = history.state?.atlasPending;
+  if (destination) {
+    // 기존 방문 항목을 덮어쓰지 않고, 이동해 온 방향의 반대로 돌아간다.
+    history.replaceState({ atlasIndex: entryIndex }, "", destination);
+    history.go(committedIndex - entryIndex);
+  }
 }
 
 document.getElementById("load-cancel")!.addEventListener("click", () => {
@@ -1442,9 +1455,19 @@ document.getElementById("load-cancel")!.addEventListener("click", () => {
 loadErrorCancelBtn.addEventListener("click", stayHere);
 document.getElementById("load-error-retry")!.addEventListener("click", () => retry?.());
 
-window.addEventListener("popstate", () => {
-  // 보류 중인 해시와 기존 항목의 주소가 같아도 뒤로 가기는 요청을 취소한다.
-  if (committedHash && location.hash === committedHash) cancelNavigation();
+window.addEventListener("popstate", (event) => {
+  if (event.state?.atlasIndex === undefined) {
+    // 주소창이나 링크로 새 해시를 열면 브라우저가 상태 없는 항목을 만든다.
+    history.replaceState({ atlasIndex: ++entryIndex }, "", location.href);
+  } else {
+    entryIndex = event.state.atlasIndex;
+  }
+  if (event.state?.atlasPending) {
+    void navigate(event.state.atlasPending);
+  } else if (committedHash && location.hash === committedHash) {
+    cancelNavigation();
+    committedIndex = entryIndex;
+  }
 });
 window.addEventListener("hashchange", (event) => {
   if (event.newURL === location.href) void navigate(location.hash);

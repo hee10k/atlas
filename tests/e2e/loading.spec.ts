@@ -32,6 +32,8 @@ async function holdNetworkResponse(page: Page): Promise<void> {
         document.documentElement.dataset.aborted = "true";
       });
       document.documentElement.dataset.held = "true";
+      const count = Number(document.documentElement.dataset.heldCount ?? 0);
+      document.documentElement.dataset.heldCount = String(count + 1);
       return fetch(input, { ...init, signal: null });
     };
   });
@@ -133,6 +135,24 @@ test("처음 불러오는 도중 주소를 바꾸면 늦은 첫 응답이 새 �
   await releaseAfterAbort(page);
   await expect(page.locator("#topic-btn .topic-label")).toHaveText(LABEL.os!);
   await expect(page).toHaveURL(/#\/os\/C2-04$/);
+});
+
+test("미완료였던 첫 주소로 뒤로 갔다가 취소하면 앞으로 복귀하며 첫 주소도 보존한다", async ({ page }) => {
+  await holdNetworkResponse(page);
+  await page.goto("/#/network/C2-05");
+  await expect(page.locator("html")).toHaveAttribute("data-held", "true");
+  await page.evaluate(() => { location.hash = "#/os/C2-04"; });
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-04");
+  await page.goBack();
+  await expect(page.locator("html")).toHaveAttribute("data-held-count", "2");
+  await page.locator("#load-cancel").click();
+  await expect(page).toHaveURL(/#\/os\/C2-04$/);
+  await expect(page.locator("#load-pending")).toBeHidden();
+  await page.goBack();
+  await expect(page.locator("html")).toHaveAttribute("data-held-count", "3");
+  await releaseAfterAbort(page);
+  await expect(page).toHaveURL(/#\/network\/C2-05$/);
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C2-05");
 });
 
 for (const choice of ["os", "k8s"]) {

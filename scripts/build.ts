@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -105,6 +105,10 @@ export function webFiles(site: SiteOutput): Record<string, string> {
   };
 }
 
+function removeEmptyDirectory(path: string): void {
+  if (existsSync(path) && readdirSync(path).length === 0) rmdirSync(path);
+}
+
 export function writeSite(root: string, site: SiteOutput, standalone: boolean): void {
   if (standalone) {
     mkdirSync(join(root, "artifacts"), { recursive: true });
@@ -125,7 +129,11 @@ export function writeSite(root: string, site: SiteOutput, standalone: boolean): 
       for (const file of paths) {
         if (!Object.hasOwn(files, file)) rmSync(join(dist, file), { force: true });
       }
+      if (!Object.keys(site.manifest.topics[id]?.guides ?? {}).length) {
+        removeEmptyDirectory(join(dist, "guides", id));
+      }
     }
+    removeEmptyDirectory(join(dist, "guides"));
   }
   for (const [file, text] of Object.entries(files)) {
     const path = join(dist, file);

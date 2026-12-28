@@ -37,6 +37,11 @@ test("웹과 오프라인 출력은 같은 원본을 재현하며 각 주제의 
     writeSite(dir, site, false);
     writeSite(dir, site, true);
     verifyDisk(dir, site);
+    // 다른 주제의 해설이 남아 있어도 사라진 주제의 파일과 빈 디렉터리를 함께 정리한다.
+    const reduced = { ...site, ...buildManifest("shell", originals.slice(1)) };
+    writeSite(dir, reduced, false);
+    verifyDisk(dir, reduced);
+    writeSite(dir, site, false);
     const extra = join(dir, "dist", "guides", "stale.json");
     writeFileSync(extra, "{}");
     assert.throws(() => verifyDisk(dir, site), /stale.json/);

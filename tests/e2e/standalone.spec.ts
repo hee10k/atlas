@@ -65,6 +65,24 @@ test("네트워크를 끈 file://에서 책과 해설, 검색, 주제 전환이 
   expect(requests).toEqual([]);
 });
 
+test("같은 지도에서 함께 실패한 해설은 한 번만 재시도해도 모두 복구된다", async ({ page }) => {
+  let failed = true;
+  await page.route("**/guides/k8s/C1-01.json", (route) => failed
+    ? route.fulfill({ status: 503 })
+    : route.continue());
+  await page.goto("/atlas/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
+  const cards = page.locator('.book-sec[data-section="sec-k8s-01-why-cluster"] .book-item-card');
+  for (const index of [0, 1]) {
+    const card = cards.nth(index);
+    await card.locator("summary").first().click();
+    await expect(card.locator(".guide-retry")).toBeVisible();
+  }
+  failed = false;
+  await cards.first().locator(".guide-retry").click();
+  await expect(cards.locator(".guide-retry")).toHaveCount(0);
+  await expect(cards.nth(1).locator(".explain-card.analogy")).toBeVisible();
+});
+
 test("검색과 지도별 상세 해설은 필요할 때만 요청하고 실패하면 다시 읽는다", async ({ page }) => {
   const paths: string[] = [];
   page.on("request", (req) => paths.push(new URL(req.url()).pathname));

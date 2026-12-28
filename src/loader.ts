@@ -31,7 +31,7 @@ export interface LoaderOptions {
   fetchImpl?: typeof fetch;
 }
 
-type Guide = Record<string, Partial<NodeInfo>>;
+export type Guide = Record<string, Partial<NodeInfo>>;
 
 export interface TopicLoader {
   loaded(id: string): boolean;
