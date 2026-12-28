@@ -1,9 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { escapeForScript } from "./embed.ts";
-import { buildManifest, type Manifest, type TopicFile } from "./manifest.ts";
+import { embedAssets, escapeForScript } from "./embed.ts";
+import { buildManifest, type TopicFile } from "./manifest.ts";
+import type { Manifest } from "../src/loader.ts";
 import { readTopic } from "./validate.ts";
 import { parsePortalTarget } from "../src/route.ts";
 import type { TopicBundle } from "../src/types.ts";
@@ -19,7 +20,7 @@ function sortTopics(names: string[]): string[] {
       if (ib === -1) return -1;
       return ia - ib;
     }
-    return a.localeCompare(b);
+    return a < b ? -1 : a > b ? 1 : 0;
   });
 }
 
@@ -63,13 +64,15 @@ async function bundleApp(root: string): Promise<string> {
 
 export interface SiteOutput {
   indexHtml: string;
+  standaloneHtml: string;
+  assets: Record<string, string>;
   topicFiles: TopicFile[];
   manifest: Manifest;
 }
 
-export async function buildSite(root: string): Promise<SiteOutput> {
+export function readTopics(root: string): TopicBundle[] {
   const topicsDir = join(root, "content", "topics");
-  const rawNames = (await readdir(topicsDir, { withFileTypes: true }))
+  const rawNames = readdirSync(topicsDir, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
   const names = sortTopics(rawNames);
@@ -77,35 +80,66 @@ export async function buildSite(root: string): Promise<SiteOutput> {
 
   const topics = names.map((name) => readTopic(resolve(topicsDir, name)));
   validateCrossTopicPortals(topics);
+  return topics;
+}
+
+export async function buildSite(root: string): Promise<SiteOutput> {
+  const topics = readTopics(root);
   const bundle = await bundleApp(root);
-  const topicFiles: TopicFile[] = topics.map((t) => ({ id: t.topic.id, json: escapeForScript(t) }));
 
   const template = readFileSync(join(root, "template.html"), "utf8");
   const css = readFileSync(join(root, "src", "style.css"), "utf8");
   const fill = (s: string): (() => string) => () => s;
   const shell = template.replace("/*STYLE*/", fill(css)).replace("/*APP*/", fill(bundle));
-  const manifest = buildManifest(shell, topicFiles);
-  const menu = Object.fromEntries(
-    topics.map((t) => [
-      t.topic.id,
-      { file: `topics/${t.topic.id}.json`, hash: manifest.topics[t.topic.id]!.hash, title: t.topic.title, root: t.topic.root, mapCount: t.maps.length },
-    ]),
-  );
-  const indexHtml = shell.replace("/*MANIFEST*/", fill(escapeForScript({ version: manifest.version, topics: menu })));
-
-  return { indexHtml, topicFiles, manifest };
+  const { manifest, assets, topicFiles } = buildManifest(shell, topics);
+  const indexHtml = shell.replace("/*MANIFEST*/", fill(escapeForScript(manifest)));
+  const standaloneHtml = embedAssets(indexHtml, assets);
+  return { indexHtml, standaloneHtml, assets, topicFiles, manifest };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
-  const out = await buildSite(process.cwd());
-  mkdirSync("dist", { recursive: true });
-  mkdirSync("dist/topics", { recursive: true });
-  writeFileSync(join("dist", "index.html"), out.indexHtml);
-  for (const t of out.topicFiles) writeFileSync(join("dist", "topics", `${t.id}.json`), t.json);
-  writeFileSync(join("dist", "manifest.json"), JSON.stringify(out.manifest, null, 2) + "\n");
-  const total = out.topicFiles.reduce((n, t) => n + Buffer.byteLength(t.json, "utf8"), 0);
-  console.log(
-    `dist/index.html ${(out.indexHtml.length / 1024).toFixed(0)}KB + topics ${(total / 1024).toFixed(0)}KB (${out.topicFiles.length}개)`,
-  );
+export function webFiles(site: SiteOutput): Record<string, string> {
+  return {
+    "index.html": site.indexHtml,
+    "manifest.json": JSON.stringify(site.manifest, null, 2) + "\n",
+    ...site.assets,
+  };
+}
+
+export function writeSite(root: string, site: SiteOutput, standalone: boolean): void {
+  if (standalone) {
+    mkdirSync(join(root, "artifacts"), { recursive: true });
+    writeFileSync(join(root, "artifacts", "atlas.html"), site.standaloneHtml);
+    return;
+  }
+  const dist = join(root, "dist");
+  const files = webFiles(site);
+  const previous = join(dist, "manifest.json");
+  if (existsSync(previous)) {
+    const { topics } = JSON.parse(readFileSync(previous, "utf8")) as Manifest;
+    for (const [id, topic] of Object.entries(topics)) {
+      if (!/^[a-z0-9_-]+$/.test(id)) continue;
+      const paths = [`topics/${id}.json`];
+      for (const mapId of Object.keys(topic.guides ?? {})) {
+        if (parsePortalTarget(mapId)?.mapId === mapId) paths.push(`guides/${id}/${mapId}.json`);
+      }
+      for (const file of paths) {
+        if (!Object.hasOwn(files, file)) rmSync(join(dist, file), { force: true });
+      }
+    }
+  }
+  for (const [file, text] of Object.entries(files)) {
+    const path = join(dist, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = process.cwd();
+  const site = await buildSite(root);
+  const standalone = process.argv.includes("--standalone");
+  writeSite(root, site, standalone);
+  if (standalone) console.log(`artifacts/atlas.html ${Buffer.byteLength(site.standaloneHtml)} bytes`);
+  else console.log(`dist/index.html ${Buffer.byteLength(site.indexHtml)} bytes, JSON 자료 ${Object.keys(site.assets).length}개`);
 }
 

@@ -1,23 +1,81 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSite } from "../../scripts/build.ts";
-import { BUNDLE_BUDGET_BYTES, verifyShell, verifyTopicJson } from "../../scripts/check-bundle.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { buildSite, readTopics, writeSite } from "../../scripts/build.ts";
+import { verifyDisk, verifyShell, verifySite, verifyTopicJson } from "../../scripts/check-bundle.ts";
+import { buildManifest, verifyManifest } from "../../scripts/manifest.ts";
 import type { TopicBundle } from "../../src/types.ts";
 
-test("웹 출력은 셸 2MB 예산 이내이며 외부 CDN 없이 3개 주제를 결정적으로 재현하고 전 지도 100% 책 커버리지와 퀴즈 품질 게이트를 보장한다", async () => {
-  const a = await buildSite(process.cwd());
-  const b = await buildSite(process.cwd());
-  assert.equal(a.indexHtml, b.indexHtml);
-  assert.equal(JSON.stringify(a.manifest), JSON.stringify(b.manifest));
-  assert.ok(
-    Buffer.byteLength(a.indexHtml, "utf8") <= BUNDLE_BUDGET_BYTES,
-    `번들 크기 초과: ${Buffer.byteLength(a.indexHtml, "utf8")} bytes`,
-  );
-  assert.doesNotMatch(a.indexHtml, /<script\b[^>]*\bsrc\s*=\s*["']?https?:\/\//i);
-  assert.doesNotMatch(a.indexHtml, /<link\b[^>]*\bhref\s*=\s*["']?https?:\/\//i);
+test("웹과 오프라인 출력은 같은 원본을 재현하며 각 주제의 최초 gzip 전송량은 250,000바이트 이하다", async () => {
+  const root = process.cwd();
+  const site = await buildSite(root);
+  assert.deepEqual(site, await buildSite(root));
+  const originals = readTopics(root);
+  const stats = verifySite(site, originals);
+  assert.equal(stats.standaloneBytes, Buffer.byteLength(site.standaloneHtml));
+  assert.equal(stats.standaloneDelta, stats.standaloneBytes - 2_046_781);
+  assert.doesNotMatch(site.indexHtml, /id="atlas-embedded"/);
+  const shellBytes = gzipSync(site.indexHtml).length;
+  for (const { id, json } of site.topicFiles) {
+    assert.equal(stats.coldBytes[id], shellBytes + gzipSync(json).length);
+    assert.ok(stats.coldBytes[id] <= 250_000, `${id}: ${stats.coldBytes[id]} bytes`);
+  }
 
-  const shell = verifyShell(a.indexHtml);
-  assert.equal(shell.externalRefs, 0);
+  const { search, topics } = site.manifest;
+  assert.equal(search.file, "search-index.json");
+  assert.ok(verifyManifest(site.manifest, { ...site.assets, [search.file]: "[]" }).length);
+  const guide = Object.values(topics.k8s.guides)[0];
+  const corrupt = { ...site.assets, [guide.file]: site.assets[guide.file] + " " };
+  assert.ok(verifyManifest(site.manifest, corrupt).some((error) => error.includes(guide.file)));
+  assert.throws(() => verifySite({ ...site, standaloneHtml: site.indexHtml }, originals), /atlas-embedded/);
+
+  const dir = mkdtempSync(join(tmpdir(), "atlas-bundle-"));
+  try {
+    writeSite(dir, site, false);
+    writeSite(dir, site, true);
+    verifyDisk(dir, site);
+    const extra = join(dir, "dist", "guides", "stale.json");
+    writeFileSync(extra, "{}");
+    assert.throws(() => verifyDisk(dir, site), /stale.json/);
+    rmSync(extra);
+    writeFileSync(join(dir, "dist", guide.file), corrupt[guide.file]);
+    assert.throws(() => verifyDisk(dir, site), /guides/);
+    writeFileSync(join(dir, "dist", guide.file), site.assets[guide.file]);
+    writeFileSync(join(dir, "artifacts", "atlas.html"), site.indexHtml);
+    assert.throws(() => verifyDisk(dir, site), /atlas.html/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("그래프와 시퀀스가 공유하는 노드는 양쪽에서 해설을 읽고 지도 밖 노드는 본문에 남는다", () => {
+  const source = readTopics(process.cwd())[0];
+  const node = { name: "노드", kind: "system", summary: "요약", related: [], detail: "상세", deepNote: "심화" };
+  const topic: TopicBundle = {
+    topic: source.topic,
+    elements: { nodes: { shared: node, unused: node }, edges: {} },
+    maps: [
+      { ...source.maps[0], id: "C1-01", diagram: { kind: "graph", nodes: [{ id: "shared" }], edges: [] } },
+      { ...source.maps[1], id: "DYN-01", diagram: { kind: "sequence", participants: ["shared"], steps: [] } },
+      { ...source.maps[2], id: "C2-01", diagram: { kind: "graph", nodes: [], edges: [] } },
+    ],
+  };
+  const { manifest, assets } = buildManifest("shell", [topic]);
+  const entry = manifest.topics[topic.topic.id];
+  const core = JSON.parse(assets[entry.file]) as TopicBundle;
+  assert.deepEqual(core.elements.nodes.unused, node);
+  assert.deepEqual(core.elements.nodes.shared, { name: "노드", kind: "system", summary: "요약", related: [] });
+  for (const id of ["C1-01", "DYN-01"]) {
+    assert.deepEqual(JSON.parse(assets[entry.guides[id].file]), { shared: { detail: "상세", deepNote: "심화" } });
+  }
+  assert.equal(entry.guides["C2-01"], undefined);
+});
+
+test("3개 주제의 모든 지도에 책 본문과 해설이 있는 퀴즈가 있고 정답 분포가 고르다", async () => {
+  const a = await buildSite(process.cwd());
 
   const topics = a.topicFiles.map((t) => JSON.parse(t.json) as TopicBundle);
   assert.deepEqual(
@@ -66,7 +124,7 @@ test("웹 출력은 셸 2MB 예산 이내이며 외부 CDN 없이 3개 주제를
   }
 });
 
-test("verifyShell은 외부 참조, @font-face CDN, 매니페스트 누락, 크기 초과 번들을 거부한다", () => {
+test("verifyShell은 외부 참조, @font-face CDN, 매니페스트 누락과 엠대시를 거부한다", () => {
   const validHtml =
     '<!doctype html><html><head><style>body{color:#000}</style></head><body><script type="application/json" id="atlas-manifest">{"topics":{}}</script></body></html>';
 
@@ -87,7 +145,8 @@ test("verifyShell은 외부 참조, @font-face CDN, 매니페스트 누락, 크�
     /외부 리소스/,
   );
   assert.throws(() => verifyShell('<!doctype html><html><body></body></html>'), /atlas-manifest/);
-  assert.throws(() => verifyShell(validHtml, 32), /번들 크기 초과/);
+  assert.throws(() => verifyShell(validHtml.replace("</body>", '<img src="//cdn.example.com/a.png"></body>')), /외부 리소스/);
+  assert.throws(() => verifyShell(validHtml.replace("</body>", "A—B</body>")), /엠대시/);
 });
 
 test("verifyTopicJson은 엠대시가 든 주제 JSON을 거부하고 JSON이 아닌 문자열은 파싱에 실패한다", () => {

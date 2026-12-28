@@ -9,3 +9,11 @@ export function escapeForScript(value: unknown): string {
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
 }
+
+export function embedAssets(indexHtml: string, assets: Record<string, string>): string {
+  const marker = '<script type="application/json" id="atlas-manifest">';
+  if (!indexHtml.includes(marker)) throw new Error("atlas-manifest 스크립트가 없다");
+  return indexHtml.replace(marker, () =>
+    `<script type="application/json" id="atlas-embedded">${escapeForScript(assets)}</script>\n${marker}`,
+  );
+}

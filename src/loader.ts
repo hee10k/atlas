@@ -1,12 +1,22 @@
-export interface Manifest {
-  version: string;
-  topics: Record<string, { file: string; hash: string; bytes: number }>;
+import type { SearchIndex } from "./search-index.ts";
+import type { NodeInfo, TopicBundle } from "./types.ts";
+
+export interface Asset {
+  file: string;
+  hash: string;
+  bytes: number;
 }
 
-export type LoadErrorKind = "aborted" | "network" | "http" | "parse" | "unknown";
+export interface Manifest {
+  version: string;
+  topics: Record<string, Asset & { title: string; root: string; mapCount: number; guides: Record<string, Asset> }>;
+  search: Asset;
+}
+
+export type LoadErrorKind = "aborted" | "network" | "http" | "parse" | "version" | "unknown";
 
 export class LoadError extends Error {
-  kind: LoadErrorKind;
+  readonly kind: LoadErrorKind;
   constructor(message: string, kind: LoadErrorKind) {
     super(message);
     this.name = "LoadError";
@@ -17,44 +27,94 @@ export class LoadError extends Error {
 export interface LoaderOptions {
   manifest: Manifest;
   base: string;
+  embedded?: Record<string, string>;
   fetchImpl?: typeof fetch;
 }
 
+type Guide = Record<string, Partial<NodeInfo>>;
+
 export interface TopicLoader {
   loaded(id: string): boolean;
-  load(id: string, signal?: AbortSignal): Promise<unknown>;
+  load(id: string, signal?: AbortSignal): Promise<TopicBundle>;
+  loadSearch(): Promise<SearchIndex>;
+  loadGuide(topicId: string, mapId: string): Promise<Guide>;
 }
 
-/** 주제별 JSON을 읽는다. 한 번 읽은 주제는 다시 요청하지 않는다. */
+function checkAbort(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new LoadError("취소됨", "aborted");
+}
+
+async function readAsset<T>(options: LoaderOptions, asset: Asset, signal?: AbortSignal): Promise<T> {
+  let bytes: ArrayBuffer;
+  if (options.embedded) {
+    const text = options.embedded[asset.file];
+    if (text === undefined) throw new LoadError(`내장 파일 누락: ${asset.file}`, "version");
+    bytes = new TextEncoder().encode(text).buffer;
+  } else {
+    const request = options.fetchImpl ?? fetch;
+    try {
+      const response = await request(new URL(asset.file, options.base).href, { signal, cache: "no-cache" });
+      if (!response.ok) throw new LoadError(`HTTP ${response.status}`, "http");
+      bytes = await response.arrayBuffer();
+    } catch (e) {
+      checkAbort(signal);
+      if (e instanceof LoadError) throw e;
+      throw new LoadError(String(e), "network");
+    }
+  }
+  checkAbort(signal);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  checkAbort(signal);
+  const hash = Array.from(new Uint8Array(digest, 0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  if (bytes.byteLength !== asset.bytes || hash !== asset.hash) {
+    throw new LoadError(`목록과 파일 버전이 다릅니다: ${asset.file}`, "version");
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (e) {
+    throw new LoadError(String(e), "parse");
+  }
+}
+
+/** 같은 지도의 여러 카드를 동시에 열어도 한 번만 읽는다. 실패는 캐시하지 않는다. */
 export function createTopicLoader(options: LoaderOptions): TopicLoader {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const cache = new globalThis.Map<string, unknown>();
+  const topics = new Map<string, TopicBundle>();
+  const guides = new Map<string, Promise<Guide>>();
+  let search: Promise<SearchIndex> | undefined;
+  const { manifest } = options;
+  function topicEntry(id: string) {
+    if (!Object.hasOwn(manifest.topics, id)) throw new LoadError(`목록에 없는 주제: ${id}`, "unknown");
+    return manifest.topics[id];
+  }
   return {
-    loaded(id) {
-      return cache.has(id);
-    },
+    loaded: (id) => topics.has(id),
     async load(id, signal) {
-      const cached = cache.get(id);
-      if (cached !== undefined) return cached;
-      const entry = options.manifest.topics[id];
-      if (!entry) throw new LoadError(`목록에 없는 주제: ${id}`, "unknown");
-      const url = new URL(entry.file, options.base).href;
-      let res: Response;
-      try {
-        res = await fetchImpl(url, { signal, cache: "no-cache" });
-      } catch (e) {
-        if (signal?.aborted) throw new LoadError("취소됨", "aborted");
-        throw new LoadError(String(e instanceof Error ? e.message : e), "network");
-      }
-      if (!res.ok) throw new LoadError(`HTTP ${res.status}`, "http");
-      try {
-        const json = await res.json();
-        cache.set(id, json);
-        return json;
-      } catch (e) {
-        if (signal?.aborted) throw new LoadError("취소됨", "aborted");
-        throw new LoadError(String(e instanceof Error ? e.message : e), "parse");
-      }
+      checkAbort(signal);
+      const cached = topics.get(id);
+      if (cached) return cached;
+      const topic = await readAsset<TopicBundle>(options, topicEntry(id), signal);
+      checkAbort(signal);
+      if (topic.topic?.id !== id) throw new LoadError(`주제 불일치: ${id}`, "version");
+      topics.set(id, topic);
+      return topic;
+    },
+    loadSearch() {
+      return search ??= readAsset<SearchIndex>(options, manifest.search).catch((error) => {
+        search = undefined;
+        throw error;
+      });
+    },
+    async loadGuide(topicId, mapId) {
+      const entry = topicEntry(topicId).guides[mapId];
+      if (!entry) return {};
+      const cached = guides.get(entry.file);
+      if (cached) return cached;
+      const pending = readAsset<Guide>(options, entry).catch((error) => {
+        guides.delete(entry.file);
+        throw error;
+      });
+      guides.set(entry.file, pending);
+      return pending;
     },
   };
 }

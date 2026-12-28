@@ -1,5 +1,24 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { TopicBundle } from "../../src/types.ts";
+import { readFileSync } from "node:fs";
+import { contentHash } from "../../scripts/manifest.ts";
+import type { Manifest } from "../../src/loader.ts";
+
+async function serveFixture(page: Page, change: (topic: TopicBundle) => void): Promise<void> {
+  const topic = JSON.parse(readFileSync("dist/topics/k8s.json", "utf8")) as TopicBundle;
+  change(topic);
+  const body = JSON.stringify(topic);
+  await page.route("**/topics/k8s.json", (route) => route.fulfill({ body, contentType: "application/json" }));
+  await page.route("**/", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/(<script[^>]*id="atlas-manifest"[^>]*>)([^<]+)/, (_, tag, text) => {
+      const manifest = JSON.parse(text) as Manifest;
+      Object.assign(manifest.topics.k8s, { hash: contentHash(body), bytes: Buffer.byteLength(body) });
+      return tag + JSON.stringify(manifest);
+    });
+    await route.fulfill({ response, body: html });
+  });
+}
 
 const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -182,16 +201,7 @@ test("전체 20개 Network 그래프 지도에서 라벨·노드 겹침과 텍�
 test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·포털·오류 배지가 정상 동작한다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/*", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (url.pathname !== "/topics/k8s.json") {
-      await route.continue();
-      return;
-    }
-    const response = await route.fetch();
-    const topic = JSON.parse(await response.text()) as TopicBundle;
-    {
+  await serveFixture(page, (topic) => {
         const c1 = topic.maps.find((m) => m.id === "C1-01")!;
         if (c1.diagram.kind !== "graph") throw new Error("C1-01은 그래프 지도여야 한다");
         const graph = c1.diagram;
@@ -221,8 +231,6 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
             nextCheck: "응답 지연을 점검한다.",
           },
         ];
-    }
-    await route.fulfill({ response, body: JSON.stringify(topic), headers: { ...response.headers(), "content-type": "application/json; charset=utf-8" } });
   });
 
   await page.goto("/#/k8s/C1-01");
@@ -288,16 +296,7 @@ test("다크 모드, 라이브 모션 토글, prefers-reduced-motion, 그룹·�
 
 test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0건이다", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.route("**/*", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (url.pathname !== "/topics/k8s.json") {
-      await route.continue();
-      return;
-    }
-    const response = await route.fetch();
-    const topic = JSON.parse(await response.text()) as TopicBundle;
-    {
+  await serveFixture(page, (topic) => {
         const c1 = topic.maps.find((m) => m.id === "C1-01")!;
         if (c1.diagram.kind !== "graph") throw new Error("C1-01은 그래프 지도여야 한다");
         const graph = c1.diagram;
@@ -309,8 +308,6 @@ test("양방향 선(a->b, b->a)은 곡선과 라벨이 분리되어 충돌이 0�
           kind: "data",
           explanation: "클러스터가 사용자에게 응답을 돌려준다.",
         };
-    }
-    await route.fulfill({ response, body: JSON.stringify(topic), headers: { ...response.headers(), "content-type": "application/json; charset=utf-8" } });
   });
 
   await page.goto("/#/k8s/C1-01");

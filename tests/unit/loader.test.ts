@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createTopicLoader, LoadError, type Manifest } from "../../src/loader.ts";
+import { contentHash } from "../../scripts/manifest.ts";
 
+const topic = JSON.stringify({ topic: { id: "k8s" } });
+const asset = (file: string, text: string) => ({ file, hash: contentHash(text), bytes: Buffer.byteLength(text) });
 const manifest: Manifest = {
   version: "0123456789abcdef",
-  topics: { k8s: { file: "topics/k8s.json", hash: "fedcba9876543210", bytes: 10 } },
+  topics: {
+    k8s: {
+      ...asset("topics/k8s.json", topic),
+      title: "Kubernetes", root: "C1-01", mapCount: 1,
+      guides: { "C1-01": asset("guides/k8s/C1-01.json", '{"user":{"detail":"해설"}}') },
+    },
+  },
+  search: asset("search-index.json", "{}"),
 };
 
 type Handler = (url: string, init: RequestInit) => Promise<Response>;
@@ -46,8 +56,49 @@ test("HTTP 오류는 http, 네트워크 오류는 network, JSON 오류는 parse�
   const network = createTopicLoader({ manifest, base: "https://example.test/", fetchImpl: fakeFetch(async () => { throw new TypeError("boom"); }) });
   await assert.rejects(network.load("k8s"), (e: unknown) => e instanceof LoadError && e.kind === "network");
 
-  const parse = createTopicLoader({ manifest, base: "https://example.test/", fetchImpl: fakeFetch(async () => new Response("{", { status: 200 })) });
+  const parse = createTopicLoader({
+    manifest: { ...manifest, topics: { k8s: { ...manifest.topics.k8s, ...asset("topics/k8s.json", "{") } } },
+    base: "https://example.test/",
+    fetchImpl: fakeFetch(async () => new Response("{")),
+  });
   await assert.rejects(parse.load("k8s"), (e: unknown) => e instanceof LoadError && e.kind === "parse");
+});
+
+test("크기가 같은 이전 버전은 캐시하지 않고 다음 요청으로 복구한다", async () => {
+  let stale = true;
+  const loader = createTopicLoader({
+    manifest, base: "https://example.test/",
+    fetchImpl: fakeFetch(async () => new Response(stale ? topic.replace("k8s", "old") : topic)),
+  });
+  await assert.rejects(loader.load("k8s"), { kind: "version" });
+  assert.equal(loader.loaded("k8s"), false);
+  stale = false;
+  assert.equal((await loader.load("k8s")).topic.id, "k8s");
+});
+
+test("동시 해설 요청은 공유하고 실패한 해설은 다시 요청한다", async () => {
+  let requests = 0;
+  const loader = createTopicLoader({
+    manifest, base: "https://example.test/",
+    fetchImpl: fakeFetch(async () => ++requests === 1
+      ? new Response("", { status: 503 })
+      : jsonResponse({ user: { detail: "해설" } })),
+  });
+  const open = () => loader.loadGuide("k8s", "C1-01");
+  await Promise.all([assert.rejects(open(), { kind: "http" }), assert.rejects(open(), { kind: "http" })]);
+  const [a, b] = await Promise.all([open(), open()]);
+  assert.equal(a.user.detail, "해설");
+  assert.equal(a, b);
+  assert.equal(requests, 2);
+});
+
+test("오프라인 파일에 검색 인덱스가 빠져도 외부로 요청하지 않는다", async () => {
+  const loader = createTopicLoader({
+    manifest, base: "file:///atlas.html", embedded: { "topics/k8s.json": topic },
+    fetchImpl: fakeFetch(async () => assert.fail("오프라인 외부 요청")),
+  });
+  assert.equal((await loader.load("k8s")).topic.id, "k8s");
+  await assert.rejects(loader.loadSearch(), { kind: "version" });
 });
 
 test("취소된 요청은 aborted다", async () => {

@@ -20,7 +20,11 @@ createServer((req, res) => {
     res.writeHead(400).end("bad request");
     return;
   }
-  const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  if (pathname === "/atlas") {
+    res.writeHead(301, { location: "/atlas/" }).end();
+    return;
+  }
+  const rel = pathname.replace(/^\/atlas\//, "/").replace(/^\/+/, "") || "index.html";
   const file = resolve(ROOT, rel);
   if (file !== ROOT && !file.startsWith(ROOT + sep)) {
     res.writeHead(403).end();

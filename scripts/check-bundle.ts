@@ -1,19 +1,26 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSite } from "./build.ts";
-import { verifyManifest } from "./manifest.ts";
+import { isDeepStrictEqual } from "node:util";
+import { gzipSync } from "node:zlib";
+import type { Manifest } from "../src/loader.ts";
+import { buildSearchIndex } from "../src/search-index.ts";
+import type { NodeInfo, TopicBundle } from "../src/types.ts";
+import { buildSite, readTopics, webFiles, type SiteOutput } from "./build.ts";
+import { escapeForScript } from "./embed.ts";
+import { GUIDE_FIELDS, manifestVersion, verifyManifest } from "./manifest.ts";
 
-export const BUNDLE_BUDGET_BYTES = 2048 * 1024;
-
+const COLD_BUDGET_BYTES = 250_000;
+const PREVIOUS_STANDALONE_BYTES = 2_046_781;
 const STYLE_BLOCK_RE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
-const EXTERNAL_SCRIPT_RE = /<script\b[^>]*\bsrc\s*=\s*["']?https?:\/\//gi;
-const EXTERNAL_LINK_RE = /<link\b[^>]*\bhref\s*=\s*["']?https?:\/\//gi;
-const EXTERNAL_CSS_URL_RE = /url\(\s*["']?https?:\/\//gi;
-const EXTERNAL_CSS_IMPORT_RE = /@import\s+(?:url\(\s*)?["']?https?:\/\//gi;
+const EXTERNAL_RESOURCE_RE = /<(?:script|link|img|image|source|audio|video|iframe|object|embed|use)\b[^>]*\b(?:src|srcset|href|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\//gi;
+const EXTERNAL_CSS_RE = /(?:url\(\s*|@import\s+(?:url\(\s*)?)["']?\s*(?:https?:)?\/\//gi;
 
 export interface BundleStats {
   bytes: number;
+  coldBytes: Record<string, number>;
+  standaloneBytes: number;
+  standaloneDelta: number;
   externalRefs: number;
   emDashes: number;
   topicIds: string[];
@@ -21,75 +28,149 @@ export interface BundleStats {
 
 export function findExternalRefs(html: string): string[] {
   const refs: string[] = [];
-  for (const m of html.matchAll(EXTERNAL_SCRIPT_RE)) refs.push(m[0]);
-  for (const m of html.matchAll(EXTERNAL_LINK_RE)) refs.push(m[0]);
-  for (const styleMatch of html.matchAll(STYLE_BLOCK_RE)) {
-    const css = styleMatch[1] ?? "";
-    for (const m of css.matchAll(EXTERNAL_CSS_URL_RE)) refs.push(m[0]);
-    for (const m of css.matchAll(EXTERNAL_CSS_IMPORT_RE)) refs.push(m[0]);
+  for (const m of html.matchAll(EXTERNAL_RESOURCE_RE)) refs.push(m[0]);
+  for (const style of html.matchAll(STYLE_BLOCK_RE)) {
+    for (const m of style[1].matchAll(EXTERNAL_CSS_RE)) refs.push(m[0]);
   }
   return refs;
 }
 
-export function verifyShell(html: string, budgetBytes = BUNDLE_BUDGET_BYTES): { bytes: number; externalRefs: number } {
-  const bytes = Buffer.byteLength(html, "utf8");
-  if (bytes > budgetBytes) {
-    throw new Error(
-      `번들 크기 초과: ${bytes} bytes (${(bytes / 1024).toFixed(1)}KB > ${(budgetBytes / 1024).toFixed(0)}KB)`,
-    );
-  }
+function scriptBody(html: string, id: string): string {
+  const tag = `<script type="application/json" id="${id}">`;
+  const start = html.indexOf(tag);
+  if (start < 0 || html.lastIndexOf(tag) !== start) throw new Error(`${id} 블록이 하나여야 한다`);
+  const from = start + tag.length;
+  const end = html.indexOf("</script>", from);
+  if (end < 0) throw new Error(`${id} 블록의 닫는 태그가 없다`);
+  return html.slice(from, end);
+}
+
+export function verifyShell(html: string) {
   const externalRefs = findExternalRefs(html);
   if (externalRefs.length > 0) {
     throw new Error(`외부 리소스 참조가 남아 있다 (${externalRefs.length}건): ${externalRefs.join(", ")}`);
   }
-  if (!html.includes('id="atlas-manifest"')) throw new Error("번들에 atlas-manifest 블록이 없다");
-  return { bytes, externalRefs: 0 };
+  if (html.includes("—")) throw new Error("번들에 엠대시(—)가 남아 있다");
+  const manifestJson = scriptBody(html, "atlas-manifest");
+  return { bytes: Buffer.byteLength(html), externalRefs: 0, manifestJson };
 }
 
-export function verifyTopicJson(json: string): { emDashes: number } {
-  JSON.parse(json);
-  return { emDashes: (json.match(/—/g) ?? []).length };
+export function verifyTopicJson(json: string) {
+  const topic = JSON.parse(json) as TopicBundle;
+  return { topic, emDashes: (json.match(/—/g) ?? []).length };
+}
+
+function verifyTopic(source: TopicBundle, entry: Manifest["topics"][string], assets: Record<string, string>): void {
+  const { id, title, root } = source.topic;
+  if (entry.title !== title || entry.root !== root || entry.mapCount !== source.maps.length) {
+    throw new Error(`${id}: 매니페스트의 주제 정보가 원본과 다르다`);
+  }
+  const { topic: restored, emDashes } = verifyTopicJson(assets[entry.file]);
+  if (emDashes) throw new Error(`${id}: 주제 JSON에 엠대시가 남아 있다`);
+  const core = restored.elements.nodes;
+  const nodes = { ...core };
+  const remaining = new Set(Object.keys(entry.guides));
+  for (const { id: mapId, diagram } of source.maps) {
+    const asset = entry.guides[mapId];
+    const guide: Record<string, Partial<NodeInfo>> = asset ? JSON.parse(assets[asset.file]) : {};
+    if (asset && !Object.keys(guide).length) throw new Error(`빈 해설: ${asset.file}`);
+    remaining.delete(mapId);
+    const refs = diagram.kind === "graph" ? diagram.nodes : diagram.kind === "sequence" ? diagram.participants : [];
+    for (const ref of refs) {
+      const key = typeof ref === "string" ? ref : ref.id;
+      // 다른 지도의 해설을 먼저 읽지 않아도 이 지도만으로 원본을 복원할 수 있어야 한다.
+      if (GUIDE_FIELDS.some((field) => Object.hasOwn(core[key], field))) {
+        throw new Error(`${id}/${mapId}/${key}: 본문에 해설이 남아 있다`);
+      }
+      const extra = guide[key];
+      const node = extra ? { ...core[key], ...extra } : core[key];
+      if (!isDeepStrictEqual(node, source.elements.nodes[key])) {
+        throw new Error(`${id}/${mapId}/${key}: 지도 해설로 원본을 복원할 수 없다`);
+      }
+      nodes[key] = node;
+      delete guide[key];
+    }
+    if (Object.keys(guide).length) throw new Error(`${id}/${mapId}: 지도에 없는 노드의 해설이 있다`);
+  }
+  if (remaining.size) throw new Error(`${id}: 없는 지도에 해설이 있다: ${[...remaining].join(", ")}`);
+  restored.elements.nodes = nodes;
+  if (!isDeepStrictEqual(restored, source)) throw new Error(`${id}: 오프라인 주제가 원본과 다르다`);
+}
+
+export function verifySite(site: SiteOutput, originals: TopicBundle[]): BundleStats {
+  const { indexHtml, standaloneHtml, manifest, assets } = site;
+  const shell = verifyShell(indexHtml);
+  const offline = verifyShell(standaloneHtml);
+  if (indexHtml.includes('id="atlas-embedded"')) throw new Error("웹 출력에 오프라인 자료가 들어 있다");
+  const embedded = JSON.parse(scriptBody(standaloneHtml, "atlas-embedded")) as Record<string, string>;
+  if (!isDeepStrictEqual(embedded, assets)) throw new Error("오프라인 자료가 웹 파일과 바이트 단위로 다르다");
+  if (shell.manifestJson !== offline.manifestJson || !isDeepStrictEqual(JSON.parse(shell.manifestJson), manifest)) {
+    throw new Error("웹과 오프라인 출력의 매니페스트가 빌드 결과와 다르다");
+  }
+  const errors = verifyManifest(manifest, assets);
+  if (errors.length) throw new Error(`매니페스트 오류: ${errors.join(", ")}`);
+  if (manifest.version !== manifestVersion(indexHtml.replace(shell.manifestJson, () => "/*MANIFEST*/"), manifest)) {
+    throw new Error("매니페스트 버전이 출력 내용과 다르다");
+  }
+  if (embedded[manifest.search.file] !== escapeForScript(buildSearchIndex(originals))) {
+    throw new Error("오프라인 검색 색인이 원본과 다르다");
+  }
+  const topicIds = Object.keys(manifest.topics);
+  if (!isDeepStrictEqual(topicIds, originals.map((t) => t.topic.id))) throw new Error("주제 목록이 원본과 다르다");
+  const shellGzip = gzipSync(indexHtml).length;
+  const coldBytes: Record<string, number> = {};
+  for (const source of originals) {
+    const id = source.topic.id;
+    const entry = manifest.topics[id];
+    verifyTopic(source, entry, embedded);
+    const bytes = shellGzip + gzipSync(assets[entry.file]).length;
+    if (bytes > COLD_BUDGET_BYTES) throw new Error(`${id}: 최초 gzip 전송량 초과 (${bytes} > ${COLD_BUDGET_BYTES} bytes)`);
+    coldBytes[id] = bytes;
+  }
+  return {
+    bytes: shell.bytes, coldBytes, standaloneBytes: offline.bytes, standaloneDelta: offline.bytes - PREVIOUS_STANDALONE_BYTES,
+    externalRefs: shell.externalRefs + offline.externalRefs, emDashes: 0, topicIds,
+  };
+}
+
+function verifyFile(path: string, text: string): void {
+  if (!readFileSync(path).equals(Buffer.from(text))) throw new Error(`${path} 파일이 최신 빌드 결과와 다르다`);
+}
+
+export function verifyDisk(root: string, site: SiteOutput): void {
+  const dist = join(root, "dist");
+  const files = webFiles(site);
+  const expected = new Set(Object.keys(files));
+  const dirs = new Set<string>();
+  for (const file of expected) {
+    for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir)) dirs.add(dir);
+  }
+  for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name);
+    const name = relative(dist, path).split(sep).join("/");
+    if (entry.isDirectory() && dirs.has(name)) continue;
+    if (!entry.isFile() || !expected.delete(name)) throw new Error(`예상하지 않은 출력: ${path}`);
+    verifyFile(path, files[name]);
+  }
+  if (expected.size) throw new Error(`dist 파일 누락: ${[...expected].join(", ")}`);
+  verifyFile(join(root, "artifacts", "atlas.html"), site.standaloneHtml);
 }
 
 export async function checkBundle(root: string, options: { checkDisk?: boolean } = {}): Promise<BundleStats> {
   const a = await buildSite(root);
   const b = await buildSite(root);
-  if (a.indexHtml !== b.indexHtml || JSON.stringify(a.manifest) !== JSON.stringify(b.manifest)) {
-    throw new Error("빌드 재현성 실패: 연속 두 번의 buildSite() 결과가 바이트 단위로 다르다");
-  }
-  const manifestErrors = verifyManifest(a.manifest);
-  if (manifestErrors.length > 0) throw new Error(`manifest 형식 오류: ${manifestErrors.join(", ")}`);
-
-  const shell = verifyShell(a.indexHtml);
-  const emDashes = a.topicFiles.reduce((n, t) => n + verifyTopicJson(t.json).emDashes, 0);
-  if (emDashes > 0) throw new Error(`주제 JSON에 엠대시(—)가 ${emDashes}건 남아 있다`);
-
-  if (options.checkDisk) {
-    const distPath = join(root, "dist", "index.html");
-    if (!existsSync(distPath)) throw new Error(`dist/index.html 파일이 없다: ${distPath}`);
-    if (!readFileSync(distPath).equals(Buffer.from(a.indexHtml, "utf8"))) {
-      throw new Error("dist/index.html이 최신 buildSite() 결과와 바이트 단위로 일치하지 않는다");
-    }
-    for (const t of a.topicFiles) {
-      const topicPath = join(root, "dist", "topics", `${t.id}.json`);
-      if (!existsSync(topicPath)) throw new Error(`dist/topics/${t.id}.json 파일이 없다`);
-      if (readFileSync(topicPath, "utf8") !== t.json) throw new Error(`dist/topics/${t.id}.json이 최신 빌드 결과와 다르다`);
-    }
-    const manifestPath = join(root, "dist", "manifest.json");
-    if (readFileSync(manifestPath, "utf8") !== JSON.stringify(a.manifest, null, 2) + "\n") {
-      throw new Error("dist/manifest.json이 최신 빌드 결과와 다르다");
-    }
-  }
-
-  return { bytes: shell.bytes, externalRefs: 0, emDashes, topicIds: Object.keys(a.manifest.topics) };
+  if (!isDeepStrictEqual(a, b)) throw new Error("빌드 재현성 실패: 두 빌드 결과가 바이트 단위로 다르다");
+  const stats = verifySite(a, readTopics(root));
+  if (options.checkDisk) verifyDisk(root, a);
+  return stats;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const checkDisk = !process.argv.includes("--no-disk");
-  const stats = await checkBundle(process.cwd(), { checkDisk });
-  const kb = Math.round(stats.bytes / 1024);
-  const budgetKb = Math.round(BUNDLE_BUDGET_BYTES / 1024);
-  console.log(
-    `Bundle OK: ${kb}KB / ${budgetKb}KB budget, deterministic, ${stats.externalRefs} external refs, ${stats.emDashes} em-dashes`,
-  );
+  const stats = await checkBundle(process.cwd(), { checkDisk: !process.argv.includes("--no-disk") });
+  for (const [id, bytes] of Object.entries(stats.coldBytes)) {
+    console.log(`${id} 최초 전송량 (HTML + 주제, gzip): ${bytes} / ${COLD_BUDGET_BYTES} bytes`);
+  }
+  const delta = stats.standaloneDelta;
+  console.log(`artifacts/atlas.html: ${stats.standaloneBytes} bytes (이전 ${PREVIOUS_STANDALONE_BYTES} 대비 ${delta >= 0 ? "+" : ""}${delta} bytes)`);
+  console.log(`빌드 재현 및 원본 복원 성공, 외부 참조 ${stats.externalRefs}건, 엠대시 ${stats.emDashes}건`);
 }

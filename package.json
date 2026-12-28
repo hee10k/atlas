@@ -5,12 +5,13 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.ts",
+    "build:standalone": "tsc --noEmit && node scripts/build.ts --standalone",
     "check:bundle": "node scripts/check-bundle.ts",
     "dev": "node scripts/build.ts && node scripts/serve.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit && node --test tests/unit/*.test.ts",
-    "test:e2e": "node scripts/build.ts && playwright test",
-    "check": "npm run build && npm run check:bundle && npm test && npm run test:e2e"
+    "test:e2e": "node scripts/build.ts && node scripts/build.ts --standalone && playwright test",
+    "check": "npm run build && node scripts/build.ts --standalone && npm run check:bundle && node --test tests/unit/*.test.ts && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.51.0",

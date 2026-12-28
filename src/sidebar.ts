@@ -1,5 +1,6 @@
 import { html } from "./dom.ts";
 import { uiIcon } from "./icons.ts";
+import type { TopicLoader } from "./loader.ts";
 import type { Model } from "./model.ts";
 import { formatHash } from "./route.ts";
 import { mapKey, store } from "./store.ts";
@@ -9,12 +10,45 @@ type SidebarTab = "guide" | "evidence" | "quiz";
 
 const BuiltInMap = globalThis.Map;
 
+export type RichGuide = Pick<NodeInfo, "summary" | "analogy" | "detail" | "example" | "pitfall" | "deepNote">;
+
+/** 요약과 탐색 버튼은 그대로 두고, 요청을 시작한 해설 영역만 갱신한다. */
+export function renderNodeGuide(
+  target: HTMLElement,
+  load: TopicLoader["loadGuide"],
+  { topicId, mapId, nodeId, summary }: { topicId: string; mapId: string; nodeId: string; summary: string },
+  render: (info: RichGuide) => void,
+): void {
+  const status = html("p", { class: "meta guide-status", role: "status" });
+  target.append(status);
+  const request = async (): Promise<void> => {
+    status.textContent = "상세 해설을 불러오는 중입니다.";
+    let fields: Partial<NodeInfo>;
+    try {
+      fields = (await load(topicId, mapId))[nodeId] ?? {};
+    } catch {
+      if (!status.isConnected) return;
+      status.replaceChildren(
+        "상세 해설을 불러오지 못했습니다. ",
+        html("button", { type: "button", class: "primary guide-retry", onclick: request }, "다시 시도"),
+      );
+      return;
+    }
+    if (!status.isConnected) return;
+    const { analogy, detail, example, pitfall, deepNote } = fields;
+    target.replaceChildren();
+    render({ summary, analogy, detail, example, pitfall, deepNote });
+  };
+  void request();
+}
+
 export class Sidebar {
   readonly el: HTMLElement;
   private model: Model;
   private readonly navigate: (route: { mapId: string; selection: Selection | null }) => void;
   private readonly toggleMark: (key: string) => void;
   private readonly onPortal?: (portalTarget: string) => void;
+  private readonly loadGuide: TopicLoader["loadGuide"];
   private lastMapId: string | null = null;
   private lastSelectionKey = "";
   private activeTab: SidebarTab = "guide";
@@ -25,12 +59,14 @@ export class Sidebar {
     model: Model,
     navigate: (route: { mapId: string; selection: Selection | null }) => void,
     toggleMark: (key: string) => void,
-    onPortal?: (portalTarget: string) => void,
+    onPortal: ((portalTarget: string) => void) | undefined,
+    loadGuide: TopicLoader["loadGuide"],
   ) {
     this.model = model;
     this.navigate = navigate;
     this.toggleMark = toggleMark;
     this.onPortal = onPortal;
+    this.loadGuide = loadGuide;
     this.el = document.getElementById("sidebar-body")!;
   }
 
@@ -189,10 +225,7 @@ export class Sidebar {
   }
 
   /** 학습 깊이 렌즈(입문·실무·심화)에 맞춰 5단 직관 해설 + 심화 스펙 카드를 렌더링한다. */
-  private appendRichGuide(
-    targetEl: HTMLElement,
-    info: { summary: string; analogy?: string; detail?: string; example?: string; pitfall?: string; deepNote?: string },
-  ): void {
+  private appendRichGuide(targetEl: HTMLElement, info: RichGuide): void {
     const lens = this.depthLens;
     const buildAnalogy = (): HTMLElement | null =>
       info.analogy
@@ -418,7 +451,14 @@ export class Sidebar {
         html("p", {}, html("span", { class: "tag" }, info.kind)),
       );
       if (info.roleLine) targetEl.append(html("p", { class: "meta" }, info.roleLine));
-      this.appendRichGuide(targetEl, info);
+      const guide = html("div", { class: "node-guide" }, html("p", { class: "guide-summary" }, info.summary));
+      targetEl.append(guide);
+      renderNodeGuide(
+        guide,
+        this.loadGuide,
+        { topicId: bundle.topic.id, mapId, nodeId: selection.id, summary: info.summary },
+        (loaded) => this.appendRichGuide(guide, loaded),
+      );
       if (drill) {
         targetEl.append(html("p", { class: "meta" }, `상위 지도: ${drill.map.title}`));
       }

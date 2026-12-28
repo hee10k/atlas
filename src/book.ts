@@ -1,6 +1,8 @@
 import { html } from "./dom.ts";
 import { uiIcon } from "./icons.ts";
+import type { TopicLoader } from "./loader.ts";
 import type { Model } from "./model.ts";
+import { renderNodeGuide, type RichGuide } from "./sidebar.ts";
 import { mapKey, store } from "./store.ts";
 import { stepId, type BookChapter, type BookSection, type DepthLens, type EvidenceCase, type Map as AtlasMap, type Quiz, type Selection } from "./types.ts";
 
@@ -10,6 +12,7 @@ export interface BookReaderOptions {
   returnBtn: HTMLButtonElement;
   model: Model;
   depthLens: DepthLens;
+  loadGuide: TopicLoader["loadGuide"];
   onSectionChange: (section: BookSection, chapter: BookChapter, reason: "scroll" | "click" | "return") => void;
   onFocusItem: (mapId: string, selection: Selection) => void;
   onSelectCase: (mapId: string, caseId: string) => void;
@@ -21,15 +24,6 @@ export interface ActiveBookEntry {
   section: BookSection;
 }
 
-interface RichGuide {
-  summary: string;
-  analogy?: string;
-  detail?: string;
-  example?: string;
-  pitfall?: string;
-  deepNote?: string;
-}
-
 const BuiltInMap = globalThis.Map;
 
 /** 교육학·뇌과학 기반 책 읽기 모드. 반복 노드 자동 참조 칩화, 장 선행 조직자, 10초 예측 질문, 3단 학습 깊이 렌즈, 숙달도·복습 필터를 제공한다. */
@@ -39,6 +33,7 @@ export class BookReader {
   private readonly returnBtn: HTMLButtonElement;
   private model: Model;
   private depthLens: DepthLens;
+  private readonly loadGuide: TopicLoader["loadGuide"];
   private readonly onSectionChange: BookReaderOptions["onSectionChange"];
   private readonly onFocusItem: BookReaderOptions["onFocusItem"];
   private readonly onSelectCase: BookReaderOptions["onSelectCase"];
@@ -65,6 +60,7 @@ export class BookReader {
     this.returnBtn = options.returnBtn;
     this.model = options.model;
     this.depthLens = options.depthLens;
+    this.loadGuide = options.loadGuide;
     this.onSectionChange = options.onSectionChange;
     this.onFocusItem = options.onFocusItem;
     this.onSelectCase = options.onSelectCase;
@@ -836,15 +832,7 @@ export class BookReader {
     return null;
   }
 
-  private renderGuideCard(
-    mapId: string,
-    badge: string,
-    title: string,
-    info: RichGuide,
-    selection: Selection,
-    subtitle?: string,
-  ): HTMLElement {
-    const body = html("div", { class: "book-item-body" });
+  private appendGuideBody(body: HTMLElement, info: RichGuide): void {
     if (this.depthLens === "beginner") {
       if (info.analogy) {
         body.append(html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, info.analogy)));
@@ -881,7 +869,17 @@ export class BookReader {
         body.append(html("div", { class: "explain-card pitfall book-inline-card" }, html("strong", {}, "자주 헷갈리는 점"), html("p", {}, info.pitfall)));
       }
     }
+  }
 
+  private renderGuideCard(
+    mapId: string,
+    badge: string,
+    title: string,
+    info: RichGuide,
+    selection: Selection,
+    subtitle?: string,
+  ): HTMLElement {
+    const body = html("div", { class: "book-item-body" });
     const summaryEl = html(
       "summary",
       {
@@ -910,6 +908,29 @@ export class BookReader {
       summaryEl,
       body,
     );
+    if (selection.type === "node") {
+      // 개별 카드와 전체 펼치기 모두 실제로 열린 뒤에만 해설을 요청한다.
+      const onToggle = (): void => {
+        if (!card.open) {
+          body.replaceChildren();
+          return;
+        }
+        if (body.hasChildNodes() || !this.pane?.contains(card)) return;
+        body.append(html("p", { class: "book-item-summary-full" }, info.summary));
+        renderNodeGuide(
+          body,
+          this.loadGuide,
+          { topicId: this.model.bundle.topic.id, mapId, nodeId: selection.id, summary: info.summary },
+          (loaded) => {
+            card.removeEventListener("toggle", onToggle);
+            this.appendGuideBody(body, loaded);
+          },
+        );
+      };
+      card.addEventListener("toggle", onToggle);
+    } else {
+      this.appendGuideBody(body, info);
+    }
     card.open = this.expandAll;
     return card;
   }

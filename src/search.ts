@@ -1,5 +1,6 @@
 import { html } from "./dom.ts";
 import type { Model } from "./model.ts";
+import type { SearchIndex } from "./search-index.ts";
 import type { Selection } from "./types.ts";
 
 interface SearchHit {
@@ -11,19 +12,37 @@ interface SearchHit {
   selection: Selection | null;
 }
 
+function firstMatches<T extends { fields: string[] }>(entries: T[], query: string, limit: number): T[] {
+  const hits: T[] = [];
+  for (const entry of entries) {
+    if (entry.fields.some((field) => field.includes(query))) hits.push(entry);
+    if (hits.length === limit) break;
+  }
+  return hits;
+}
+
 export class Search {
   readonly root: HTMLElement;
   private model: Model;
   private readonly onPick: (mapId: string, selection?: Selection | null) => void;
   private readonly onClose?: () => void;
+  private readonly loadSearch: () => Promise<SearchIndex>;
+  private index?: SearchIndex;
+  private loading = false;
   private readonly input: HTMLInputElement;
   private readonly results: HTMLElement;
   private activeIdx = -1;
 
-  constructor(model: Model, onPick: (mapId: string, selection?: Selection | null) => void, onClose?: () => void) {
+  constructor(
+    model: Model,
+    onPick: (mapId: string, selection?: Selection | null) => void,
+    onClose: (() => void) | undefined,
+    loadSearch: () => Promise<SearchIndex>,
+  ) {
     this.model = model;
     this.onPick = onPick;
     this.onClose = onClose;
+    this.loadSearch = loadSearch;
     this.root = document.getElementById("search")!;
     this.input = document.getElementById("search-input") as HTMLInputElement;
     this.results = document.getElementById("search-results")!;
@@ -32,14 +51,14 @@ export class Search {
     });
     this.input.addEventListener("input", () => this.run());
     this.input.addEventListener("keydown", (e) => {
-      if (e.isComposing) return;
+      if (e.isComposing || !this.isOpen()) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         this.close();
         this.onClose?.();
         return;
       }
-      const buttons = Array.from(this.results.querySelectorAll<HTMLButtonElement>("button.search-hit"));
+      const buttons = Array.from(this.results.querySelectorAll<HTMLButtonElement>("button"));
       if (e.key === "ArrowDown") {
         e.preventDefault();
         if (!buttons.length) return;
@@ -71,8 +90,6 @@ export class Search {
   setModel(model: Model): void {
     this.model = model;
     this.input.value = "";
-    this.results.replaceChildren();
-    this.activeIdx = -1;
     this.close();
   }
 
@@ -89,6 +106,8 @@ export class Search {
 
   close(): void {
     this.root.hidden = true;
+    this.results.replaceChildren();
+    this.activeIdx = -1;
   }
 
   private renderGroup(label: string, hits: SearchHit[]): void {
@@ -103,7 +122,8 @@ export class Search {
             class: "search-hit",
             "data-hit-kind": h.kind,
             "aria-selected": "false",
-            onclick: () => {
+            onclick: (event) => {
+              if (!this.isOpen() || !this.results.contains(event.currentTarget as Node)) return;
               this.close();
               this.onPick(h.mapId, h.selection);
             },
@@ -120,7 +140,32 @@ export class Search {
     );
   }
 
+  private async fetchIndex(): Promise<void> {
+    this.loading = true;
+    try {
+      this.index = await this.loadSearch();
+    } catch {
+      if (!this.isOpen() || !this.input.value.trim()) return;
+      this.results.replaceChildren(
+        html("p", { class: "meta", role: "alert" }, "검색 데이터를 불러오지 못했습니다."),
+        html("button", {
+          type: "button",
+          onclick: () => {
+            this.input.focus();
+            this.run();
+          },
+        }, "다시 시도"),
+      );
+      return;
+    } finally {
+      this.loading = false;
+    }
+    // 기다리는 동안 검색어나 주제가 바뀌었을 수 있으므로 현재 입력을 다시 읽는다.
+    if (this.isOpen() && this.input.value.trim()) this.run();
+  }
+
   private run(): void {
+    if (!this.isOpen()) return;
     const q = this.input.value.trim().toLowerCase();
     this.results.replaceChildren();
     this.activeIdx = -1;
@@ -138,22 +183,21 @@ export class Search {
       return;
     }
 
-    const { nodes } = this.model.bundle.elements;
-    const nodeHits: SearchHit[] = Object.entries(nodes)
-      .filter(([, info]) =>
-        info.name.toLowerCase().includes(q) ||
-        info.summary.toLowerCase().includes(q) ||
-        (info.roleLine?.toLowerCase().includes(q) ?? false),
-      )
-      .filter(([id]) => this.model.findNode(id) !== null)
-      .sort(([, a], [, b]) => {
-        const aExact = a.name.toLowerCase() === q ? 0 : a.name.toLowerCase().startsWith(q) ? 1 : 2;
-        const bExact = b.name.toLowerCase() === q ? 0 : b.name.toLowerCase().startsWith(q) ? 1 : 2;
-        return aExact - bExact;
-      })
+    if (!this.index) {
+      this.results.append(html("p", { class: "meta", role: "status" }, "검색 데이터를 불러오는 중입니다."));
+      if (!this.loading) void this.fetchIndex();
+      return;
+    }
+
+    const { topic, elements } = this.model.bundle;
+    const index = this.index[topic.id];
+    const rank = (name: string) => name === q ? 0 : name.startsWith(q) ? 1 : 2;
+    const nodeHits: SearchHit[] = index.nodes
+      .filter(({ fields }) => fields.some((field) => field.includes(q)))
+      .sort((a, b) => rank(a.fields[0]) - rank(b.fields[0]))
       .slice(0, 8)
-      .map(([id, info]) => {
-        const mapId = this.model.findNode(id)!;
+      .map(({ id, mapId }) => {
+        const info = elements.nodes[id];
         return {
           kind: "node",
           badge: info.kind,
@@ -164,80 +208,35 @@ export class Search {
         };
       });
 
-    const detailHits: SearchHit[] = [];
-    for (const m of this.model.ordered()) {
-      if (m.diagram.kind === "state") {
-        for (const st of m.diagram.states) {
-          if (
-            st.label.toLowerCase().includes(q) ||
-            (st.sublabel?.toLowerCase().includes(q) ?? false) ||
-            st.summary.toLowerCase().includes(q)
-          ) {
-            detailHits.push({
-              kind: "state",
-              badge: "상태",
-              title: st.label,
-              subtitle: `${m.title} · ${st.summary}`,
-              mapId: m.id,
-              selection: { type: "state", id: st.id },
-            });
-          }
-        }
-      } else if (m.diagram.kind === "anatomy") {
-        for (const grp of m.diagram.groups) {
-          for (const item of grp.items) {
-            if (
-              item.label.toLowerCase().includes(q) ||
-              (item.badge?.toLowerCase().includes(q) ?? false) ||
-              item.summary.toLowerCase().includes(q)
-            ) {
-              detailHits.push({
-                kind: "anatomy",
-                badge: "해부",
-                title: item.label,
-                subtitle: `${m.title} (${grp.title}) · ${item.summary}`,
-                mapId: m.id,
-                selection: { type: "anatomy", id: item.id },
-              });
-            }
-          }
-        }
-      }
-    }
+    const detailHits: SearchHit[] = firstMatches(index.details, q, 6).map(({ kind, id, title, subtitle, mapId }) => ({
+      kind,
+      badge: kind === "state" ? "상태" : "해부",
+      title,
+      subtitle,
+      mapId,
+      selection: { type: kind, id },
+    }));
 
-    const mapHits: SearchHit[] = this.model
-      .ordered()
-      .filter((m) =>
-        m.title.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        m.summary.toLowerCase().includes(q),
-      )
-      .slice(0, 5)
-      .map((m) => ({
+    const mapHits: SearchHit[] = firstMatches(index.maps, q, 5).map(({ mapId }) => {
+      const map = this.model.map(mapId);
+      return {
         kind: "map",
-        badge: this.model.layerCode(m),
-        title: m.title,
-        subtitle: `${m.id} · ${m.summary}`,
-        mapId: m.id,
+        badge: this.model.layerCode(map),
+        title: map.title,
+        subtitle: `${mapId} · ${map.summary}`,
+        mapId,
         selection: null,
-      }));
+      };
+    });
 
-    const glossaryHits: SearchHit[] = Object.entries(this.model.bundle.topic.glossary)
-      .filter(([term, def]) => term.toLowerCase().includes(q) || def.toLowerCase().includes(q))
-      .slice(0, 4)
-      .map(([term, def]) => {
-        const matchedMap =
-          this.model.ordered().find((m) => m.summary.includes(term) || (m.detail ?? "").includes(term) || m.title.includes(term)) ??
-          this.model.map(this.model.bundle.topic.root);
-        return {
-          kind: "glossary",
-          badge: "용어",
-          title: term,
-          subtitle: `${def} (${matchedMap.title})`,
-          mapId: matchedMap.id,
-          selection: null,
-        };
-      });
+    const glossaryHits: SearchHit[] = firstMatches(index.glossary, q, 4).map(({ term, mapId }) => ({
+      kind: "glossary",
+      badge: "용어",
+      title: term,
+      subtitle: `${topic.glossary[term]} (${this.model.map(mapId).title})`,
+      mapId,
+      selection: null,
+    }));
 
     if (!nodeHits.length && !detailHits.length && !mapHits.length && !glossaryHits.length) {
       this.results.append(html("p", { class: "meta" }, "일치하는 지도, 개념, 상태, 용어가 없습니다."));
@@ -245,7 +244,7 @@ export class Search {
     }
 
     this.renderGroup("아키텍처 개념", nodeHits);
-    this.renderGroup("상태 · 구조 해부 항목", detailHits.slice(0, 6));
+    this.renderGroup("상태 · 구조 해부 항목", detailHits);
     this.renderGroup("아키텍처 지도", mapHits);
     this.renderGroup("용어 사전", glossaryHits);
 

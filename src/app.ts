@@ -9,7 +9,7 @@ import { uiIcon } from "./icons.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
 import { OverlayManager } from "./overlay.ts";
-import { formatBookHash, formatHash, parseBookHash, parseHash, parsePortalTarget } from "./route.ts";
+import { formatBookHash, formatHash, parseBookHash, parseHash, parsePortalTarget, type BookRoute, type Route } from "./route.ts";
 import { Search } from "./search.ts";
 import { Sequence, startPlayback } from "./sequence.ts";
 import { Sidebar } from "./sidebar.ts";
@@ -19,36 +19,35 @@ import { TreeDrawer } from "./tree.ts";
 import { edgeId, type DepthLens, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 import { WhiteboardOverlay } from "./whiteboard.ts";
 
-interface ShellManifest {
-  version: string;
-  topics: Record<string, { file: string; hash: string; title: string; root: string; mapCount: number }>;
-}
-
-const shellManifest = JSON.parse(document.getElementById("atlas-manifest")!.textContent!) as ShellManifest;
-const topicOrder = Object.keys(shellManifest.topics);
+const manifest = JSON.parse(document.getElementById("atlas-manifest")!.textContent!) as Manifest;
+const embedded = document.getElementById("atlas-embedded");
+const loader = createTopicLoader({
+  manifest,
+  base: document.baseURI,
+  embedded: embedded ? JSON.parse(embedded.textContent!) : undefined,
+});
+const topicOrder = Object.keys(manifest.topics);
 const DEFAULT_TOPIC_ID = topicOrder[0]!;
 const topicMenu: TopicMenuItem[] = topicOrder.map((id) => {
-  const t = shellManifest.topics[id]!;
-  return { id, title: t.title, mapCount: t.mapCount };
+  const { title, mapCount } = manifest.topics[id]!;
+  return { id, title, mapCount };
 });
 
-const loaderManifest: Manifest = {
-  version: shellManifest.version,
-  topics: Object.fromEntries(topicOrder.map((id) => [id, { file: shellManifest.topics[id]!.file, hash: shellManifest.topics[id]!.hash, bytes: 0 }])),
-};
+interface Workspace {
+  readonly bundle: TopicBundle;
+  stop(): void;
+  showDestination(bundle: TopicBundle, route: Route | BookRoute, push: boolean): void;
+}
+
+function rootRoute(topic: string): Route {
+  return { topic, mapId: manifest.topics[topic]!.root, selection: null };
+}
+
+const loadPendingEl = document.getElementById("load-pending")!;
+const loadPendingMessageEl = document.getElementById("load-pending-message")!;
 const loadErrorEl = document.getElementById("load-error")!;
 const loadErrorMessageEl = document.getElementById("load-error-message")!;
-const loadErrorRetryBtn = document.getElementById("load-error-retry") as HTMLButtonElement;
-let retryRender: (() => void) | null = null;
-
-function showLoadError(topicId: string): void {
-  loadErrorMessageEl.textContent = `${topicId} 주제를 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요.`;
-  loadErrorEl.hidden = false;
-}
-
-function rootRoute(bundle: TopicBundle): { topic: string; mapId: string; selection: Selection | null } {
-  return { topic: bundle.topic.id, mapId: bundle.topic.root, selection: null };
-}
+const loadErrorCancelBtn = document.getElementById("load-error-cancel")!;
 
 const workspaceEl = document.getElementById("workspace")!;
 const canvas = document.getElementById("canvas")!;
@@ -82,51 +81,74 @@ const wbClearBtn = document.getElementById("wb-clear") as HTMLButtonElement;
 const legendOpenBtn = document.getElementById("legend-open") as HTMLButtonElement;
 const legendPopoverEl = document.getElementById("legend-popover")!;
 
-function boot(firstBundle: TopicBundle): void {
-  const loader = createTopicLoader({ manifest: loaderManifest, base: document.baseURI });
-    const loadedTopics = new globalThis.Map<string, TopicBundle>([[firstBundle.topic.id, firstBundle]]);
-    let pendingTopicId: string | null = null;
-      let loadToken = 0;
+let workspace: Workspace | undefined;
+let committedHash = "";
+let requestId = 0;
+let controller: AbortController | undefined;
+let retry: (() => void) | undefined;
 
-    function findTopicBundle(topicId: string | undefined): TopicBundle | undefined {
-      if (!topicId) return undefined;
-      return loadedTopics.get(topicId);
+function cancelNavigation(keepRetry = false): void {
+  requestId++;
+  controller?.abort();
+  controller = undefined;
+  if (!keepRetry) retry = undefined;
+  loadPendingEl.hidden = true;
+  loadErrorEl.hidden = true;
+}
+
+function commitHash(hash: string, push = false): void {
+  // 주소창에서 직접 바꾼 해시는 브라우저가 이미 추가한 항목을 사용한다.
+  if (push && hash !== location.hash && !history.state?.atlasPending) history.pushState(null, "", hash);
+  else if (hash !== location.hash || history.state?.atlasPending) history.replaceState(null, "", hash);
+  committedHash = hash;
+}
+
+async function navigate(hash: string, push = false): Promise<void> {
+  cancelNavigation();
+  let destination = parseHash(hash) ?? parseBookHash(hash);
+  if (!destination || !topicOrder.includes(destination.topic)) {
+    const last = !hash && store.lastTopic();
+    destination = rootRoute(last && topicOrder.includes(last) ? last : DEFAULT_TOPIC_ID);
+  }
+  const topic = destination.topic;
+  let bundle = workspace?.bundle;
+  if (bundle?.topic.id !== topic) {
+    workspace?.stop();
+    // 네이티브 해시 이동도 로드가 끝날 때까지 이전 지도의 주소를 표시한다.
+    if (committedHash && location.hash !== committedHash) {
+      history.replaceState({ atlasPending: true }, "", committedHash);
     }
-
-    /** 이미 읽은 주제 중에서 기본으로 돌아갈 번들이다. 첫 주제가 로드된 뒤에만 부른다. */
-    function defaultBundle(): TopicBundle {
-      const first = loadedTopics.get(DEFAULT_TOPIC_ID);
-      if (first) return first;
-      const any = loadedTopics.values().next();
-      if (any.done) throw new Error("읽은 주제가 없다");
-      return any.value;
+    const previousHash = location.hash;
+    const id = requestId;
+    const asset = manifest.topics[topic]!;
+    const address = hash || formatHash(rootRoute(topic));
+    controller = new AbortController();
+    retry = () => void navigate(address, push);
+    loadPendingMessageEl.textContent = `「${asset.title}」 지도를 불러오는 중입니다.`;
+    loadPendingEl.hidden = false;
+    try {
+      bundle = await loader.load(topic, controller.signal);
+    } catch {
+      if (id !== requestId || location.hash !== previousHash) return;
+      controller = undefined;
+      loadPendingEl.hidden = true;
+      loadErrorMessageEl.textContent = `「${asset.title}」 지도를 불러오지 못했습니다. ${address} (${asset.file})`;
+      loadErrorCancelBtn.hidden = !workspace;
+      loadErrorEl.hidden = false;
+      return;
     }
+    if (id !== requestId || location.hash !== previousHash) return;
+    controller = undefined;
+    retry = undefined;
+    loadPendingEl.hidden = true;
+    workspaceEl.hidden = false;
+  }
+  workspace ??= boot(bundle);
+  workspace.showDestination(bundle, destination, push);
+}
 
-    /** 주제가 있으면 true다. 없으면 요청을 보내고 false를 돌려준다. */
-    function ensureTopic(topicId: string): boolean {
-      if (loadedTopics.has(topicId)) return true;
-      if (!topicOrder.includes(topicId) || pendingTopicId === topicId) return false;
-      pendingTopicId = topicId;
-      const token = ++loadToken;
-      loader
-        .load(topicId)
-        .then((raw) => {
-          if (token !== loadToken) return;
-          loadedTopics.set(topicId, raw as TopicBundle);
-          pendingTopicId = null;
-            loadErrorEl.hidden = true;
-          render();
-        })
-        .catch(() => {
-          if (token !== loadToken) return;
-          pendingTopicId = null;
-            showLoadError(topicId);
-        });
-      return false;
-    }
-
-    let model = new Model(firstBundle);
-    retryRender = render;
+function boot(firstBundle: TopicBundle): Workspace {
+  let model = new Model(firstBundle);
   const motion = new AtlasMotion();
   const whiteboard = new WhiteboardOverlay(canvas);
   let currentMap: Map | undefined;
@@ -226,8 +248,9 @@ function boot(firstBundle: TopicBundle): void {
 
   function clearSelection(): void {
     if (!currentMap || selection === null) return;
+    cancelNavigation();
     selection = null;
-    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+    commitHash(formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
     syncGraphOverlay();
     syncSide();
     syncInspectorLayout(false);
@@ -241,25 +264,20 @@ function boot(firstBundle: TopicBundle): void {
   }
 
   function go(mapId: string, next: Selection | null = null): void {
+    cancelNavigation();
     exitBookLock();
-    location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: next });
+    renderRoute({ topic: model.bundle.topic.id, mapId, selection: next }, true);
   }
 
   function openPortal(rawTarget: string): void {
     const parsed = parsePortalTarget(rawTarget);
     if (!parsed) return;
-    exitBookLock();
     if (parsed.topic && parsed.topic !== model.bundle.topic.id) {
       if (!topicOrder.includes(parsed.topic)) return;
-      location.hash = formatHash({ topic: parsed.topic, mapId: parsed.mapId, selection: null });
+      void navigate(formatHash({ topic: parsed.topic, mapId: parsed.mapId, selection: null }), true);
       return;
     }
     go(parsed.mapId);
-  }
-
-  function goQuietly(mapId: string, next: Selection): void {
-    history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId, selection: next }));
-    render();
   }
 
   function stop(): void {
@@ -316,14 +334,12 @@ function boot(firstBundle: TopicBundle): void {
 
   /** 연관 시각화(같은 부모 아래 시퀀스/상태/해부도 전환) 이동 시 직전 상위 스택을 유지한다. */
   function switchRelatedView(mapId: string): void {
-    exitBookLock();
     preserveTrailOnce = true;
-    location.hash = formatHash({ topic: model.bundle.topic.id, mapId, selection: null });
+    go(mapId);
   }
 
   /** 브레드크럼에서 특정 조상 지도를 클릭하면 navTrail을 그 지점까지 잘라내어 일관성을 유지한다. */
   function goToCrumb(targetMapId: string): void {
-    exitBookLock();
     const idx = navTrail.findIndex((e) => e.mapId === targetMapId);
     if (idx >= 0) {
       navTrail = navTrail.slice(0, idx);
@@ -331,7 +347,7 @@ function boot(firstBundle: TopicBundle): void {
     } else {
       navTrail = [];
     }
-    location.hash = formatHash({ topic: model.bundle.topic.id, mapId: targetMapId, selection: null });
+    go(targetMapId);
   }
 
   /** 현재 지도에서 직전 상위 레이어로 부드럽게 줌아웃한다. */
@@ -339,7 +355,6 @@ function boot(firstBundle: TopicBundle): void {
     if (!currentMap) return;
     const parent = resolveActiveParent(currentMap.id);
     if (!parent) return;
-    exitBookLock();
     if (navTrail.length > 0) {
       navTrail.pop();
       preserveTrailOnce = true;
@@ -349,7 +364,7 @@ function boot(firstBundle: TopicBundle): void {
     wheelInCount = 0;
     wheelOutCount = 0;
     hud.showZoomHint(null);
-    location.hash = formatHash({ topic: model.bundle.topic.id, mapId: parent.map.id, selection: null });
+    go(parent.map.id);
   }
 
   function bindTopic(bundle: TopicBundle): void {
@@ -387,81 +402,41 @@ function boot(firstBundle: TopicBundle): void {
   }
 
   function switchTopic(topicId: string): void {
-    if (!topicOrder.includes(topicId)) return;
-    if (model.bundle.topic.id === topicId && viewMode === "map") {
-      hud.syncTopic(topicMenu, topicId);
+    if (topicId === model.bundle.topic.id) {
+      stayHere();
       return;
     }
-    const targetHash = formatHash({ topic: topicId, mapId: shellManifest.topics[topicId]!.root, selection: null });
-    if (location.hash === targetHash) {
-      render();
-    } else {
-      location.hash = targetHash;
-    }
+    void navigate(formatHash(rootRoute(topicId)), true);
   }
 
-  function fallbackToDefaultMap(): void {
-    if (model.bundle.topic.id !== defaultBundle().topic.id) {
-      bindTopic(defaultBundle());
-    } else if (viewMode !== "map") {
+  function showDestination(bundle: TopicBundle, route: Route | BookRoute, push: boolean): void {
+    if (bundle !== model.bundle) bindTopic(bundle);
+    if ("chapterId" in route) {
+      viewMode = "book";
+      inspectorOpen = true;
+      syncInspectorLayout(false);
+      const entry = bookReader.activate(bundle.chapters ?? [], route);
+      if (entry) {
+        applyBookSection(entry.chapter.id, entry.section);
+        return;
+      }
+      renderRoute(rootRoute(route.topic));
+      return;
+    }
+    if (viewMode === "book") {
       viewMode = "map";
       bookReader.deactivate();
       bookSectionOverlay = null;
-      hud.syncMode(viewMode);
       inspectorOpen = inspectorPinned && !isCompactViewport();
       syncInspectorLayout(false);
     }
-    renderRoute(rootRoute(defaultBundle()));
+    renderRoute(route, push);
   }
 
-  function render(): void {
-    const route = parseHash(location.hash) ?? parseBookHash(location.hash);
-    const lastTopicId = store.lastTopic();
-    const requested = route?.topic ?? (lastTopicId && topicOrder.includes(lastTopicId) ? lastTopicId : DEFAULT_TOPIC_ID);
-    const wantedTopicId = topicOrder.includes(requested) ? requested : DEFAULT_TOPIC_ID;
-    if (!ensureTopic(wantedTopicId)) return;
-    if (!isBookSync) {
-      const bookRoute = parseBookHash(location.hash);
-      if (bookRoute) {
-        const bookBundle = findTopicBundle(bookRoute.topic);
-        if (!bookBundle) {
-          fallbackToDefaultMap();
-          return;
-        }
-        if (bookBundle.topic.id !== model.bundle.topic.id) bindTopic(bookBundle);
-        viewMode = "book";
-        inspectorOpen = true;
-        syncInspectorLayout(false);
-        const entry = bookReader.activate(model.bundle.chapters ?? [], {
-          chapterId: bookRoute.chapterId,
-          sectionId: bookRoute.sectionId,
-        });
-        if (entry) {
-          applyBookSection(entry.chapter.id, entry.section);
-          return;
-        }
-        renderRoute(rootRoute(model.bundle));
-        return;
-      }
-    }
-    const parsed = parseHash(location.hash);
-    if (!parsed) {
-      fallbackToDefaultMap();
-      return;
-    }
-    const targetBundle = findTopicBundle(parsed.topic);
-    if (!targetBundle) {
-      fallbackToDefaultMap();
-      return;
-    }
-    if (targetBundle.topic.id !== model.bundle.topic.id) bindTopic(targetBundle);
-    renderRoute(parsed);
-  }
-
-  function renderRoute(initialRoute: { topic: string; mapId: string; selection: Selection | null }): void {
+  function renderRoute(initialRoute: Route, push = false): void {
     let route = initialRoute;
-    const bundle: TopicBundle = model.bundle;
-    if (!bundle.maps.some((m) => m.id === route.mapId)) route = rootRoute(bundle);
+    const bundle = model.bundle;
+    if (!bundle.maps.some((m) => m.id === route.mapId)) route = rootRoute(bundle.topic.id);
     const map = model.map(route.mapId);
     const sameMap = currentMap?.id === map.id;
 
@@ -471,7 +446,7 @@ function boot(firstBundle: TopicBundle): void {
     }
 
     selection = selectionOn(map, route.selection);
-    if (selection === null) route = { ...route, selection: null };
+    if (!isBookSync) commitHash(formatHash({ topic: route.topic, mapId: map.id, selection }), push);
 
     // 노드나 선을 선택하면 지도 모드에서 해설 인스펙터를 자동으로 연다.
     if (viewMode === "map" && selection !== null) {
@@ -660,6 +635,7 @@ function boot(firstBundle: TopicBundle): void {
     },
   ): void {
     if (viewMode !== "book") return;
+    cancelNavigation();
     isBookSync = true;
     try {
       bookSectionOverlay = {
@@ -674,7 +650,7 @@ function boot(firstBundle: TopicBundle): void {
         ? { type: "node", id: section.focusNode }
         : null;
       if (section.caseId) activeCaseId = section.caseId;
-      history.replaceState(null, "", formatBookHash(model.bundle.topic.id, chapterId, section.id));
+      commitHash(formatBookHash(model.bundle.topic.id, chapterId, section.id));
       renderRoute({ topic: model.bundle.topic.id, mapId: section.mapId, selection: nextSel });
       if (graph && camera) {
         const box = section.focusNode && !section.caseId && !hasSpotlight ? graph.nodeBox(section.focusNode) : null;
@@ -691,8 +667,11 @@ function boot(firstBundle: TopicBundle): void {
 
   function selectionOn(map: Map, sel: Selection | null): Selection | null {
     if (!sel) return null;
-    if (sel.type === "node" || sel.type === "edge") {
-      return graphIds(map).has(sel.id) ? sel : null;
+    if (sel.type === "node" && map.diagram.kind === "graph") {
+      return map.diagram.nodes.some((node) => node.id === sel.id) ? sel : null;
+    }
+    if (sel.type === "edge" && map.diagram.kind === "graph") {
+      return map.diagram.edges.some((edge) => edgeId(edge.from, edge.to) === sel.id) ? sel : null;
     }
     if (sel.type === "step") {
       const max = map.diagram.kind === "sequence" ? map.diagram.steps.length : 0;
@@ -708,14 +687,6 @@ function boot(firstBundle: TopicBundle): void {
       return map.diagram.groups.some((g) => g.items.some((it) => it.id === sel.id)) ? sel : null;
     }
     return null;
-  }
-
-  function graphIds(map: Map): Set<string> {
-    const ids = new Set<string>();
-    if (map.diagram.kind !== "graph") return ids;
-    for (const node of map.diagram.nodes) ids.add(node.id);
-    for (const edge of map.diagram.edges) ids.add(edgeId(edge.from, edge.to));
-    return ids;
   }
 
   function syncPlayer(): void {
@@ -815,13 +786,14 @@ function boot(firstBundle: TopicBundle): void {
 
   function selectCase(caseId: string): void {
     if (!currentMap?.evidence?.length) return;
+    cancelNavigation();
     activeCaseId = caseId;
     if (viewMode === "book") {
       bookSectionOverlay = { mapId: currentMap.id, caseId };
       bookReader.markExploring();
       if (selection !== null) {
         selection = null;
-        history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+        commitHash(formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
       }
       syncCasebar();
       syncGraphOverlay();
@@ -829,7 +801,7 @@ function boot(firstBundle: TopicBundle): void {
     }
     if (selection !== null) {
       selection = null;
-      history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
+      commitHash(formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: null }));
     }
     if (!lectureMode) {
       sidebar.showTab("evidence");
@@ -841,6 +813,7 @@ function boot(firstBundle: TopicBundle): void {
   }
 
   function setMode(next: ViewMode): void {
+    cancelNavigation();
     const prevMode = viewMode;
     viewMode = next;
     hud.syncMode(viewMode);
@@ -868,7 +841,7 @@ function boot(firstBundle: TopicBundle): void {
       return;
     }
     if (viewMode === "map" && prevMode === "book" && parseBookHash(location.hash) && currentMap) {
-      history.replaceState(null, "", formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
+      commitHash(formatHash({ topic: model.bundle.topic.id, mapId: currentMap.id, selection }));
     }
     if (viewMode === "map" && prevMode === "book") {
       inspectorOpen = inspectorPinned && !isCompactViewport();
@@ -895,22 +868,24 @@ function boot(firstBundle: TopicBundle): void {
   function openDrill(nodeId: string): void {
     const target = graph?.drillTarget(nodeId);
     if (!camera || !graph || !target || !currentMap) return;
+    cancelNavigation();
+    const id = requestId;
+    const mapId = currentMap.id;
     exitBookLock();
     overlays.closeUnpinned("program");
 
-    const existingIdx = navTrail.findIndex((e) => e.mapId === target);
-    if (existingIdx >= 0) {
-      navTrail = navTrail.slice(0, existingIdx);
-    } else {
-      navTrail.push({ mapId: currentMap.id, nodeId });
-    }
-    preserveTrailOnce = true;
-
-    pendingEntrance = "in";
+    const enter = (): void => {
+      const existingIdx = navTrail.findIndex((e) => e.mapId === target);
+      if (existingIdx >= 0) navTrail = navTrail.slice(0, existingIdx);
+      else navTrail.push({ mapId, nodeId });
+      preserveTrailOnce = true;
+      pendingEntrance = "in";
+      go(target);
+    };
     hud.showZoomHint(null);
     const reduce = !motionEnabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
-      location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
+      enter();
       return;
     }
     const cam = camera;
@@ -924,6 +899,7 @@ function boot(firstBundle: TopicBundle): void {
     };
     const t0 = performance.now();
     const tick = (now: number): void => {
+      if (id !== requestId) return;
       const t = Math.min(1, (now - t0) / DRILL_MS);
       const eased = 1 - Math.pow(1 - t, 3);
       cam.setView({
@@ -932,14 +908,14 @@ function boot(firstBundle: TopicBundle): void {
         y: start.y + (end.y - start.y) * eased,
       });
       if (t < 1) requestAnimationFrame(tick);
-      else location.hash = formatHash({ topic: model.bundle.topic.id, mapId: target, selection: null });
+      else enter();
     };
     requestAnimationFrame(tick);
   }
 
   function advance(index: number): void {
     if (!sequence || !currentMap) return;
-    goQuietly(currentMap.id, { type: "step", index });
+    renderRoute({ topic: model.bundle.topic.id, mapId: currentMap.id, selection: { type: "step", index } });
     if (index >= sequence.steps - 1) stop();
   }
 
@@ -953,6 +929,7 @@ function boot(firstBundle: TopicBundle): void {
 
   function play(from?: number): void {
     if (!sequence || !currentMap) return;
+    cancelNavigation();
     const start = from ?? (sequence.current >= sequence.steps - 1 ? 0 : sequence.current);
     if (from === undefined && start !== sequence.current) go(currentMap.id, { type: "step", index: start });
     stopPlayback = startPlayback({ sequence, speedSelect, onStep: advance, from: start });
@@ -1076,6 +1053,7 @@ function boot(firstBundle: TopicBundle): void {
 
   function focusBookItem(mapId: string, nextSel: Selection): void {
     if (viewMode !== "book") return;
+    cancelNavigation();
     isBookSync = true;
     try {
       bookSectionOverlay = { mapId, focusNode: nextSel.type === "node" ? nextSel.id : undefined };
@@ -1091,6 +1069,7 @@ function boot(firstBundle: TopicBundle): void {
 
   function selectBookCase(mapId: string, caseId: string): void {
     if (viewMode !== "book") return;
+    cancelNavigation();
     isBookSync = true;
     try {
       activeCaseId = caseId;
@@ -1111,6 +1090,7 @@ function boot(firstBundle: TopicBundle): void {
     onFocusItem: focusBookItem,
     onSelectCase: selectBookCase,
     onBackToMap: () => setMode("map"),
+    loadGuide: (topicId, mapId) => loader.loadGuide(topicId, mapId),
   });
 
   const sidebar = new Sidebar(
@@ -1122,6 +1102,7 @@ function boot(firstBundle: TopicBundle): void {
       if (currentMap) treeDrawer.render(currentMap.id);
     },
     openPortal,
+    (topicId, mapId) => loader.loadGuide(topicId, mapId),
   );
 
   const treeDrawer = new TreeDrawer(
@@ -1140,6 +1121,7 @@ function boot(firstBundle: TopicBundle): void {
     model,
     (mapId, nextSel) => go(mapId, nextSel ?? null),
     () => searchOpenBtn.focus(),
+    () => loader.loadSearch(),
   );
 
   // 모든 오버레이를 단일 접근성 관리자에 등록(바깥 클릭·focusout·ESC·포커스 복원 일관 처리)
@@ -1200,7 +1182,9 @@ function boot(firstBundle: TopicBundle): void {
     dismissOnFocusOut: true,
     // 캔버스 노드/선/상태/해부도 클릭이나 하단 사례·깊이 버튼 클릭은 인스펙터를 열어 유지하는 의도이므로 바깥 닫기에서 제외한다.
     ignoreOutside: (target) =>
-      target instanceof Element && Boolean(target.closest("g.node, g.edge, g.state-node, g.state-tr, g.anat-item, #casebar, #mode-switch, #depth-switch")),
+      target instanceof Element && Boolean(target.closest(
+        "g.node, g.edge, g.state-node, g.state-tr, g.anat-item, g.portal-badge, #casebar, #mode-switch, #depth-switch, .topic-wrap, .load-notice",
+      )),
     close: () => {
       inspectorOpen = false;
       syncInspectorLayout(false);
@@ -1218,7 +1202,6 @@ function boot(firstBundle: TopicBundle): void {
     if (hud.isTopicMenuOpen()) {
       hud.closeTopicMenu();
     } else {
-      overlays.closeOthers("topic-menu");
       hud.openTopicMenu();
     }
   });
@@ -1342,7 +1325,6 @@ function boot(firstBundle: TopicBundle): void {
     return { x: rect.left + canvas.clientWidth / 2, y: rect.top + canvas.clientHeight / 2 };
   }
 
-  window.addEventListener("hashchange", render);
   window.addEventListener("resize", () => {
     syncInspectorLayout(false);
     if (camera) camera.fit();
@@ -1435,27 +1417,36 @@ function boot(firstBundle: TopicBundle): void {
   inspectorOpen = inspectorPinned && !isCompactViewport();
   syncInspectorLayout(false);
 
-  if (!location.hash) history.replaceState(null, "", formatHash(rootRoute(model.bundle)));
-  render();
+  return {
+    get bundle() { return model.bundle; },
+    stop,
+    showDestination,
+  };
 }
 
-loadErrorRetryBtn.addEventListener("click", () => {
-  loadErrorEl.hidden = true;
-  if (retryRender) retryRender();
-  else location.reload();
+function stayHere(): void {
+  cancelNavigation();
+  if (history.state?.atlasPending) history.back();
+}
+
+document.getElementById("load-cancel")!.addEventListener("click", () => {
+  if (workspace) {
+    stayHere();
+    return;
+  }
+  cancelNavigation(true);
+  loadErrorMessageEl.textContent = "지도를 불러오다가 취소했습니다.";
+  loadErrorCancelBtn.hidden = true;
+  loadErrorEl.hidden = false;
 });
+loadErrorCancelBtn.addEventListener("click", stayHere);
+document.getElementById("load-error-retry")!.addEventListener("click", () => retry?.());
 
-const firstRoute = parseHash(location.hash) ?? parseBookHash(location.hash);
-const lastTopicId = store.lastTopic();
-const firstTopicId = firstRoute && topicOrder.includes(firstRoute.topic)
-  ? firstRoute.topic
-  : lastTopicId && topicOrder.includes(lastTopicId)
-    ? lastTopicId
-    : DEFAULT_TOPIC_ID;
-
-createTopicLoader({ manifest: loaderManifest, base: document.baseURI })
-  .load(firstTopicId)
-  .then(
-    (raw) => boot(raw as TopicBundle),
-    () => showLoadError(firstTopicId),
-  );
+window.addEventListener("popstate", () => {
+  // 보류 중인 해시와 기존 항목의 주소가 같아도 뒤로 가기는 요청을 취소한다.
+  if (committedHash && location.hash === committedHash) cancelNavigation();
+});
+window.addEventListener("hashchange", (event) => {
+  if (event.newURL === location.href) void navigate(location.hash);
+});
+void navigate(location.hash);

@@ -10,11 +10,16 @@
 <body>
 <a class="skip-link" href="#canvas">지도로 건너뛰기</a>
 
-<div id="load-error" role="alert" hidden>
-  <p id="load-error-message"></p>
-  <button type="button" id="load-error-retry">다시 시도</button>
+<div id="load-pending" class="load-notice" hidden>
+  <p id="load-pending-message" role="status"></p>
+  <button type="button" id="load-cancel">취소</button>
 </div>
-<div id="workspace">
+<div id="load-error" class="load-notice" role="alert" hidden>
+  <p id="load-error-message"></p>
+  <button type="button" id="load-error-retry" class="primary">다시 시도</button>
+  <button type="button" id="load-error-cancel" hidden>취소</button>
+</div>
+<div id="workspace" hidden>
   <main id="stage" aria-label="아키텍처 지도">
     <div id="canvas" tabindex="-1">
       <div id="world"></div>
