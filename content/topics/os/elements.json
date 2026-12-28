@@ -705,9 +705,9 @@
       "roleLine": "open · read · write · fsync",
       "summary": "사용자 프로세스가 파일 디스크립터를 통해 커널에 요청하는 파일 열기, 읽기, 쓰기, 동기화 작업입니다.",
       "analogy": "편지를 써서 우체통(write)에 넣는 것과 등기 수령 확인서(fsync)를 받아 내는 것의 차이와 같습니다.",
-      "detail": "기본 버퍼드 I/O는 페이지 캐시를 거쳐 매우 빠르며, DB 엔진처럼 자체 캐시를 운영하는 프로그램은 O_DIRECT로 페이지 캐시를 우회하거나 fsync()/fdatasync()로 영속 시점을 직접 제어합니다.",
-      "example": "strace -T -e trace=openat,read,write,fsync -p <PID> 로 앱이 실제로 내리는 파일 호출과 각 소요 시간을 확인합니다.",
-      "pitfall": "로그나 WAL 파일에 매 라인마다 fsync()를 호출하면 NVMe IOPS 한계에 막혀 처리량이 수십 배 추락합니다. 그룹 커밋(Group Commit)으로 묶어야 합니다.",
+      "detail": "일반적인 버퍼 쓰기는 페이지 캐시를 사용합니다. 파일 시스템이 지원하면 O_DIRECT로 캐시 사용을 줄일 수 있지만 그 자체로 동기화가 보장되지는 않습니다.",
+      "example": "파일에 쓸 때 요청한 바이트 수와 write()가 반환한 바이트 수를 비교합니다. 동기화가 필요하면 fsync() 결과도 확인합니다.",
+      "pitfall": "작은 쓰기마다 동기화하면 매번 기다려야 할 수 있습니다. 여러 쓰기를 묶을 때는 어느 시점부터 저장 완료를 알릴 수 있는지 정해야 합니다.",
       "related": [
         "vfs_layer",
         "page_cache"
@@ -720,8 +720,8 @@
       "summary": "ext4, XFS, OverlayFS, tmpfs, procfs 등 다양한 파일시스템을 단일 시스템 콜 인터페이스로 통합합니다.",
       "analogy": "세계 여러 나라의 가전제품 플러그를 하나의 표준 콘센트로 연결해 주는 통합 어댑터입니다.",
       "detail": "super_block, inode, dentry, file 네 가지 핵심 추상 객체와 함수 포인터 테이블(file_operations, inode_operations)로 구현됩니다. 덕분에 앱은 대상이 로컬 SSD인지 네트워크 NFS인지 /proc 가상 파일인지 몰라도 같은 read/write를 씁니다.",
-      "example": "mount | column -t 또는 cat /proc/filesystems 로 커널 VFS 아래 마운트된 다양한 파일시스템 종류를 확인합니다.",
-      "pitfall": "NFS나 FUSE 같은 원격·사용자 공간 파일시스템도 VFS 아래 똑같은 경로로 보이기 때문에, 장애 시 일반 로컬 파일 읽기처럼 보이는 코드가 D-상태로 무한 대기할 수 있습니다.",
+      "example": "경로로 연 파일의 이름을 지우더라도 기존 파일 디스크립터로는 그 파일에 계속 쓸 수 있습니다.",
+      "pitfall": "같은 호출을 사용해도 파일 시스템마다 구현과 대기 시간이 다릅니다. 파일 이름만 보고 로컬 디스크 문제로 단정하지 않습니다.",
       "related": [
         "fd_table",
         "dentry_cache",
@@ -749,11 +749,11 @@
       "name": "ext4 저널 · FS",
       "kind": "FS",
       "roleLine": "메타데이터 원자 커밋",
-      "summary": "파일 블록 배치와 디렉터리 구조를 관리하고, 갑작스런 전원 차단에도 깨지지 않도록 저널에 먼저 기록합니다.",
-      "analogy": "회계 원장을 고치기 전에 임시 전표(저널)에 변경 내역을 먼저 적어 서명해 두는 복식 부기 절차입니다. 도중에 정전이 나도 전표만 다시 재생하면 장부가 복구됩니다.",
-      "detail": "ext4는 jbd2 커널 스레드가 메타데이터 변경을 트랜잭션 단위로 저널 영역에 순차 기록(commit)한 뒤 본 영역에 반영합니다. 기본 data=ordered 모드는 데이터 블록이 디스크에 먼저 내려간 뒤 메타데이터 저널을 커밋합니다.",
-      "example": "tune2fs -l /dev/nvme0n1p2 | grep -E 'Filesystem features|Mount options' 로 저널링과 마운트 옵션을 확인합니다.",
-      "pitfall": "한 프로세스가 대용량 파일을 쓰고 다른 프로세스가 작은 파일에 fsync()를 부르면 data=ordered 저널 커밋이 함께 묶여 무관한 프로세스까지 jbd2_log_wait_commit D-상태에 걸릴 수 있습니다.",
+      "summary": "ext4는 저널을 이용해 장애 뒤 메타데이터 변경을 일관된 상태로 복구합니다.",
+      "analogy": "장부를 고치기 전에 변경 내역을 전표에 적어 둡니다. 작업이 중단되면 처리가 확정된 전표를 보고 장부를 복구합니다.",
+      "detail": "기본 data=ordered 모드에서는 파일 내용을 저널에 기록하지 않습니다. 예를 들어 새 블록을 할당하면 해당 데이터를 기록한 뒤 관련 메타데이터 변경을 저널에 커밋합니다.",
+      "example": "새 파일을 만들 때는 파일 동기화와 상위 디렉터리 동기화를 구별합니다.",
+      "pitfall": "저널을 복구해도 앱이 마지막으로 쓴 내용까지 모두 남는 것은 아닙니다.",
       "related": [
         "page_cache",
         "blk_nvme"
@@ -763,11 +763,11 @@
       "name": "블록 계층 · NVMe",
       "kind": "장치",
       "roleLine": "blk-mq · PCIe SSD 큐",
-      "summary": "파일시스템의 논리 블록 요청을 병합·정렬한 뒤 blk-mq 다중 큐를 통해 NVMe SSD로 제출합니다.",
+      "summary": "블록 계층은 파일 시스템의 요청을 blk-mq 다중 큐를 통해 저장 장치에 전달합니다.",
       "analogy": "택배 물류센터에서 같은 방향 소포를 한 트럭에 합치고, 여러 출구 도크로 동시에 상차해 고속도로로 보내는 단계입니다.",
-      "detail": "단일 전역 락을 쓰던 구형 블록 큐와 달리 blk-mq는 CPU 코어별 소프트웨어 큐와 NVMe 하드웨어 큐를 1:1 매핑해 락 경합 없이 초당 수십만 IOPS를 달성합니다.",
-      "example": "iostat -xz -y 1 /dev/nvme0n1 로 r/s, w/s, r_await, w_await, aqu-sz(평균 큐 깊이), %util을 확인합니다.",
-      "pitfall": "NVMe SSD는 병렬 큐가 깊어 %util이 100%에 가깝지 않아도 await이 급등하거나 반대로 %util이 100%여도 아직 처리 여유가 남을 수 있으므로 반드시 await과 aqu-sz를 함께 봐야 합니다.",
+      "detail": "여러 CPU의 소프트웨어 큐가 한 하드웨어 큐에 연결될 수 있습니다. 요청을 합치거나 순서를 조정할 수도 있고 곧바로 장치로 보낼 수도 있습니다.",
+      "example": "같은 양을 쓰더라도 요청 크기와 동시에 처리하는 요청 수에 따라 대기 시간이 달라질 수 있습니다.",
+      "pitfall": "여러 요청을 병렬 처리하는 장치에서는 사용 시간 비율만으로 포화를 단정할 수 없습니다. 요청당 지연과 대기열도 확인합니다.",
       "related": [
         "bio_req",
         "journal_fs",
@@ -2120,21 +2120,21 @@
       "to": "page_cache",
       "label": "캐시 조회",
       "kind": "memory",
-      "explanation": "VFS는 디스크 블록 I/O를 바로 발행하기 전에 먼저 해당 inode의 RAM 페이지 캐시에서 요청 오프셋을 조회해 히트 시 수 마이크로초 만에 반환합니다."
+      "explanation": "일반적인 버퍼 쓰기에서는 VFS가 호출한 파일 시스템의 쓰기 연산이 대상 구간의 페이지 캐시를 갱신합니다."
     },
     "page_cache--journal_fs": {
       "from": "page_cache",
       "to": "journal_fs",
       "label": "Dirty 플러시",
       "kind": "io",
-      "explanation": "writeback 타이머, vm.dirty_background_ratio 도달, 또는 fsync() 호출 시 페이지 캐시의 Dirty 페이지와 메타데이터 변경을 저널 트랜잭션으로 내려보냅니다."
+      "explanation": "ext4는 페이지 캐시의 변경분을 저장 장치에 기록합니다. 기본 data=ordered 모드에서 저널에 기록하는 것은 파일 내용이 아니라 메타데이터입니다."
     },
     "journal_fs--blk_nvme": {
       "from": "journal_fs",
       "to": "blk_nvme",
       "label": "블록 제출",
       "kind": "io",
-      "explanation": "파일시스템이 논리 파일 오프셋을 물리 디스크 섹터(LBA)로 변환해 struct bio를 생성하고 blk-mq 다중 큐를 거쳐 NVMe 장치로 제출합니다."
+      "explanation": "파일 시스템이 데이터와 저널 기록에 필요한 블록 입출력을 요청합니다. 이 예에서는 blk-mq를 거쳐 NVMe 장치에 전달합니다."
     },
     "fd_table--open_file": {
       "from": "fd_table",
@@ -2603,21 +2603,21 @@
       "to": "app_io",
       "label": "즉시 반환",
       "kind": "syscall",
-      "explanation": "RAM 페이지 캐시 복사만 끝나면 물리 디스크 기록 전이라도 write()가 수 마이크로초 만에 성공 반환되므로, 정전 시 미플러시 Dirty 데이터는 유실될 수 있습니다."
+      "explanation": "동기 옵션이 없는 버퍼 쓰기는 디스크 기록이 끝나기 전에 반환할 수 있습니다. 다만 변경분이 쌓이면 쓰는 쪽도 기다릴 수 있습니다."
     },
     "page_cache-->journal_fs": {
       "from": "page_cache",
       "to": "journal_fs",
       "label": "저널 플러시",
       "kind": "io",
-      "explanation": "fsync()가 VFS를 거쳐 대상 inode의 Dirty 페이지 캐시를 ext4 저널(jbd2) 트랜잭션으로 내려보내 데이터와 메타데이터 순서를 맞춥니다."
+      "explanation": "ext4의 기본 모드에서 fsync()는 파일 데이터를 기록하고 필요한 메타데이터의 저널 커밋을 기다립니다. 파일 내용을 모두 저널에 복사하지는 않습니다."
     },
     "journal_fs-->blk_nvme": {
       "from": "journal_fs",
       "to": "blk_nvme",
       "label": "저널 커밋",
       "kind": "io",
-      "explanation": "ext4의 jbd2 저널 스레드가 Dirty 데이터 블록과 파일시스템 메타데이터 트랜잭션을 순서대로 blk-mq 큐에 제출하고 NVMe 캐시 플러시(FLUSH) 명령까지 수행합니다."
+      "explanation": "데이터와 저널 기록에 필요한 요청이 블록 계층을 거칩니다. 장치의 쓰기 캐시와 지원 기능에 따라 저장 순서를 지키는 방법은 달라집니다."
     },
     "blk_nvme-->app_io": {
       "from": "blk_nvme",

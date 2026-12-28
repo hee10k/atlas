@@ -206,5 +206,93 @@
     "section": "select_bad_process: mem_cgroup_scan_tasks vs for_each_process; dump_oom_victim: oom_constraint_text",
     "productVersion": "Linux v6.12",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-vfs",
+    "title": "Overview of the Linux Virtual File System",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/Documentation/filesystems/vfs.rst",
+    "section": "Directory Entry Cache (dcache); The File Object",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-sysctl-vm-dirty",
+    "title": "VM sysctls",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/Documentation/admin-guide/sysctl/vm.rst",
+    "section": "dirty_background_ratio, dirty_background_bytes, dirty_ratio, dirty_bytes",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-ext4-journal",
+    "title": "Journal (jbd2)",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/Documentation/filesystems/ext4/journal.rst",
+    "section": "Journal (jbd2): metadata recovery and data modes",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-writeback",
+    "title": "Linux mm/page-writeback.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/mm/page-writeback.c",
+    "section": "balance_dirty_pages",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-blk-mq",
+    "title": "Multi-Queue Block IO Queueing Mechanism",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/Documentation/block/blk-mq.rst",
+    "section": "Software Staging Queues; Hardware dispatch queues",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-write-man",
+    "title": "write(2)",
+    "url": "https://man7.org/linux/man-pages/man2/write.2.html",
+    "section": "RETURN VALUE; NOTES",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "gnu-df",
+    "title": "df: Report file system space usage",
+    "url": "https://www.gnu.org/software/coreutils/manual/html_node/df-invocation.html",
+    "section": "14.1 df",
+    "productVersion": "GNU coreutils 9.13",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "gnu-du",
+    "title": "du(1)",
+    "url": "https://man7.org/linux/man-pages/man1/du.1.html",
+    "section": "DESCRIPTION: recursive device usage; -s, -h",
+    "productVersion": "GNU coreutils 9.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-fsync-man",
+    "title": "fsync(2)",
+    "url": "https://man7.org/linux/man-pages/man2/fsync.2.html",
+    "section": "DESCRIPTION: flushing modified in-core data and metadata of the file",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "lsof-plus-l1",
+    "title": "lsof(8) +L1",
+    "url": "https://man7.org/linux/man-pages/man8/lsof.8.html",
+    "section": "+L: select open files with a link count less than the given number; +L1",
+    "productVersion": "lsof 4.99.7",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-unlink-man",
+    "title": "unlink(2)",
+    "url": "https://man7.org/linux/man-pages/man2/unlink.2.html",
+    "section": "DESCRIPTION: removes the link and decrements link count; the file is removed once no other references exist",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
   }
 ]
