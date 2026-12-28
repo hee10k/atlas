@@ -279,6 +279,20 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
   - 03절 `os-c2-04-minor`, `os-c2-04-major`와 퀴즈 ②: `linux-proc-stat`, `procps-ps`, `procps-ps-output`, `procps-vmstat`, `procps-vmstat-output`, `linux-iowait`, `linux-psi`, `linux-proc-io`. 호스트 대기 지표만으로는 지연된 스레드를 특정할 수 없다.
   - 04절 `os-c2-04-cache-ok`, `os-c2-04-oom`: `linux-mem-available`, `linux-proc-meminfo`, `procps-free`, `linux-oom-kill`, `linux-cgroup-memory`. 파일 페이지 1,000개와 하한 워터마크 합 100개를 가정하면 가용량에 반영하는 파일 페이지는 900개다.
 
+#### 둘째 편집분 기술 검수 기록 · 2026-12-28
+
+집필본 `ae16a824`에서 세 주제의 AI 기술 검수자가 수정할 점을 찾았다. 아래 판정은 수정본의 기술적 정확성에 한한다. 검수자는 공식 구현 소스와 설명용 출력을 대조했고, 집필자는 셸 동작만 로컬에서 재현했다. **독자 시험과 사용자 승인은 미검증**이다. 다음 출처 ID의 URL·문서 절·버전·확인일은 주제별 원장에 기록했다.
+
+- [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C2-04` · Kubernetes v1.34.0 · PodStructureProof **재검수 통과**. `sh -c`에 명령이 하나뿐이면 셸이 그 명령으로 교체되어 앱이 1번이 되고, `&&`나 `;`으로 명령을 잇으면 셸이 1번으로 남아 SIGTERM을 자식에게 넘기지 않는다.
+  - 01·02절 `sec-c2-04-init`, `sec-c2-04-sidecar`와 퀴즈: `k8s-docs-init-containers`, `k8s-docs-sidecar-containers`, `k8s-api-pod-v1`. 아직 시작하지 않은 Init의 `started`는 false로 취급되지만 jsonpath 출력에는 `null`로 보인다. describe의 컨테이너 블록은 `Container ID`, `Image`, `Image ID`, `State`, `Last State`, `Ready`, `Restart Count` 순서로 출력된다.
+  - 03절 `sec-c2-04-pid1`: `k8s-docs-pod-lifecycle`, `k8s-docs-share-process-namespace`. 종료 신호는 컨테이너의 1번 프로세스에게 간다.
+  - 04절 `sec-c2-04-recover`와 `c2-04-*` 사례: `k8s-docs-init-containers`, `k8s-docs-pod-lifecycle`. 볼륨 마운트 실패는 `Unable to attach or mount volumes`로 시작하는 FailedMount 이벤트로 남고, Init의 재시도 횟수는 `RESTARTS`에 합산된다.
+- [네트워크 출처](../../../content/topics/network/sources.json) · `network/C3-05` · Amazon VPC User Guide, AWS CLI v2 · VpcFilterProof **재검수 통과**. NACL은 상태를 저장하지 않으므로 응답의 임시 포트 범위도 아웃바운드에서 따로 허용해야 한다.
+  - 01·02절 `sec-net-c3-05`, `sec-net-c3-05-tcpdump`와 `net-c3-05-*` 사례: `aws.nacl-basics`, `aws.nacl-ephemeral-ports`, `aws.security-groups`, `aws.nacl-examples`, `aws.cli-create-network-acl-entry`. `create-network-acl-entry`에서 `--egress`는 필수 인자다.
+- [운영체제 출처](../../../content/topics/os/sources.json) · `os/ANAT-02` · Linux v6.12 · ContainerAnatomyProof **재검수 통과**. 컨테이너 상한 OOM과 호스트 OOM은 `oom-kill:` 로그의 `constraint` 값으로 구분한다.
+  - 02절 `sec-os-anat-02-oom`과 `os-anat-02-memmax`, `os-anat-02-hostoom`: `linux-oom-kill`, `linux-memcontrol-oom`, `linux-oom-kill-constraint`, `linux-cgroup-memory`. `oom-kill:` 줄이 `Killed process` 줄보다 먼저 찍히고, `oom_memcg=` 또는 `global_oom`과 `task_memcg=`가 이어진다. 호스트 OOM으로 종료된 컨테이너의 `memory.events`에는 `max`와 `oom`이 0인 채 `oom_kill`만 1이 될 수 있다.
+  - 01·03절 `sec-os-anat-02`, `sec-os-anat-02-layers`와 `os-anat-02-inspect`: `linux-proc-pid-status`, `linux-pid-namespaces`, `linux-cgroup-procs-path`. `NSpid`는 읽는 쪽 네임스페이스부터 안쪽 순서로 적힌다.
+
 ### 7.4 대표 수업 실습
 
 - [ ] 세 대표 수업마다 독자가 직접 실행해 보는 실습을 하나 둔다. 실습은 그 수업의 정상 상태를 만들고, 장애를 일으키고, 확인 명령으로 원인을 좁히고, 복구하는 순서로 구성한다.
