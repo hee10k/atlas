@@ -53,11 +53,6 @@ test("HTTP 오류는 http, 네트워크 오류는 network, JSON 오류는 parse�
 test("취소된 요청은 aborted다", async () => {
   const ac = new AbortController();
   ac.abort();
-  const loader = createTopicLoader({
-    manifest,
-    base: "https://example.test/",
-    fetchImpl: fakeFetch(async () => jsonResponse({})),
-  });
   // 실제 fetch는 취소된 신호를 받으면 요청을 보내지 않고 거부한다. 가짜 fetch도 같은 동작을 흉내 낸다.
   const aborted = createTopicLoader({
     manifest,
