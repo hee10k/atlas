@@ -191,8 +191,13 @@
       "label": "파일 디스크립터 소프트 한도 고갈",
       "summary": "소프트 한도 1024에 닿아 accept가 EMFILE을 돌려주고 새 연결이 이벤트 루프에 들어오지 못합니다.",
       "statusStrip": "상태: 장애 · accept EMFILE · 소켓 1,024 / 소프트 한도 1,024",
-      "highlightNodes": [
-        "epoll_loop",
+      "faultNodes": [
+        "epoll_loop"
+      ],
+      "faultBadges": {
+        "epoll_loop": "EMFILE"
+      },
+"highlightNodes": [
         "ns_cgroup",
         "ebpf_diag"
       ],

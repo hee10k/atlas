@@ -355,7 +355,7 @@
     "id": "linux-bpf-docs",
     "title": "BPF Documentation",
     "url": "https://docs.kernel.org/6.12/bpf/index.html",
-    "section": "BPF Documentation index; tracing programs",
+    "section": "BPF Documentation; Program Types",
     "productVersion": "Linux 6.12",
     "checkedAt": "2026-12-28"
   }
