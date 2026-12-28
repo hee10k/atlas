@@ -198,7 +198,7 @@
 - [x] **완전성·재현성**: 2MiB 단일 파일 검사 대신 웹 전송량과 오프라인 원본 복원을 검사한다. 연속 두 빌드의 파일 목록과 내용을 비교하고 디스크 파일도 대조한다. `5d0081d1`의 오프라인 파일은 2,646,955바이트로 이전 단일 파일보다 600,174바이트 늘었다.
 - [x] **CI 구성**: 생성 파일 없이 두 출력물을 빌드했다. `dist/` 추적과 Git 차이 검사를 제거했다. 검증 작업에서 검사한 `dist/` 전체를 Pages 아티팩트로, 오프라인 파일을 `atlas-offline`으로 올리도록 바꿨다. 배포 작업은 체크아웃 없이 검증 작업의 아티팩트를 사용한다.
 - [x] **로컬 회귀**: `/atlas/` 하위 경로, A→B→C의 역순 응답, 취소, 404, 잘못된 JSON, 이전 버전, 재시도, 뒤로 가기와 앞으로 가기를 검사했다. [기존 Pages](https://hee10k.github.io/atlas/)에서도 세 주제의 첫 지도와 `sec-c2-06-01`, `sec-net-c2-04`, `sec-os-c2-05`를 열어 기존 주소를 확인했다.
-- [ ] **배포 후 확인**: 새 버전으로 GitHub Actions를 실행한 뒤 두 아티팩트와 실제 Pages의 같은 주소를 확인한다. 배포 실패 시 마지막 정상 웹 아티팩트 전체를 다시 배포한다. HTML만 되돌리지 않는다.
+- [x] **배포 후 확인**: [Actions 실행 52208909145](https://github.com/hee10k/atlas/actions/runs/52208909145)에서 `github-pages`와 `atlas-offline`을 내려받았다. 두 HTML과 실제 Pages의 버전이 `9cb63ac0195b7834`로 일치했다. 브라우저에서 세 주제의 첫 지도와 위 세 절을 기존 주소로 열어 지도와 활성 절을 확인했다. 배포 실패 시에는 마지막 정상 웹 아티팩트 전체를 다시 배포한다. HTML만 되돌리지 않는다.
 
 ## 7. P1 · 기존 99개 완성 — A~D를 같은 단원에 적용
 
@@ -307,10 +307,18 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 
 [운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-06` · 집필본 `943f57b`, 수정본 `0249bc5` · EventLoopProof **재검수 통과**. 검수자는 Linux man-pages 6.20의 epoll(7), epoll_wait(2), getrlimit(2), accept(2)와 Linux 6.12의 NAPI 문서, `fs/eventpoll.c`, cgroup v2 문서, BPF 문서 색인을 대조했다. 재현용 출력의 수치는 검수자가 서로 모순이 없는지 계산해 확인했으며 실제 부하에서 측정한 값은 아니다. **독자 시험과 사용자 승인은 미검증**이다.
 
-- `sec-os-c2-06`과 01절 퀴즈: `man7-epoll`, `man7-epoll-wait`, `linux-napi`, `linux-eventpoll`. 에지 트리거는 준비 상태로 바뀐 때에만 알린다. 읽지 않은 데이터가 남아 있어도 새 데이터가 오기 전까지 다시 알리지 않으므로 `read`가 `EAGAIN`을 돌려줄 때까지 읽는다.
-- `sec-os-c2-06-limit`과 02절 퀴즈: `man7-getrlimit`, `man7-prlimit`, `linux-cgroup-pids`, `linux-bpf-docs`. 소프트 한도에 닿으면 `accept`가 `EMFILE`을 돌려주고, 특권 없이 하드 한도까지 소프트 한도를 올릴 수 있다. `pids.max`에 닿으면 `fork`나 `clone`이 실패한다.
-- `os-c2-06-throttle`, `os-c2-06-limit-cpu-recovery`: `nr_throttled`는 스로틀된 기간 수, `throttled_usec`는 그룹이 멈춰 있던 시간의 합이다. 여러 CPU가 걸린 기간에는 기간 수에 한 기간 길이를 곱한 값보다 커질 수 있다.
+- `sec-os-c2-06`과 01절 퀴즈: `man7-epoll`, `man7-epoll-wait`, `linux-napi`, `linux-eventpoll`. 에지 트리거에서는 덜 읽은 데이터만으로 다시 알림이 온다고 가정하지 않는다. 논블로킹 소켓에서 `EAGAIN`과 연결 종료를 구분한다.
+- `sec-os-c2-06-limit`과 02절 퀴즈: `man7-getrlimit`, `man7-prlimit`, `linux-cgroup-pids`, `linux-bpf-docs`. 소프트 한도 아래에 빈 파일 서술자 번호가 없으면 `accept`는 -1을 반환하고 `errno`를 `EMFILE`로 설정한다. 특권 없이 하드 한도까지 소프트 한도를 올릴 수 있다. `pids.max`를 넘기는 `fork`나 `clone`은 실패한다.
+- `os-c2-06-throttle`, `os-c2-06-limit-cpu-recovery`: `nr_throttled`는 실행이 제한된 기간 수, `throttled_usec`은 CPU별 실행 큐가 제한된 시간의 합이다. 개별 요청의 지연 시간과 다르다. 넷째 편집분에서는 복구 사례의 누적값이 0으로 돌아가는 오류를 놓쳤다. 정정 근거는 다음 검수 기록에 남긴다.
 - `os-c2-06-limit-fd-exhausted`, `os-c2-06-limit-fd-recovery`: `man7-getrlimit`. `/proc/<pid>/limits`의 `Max open files` 줄은 소프트 한도, 하드 한도, 단위 순으로 출력된다. 한도는 프로세스마다 있으므로 장애 표시를 `ns_cgroup`이 아니라 `epoll_loop`에 붙인다.
+
+#### 다섯째 편집분 기술 검수 기록 · 2026-12-28
+
+검수 반영본 `deb7be2` · 8개 절, 사례 15개, 퀴즈 11개. 집필과 별도로 검수자가 공식 문서와 구현을 대조했다. 출력은 판독 연습용이며 실제 클러스터나 서버에서 측정한 값이 아니다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C3-01` · PlaneProof **통과**, 앞뒤 지도 연결 **재검수 통과**. v1.34 문서와 v1.34.0 구현의 `k8s-cp-` 출처 24개, `k8s-node-print`, `k8s-kubelet`, `k8s-docs-pod-lifecycle`을 대조했다. `k8s-cp-timeout`, `k8s-cp-probe`, `k8s-cp-not-found`에 따라 시간 초과와 etcd 검사만으로 쓰기 결과를 단정하지 않는다. 연결이 복구되고 원래 요청이 끝난 뒤 같은 위치에서 다시 조회한다. `k8s-cp-fit`, `k8s-cp-bind`에 따라 최근 배치 실패 이벤트와 현재 노드 이름을 함께 읽고 배정과 기동을 구분한다.
+- [네트워크 출처](../../../content/topics/network/sources.json) · `network/C2-05` · ProxyProof **재검수 통과**. `dns.resolver`, `tls.sni`, `tls.handshake`, `tls.identity`, `curl.verify`, `http.gateway`, `http.h2`, `aws.alb-502`, `nginx.retry`를 대조했다. RFC 8446 §2·§4.2에 따라 TLS 1.3 서버가 인증서보다 먼저 `EncryptedExtensions`에서 ALPN 선택 결과를 알리도록 선 세 곳의 설명을 고쳤다. 초기 데이터가 없는 새 연결에서 이름 검증에 실패한 경우와, 프록시가 상류 연결을 한 번 시도했다가 거절당해 502를 보낸 경우를 구분한다.
+- [운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-06` · CpuCounterProof **재검수 통과**. Linux 6.12의 `linux-napi`, `linux-eventpoll`, `linux-cgroup-pids`, `linux-cpu-stat`, `linux-cfs-counters`, `linux-cpu-stat-show`와 man-pages 6.20의 `man7-epoll`, `man7-epoll-wait`, `man7-getrlimit`, `man7-accept`, `man7-proc-pid-fd`를 대조했다. 같은 그룹의 `nr_throttled`는 장애 구간에 371에서 412로 늘고 복구 구간에는 412로 유지된다. `do_sched_cfs_period_timer`는 기간 경계에서 집계한다. `do_sched_cfs_slack_timer`가 남은 시간을 재분배해 제한이 도중에 풀리면 `throttled_usec`만 늘 수 있다. 파일 서술자 한도 사례에서는 `accept`의 반환값과 `errno`를 구분한다.
 
 ### 7.4 대표 수업 실습
 
