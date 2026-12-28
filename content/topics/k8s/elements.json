@@ -19,12 +19,13 @@
       "roleLine": "kubectl 상태 선언·점검",
       "summary": "kubectl이나 GitOps 도구로 클러스터에 원하는 상태를 선언하고 실행 상태를 점검하는 운영 주체입니다.",
       "analogy": "현장 직원에게 매번 작업을 일일이 지시하는 대신 목표 기준서를 게시판에 붙여 두고 결과 보고를 확인하는 현장 소장과 같습니다.",
-      "detail": "운영자는 kubeconfig에 담긴 클라이언트 인증서나 OIDC 토큰으로 API 서버(6443 포트)에 HTTPS 요청을 보냅니다. 직접 컨테이너를 띄우지 않고 YAML 매니페스트로 Deployment, Service 같은 객체를 선언하면, 각 컨트롤러와 kubelet이 실제 상태를 그 선언에 맞춥니다.",
+      "detail": "운영자는 kubectl로 API 서버에 원하는 상태를 보내고 결과를 조회합니다. 새 배포라면 먼저 Deployment가 저장됐는지, 이어서 그 배포의 Pod이 준비됐는지 확인합니다.",
       "example": "kubectl apply -f deploy.yaml && kubectl get pods -w",
       "pitfall": "kubectl edit이나 kubectl scale로 클러스터 상태를 급히 수정한 뒤 GitOps 저장소에 반영하지 않으면, 잠시 뒤 Argo CD나 Flux가 이전 선언으로 되돌려 장애가 재발할 수 있습니다.",
       "related": [
         "apiserver"
-      ]
+      ],
+      "deepNote": "서버 측 모의 실행에서도 권한을 검사합니다. 응답에 자동으로 채워진 필드가 있더라도 실제 생성 때 같은 값이 나온다는 보장은 없습니다. 저장 여부를 확인할 때는 실서버의 객체를 다시 읽습니다."
     },
     "registry": {
       "name": "이미지 레지스트리",
@@ -86,10 +87,10 @@
     "apiserver": {
       "name": "API 서버",
       "kind": "컴포넌트",
-      "roleLine": "모든 요청 입구·상태 관문",
-      "summary": "클러스터의 모든 읽기와 쓰기 요청을 받아 인증, 인가, 어드미션을 거쳐 etcd에 저장하는 유일한 중앙 관문입니다.",
+      "roleLine": "API 요청 검사·상태 관리",
+      "summary": "Kubernetes API를 제공하고, 운영자와 제어 컴포넌트가 같은 규칙에 따라 객체를 읽고 변경하도록 합니다.",
       "analogy": "모든 결재 서류를 접수해 신원과 권한, 서식을 검사한 뒤 금고에 보관하고 관련 부서에 통보하는 본사 통합 민원실과 같습니다.",
-      "detail": "etcd에 직접 접근할 수 있는 컴포넌트는 API 서버뿐입니다. REST HTTP/JSON 또는 Protobuf 요청을 받아 인증(AuthN), 인가(AuthZ), 변경·검증 어드미션을 순차 적용한 뒤 etcd에 기록하고, Watch 스트림을 통해 스케줄러·컨트롤러·kubelet에 변경 이벤트를 실시간 전파합니다.",
+      "detail": "인증과 인가를 거쳐 읽기 요청에는 객체를 돌려주고, 생성 요청에는 어드미션과 검증도 적용합니다. 일반적인 Deployment 생성에서는 etcd에 객체를 저장합니다. 컨트롤러와 스케줄러는 API 서버에 감시를 요청해 변경을 받습니다.",
       "example": "kubectl get --raw='/readyz?verbose'",
       "pitfall": "컨트롤러나 모니터링 에이전트가 라벨 필터 없이 전체 네임스페이스를 대상으로 잦은 LIST 요청을 보내면 API 서버 메모리와 CPU가 급등해 클러스터 전체 제어가 지연됩니다.",
       "related": [
@@ -98,35 +99,35 @@
         "cm",
         "kubelet"
       ],
-      "deepNote": "kube-apiserver는 Go net/http 기반의 완전 무상태 서버로, APF(API Priority and Fairness) 공정 큐로 과부하 클라이언트를 격리하고 etcd 앞단에 Watch Cache(링 버퍼)를 두어 List/Watch 읽기 부하를 흡수합니다. 모든 쓰기는 metadata.resourceVersion 기반 낙관적 동시성 제어(HTTP 409 Conflict)와 Server-Side Apply의 managedFields로 충돌을 조정합니다."
+      "deepNote": "객체를 통째로 교체하는 PUT 요청에서 오래된 metadata.resourceVersion을 보내면 서버가 409 Conflict를 반환할 수 있습니다. 다른 작성자의 변경을 덮어쓰지 않도록 최신 객체를 다시 읽고 수정할 부분을 반영합니다."
     },
     "etcd": {
       "name": "etcd",
       "kind": "저장소",
       "roleLine": "클러스터 상태 키-값 저장",
-      "summary": "클러스터의 모든 객체 선언과 현재 상태, 설정 데이터를 일관성 있게 보관하는 분산 키-값 저장소입니다.",
+      "summary": "API 서버가 클러스터의 객체와 설정을 기록하는 분산 키-값 저장소입니다.",
       "analogy": "회사 전체의 계약서와 인사 기록, 재고 장부를 과반수 합의로 이중 삼중 금고에 기록해 두는 중앙 등기소와 같습니다.",
-      "detail": "Raft 합의 알고리즘으로 리더를 선출하고 과반수(Quorum) 노드의 WAL(Write-Ahead Log)에 fsync가 끝나야 쓰기를 확정합니다. MVCC 방식으로 모든 변경마다 전역 Revision 번호를 매겨 API 서버의 Watch 스트림과 낙관적 동시성 제어(resourceVersion)를 뒷받침합니다.",
+      "detail": "Deployment의 목표 수와 컨트롤러가 보고한 상태가 저장됩니다. etcd가 직접 두 값을 비교해 Pod을 실행하지는 않습니다. API 서버의 etcd 검사는 저장소에 조회 요청을 보내 응답을 확인합니다.",
       "example": "ETCDCTL_API=3 etcdctl endpoint status --write-out=table",
-      "pitfall": "etcd 데이터 디렉터리를 느린 네트워크 디스크(HDD나 낮은 IOPS 스토리지)에 두면 fsync 지연으로 리더 선출이 반복되어 API 서버가 타임아웃을 일으키며, 정기 스냅샷 백업이 없으면 장애 시 복구가 불가능합니다.",
+      "pitfall": "etcd 검사 실패는 API 서버에서 저장소를 조회하는 경로의 문제를 나타냅니다. 그 결과만으로 특정 요청의 저장 여부나 장애 원인을 판정하지 않습니다.",
       "related": [
         "apiserver"
       ],
-      "deepNote": "etcd는 Raft 로그 복제와 bbolt(LMDB 계열 Copy-on-Write B+Tree) 엔진을 결합해 모든 키 변경에 단조 증가하는 64비트 전역 Revision을 부여합니다. 기본 저장 공간 한도(--quota-backend-bytes)는 2GiB(최대 권장 8GiB)이며, 주기적 Auto-Compaction과 Defragmentation이 빠지면 NOSPACE 알람으로 클러스터 전체 쓰기가 잠깁니다."
+      "deepNote": "Kubernetes v1.34.0의 etcd 저장 구현은 새 키를 만들 때 예상 버전을 0으로 두고 조건부 쓰기를 시도합니다. 기존 키를 갱신할 때는 읽어 둔 버전과 비교해 중간에 바뀐 값을 무심코 덮어쓰지 않습니다."
     },
     "scheduler": {
       "name": "스케줄러",
       "kind": "컴포넌트",
-      "roleLine": "Pending Pod 노드 배치",
-      "summary": "노드가 아직 배정되지 않은 Pending 상태의 Pod을 감지해 조건에 맞는 최적의 워커 노드를 선정하는 컴포넌트입니다.",
+      "roleLine": "미배정 Pod의 노드 선택",
+      "summary": "아직 노드가 정해지지 않은 Pod을 맡아 조건에 맞는 노드를 고르고 배정을 요청합니다.",
       "analogy": "신규 주문이 들어올 때마다 각 공장의 잔여 설비와 거리를 비교해 가장 적합한 생산 라인에 배정하는 배차 담당자와 같습니다.",
-      "detail": "API 서버에서 spec.nodeName이 비어 있는 Pod을 Watch해 우선순위 큐에 넣습니다. 이후 필터링(자원 여유, taint/toleration, affinity, 볼륨 토폴로지)으로 후보를 추리고, 점수 계산(균등 분산, 이미지 캐시 등)으로 최고점 노드를 골라 Binding 요청을 API 서버에 보냅니다.",
+      "detail": "기본 스케줄러는 API 서버를 통해 Pod과 노드의 변경을 감시합니다. 자원 요청량과 필수 배치 조건으로 후보를 추리고, 후보가 여럿이면 점수 등을 바탕으로 노드를 골라 바인딩을 요청합니다.",
       "example": "kubectl get events --field-selector reason=FailedScheduling",
-      "pitfall": "스케줄러는 실제 CPU·메모리 사용량이 아니라 Pod에 선언된 requests 합계만 보고 배치하므로, requests를 생략하거나 너무 작게 적으면 한 노드에 Pod이 몰려 OOM 장애가 발생합니다.",
+      "pitfall": "Pending은 배치 전에도 이미지 준비 중에도 나타납니다. spec.nodeName과 최근 이벤트를 확인한 뒤 배치 지연과 기동 지연을 구분합니다.",
       "related": [
         "apiserver"
       ],
-      "deepNote": "kube-scheduler는 Scheduling Framework(KEP-624) 플러그인 확장점(PreFilter, Filter, PreScore, Score, Reserve, Permit, Bind)으로 동작합니다. 비동기 Optimistic Binding을 통해 메모리 캐시에 노드를 선점(Assume)한 뒤 실제 Binding POST를 백그라운드로 전송해 초당 수백~수천 개 Pod 배치 처리량을 냅니다."
+      "deepNote": "스케줄러는 바인딩 응답을 기다리는 동안 선택한 노드를 내부 캐시에 먼저 반영합니다. 다음 Pod을 판단할 때 같은 자리를 중복 계산하지 않기 위해서입니다. 바인딩이 실패하면 캐시에서 이 임시 배정을 취소합니다."
     },
     "cm": {
       "name": "컨트롤러 매니저",
@@ -134,13 +135,13 @@
       "roleLine": "제어 루프 실행 묶음",
       "summary": "Deployment, ReplicaSet, Node, EndpointSlice 등 여러 핵심 컨트롤러의 제어 루프를 한 프로세스 안에서 실행하는 컴포넌트입니다.",
       "analogy": "공장 각 구역의 온도·재고·품질 점검 담당자들이 한 사무실에 모여 기준표와 현장을 비교하고 즉시 보정 지시를 내리는 운영 관리팀과 같습니다.",
-      "detail": "내부에 공유 인포머(SharedInformer) 캐시를 두어 API 서버의 객체 변화를 Watch하고, 각 컨트롤러가 원하는 상태(spec)와 현재 상태(status)의 차이를 감지하면 API 서버에 생성·수정·삭제 요청을 보내 상태를 수렴시킵니다. 고가용성 구성에서는 Lease 객체로 리더 1대만 활성화됩니다.",
-      "example": "kubectl get lease -n kube-system kube-controller-manager -o yaml",
-      "pitfall": "컨트롤러 매니저가 중지되거나 리더 선출에 실패하면 기존에 실행 중인 Pod은 유지되지만, Pod이 죽어도 ReplicaSet이 새로 띄우지 않고 Node 장애 축출도 멈춰 자가 치유가 사라집니다.",
+      "detail": "Deployment 컨트롤러가 ReplicaSet을 만들고 ReplicaSet 컨트롤러가 Pod 수를 맞춥니다. 두 컨트롤러는 각자 필요한 객체의 변경을 감시하고, 조정이 필요할 때 API 서버에 별도 요청을 보냅니다.",
+      "example": "kubectl get deploy,rs,pod",
+      "pitfall": "준비된 Pod이 부족해도 활성 Pod이 이미 목표 수만큼 있으면 ReplicaSet이 수를 늘리지 않습니다. 미배정 Pod이 있는지부터 확인합니다.",
       "related": [
         "apiserver"
       ],
-      "deepNote": "kube-controller-manager는 고가용성 구성 시 kube-system 네임스페이스의 coordination.k8s.io/v1 Lease 객체로 리더 선출(Leader Election)을 수행합니다. 오직 리더 인스턴스 1개만 제어 루프를 활성화하며, 각 컨트롤러는 독립된 Goroutine 워커 풀과 지수 백오프 RateLimitingQueue로 조정 작업을 재시도합니다."
+      "deepNote": "ReplicaSet 컨트롤러는 Pod 생성을 요청하기 전에 몇 건의 생성 알림을 기다릴지 기록합니다. 감시로 받는 목록이 늦게 갱신돼도 같은 부족분을 반복해서 생성하지 않도록 다음 조정을 제한합니다."
     },
     "kubelet": {
       "name": "kubelet",
@@ -2641,23 +2642,23 @@
     "apiserver--etcd": {
       "from": "apiserver",
       "to": "etcd",
-      "label": "상태 저장",
+      "label": "객체 저장·조회",
       "kind": "data",
-      "explanation": "클러스터에서 etcd에 직접 연결해 상태를 읽고 쓰는 유일한 구성 요소가 API 서버이며, 모든 변경이 이 단일 관문을 거쳐 일관되게 기록됩니다."
+      "explanation": "API 서버가 검사를 통과한 Deployment를 etcd에 저장합니다. 저장소 연결이 끊기면 쓰기가 지연되거나 실패합니다. 연결이 회복된 뒤 객체를 조회해 실제 반영 여부를 확인합니다."
     },
     "scheduler--apiserver": {
       "from": "scheduler",
       "to": "apiserver",
-      "label": "노드 선택 결정",
+      "label": "감시·바인딩",
       "kind": "admin",
-      "explanation": "스케줄러는 최적의 워커 노드를 고른 뒤 Binding 요청을 API 서버에 전송해 해당 Pod의 spec.nodeName을 확정합니다."
+      "explanation": "스케줄러가 API 서버를 통해 미배정 Pod을 감시하고 노드를 고르면 바인딩을 요청합니다. 실패 사유는 해당 Pod의 이벤트에서, 현재 배정 결과는 spec.nodeName에서 확인합니다."
     },
     "cm--apiserver": {
       "from": "cm",
       "to": "apiserver",
-      "label": "상태 비교·조치",
+      "label": "감시·복제 수 조정",
       "kind": "admin",
-      "explanation": "컨트롤러 매니저는 API 서버에서 현재 상태를 읽고 원하는 상태로 맞춥니다."
+      "explanation": "컨트롤러가 API 서버에 감시를 요청해 변경을 받습니다. Deployment에 맞춰 ReplicaSet을 만들고, 활성 Pod이 부족하면 ReplicaSet 컨트롤러가 생성을 요청합니다. Pod이 없다면 ReplicaSet의 이벤트에서 생성 거부 사유를 확인합니다."
     },
     "kubelet--cri": {
       "from": "kubelet",
@@ -2732,9 +2733,9 @@
     "operator--apiserver": {
       "from": "operator",
       "to": "apiserver",
-      "label": "kubectl",
+      "label": "선언·조회",
       "kind": "admin",
-      "explanation": "운영자는 kubectl을 통해 API 서버에 원하는 상태를 보냅니다."
+      "explanation": "운영자가 kubectl로 객체 생성이나 조회를 요청합니다. 생성 응답을 받지 못했다면 같은 클러스터와 네임스페이스에서 이름으로 다시 조회해 요청한 내용과 대조합니다."
     },
     "kubelet--pod": {
       "from": "kubelet",

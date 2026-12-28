@@ -118,5 +118,77 @@
     "section": "Options: --egress | --ingress, --protocol, --port-range, --rule-number",
     "productVersion": "AWS CLI v2",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "dns.resolver",
+    "title": "Domain Names - Concepts and Facilities",
+    "url": "https://www.rfc-editor.org/rfc/rfc1034.html#section-5.3.3",
+    "section": "3.6 Resource Records; 5.3.3 Algorithm",
+    "productVersion": "RFC 1034",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "tls.sni",
+    "title": "Transport Layer Security (TLS) Extensions: Extension Definitions",
+    "url": "https://www.rfc-editor.org/rfc/rfc6066.html#section-3",
+    "section": "3 Server Name Indication",
+    "productVersion": "RFC 6066",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "tls.handshake",
+    "title": "The Transport Layer Security (TLS) Protocol Version 1.3",
+    "url": "https://www.rfc-editor.org/rfc/rfc8446.html#section-2",
+    "section": "2 Protocol Overview; 2.3 0-RTT Data; 4.1.4 Hello Retry Request; 4.2 Extensions",
+    "productVersion": "RFC 8446",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "tls.identity",
+    "title": "Service Identity in TLS",
+    "url": "https://www.rfc-editor.org/rfc/rfc9525.html#section-6.3",
+    "section": "6.1 Constructing a List of Reference Identifiers; 6.3 Matching the DNS Domain Name Portion; 6.6 Outcome",
+    "productVersion": "RFC 9525",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "http.gateway",
+    "title": "HTTP Semantics",
+    "url": "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.6.3",
+    "section": "3.7 Intermediaries; 4.3.4 https Certificate Verification; 15.6.3 502 Bad Gateway",
+    "productVersion": "RFC 9110",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "http.h2",
+    "title": "HTTP/2",
+    "url": "https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3.2",
+    "section": "3.2 Starting HTTP/2 for \"https\" URIs; 5 Streams and Multiplexing; 8.3.1 Request Pseudo-Header Fields; 8.3.2 Response Pseudo-Header Fields",
+    "productVersion": "RFC 9113",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "curl.verify",
+    "title": "curl man page",
+    "url": "https://curl.se/docs/manpage.html#--insecure",
+    "section": "-k, --insecure; --resolve; --http2",
+    "productVersion": "curl 8.25.0",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.alb-502",
+    "title": "Troubleshoot your Application Load Balancers",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html#http-502-issues",
+    "section": "HTTP 502: Bad gateway",
+    "productVersion": "Elastic Load Balancing · Application Load Balancer",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "nginx.retry",
+    "title": "Module ngx_http_proxy_module",
+    "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_next_upstream",
+    "section": "proxy_next_upstream",
+    "productVersion": "NGINX · ngx_http_proxy_module",
+    "checkedAt": "2026-12-28"
   }
 ]

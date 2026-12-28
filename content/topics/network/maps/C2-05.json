@@ -4,10 +4,10 @@
   "depth": 2,
   "title": "L7 DNS · TLS 1.3 · HTTP · 리버스 프록시",
   "order": 6,
-  "question": "도메인 해석부터 TLS 1.3 암호화, HTTP 요청, 리버스 프록시 502 오류까지는 어떻게 연결되나요?",
-  "summary": "L7 계층은 재귀 DNS로 IP를 확보한 뒤 리버스 프록시 앞단에서 TLS 1.3(SNI/ALPN)과 HTTP/2를 종료하고, 프록시가 백엔드 오리진 앱으로 새 TCP 연결을 열어 요청을 전달합니다.",
-  "analogy": "전화번호부로 번호를 찾고, 암호 수첩을 맞춘 뒤, 주문서를 홀 매니저에게 건네 주방에서 처리하게 하는 흐름입니다.",
-  "detail": "L7 응용 계층은 도메인을 IP로 푸는 DNS, 1-RTT 키 교환과 인증서 체인 검증을 수행하는 TLS 1.3, 멀티플렉싱을 지원하는 HTTP/2, 그리고 앞단에서 TLS와 클라이언트 TCP를 종료한 뒤 업스트림으로 새 연결을 중계하는 리버스 프록시가 맞물려 동작합니다. 장애 시 DNS 오류(NXDOMAIN), TLS 검증 실패, 업스트림 502를 단계별로 분리하는 것이 핵심입니다.",
+  "question": "인증서 오류와 502가 났을 때, 이번 요청이 어디까지 갔는지 어떻게 구분할까요?",
+  "summary": "DNS로 접속할 주소를 찾고 TLS로 서버 이름을 확인합니다. 그다음 HTTP 요청이 프록시에 도착했는지, 프록시가 별도 연결로 앱에 전달했는지 차례로 확인합니다.",
+  "analogy": "같은 건물에 여러 식당이 있습니다. 주소를 찾은 뒤 간판을 확인하고 안내대에 주문서를 냅니다. 안내대가 주문을 받아도 주방에 연락이 닿지 않을 수 있습니다. 다만 웹에서는 안내대에 해당하는 프록시가 주문을 넘기지 않고 직접 답하기도 합니다.",
+  "detail": "이 예에서는 클라이언트가 프록시와 새 TLS 1.3 연결을 맺고 인증서 검증을 마친 뒤 HTTP/2로 GET을 보냅니다. 프록시는 앞쪽 연결에서 요청을 읽고 상류 서버에 전달합니다. 요청 번호로 양쪽 기록을 대조하면 프록시가 받은 요청과 앱이 처리한 요청을 구별할 수 있습니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -72,9 +72,9 @@
   "evidence": [
     {
       "id": "net-c2-05-tls",
-      "label": "TLS 1.3 · h2 정상",
-      "summary": "ALPN으로 h2를 협상하고 TLS 1.3 인증서 검증 후 리버스 프록시와 오리진 앱을 거쳐 200 OK를 받습니다.",
-      "statusStrip": "상태: 정상 · TLSv1.3 · ALPN:h2 · 200 OK",
+      "label": "정상 · 앱의 200을 전달",
+      "summary": "매번 새 연결로 같은 URL을 점검합니다. 프록시는 요청을 앱 한 곳에 한 번만 전달하며 응답에도 요청 번호를 넣습니다. 정상 시도에서는 인증서 이름이 맞고 프록시와 앱에 모두 61번이 남습니다.",
+      "statusStrip": "정상 · 이름 일치 · 상류 연결 성공 · HTTP/2 200",
       "highlightNodes": [
         "dns_client",
         "tls_layer",
@@ -88,14 +88,187 @@
         "http_codec--rev_proxy",
         "rev_proxy--origin_app"
       ],
-      "terminal": "$ curl -sSv --http2 https://api.example.com/health 2>&1 | grep -E 'ALPN|SSL connection|< HTTP'\n* ALPN: server accepted h2\n* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384\n< HTTP/2 200",
-      "nextCheck": "재귀 DNS 조회부터 TLS 1.3 핸드셰이크, HTTP 요청 왕복까지의 전체 시퀀스를 시간순으로 확인해 보세요."
+      "terminal": "# 재현용 출력 · 클라이언트와 서버 기록을 한 시도씩 정리한 예입니다.\nURL=https://api.example.com/health  검증=기본값  초기 데이터=없음\n접속=192.0.2.10:443  TCP=성공  SAN=api.example.com  이름=일치\n클라이언트 GET=전송  응답의 요청 번호=61  응답=HTTP/2 200\n프록시 id=61 GET /health  10.10.20.11:8080 연결=성공\n프록시 id=61  앱 응답 전달=200\n앱 id=61 GET /health  응답=200",
+      "diff": [
+        {
+          "field": "접속 주소",
+          "before": "192.0.2.10:443",
+          "after": "192.0.2.10:443",
+          "changed": false
+        },
+        {
+          "field": "인증서의 DNS 이름",
+          "before": "api.example.com",
+          "after": "api.example.com",
+          "changed": false
+        },
+        {
+          "field": "이름 검증",
+          "before": "일치",
+          "after": "일치",
+          "changed": false
+        },
+        {
+          "field": "클라이언트 GET",
+          "before": "전송",
+          "after": "전송",
+          "changed": false
+        },
+        {
+          "field": "프록시의 상류 연결",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "앱의 GET /health",
+          "before": "200",
+          "after": "200",
+          "changed": false
+        },
+        {
+          "field": "클라이언트가 받은 응답",
+          "before": "HTTP/2 200",
+          "after": "HTTP/2 200",
+          "changed": false
+        }
+      ],
+      "nextCheck": "정상 기록을 기준으로 인증서 오류 사례의 GET 전송 여부와 502 사례의 상류 연결 결과를 각각 비교합니다."
+    },
+    {
+      "id": "net-c2-05-name",
+      "label": "장애 · 인증서 이름 불일치",
+      "summary": "같은 주소에 연결했지만 서버가 shop.example.com만 담은 인증서를 제시했습니다. 기본 검증에서 이름이 맞지 않아 curl은 GET을 보내지 않았습니다. 프록시가 HTTP 요청에 붙일 번호도 없습니다.",
+      "statusStrip": "장애 · 이름 불일치 · GET 미전송 · HTTP 응답 없음",
+      "highlightNodes": [
+        "dns_client"
+      ],
+      "highlightEdges": [
+        "dns_client--tls_layer"
+      ],
+      "faultNodes": [
+        "tls_layer"
+      ],
+      "faultBadges": {
+        "tls_layer": "이름 불일치"
+      },
+      "terminal": "# 재현용 출력 · 클라이언트와 서버 기록을 한 시도씩 정리한 예입니다.\nURL=https://api.example.com/health  검증=기본값  초기 데이터=없음\n접속=192.0.2.10:443  TCP=성공  SAN=shop.example.com  이름=불일치\n클라이언트 GET=미전송  응답=없음\n프록시 HTTP 접수=없음  상류 연결=시도 안 함\n앱 GET /health=미수신",
+      "diff": [
+        {
+          "field": "접속 주소",
+          "before": "192.0.2.10:443",
+          "after": "192.0.2.10:443",
+          "changed": false
+        },
+        {
+          "field": "인증서의 DNS 이름",
+          "before": "api.example.com",
+          "after": "shop.example.com",
+          "changed": true
+        },
+        {
+          "field": "이름 검증",
+          "before": "일치",
+          "after": "불일치",
+          "changed": true
+        },
+        {
+          "field": "클라이언트 GET",
+          "before": "전송",
+          "after": "미전송",
+          "changed": true
+        },
+        {
+          "field": "프록시의 상류 연결",
+          "before": "성공",
+          "after": "시도 안 함",
+          "changed": true
+        },
+        {
+          "field": "앱의 GET /health",
+          "before": "200",
+          "after": "미수신",
+          "changed": true
+        },
+        {
+          "field": "클라이언트가 받은 응답",
+          "before": "HTTP/2 200",
+          "after": "없음",
+          "changed": true
+        }
+      ],
+      "nextCheck": "프록시에서 api.example.com에 배정한 인증서와 실제 제시한 인증서의 대체 이름을 대조합니다. 배정을 바로잡고 기본 검증을 유지한 채 다시 접속합니다."
+    },
+    {
+      "id": "net-c2-05-name-recovered",
+      "label": "복구 · 인증서 배정 수정",
+      "summary": "프록시가 api.example.com에 맞는 인증서를 내보내도록 수정했습니다. 같은 주소에서 이름 검증을 통과한 뒤 새 요청 62번이 앱까지 도착했습니다.",
+      "statusStrip": "복구 · 이름 일치 · GET 전송 · HTTP/2 200",
+      "highlightNodes": [
+        "dns_client",
+        "tls_layer",
+        "http_codec",
+        "rev_proxy",
+        "origin_app"
+      ],
+      "highlightEdges": [
+        "dns_client--tls_layer",
+        "tls_layer--http_codec",
+        "http_codec--rev_proxy",
+        "rev_proxy--origin_app"
+      ],
+      "terminal": "# 재현용 출력 · 클라이언트와 서버 기록을 한 시도씩 정리한 예입니다.\nURL=https://api.example.com/health  검증=기본값  초기 데이터=없음\n접속=192.0.2.10:443  TCP=성공  SAN=api.example.com  이름=일치\n클라이언트 GET=전송  응답의 요청 번호=62  응답=HTTP/2 200\n프록시 id=62 GET /health  10.10.20.11:8080 연결=성공\n프록시 id=62  앱 응답 전달=200\n앱 id=62 GET /health  응답=200",
+      "diff": [
+        {
+          "field": "접속 주소",
+          "before": "192.0.2.10:443",
+          "after": "192.0.2.10:443",
+          "changed": false
+        },
+        {
+          "field": "인증서의 DNS 이름",
+          "before": "shop.example.com",
+          "after": "api.example.com",
+          "changed": true
+        },
+        {
+          "field": "이름 검증",
+          "before": "불일치",
+          "after": "일치",
+          "changed": true
+        },
+        {
+          "field": "클라이언트 GET",
+          "before": "미전송",
+          "after": "전송",
+          "changed": true
+        },
+        {
+          "field": "프록시의 상류 연결",
+          "before": "시도 안 함",
+          "after": "성공",
+          "changed": true
+        },
+        {
+          "field": "앱의 GET /health",
+          "before": "미수신",
+          "after": "200",
+          "changed": true
+        },
+        {
+          "field": "클라이언트가 받은 응답",
+          "before": "없음",
+          "after": "HTTP/2 200",
+          "changed": true
+        }
+      ],
+      "nextCheck": "같은 이름이 여러 주소로 연결된다면 각 주소에서도 URL의 호스트 이름을 유지한 채 검증하고 앱의 응답을 확인합니다."
     },
     {
       "id": "net-c2-05-502",
-      "label": "프록시 502 Bad Gateway",
-      "summary": "외부 DNS와 TLS는 정상 통과했지만 사설 오리진 앱의 8080 포트가 내려가 리버스 프록시가 502를 돌려줍니다(기본 Envoy 응답은 내부 사설 IP를 외부에 노출하지 않습니다).",
-      "statusStrip": "장애: L7 502 · 업스트림 연결 거부(UF) · 내부 IP는 프록시 로그로 확인",
+      "label": "장애 · 상류 연결 거절과 502",
+      "summary": "63번 GET은 프록시에 도착했습니다. 프록시가 10.10.20.11:8080에 연결하려다 거절당해 직접 502를 보냈습니다. 지도에서 앱 쪽 표시는 연결을 거절당한 목적지입니다. 앱이 GET을 받았거나 종료됐다는 뜻은 아닙니다.",
+      "statusStrip": "장애 · 이름 일치 · 상류 연결 거절 · HTTP/2 502",
       "highlightNodes": [
         "dns_client",
         "tls_layer",
@@ -112,41 +285,136 @@
         "origin_app"
       ],
       "faultBadges": {
-        "origin_app": "502 다운"
+        "origin_app": "연결 거절"
       },
-      "terminal": "$ curl -i https://api.example.com/health\nHTTP/2 502\nserver: envoy\n\nupstream connect error or disconnect/reset before headers. reset reason: remote connection failure\n# 내부 사설 IP(10.10.20.11:8080)는 클라이언트 응답이 아닌 Envoy 액세스 로그(response_flags=UF)에서 확인한다",
+      "terminal": "# 재현용 출력 · 클라이언트와 서버 기록을 한 시도씩 정리한 예입니다.\nURL=https://api.example.com/health  검증=기본값  초기 데이터=없음\n접속=192.0.2.10:443  TCP=성공  SAN=api.example.com  이름=일치\n클라이언트 GET=전송  응답의 요청 번호=63  응답=HTTP/2 502\n프록시 id=63 GET /health  10.10.20.11:8080 연결=거절\n프록시 id=63  직접 응답=502\n앱 GET /health=미수신",
       "diff": [
         {
-          "field": "DNS / TLS",
-          "before": "정상",
-          "after": "정상 (외부 경로 통과)",
+          "field": "접속 주소",
+          "before": "192.0.2.10:443",
+          "after": "192.0.2.10:443",
           "changed": false
         },
         {
-          "field": "오리진 8080",
-          "before": "HTTP 200 OK",
-          "after": "RST -> HTTP 502 (UF)",
+          "field": "인증서의 DNS 이름",
+          "before": "api.example.com",
+          "after": "api.example.com",
+          "changed": false
+        },
+        {
+          "field": "이름 검증",
+          "before": "일치",
+          "after": "일치",
+          "changed": false
+        },
+        {
+          "field": "클라이언트 GET",
+          "before": "전송",
+          "after": "전송",
+          "changed": false
+        },
+        {
+          "field": "프록시의 상류 연결",
+          "before": "성공",
+          "after": "거절",
+          "changed": true
+        },
+        {
+          "field": "앱의 GET /health",
+          "before": "200",
+          "after": "미수신",
+          "changed": true
+        },
+        {
+          "field": "클라이언트가 받은 응답",
+          "before": "HTTP/2 200",
+          "after": "HTTP/2 502",
           "changed": true
         }
       ],
-      "nextCheck": "재귀 DNS 캐시 구조와 TLS 1.3 ECDHE 키 교환, 인증서 체인 검증, HTTP/2 구성을 차례로 확인해 보세요."
+      "nextCheck": "프록시가 선택한 목적지와 앱이 연결을 받는 주소와 포트를 비교합니다. 일치한다면 프록시에서 해당 포트까지의 경로와 연결을 거절하는 정책도 확인합니다."
+    },
+    {
+      "id": "net-c2-05-502-recovered",
+      "label": "복구 · 상류 연결 성공",
+      "summary": "이 사례에서는 앱이 다른 포트에서 연결을 받고 있었습니다. 앱이 예정한 8080번 포트에서 다시 연결을 받도록 고친 뒤 64번 요청의 앱 응답과 외부 응답이 모두 200으로 돌아왔습니다.",
+      "statusStrip": "복구 · 상류 연결 성공 · 앱 200 · HTTP/2 200",
+      "highlightNodes": [
+        "dns_client",
+        "tls_layer",
+        "http_codec",
+        "rev_proxy",
+        "origin_app"
+      ],
+      "highlightEdges": [
+        "dns_client--tls_layer",
+        "tls_layer--http_codec",
+        "http_codec--rev_proxy",
+        "rev_proxy--origin_app"
+      ],
+      "terminal": "# 재현용 출력 · 클라이언트와 서버 기록을 한 시도씩 정리한 예입니다.\nURL=https://api.example.com/health  검증=기본값  초기 데이터=없음\n접속=192.0.2.10:443  TCP=성공  SAN=api.example.com  이름=일치\n클라이언트 GET=전송  응답의 요청 번호=64  응답=HTTP/2 200\n프록시 id=64 GET /health  10.10.20.11:8080 연결=성공\n프록시 id=64  앱 응답 전달=200\n앱 id=64 GET /health  응답=200",
+      "diff": [
+        {
+          "field": "접속 주소",
+          "before": "192.0.2.10:443",
+          "after": "192.0.2.10:443",
+          "changed": false
+        },
+        {
+          "field": "인증서의 DNS 이름",
+          "before": "api.example.com",
+          "after": "api.example.com",
+          "changed": false
+        },
+        {
+          "field": "이름 검증",
+          "before": "일치",
+          "after": "일치",
+          "changed": false
+        },
+        {
+          "field": "클라이언트 GET",
+          "before": "전송",
+          "after": "전송",
+          "changed": false
+        },
+        {
+          "field": "프록시의 상류 연결",
+          "before": "거절",
+          "after": "성공",
+          "changed": true
+        },
+        {
+          "field": "앱의 GET /health",
+          "before": "미수신",
+          "after": "200",
+          "changed": true
+        },
+        {
+          "field": "클라이언트가 받은 응답",
+          "before": "HTTP/2 502",
+          "after": "HTTP/2 200",
+          "changed": true
+        }
+      ],
+      "nextCheck": "프록시에서 같은 경로를 다시 호출합니다. 새 요청 번호가 앱에도 남고, 해당 앱의 200이 클라이언트까지 전달되는지 확인합니다."
     }
   ],
   "quiz": {
-    "question": "`curl -v https://api.example.com/health` 실행 시 TLS 1.3 핸드셰이크까지는 성공했는데 `HTTP/2 502 Bad Gateway` 응답이 돌아왔습니다. 가장 먼저 점검해야 할 구간은 어디인가요?",
+    "question": "프록시가 한 번만 전달하는 구성입니다. 91번을 조사할 때 가장 먼저 확인할 곳은 어디인가요? (재현용 출력)\n클라이언트: 이름 검증 성공 → GET /health → HTTP/2 502\n프록시: id=91 GET /health  connect 10.10.20.11:8080 refused  reply=local",
     "choices": [
-      "리버스 프록시와 내부 오리진 앱 서버 사이의 연결 및 앱 기동 상태",
-      "클라이언트 로컬 스위치 액세스 포트와 상단 트렁크 링크의 802.1Q VLAN 허용 목록 설정",
-      "외부 경계 방화벽과 퍼블릭 서브넷 NACL의 인바운드 TCP 443 포트 허용 규칙 여부",
-      "재귀 DNS 리졸버의 캐시 TTL 만료와 권한 DNS 존의 A 레코드 위임 체인 구성 상태"
+      "앱의 수신 주소와 포트",
+      "프록시가 제시한 인증서의 이름 목록",
+      "앱이 보낸 응답 헤더의 형식",
+      "클라이언트의 DNS 조회 실패 기록"
     ],
     "answer": 0,
     "choiceExplanations": [
-      "HTTP 502가 반환됐다는 것은 DNS, 방화벽 443, TCP, TLS까지 모두 통과해 리버스 프록시에 도달했다는 뜻이므로 프록시 뒤 업스트림 앱을 바로 점검해야 합니다.",
-      "VLAN 태그가 틀어졌다면 애초에 ARP와 TCP 3-Way Handshake조차 성립하지 못합니다.",
-      "외부 방화벽 443이 막혀 있다면 TLS 1.3 핸드셰이크에 진입하지 못하고 연결 타임아웃이 발생합니다.",
-      "DNS 레코드가 없다면 IP를 찾지 못해 `curl (6) Could not resolve host` 오류가 납니다."
+      "프록시가 8080번 포트에 연결하려다 거절당했습니다. 목적지와 앱이 실제로 연결을 받는 주소와 포트가 같은지 확인합니다.",
+      "클라이언트가 이름을 검증했고 프록시에 GET이 도착했습니다. 외부 인증서 이름 불일치로 중단된 시도가 아닙니다.",
+      "잘못된 응답 헤더도 502의 원인이 될 수 있지만 이 시도는 앱과 연결을 맺기 전에 끝났습니다.",
+      "프록시가 91번 요청을 받았습니다. 여기서 확인된 실패는 외부 이름 조회가 아니라 그 뒤의 상류 연결입니다."
     ]
   },
-  "deepNote": "TLS 1.3은 RSA 키 전송을 폐지하고 ECDHE와 AEAD 암호화 스위트만 허용해 1-RTT 핸드셰이크와 전방 비밀성(PFS)을 동시에 보장합니다. HTTP/2는 단일 TCP 연결을 공유하므로 프록시와 백엔드 간 Keep-Alive 타임아웃을 오리진보다 짧게 맞춰야 간헐적 502를 막습니다."
+  "deepNote": "RFC 9110 §3.7에서 리버스 프록시는 앞뒤 연결을 구분합니다. 앞에서 HTTP/2를 협상해도 뒤에서는 다른 버전을 쓰거나 기존 연결을 재사용할 수 있습니다. RFC 9113 §8.3.2에 따르면 HTTP/2 응답은 :status 필드에 상태 코드를 담습니다. 도구가 표시한 HTTP/2 502만으로는 어느 중계 서버가 코드를 만들었는지 알 수 없어 같은 요청의 전달 기록이 필요합니다."
 }

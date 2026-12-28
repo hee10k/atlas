@@ -5,9 +5,10 @@
   "title": "I/O · 인터럽트 · 격리 · 장애 진단 허브",
   "order": 7,
   "question": "대규모 동시 연결을 버티고 컨테이너 자원 제한과 커널 병목을 진단하는 축은 무엇인가요?",
-  "summary": "네트워크 I/O는 DMA 링 버퍼와 인터럽트가 패킷을 올려 epoll 이벤트 루프를 깨우는 구조로 오버헤드를 줄입니다. 컨테이너는 namespace와 cgroup v2로, VM은 KVM 하드웨어 가상화로 격리하며, perf와 eBPF가 무재기동 실시간 병목 관측을 맡습니다.",
-  "analogy": "고속도로 무인 요금소, 구역별 통행량 제한 차단기, 도로 위 실시간 교통 관제 카메라가 결합된 운영 핵심 허브입니다.",
-  "detail": "수만 연결을 처리하는 현대 서버는 스레드-당-연결 모델 대신 epoll을 쓰며, 컨테이너 환경에서는 호스트 지표뿐 아니라 cgroup v2의 cpu.stat(nr_throttled), memory.events, PSI 지표를 함께 봐야 숨은 병목을 놓치지 않습니다.",
+  "summary": "네트워크 카드가 받은 패킷을 커널이 처리하면 epoll은 읽기 등 요청한 작업이 가능한 소켓을 알려 줍니다. 연결을 더 받을 수 있는지와 언제 CPU를 쓸 수 있는지는 별개입니다.",
+  "analogy": "대기표에 호출 번호가 떠도 창구가 바로 손님을 받을 수 있는 것은 아닙니다. 알림은 준비 상태를 나타낼 뿐, 처리에 필요한 자리나 시간을 예약하지 않습니다.",
+  "detail": "새 연결을 받지 못하면 accept의 오류와 프로세스의 파일 한도를 확인합니다. 처리가 늦다면 같은 시간대의 응답 지연과 그룹별 CPU 제한 기록을 비교합니다.",
+  "deepNote": "epoll의 준비 목록에는 입출력 이벤트가, 스케줄러의 실행 큐에는 실행할 태스크가 있습니다. 소켓을 읽을 수 있어도 그 소켓을 맡은 태스크가 즉시 실행된다는 보장은 없습니다. CPU 제한을 바꾼 뒤에는 같은 그룹과 비슷한 부하에서 cpu.stat 증가분과 응답 지연을 따로 비교합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -70,11 +71,11 @@
     ]
   },
   "evidence": [
-{
+    {
       "id": "os-c2-06-epoll",
-      "label": "epoll 저지연 정상",
-      "summary": "DMA와 인터럽트가 준비된 소켓만 epoll에 통지해 수만 연결에서도 CPU와 지연이 안정적입니다.",
-      "statusStrip": "상태: 정상 · epoll Ready O(k) · PSI 0.2%",
+      "label": "정상 · 제한 시간 증가 없음",
+      "summary": "이벤트 루프가 속한 그룹에서 100개 기간이 지났지만 nr_throttled는 371 그대로입니다. 과거에 제한된 적은 있어도 이 구간에는 새로 집계된 제한 기간이 없고 제한 시간도 늘지 않았습니다.",
+      "statusStrip": "상태: 정상 · 제한 기간 0 / 100",
       "highlightNodes": [
         "net_client",
         "irq_dma",
@@ -84,34 +85,34 @@
         "net_client--irq_dma",
         "irq_dma--epoll_loop"
       ],
-      "terminal": "$ cat /proc/pressure/cpu\nsome avg10=0.20 avg60=0.18 avg300=0.15 total=182041\n$ ss -s\nTCP:   18420 (estab 18100, closed 280)",
-      "nextCheck": "cgroup 스로틀 사례에서 컨테이너 CPU 제한 지연을 확인합니다.",
+      "terminal": "재현용 출력 · 같은 cgroup의 구간 시작과 끝\n$ cat /sys/fs/cgroup/app.slice/cpu.max\n80000 100000\n# cpu.stat 발췌       시작 → 끝\nnr_periods        1000 → 1100\nnr_throttled      371 → 371\nthrottled_usec    11800000 → 11800000",
+      "nextCheck": "같은 부하에서 기간당 CPU 할당량을 80ms에서 50ms로 줄인 사례와 비교합니다.",
       "diff": [
-        {
-          "field": "nr_throttled",
-          "before": "0 / 1000",
-          "after": "0 / 1000",
-          "changed": false
-        },
-        {
-          "field": "PSI cpu some",
-          "before": "0.2%",
-          "after": "0.2%",
-          "changed": false
-        },
         {
           "field": "cpu.max",
           "before": "80000 100000",
           "after": "80000 100000",
           "changed": false
+        },
+        {
+          "field": "제한 기간 / 관측 기간",
+          "before": "0 / 100",
+          "after": "0 / 100",
+          "changed": false
+        },
+        {
+          "field": "제한 시간 증가분(µs)",
+          "before": "0",
+          "after": "0",
+          "changed": false
         }
       ]
     },
-{
+    {
       "id": "os-c2-06-throttle",
       "label": "cgroup v2 스로틀",
-      "summary": "호스트 코어는 여유롭지만 컨테이너 cpu.max 한도 초과로 스로틀 지연이 누적됩니다.",
-      "statusStrip": "상태: 스로틀 · nr_throttled 급증 · PSI cpu 28%",
+      "summary": "같은 그룹에서 할당량을 줄인 뒤 100개 기간 중 41개 기간에 실행이 제한됐습니다. 제한 시간 증가분 820,000µs는 여러 실행 큐의 합으로, 개별 요청의 대기 시간이 아닙니다.",
+      "statusStrip": "상태: 장애 · 제한 기간 41 / 100",
       "highlightNodes": [
         "epoll_loop",
         "ebpf_diag"
@@ -126,34 +127,34 @@
       "faultBadges": {
         "ns_cgroup": "CPU 제한"
       },
-      "terminal": "$ cat /sys/fs/cgroup/app.slice/cpu.stat\nusage_usec 84210000\nnr_periods 1000\nnr_throttled 412\nthrottled_usec 29140000",
+      "terminal": "재현용 출력 · 같은 cgroup의 구간 시작과 끝\n$ cat /sys/fs/cgroup/app.slice/cpu.max\n50000 100000\n# cpu.stat 발췌       시작 → 끝\nnr_periods        1100 → 1200\nnr_throttled      371 → 412\nthrottled_usec    11800000 → 12620000",
       "diff": [
-        {
-          "field": "nr_throttled",
-          "before": "0 / 1000",
-          "after": "412 / 1000",
-          "changed": true
-        },
-        {
-          "field": "PSI cpu some",
-          "before": "0.2%",
-          "after": "28.4%",
-          "changed": true
-        },
         {
           "field": "cpu.max",
           "before": "80000 100000",
           "after": "50000 100000",
           "changed": true
+        },
+        {
+          "field": "제한 기간 / 관측 기간",
+          "before": "0 / 100",
+          "after": "41 / 100",
+          "changed": true
+        },
+        {
+          "field": "제한 시간 증가분(µs)",
+          "before": "0",
+          "after": "820000",
+          "changed": true
         }
       ],
-      "nextCheck": "복구 사례에서 cpu.max를 되돌린 뒤 같은 필드가 어떻게 바뀌는지 확인합니다."
+      "nextCheck": "기간당 80ms로 복원한 뒤 새로 제한된 기간이 있는지 확인합니다."
     },
-{
+    {
       "id": "os-c2-06-limit-cpu-recovery",
       "label": "cpu.max 상향 후 복구",
-      "summary": "cpu.max를 기간당 80ms로 되돌린 뒤 스로틀이 사라지고 이벤트 루프 지연이 돌아옵니다.",
-      "statusStrip": "상태: 복구 · nr_throttled 증가 없음 · PSI cpu 0.6%",
+      "summary": "할당량을 복원한 뒤 nr_periods는 100 늘었지만 nr_throttled는 412 그대로입니다. 새로 집계된 제한 기간은 0개이며 제한 시간도 늘지 않았습니다. 응답 지연도 줄었는지는 별도로 확인해야 합니다.",
+      "statusStrip": "상태: 복구 · 제한 기간 0 / 100 · 누적 412",
       "highlightNodes": [
         "epoll_loop",
         "ns_cgroup",
@@ -163,41 +164,41 @@
         "epoll_loop--ns_cgroup",
         "ns_cgroup--ebpf_diag"
       ],
-      "terminal": "$ cat /sys/fs/cgroup/app.slice/cpu.max\n80000 100000\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0\n$ cat /proc/pressure/cpu\nsome avg10=0.60 avg60=0.55 avg300=0.52 total=183940",
+      "terminal": "재현용 출력 · 같은 cgroup의 구간 시작과 끝\n$ cat /sys/fs/cgroup/app.slice/cpu.max\n80000 100000\n# cpu.stat 발췌       시작 → 끝\nnr_periods        1200 → 1300\nnr_throttled      412 → 412\nthrottled_usec    12620000 → 12620000",
       "diff": [
-        {
-          "field": "nr_throttled",
-          "before": "412 / 1000",
-          "after": "0 / 1000",
-          "changed": true
-        },
-        {
-          "field": "PSI cpu some",
-          "before": "28.4%",
-          "after": "0.6%",
-          "changed": true
-        },
         {
           "field": "cpu.max",
           "before": "50000 100000",
           "after": "80000 100000",
           "changed": true
+        },
+        {
+          "field": "제한 기간 / 관측 기간",
+          "before": "41 / 100",
+          "after": "0 / 100",
+          "changed": true
+        },
+        {
+          "field": "제한 시간 증가분(µs)",
+          "before": "820000",
+          "after": "0",
+          "changed": true
         }
       ],
-      "nextCheck": "파일 디스크립터 한도에 걸린 사례에서 accept가 실패하는 모습을 확인합니다."
+      "nextCheck": "다음은 별개의 연결 수락 장애입니다. CPU 지표 대신 accept의 반환값과 오류를 살펴봅니다."
     },
-{
+    {
       "id": "os-c2-06-limit-fd-exhausted",
       "label": "파일 디스크립터 소프트 한도 고갈",
-      "summary": "소프트 한도 1024에 닿아 accept가 EMFILE을 돌려주고 새 연결이 이벤트 루프에 들어오지 못합니다.",
-      "statusStrip": "상태: 장애 · accept EMFILE · 소켓 1,024 / 소프트 한도 1,024",
+      "summary": "이 프로세스는 앞서 파일 디스크립터 900개를 사용하던 때에는 연결을 받았습니다. 이제 0부터 1023까지 모두 사용 중이어서 accept가 EMFILE로 실패합니다.",
+      "statusStrip": "상태: 장애 · 호출 전 FD 1,024 · EMFILE",
       "faultNodes": [
         "epoll_loop"
       ],
       "faultBadges": {
         "epoll_loop": "EMFILE"
       },
-"highlightNodes": [
+      "highlightNodes": [
         "ns_cgroup",
         "ebpf_diag"
       ],
@@ -205,7 +206,7 @@
         "epoll_loop--ns_cgroup",
         "ns_cgroup--ebpf_diag"
       ],
-      "terminal": "$ grep 'open files' /proc/4100/limits\nMax open files            1024                 1048576              files\n$ ls /proc/4100/fd | wc -l\n1024\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0",
+      "terminal": "재현용 출력 · PID 4100, 연결 수락 직전\n$ grep 'open files' /proc/4100/limits\nMax open files            1024                 1048576              files\n$ ls /proc/4100/fd | wc -l\n1024\n# 호출 기록\naccept(3, NULL, NULL) = -1 EMFILE (Too many open files)",
       "diff": [
         {
           "field": "소프트 한도",
@@ -228,11 +229,11 @@
       ],
       "nextCheck": "같은 프로세스의 소프트 한도를 올린 복구 사례에서 accept가 다시 성공하는지 확인합니다."
     },
-{
+    {
       "id": "os-c2-06-limit-fd-recovery",
       "label": "소프트 한도 상향 후 복구",
-      "summary": "프로그램이 시작될 때 소프트 한도를 65,536으로 올려 다시 연결을 받습니다. 한도를 올린 뒤에도 열린 수가 계속 늘면 닫지 않는 소켓을 찾습니다.",
-      "statusStrip": "상태: 복구 · accept 성공 · 소켓 1,100 / 소프트 한도 65,536",
+      "summary": "같은 프로세스의 소프트 한도를 올린 뒤 다시 연결을 받습니다. 호출 직전에 0부터 1099까지 사용 중이었고 새 소켓에는 1100이 배정됐습니다. 사용량이 계속 늘면 닫지 않은 연결도 확인합니다.",
+      "statusStrip": "상태: 복구 · 호출 전 FD 1,100 · accept 성공",
       "highlightNodes": [
         "epoll_loop",
         "ns_cgroup",
@@ -242,7 +243,7 @@
         "epoll_loop--ns_cgroup",
         "ns_cgroup--ebpf_diag"
       ],
-      "terminal": "$ grep 'open files' /proc/4100/limits\nMax open files            65536                1048576              files\n$ ls /proc/4100/fd | wc -l\n1100\n$ cat /sys/fs/cgroup/app.slice/cpu.stat\nnr_periods 1000\nnr_throttled 0\nthrottled_usec 0",
+      "terminal": "재현용 출력 · PID 4100, 연결 수락 직전\n$ grep 'open files' /proc/4100/limits\nMax open files            65536                1048576              files\n$ ls /proc/4100/fd | wc -l\n1100\n# 호출 기록\naccept(3, NULL, NULL) = 1100",
       "diff": [
         {
           "field": "소프트 한도",
@@ -267,19 +268,19 @@
     }
   ],
   "quiz": {
-    "question": "호스트 서버 CPU 사용률은 25%로 여유로운데 특정 컨테이너의 API 응답 지연만 100ms 단위로 주기적으로 튑니다. cpu.stat에서 확인해야 할 핵심 지표는 무엇인가요?",
+    "question": "같은 그룹에서 CPU 할당량을 조정했습니다. 이 구간에 새로 확인된 현상은 무엇인가요? (재현용 출력)\ncpu.stat: nr_periods 1200 → 1300 · nr_throttled 412 → 412\naccept(3, NULL, NULL) = 1100",
     "choices": [
-      "nr_throttled와 throttled_usec (cgroup cpu.max 쿼터 초과 스로틀)",
-      "dentry 슬랩 캐시의 전체 오브젝트 개수와 파일 경로 탐색 적중률 변화 추이",
-      "ext4 파일시스템 저널의 최근 커밋 시퀀스 번호와 잔여 블록 할당 여유량",
-      "KVM 가상 머신 게스트의 BIOS 버전과 virtio 가상 장치 인터럽트 매핑 테이블"
+      "새로 집계된 제한 기간은 없고 연결 수락은 성공했습니다.",
+      "여러 기간이 제한 기간으로 새로 집계됐고 연결 수락도 성공했습니다.",
+      "실행 제한은 없었지만 프로세스의 파일 한도에 닿았습니다.",
+      "새 제한이 발생했고 시스템 파일 한도로 연결도 실패했습니다."
     ],
     "answer": 0,
     "choiceExplanations": [
-      "cgroup v2 cpu.max 쿼터(기본 100ms 주기)를 초과하면 호스트 CPU가 남아도 강제 스로틀되며 nr_throttled와 throttled_usec가 증가합니다.",
-      "dentry 슬랩은 VFS 파일 경로 캐시 지표로, 100ms 주기 CPU 스로틀과는 관련이 없습니다.",
-      "ext4 저널 번호는 디스크 메타데이터 커밋 항목이며 cgroup CPU 쿼터 제한과 무관합니다.",
-      "컨테이너는 KVM 게스트 VM이 아니라 호스트 커널을 공유하는 cgroup 격리 프로세스입니다."
+      "기간 경계에서 집계된 제한 횟수의 증가분은 0입니다. 기간 도중 풀린 제한까지 배제하려면 throttled_usec도 봐야 합니다. 1100은 새 소켓의 번호입니다.",
+      "412는 구간 시작 때부터 쌓여 있던 값입니다. 끝에서 시작을 빼야 합니다.",
+      "파일 한도에 닿았다면 accept가 -1을 반환하고 errno는 EMFILE이어야 합니다.",
+      "제한 횟수가 늘지 않았고 시스템 파일 한도를 나타내는 ENFILE도 없습니다."
     ]
   }
 }

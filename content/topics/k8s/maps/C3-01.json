@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "컨트롤 플레인의 내부 구성",
   "order": 6,
-  "summary": "API 서버가 모든 요청의 입구입니다. etcd는 상태를 보관하고, 스케줄러와 컨트롤러 매니저는 API 서버를 통해 상태를 읽고 씁니다.",
+  "summary": "운영자의 선언은 API 서버를 거쳐 etcd에 저장됩니다. 컨트롤러가 Pod을 만들고 스케줄러가 노드를 배정하는 과정은 별도 요청으로 이어집니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -57,34 +57,60 @@
       }
     ]
   },
-  "question": "etcd, 스케줄러, 컨트롤러 매니저는 왜 모두 API 서버만 통해 대화하나요?",
+  "question": "배포 후 준비된 Pod이 없을 때, 저장 경로와 배치 경로 중 어느 쪽을 확인해야 할까요?",
   "evidence": [
     {
       "id": "cp-normal",
-      "label": "정상 협력",
-      "summary": "API 서버가 모든 상태 읽기와 쓰기의 단일 창구이며, etcd만 직접 연결해 일관성을 유지합니다.",
-      "statusStrip": "상태: 정상 · etcd healthy · 제어 루프 활성",
+      "label": "정상 · 저장부터 준비까지",
+      "summary": "web을 생성한 뒤 Pod에 worker-1이 배정됐고 Deployment에 준비된 복제본 한 개가 보고됐습니다.",
+      "statusStrip": "정상 · READY 1/1 · worker-1",
       "highlightNodes": [
         "operator",
         "apiserver",
         "etcd",
-        "scheduler",
-        "cm"
+        "cm",
+        "scheduler"
       ],
       "highlightEdges": [
         "operator--apiserver",
         "apiserver--etcd",
-        "scheduler--apiserver",
-        "cm--apiserver"
+        "cm--apiserver",
+        "scheduler--apiserver"
       ],
-      "terminal": "$ kubectl get --raw='/readyz?verbose'\n[+]etcd ok\n[+]informer-sync ok\n[+]poststarthook/scheduling/bootstrap-system-priority-classes ok\nreadyz check passed",
-      "nextCheck": "API 서버 내부에서 요청이 인증·인가·어드미션·검증 파이프라인을 거치는 단계를 확인합니다."
+      "terminal": "$ kubectl create -f web.yaml\ndeployment.apps/web created\n$ curl -s 'http://127.0.0.1:8001/readyz?verbose' | grep ']etcd '\n[+]etcd ok\n$ kubectl get deploy web --no-headers\nweb   1/1   1   1   45s\n$ kubectl get pods -l app=web -o json | jq -c '[.items[]|[.metadata.name,.spec.nodeName,.status.phase]]'\n[[\"web-6b78c9d6c9-bp4lt\",\"worker-1\",\"Running\"]]",
+      "diff": [
+        {
+          "field": "etcd 검사",
+          "before": "ok",
+          "after": "ok",
+          "changed": false
+        },
+        {
+          "field": "Deployment READY",
+          "before": "1/1",
+          "after": "1/1",
+          "changed": false
+        },
+        {
+          "field": "Pod의 spec.nodeName",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "Pod의 status.phase",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
+        }
+      ],
+      "nextCheck": "kubectl get rs로 ReplicaSet의 목표 수와 준비된 수를 비교합니다. 요청이 실제로 전달되는지는 별도로 확인합니다."
     },
     {
       "id": "cp-etcd-down",
-      "label": "etcd 장애",
-      "summary": "etcd가 응답하지 않으면 API 서버가 새 상태를 저장하지 못해 스케줄링과 컨트롤러 조정이 멈춥니다.",
-      "statusStrip": "상태: 장애 · etcd timeout · API 쓰기 중단",
+      "label": "장애 · 저장 경로 단절",
+      "summary": "etcd 연결이 끊긴 동안 생성 요청의 응답 시간이 초과됐습니다. 연결을 복구한 뒤에도 web이 없어 배치할 Pod이 생기지 않았습니다.",
+      "statusStrip": "장애 · etcd 검사 실패 · 복구 후 조회 NotFound",
       "highlightNodes": [
         "operator",
         "apiserver"
@@ -97,45 +123,206 @@
         "etcd"
       ],
       "faultBadges": {
-        "etcd": "응답 없음"
+        "etcd": "연결 단절"
       },
-      "terminal": "$ kubectl apply -f deploy.yaml\nError from server (Timeout): etcdserver: request timed out",
+      "terminal": "# 실습 조건: etcd 연결 차단 중 web 생성 요청 시간 초과\n$ curl -s 'http://127.0.0.1:8001/readyz?verbose' | grep ']etcd '\n[-]etcd failed: reason withheld\n# 연결 복구와 요청 종료 후, 재시도 전\n$ kubectl get deploy web --no-headers\nError from server (NotFound): deployments.apps \"web\" not found\n$ kubectl get pods -l app=web -o json | jq -c '[.items[]|[.metadata.name,.spec.nodeName,.status.phase]]'\n[]",
       "diff": [
         {
-          "field": "etcd readyz",
+          "field": "etcd 검사",
           "before": "ok",
-          "after": "timeout",
+          "after": "failed",
           "changed": true
         },
         {
-          "field": "API 쓰기 요청",
-          "before": "저장 성공",
-          "after": "504 Timeout",
+          "field": "Deployment READY",
+          "before": "1/1",
+          "after": "NotFound",
+          "changed": true
+        },
+        {
+          "field": "Pod의 spec.nodeName",
+          "before": "worker-1",
+          "after": "Pod 없음",
+          "changed": true
+        },
+        {
+          "field": "Pod의 status.phase",
+          "before": "Running",
+          "after": "Pod 없음",
           "changed": true
         }
       ],
-      "nextCheck": "etcd 멤버의 quorum 상태와 디스크 지연 지표를 우선 확인합니다."
+      "nextCheck": "검사 실패만으로 원인을 확정하지 않습니다. API 서버에서 etcd로 연결되는지 확인하고, 조회가 정상화된 뒤에도 대상이 없을 때만 생성을 다시 요청합니다."
+    },
+    {
+      "id": "cp-etcd-recovered",
+      "label": "복구 · 연결 복구 후 다시 생성",
+      "summary": "누락된 web을 다시 생성했습니다. 이번에는 READY가 1/1이고 Pod도 worker-1에서 실행 중입니다.",
+      "statusStrip": "복구 · 재생성 성공 · READY 1/1",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "etcd",
+        "cm",
+        "scheduler"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--etcd",
+        "cm--apiserver",
+        "scheduler--apiserver"
+      ],
+      "terminal": "$ kubectl create -f web.yaml\ndeployment.apps/web created\n$ curl -s 'http://127.0.0.1:8001/readyz?verbose' | grep ']etcd '\n[+]etcd ok\n$ kubectl get deploy web --no-headers\nweb   1/1   1   1   45s\n$ kubectl get pods -l app=web -o json | jq -c '[.items[]|[.metadata.name,.spec.nodeName,.status.phase]]'\n[[\"web-6b78c9d6c9-pq5rt\",\"worker-1\",\"Running\"]]",
+      "diff": [
+        {
+          "field": "etcd 검사",
+          "before": "failed",
+          "after": "ok",
+          "changed": true
+        },
+        {
+          "field": "Deployment READY",
+          "before": "NotFound",
+          "after": "1/1",
+          "changed": true
+        },
+        {
+          "field": "Pod의 spec.nodeName",
+          "before": "Pod 없음",
+          "after": "worker-1",
+          "changed": true
+        },
+        {
+          "field": "Pod의 status.phase",
+          "before": "Pod 없음",
+          "after": "Running",
+          "changed": true
+        }
+      ],
+      "nextCheck": "생성 응답뿐 아니라 kubectl get deploy web에서 목표와 준비된 수가 계속 일치하는지 확인합니다."
+    },
+    {
+      "id": "cp-failed-scheduling",
+      "label": "장애 · CPU 요청량을 수용할 노드 없음",
+      "summary": "Deployment와 Pod은 저장됐지만 노드 이름이 없습니다. 최근 이벤트는 스케줄러가 동작했지만 자원이 부족해 배치하지 못했음을 보여 줍니다.",
+      "statusStrip": "장애 · READY 0/1 · FailedScheduling",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "etcd",
+        "cm"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--etcd",
+        "cm--apiserver",
+        "scheduler--apiserver"
+      ],
+      "faultNodes": [
+        "scheduler"
+      ],
+      "faultBadges": {
+        "scheduler": "후보 없음"
+      },
+      "terminal": "$ kubectl create -f web.yaml\ndeployment.apps/web created\n$ curl -s 'http://127.0.0.1:8001/readyz?verbose' | grep ']etcd '\n[+]etcd ok\n$ kubectl get deploy web --no-headers\nweb   0/1   1   0   8s\n$ kubectl get pods -l app=web -o json | jq -c '[.items[]|[.metadata.name,.spec.nodeName,.status.phase]]'\n[[\"web-6b78c9d6c9-m7q2k\",null,\"Pending\"]]\n$ kubectl describe pod web-6b78c9d6c9-m7q2k | grep FailedScheduling | cut -d. -f1\n  Warning  FailedScheduling  6s  default-scheduler  0/1 nodes are available: 1 Insufficient cpu",
+      "diff": [
+        {
+          "field": "etcd 검사",
+          "before": "ok",
+          "after": "ok",
+          "changed": false
+        },
+        {
+          "field": "Deployment READY",
+          "before": "1/1",
+          "after": "0/1",
+          "changed": true
+        },
+        {
+          "field": "Pod의 spec.nodeName",
+          "before": "worker-1",
+          "after": "null",
+          "changed": true
+        },
+        {
+          "field": "Pod의 status.phase",
+          "before": "Running",
+          "after": "Pending",
+          "changed": true
+        }
+      ],
+      "nextCheck": "kubectl describe node worker-1에서 Allocatable과 Allocated resources의 CPU 요청량을 비교합니다. 다른 작업이 끝나 500m 이상 남으면 같은 Pod을 다시 조회합니다."
+    },
+    {
+      "id": "cp-scheduling-recovered",
+      "label": "복구 · 같은 Pod에 노드 배정",
+      "summary": "다른 작업이 끝나 CPU 여유가 생겼습니다. web을 다시 제출하지 않아도 같은 Pod에 worker-1이 배정됐고 READY는 1/1이 됐습니다.",
+      "statusStrip": "복구 · worker-1 배정 · READY 1/1",
+      "highlightNodes": [
+        "operator",
+        "apiserver",
+        "etcd",
+        "cm",
+        "scheduler"
+      ],
+      "highlightEdges": [
+        "operator--apiserver",
+        "apiserver--etcd",
+        "cm--apiserver",
+        "scheduler--apiserver"
+      ],
+      "terminal": "$ curl -s 'http://127.0.0.1:8001/readyz?verbose' | grep ']etcd '\n[+]etcd ok\n$ kubectl get deploy web --no-headers\nweb   1/1   1   1   45s\n$ kubectl get pods -l app=web -o json | jq -c '[.items[]|[.metadata.name,.spec.nodeName,.status.phase]]'\n[[\"web-6b78c9d6c9-m7q2k\",\"worker-1\",\"Running\"]]",
+      "diff": [
+        {
+          "field": "etcd 검사",
+          "before": "ok",
+          "after": "ok",
+          "changed": false
+        },
+        {
+          "field": "Deployment READY",
+          "before": "0/1",
+          "after": "1/1",
+          "changed": true
+        },
+        {
+          "field": "Pod의 spec.nodeName",
+          "before": "null",
+          "after": "worker-1",
+          "changed": true
+        },
+        {
+          "field": "Pod의 status.phase",
+          "before": "Pending",
+          "after": "Running",
+          "changed": true
+        }
+      ],
+      "nextCheck": "과거의 실패 이벤트가 남아 있어도 현재 노드 이름과 Ready 조건을 우선합니다. 동명 Pod을 구분할 때는 metadata.uid도 대조합니다."
     }
   ],
-  "analogy": "금고 열쇠는 통합 민원실만 쥐고 있고, 배차팀과 운영관리팀은 서로 직접 지시하지 않고 모두 민원실 창구만 통해 서류를 읽고 갱신하는 중앙 허브 구조와 같습니다.",
-  "detail": "컨트롤 플레인의 모든 컴포넌트가 API 서버 단일 관문으로 모이는 허브-앤-스포크(Hub-and-Spoke) 구조 덕분에 인증·인가·스키마 검증·감사 로그·낙관적 동시성 제어가 한 곳에서 일관되게 보장됩니다. etcd는 오직 API 서버와만 통신합니다.",
+  "analogy": "주문을 장부에 올리면 작업반이 주문량에 맞춰 일감을 만들고 배차 담당자가 차를 배정합니다. 장부에 적었다고 배송을 시작한 것은 아닙니다. 실제로는 두 담당자가 각자 변경을 지켜보며 차이가 생길 때마다 다시 조정합니다.",
+  "detail": "앞에서 본 Pod 생성 흐름에 Deployment를 추가합니다. 재현용 출력은 노드 한 대인 실습 환경에서 web.yaml로 새 Deployment를 만드는 경우입니다. 목표는 한 개, Pod 라벨은 app=web, CPU 요청량은 500m입니다. 각 비교는 다른 작성자나 삭제가 없는 빈 네임스페이스에서 시작합니다. kubectl proxy를 별도로 실행하고, 생성 무렵의 etcd 검사와 이후의 객체 조회를 시간순으로 읽습니다.",
+  "deepNote": "API 서버가 돌려준 목록의 resourceVersion으로 감시를 시작하면 같은 목록을 매번 다시 받을 필요가 없습니다. 단, 과거 변경 내역을 더 이상 제공할 수 없어 410 Gone이 오면 목록을 새로 읽고 그 버전에서 감시를 재개합니다. 감시가 끊겼다고 객체가 삭제된 것은 아닙니다.",
   "quiz": {
-    "question": "컨트롤 플레인에서 스케줄러와 컨트롤러 매니저가 etcd에 직접 연결하지 않고 반드시 API 서버를 통해서만 상태를 읽고 쓰는 핵심 이유는 무엇인가요?",
+    "question": "주문 앱의 새 Pod에서 현재 노드와 최근 이벤트를 발췌했습니다. 무엇을 먼저 비교해야 할까요? (재현용 출력)\nNode:  <none>\nWarning  FailedScheduling  4s  default-scheduler  0/2 nodes are available: 2 node(s) didn't match Pod's node affinity/selector.",
     "choices": [
-      "etcd가 프로토콜 제약 때문에 동시에 단 1개의 TCP 클라이언트 연결만 허용하기 때문이다.",
-      "스케줄러와 컨트롤러 매니저가 워커 노드에서만 실행되어 etcd 네트워크에 닿지 못하기 때문이다.",
-      "인증·인가·검증과 Watch 캐시·동시성 제어를 단일 관문에서 일관되게 보장하기 위해서다.",
-      "etcd가 JSON 문서를 읽지 못해 API 서버가 모든 객체를 XML 형식으로 변환해야 하기 때문이다."
+      "각 노드의 할당 가능량과 이미 배정된 CPU 요청량",
+      "이미지 저장소 주소와 노드에서 쓰는 인증 정보",
+      "Pod의 필수 배치 조건과 노드 라벨",
+      "API 서버의 etcd 검사 결과와 생성 요청 시각"
     ],
     "answer": 2,
     "choiceExplanations": [
-      "etcd는 gRPC 기반으로 다수의 동시 연결을 처리할 수 있으며, 1개 연결 제한 때문에 API 서버를 두는 것은 아닙니다.",
-      "스케줄러와 컨트롤러 매니저는 보통 컨트롤 플레인에 함께 배치되며, 네트워크 제약이 아니라 아키텍처 분리 원칙 때문입니다.",
-      "모든 제어 요청을 API 서버로 모아야 보안 정책, 스키마 검증, resourceVersion 동시성 제어, Watch 캐시가 한곳에서 보장됩니다.",
-      "etcd는 바이트 키-값(내부 protobuf 등)을 저장하며 API 서버가 XML로 변환하기 위해 존재하는 것이 아닙니다."
+      "Insufficient cpu가 아니라 두 노드 모두 배치 조건과 맞지 않았다고 보고합니다.",
+      "노드가 정해지지 않았으므로 이 Pod의 이미지를 받을 노드도 아직 없습니다.",
+      "nodeSelector와 필수 nodeAffinity 조건을 노드 라벨에 대조합니다. 둘 중 무엇이 어긋났는지는 메시지만으로 구분할 수 없습니다.",
+      "해당 Pod을 조회했고 스케줄러도 판단을 내렸습니다. 지금 나온 실패 사유는 저장 오류가 아닙니다."
     ]
   },
   "relatedViews": [
+    {"mapId": "DYN-01", "label": "선행 · Pod 선언부터 기동까지", "kind": "sequence"},
+    {"mapId": "C3-02", "label": "다음 · API 서버의 요청 검사", "kind": "graph"},
     {
       "mapId": "C4-02",
       "label": "etcd Raft 리더 선출 · WAL · MVCC 스냅샷 · Watch 스트림",

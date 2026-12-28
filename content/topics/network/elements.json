@@ -412,70 +412,75 @@
     "dns_client": {
       "name": "DNS 해석기",
       "kind": "l7",
-      "roleLine": "도메인 -> IP 해석 · TTL 캐시",
-      "summary": "브라우저나 OS 스텁 리졸버가 /etc/hosts와 로컬 캐시를 확인한 뒤 재귀 DNS에 질의해 목적지 IP를 확정하는 L7 첫 관문입니다.",
-      "analogy": "전화 걸기 전에 스마트폰 연락처(캐시)를 먼저 뒤지고 없으면 안내 번호(재귀 DNS)에 묻는 과정과 같습니다.",
-      "detail": "glibc의 getaddrinfo()가 IPv4(A)와 IPv6(AAAA)를 함께 조회합니다. 브라우저는 IPv6와 IPv4를 미세한 시차로 동시 시도해 먼저 붙는 쪽을 고르는 Happy Eyeballs(RFC 8305)를 씁니다.",
-      "example": "getent ahosts api.example.com  # OS가 /etc/hosts와 /etc/resolv.conf를 거쳐 얻는 실제 IP 확인",
-      "pitfall": "쿠버네티스 등에서 ndots:5 설정 때문에 외부 도메인 하나를 조회할 때마다 내부 검색 도메인으로 4~5번 헛질의가 나가 DNS 지연과 부하가 폭증할 수 있습니다.",
+      "roleLine": "이름으로 접속 주소 조회",
+      "summary": "도메인 이름에 해당하는 주소를 찾습니다. 여러 주소를 얻었다면 그중 실제 연결에 사용한 주소를 따로 확인합니다.",
+      "analogy": "연락처에서 가게 이름으로 전화번호를 찾습니다. 한 가게에 번호가 여러 개라면 통화 기록을 봐야 어느 번호로 걸었는지 알 수 있습니다.",
+      "detail": "재귀 해석기는 저장해 둔 답을 쓸 수 있으면 그 답을 돌려줍니다. 클라이언트가 얻은 주소로 연결하더라도 인증서 검증에는 원래 URL의 이름을 사용합니다.",
+      "example": "curl -v https://api.example.com/health  # 실제로 연결한 주소와 포트를 확인합니다.",
+      "pitfall": "장애가 지난 뒤 따로 조회한 결과가 당시의 접속 주소와 같다고 가정하면 다른 서버의 인증서를 점검할 수 있습니다.",
       "related": [
         "tls_layer"
-      ]
+      ],
+      "deepNote": "RFC 1034 §3.6과 §5.3.3에서 해석기는 레코드의 캐시 수명(TTL)을 고려해 저장한 답을 사용합니다. 주소를 바꾼 뒤 이전 주소를 기억하는 해석기도 있으므로 권한 서버의 현재 답과 장애 시점의 접속 주소를 구분합니다."
     },
     "tls_layer": {
       "name": "TLS 1.3 계층",
       "kind": "security",
-      "roleLine": "1-RTT 키 교환 · 인증서 · 암호화",
-      "summary": "TCP 연결 위에서 단 1-RTT 만에 서버 신원을 검증하고 대칭 세션키를 합의해 이후 모든 HTTP 트래픽을 암호화하는 보안 계층입니다.",
-      "analogy": "대화 시작 전 신분증(인증서)을 확인하고 둘만 아는 암호 수첩(세션키)을 1번 왕복 만에 맞춘 뒤 속삭이는 것과 같습니다.",
-      "detail": "TLS 1.2(2-RTT)보다 왕복을 절반으로 줄였고, 취약한 RSA 키 교환과 CBC 모드를 제거해 전방 비밀성(ECDHE)과 AEAD 암호화(AES-GCM, ChaCha20)만 허용합니다.",
-      "example": "openssl s_client -connect api.example.com:443 -servername api.example.com -tls1_3",
-      "pitfall": "서버에 중간 인증서(Intermediate CA) 체인을 빠뜨리면 브라우저는 캐시로 통과할 수 있지만 curl·백엔드 SDK에서는 SSL verify error가 터집니다.",
+      "roleLine": "서버 이름 검증 · 통신 보호",
+      "summary": "이 예에서는 클라이언트가 프록시의 인증서를 검증한 뒤 보호된 연결로 HTTP 요청을 보냅니다.",
+      "analogy": "안내원이 보여 준 신분증을 발급한 기관이 믿을 만한지, 신분증에 적힌 이름도 약속한 사람과 같은지 따로 살핍니다.",
+      "detail": "서버 이름 표시(SNI)는 서버가 사이트에 맞는 인증서를 고르는 데 쓰는 정보입니다. 클라이언트는 제시된 인증서의 발급 경로와 이름을 검사합니다. TLS 1.3에서도 서버가 협상 정보를 다시 요청하면 한 번 더 왕복할 수 있습니다(RFC 8446 §4.1.4).",
+      "example": "curl -v --resolve api.example.com:443:192.0.2.10 https://api.example.com/health",
+      "pitfall": "URL의 호스트를 IP 주소로 바꾸면 검증 대상까지 달라집니다. 예시의 --resolve는 이름과 포트에 연결할 주소만 지정하므로 일반 DNS 조회를 시험하는 명령은 아닙니다.",
       "related": [
         "dns_client",
         "http_codec"
-      ]
+      ],
+      "deepNote": "RFC 6066 §3은 서버의 인증서 선택을, RFC 9525 §6.3은 클라이언트의 이름 비교를 설명합니다. 와일드카드를 허용하더라도 *.example.com은 api.example.com에는 맞지만 v2.api.example.com에는 맞지 않습니다. 별표는 한 단계만 대신합니다."
     },
     "http_codec": {
-      "name": "HTTP/1.1 · h2 · h3",
+      "name": "HTTP 요청과 응답",
       "kind": "l7",
-      "roleLine": "헤더 · 스트림 다중화",
-      "summary": "ALPN으로 협상된 버전에 따라 텍스트 요청/응답(HTTP/1.1) 또는 바이너리 다중 스트림 프레임(HTTP/2, HTTP/3)을 인코딩합니다.",
-      "analogy": "HTTP/1.1이 1차선 도로에서 앞차가 끝나야 다음 차가 가는 방식이라면, HTTP/2는 다차선으로 여러 요청을 동시에 싣는 고속도로와 같습니다.",
-      "detail": "HTTP/2는 HPACK 헤더 압축과 단일 TCP 위 멀티플렉싱을 지원합니다. 다만 TCP 패킷 하나가 유실되면 모든 스트림이 멈추는 TCP HOL 블로킹이 남아 있어 HTTP/3(QUIC)가 이를 해결했습니다.",
-      "example": "curl -sI --http2 https://api.example.com/health  # HTTP/2 200 응답과 헤더 확인",
-      "pitfall": "HTTP/1.1에서 Keep-Alive 연결 재사용을 끄면 요청마다 TCP+TLS 핸드셰이크를 새로 맺어 지연과 CPU 사용량이 급증합니다.",
+      "roleLine": "메서드 · 경로 · 상태 코드",
+      "summary": "클라이언트는 원하는 작업과 대상을 요청에 담고 응답에서 상태 코드를 읽습니다. 여기서는 프록시까지 HTTP/2를 사용합니다.",
+      "analogy": "한 창구에 주문서를 여러 장 맡겨도 번호표를 맞춰 보면 어느 주문에 대한 답인지 알 수 있습니다.",
+      "detail": "HTTP/2에서는 :method가 GET 같은 작업을, :authority가 대상 호스트와 필요한 경우 포트를, :path가 경로와 쿼리를 담습니다. 응답의 :status는 처리 결과를 숫자로 나타냅니다.",
+      "example": "curl -v --http2 https://api.example.com/health  # 실제로 선택된 버전과 응답 코드를 확인합니다.",
+      "pitfall": "HTTPS에서 --http2는 협상을 시도하는 옵션입니다. 명령에 이 옵션이 있어도 결과를 읽기 전에는 HTTP/2를 사용했다고 단정하지 않습니다.",
       "related": [
         "tls_layer",
         "rev_proxy"
-      ]
+      ],
+      "deepNote": "RFC 9113 §5에 따르면 한 연결에서 여러 스트림의 프레임이 섞여 오갈 수 있습니다. 스트림 번호는 그 연결에서만 의미가 있습니다. 프록시 뒤의 다른 연결과 대조할 때는 양쪽에 남긴 요청 번호가 필요합니다."
     },
     "rev_proxy": {
       "name": "리버스 프록시",
       "kind": "proxy",
-      "roleLine": "TLS 종료 · L7 라우팅",
-      "summary": "외부 클라이언트 요청을 대리 수신해 TLS를 종료하고 Host·경로·헤더 규칙에 따라 건강한 업스트림 서버로 전달하는 L7 중계기입니다.",
-      "analogy": "손님 주문을 받아 주방 상황에 맞춰 빈 화구로 분배하고, 주방이 멈추면 정중히 사과 안내(502/504)를 내보내는 홀 매니저와 같습니다.",
-      "detail": "X-Forwarded-For 헤더로 원본 클라이언트 IP를 백엔드에 전달하고, 주기적 헬스 체크로 장애 인스턴스를 풀에서 자동 제외합니다.",
-      "example": "curl -v https://api.example.com/health  # 502면 업스트림 연결 거부/리셋, 504면 업스트림 응답 타임아웃",
-      "pitfall": "프록시의 upstream keepalive 타임아웃이 백엔드 앱의 keepalive 타임아웃보다 길면, 막 닫힌 소켓에 요청을 보냈다가 간헐적 502가 발생합니다.",
+      "roleLine": "요청 접수 · 상류 선택",
+      "summary": "서비스를 대신해 클라이언트의 요청을 받습니다. 직접 답할 수도 있고, 다른 서버에 요청을 넘겨 받은 결과를 전달할 수도 있습니다.",
+      "analogy": "안내대에서 영업시간은 바로 알려 주지만 재고 문의는 창고에 연락해 답을 받아 줍니다.",
+      "detail": "이 구성에서는 앞쪽 TLS 연결이 프록시에서 끝납니다. 프록시는 요청의 호스트와 경로를 보고 상류 서버를 선택합니다. 이때 앞쪽 연결과 별개로 상류 연결을 새로 맺거나 재사용합니다.",
+      "example": "재현용 기록: id=63 GET /health  upstream=10.10.20.11:8080  connect=refused  reply=local  status=502",
+      "pitfall": "502만 보고 연결 재사용 시간을 바꾸면 새 연결을 거절하는 문제를 놓칩니다. 실패한 연결이 새 연결인지, 재사용한 연결인지와 실패 시점을 먼저 확인합니다.",
       "related": [
         "http_codec",
         "origin_app"
-      ]
+      ],
+      "deepNote": "NGINX의 proxy_next_upstream은 연결 오류나 응답 헤더 오류가 났을 때 다른 서버로 다시 보낼 조건을 정합니다. 재시도로 일부 실패를 피할 수 있지만 최종 상태 코드만 보면 먼저 실패한 서버가 가려집니다. 시도별 목적지와 결과를 함께 읽습니다."
     },
     "origin_app": {
       "name": "오리진 앱",
       "kind": "app",
-      "roleLine": "비즈니스 로직 · HTTP 응답 생성",
-      "summary": "리버스 프록시 뒤 사설 포트(예: 8080)에서 실제 API 로직과 DB 조회를 수행해 HTTP 상태 코드와 본문을 생성하는 서버 프로세스입니다.",
-      "analogy": "실제 주문 내용을 조리해 완성된 접시(JSON/HTML 응답)를 내놓는 최종 작업 공간입니다.",
-      "detail": "TLS 암호화 부담을 앞단 프록시에 넘겨 애플리케이션 CPU를 비즈니스 로직에 집중시킵니다. 헬스 체크 엔드포인트(/health)로 자신의 준비 상태를 알립니다.",
-      "example": "curl -i http://10.10.20.11:8080/health  # 프록시를 거치지 않고 내부 호스트에서 직접 정상 응답 검증",
-      "pitfall": "앱 스레드풀이나 DB 커넥션 풀이 고갈되면 프로세스는 살아 있어도 응답이 밀려 앞단 프록시에서 504 Gateway Timeout이 연쇄 발생합니다.",
+      "roleLine": "요청 처리 · 응답 생성",
+      "summary": "프록시가 넘긴 요청을 받아 실제 작업을 수행합니다. 이 사례에서는 10.10.20.11의 8080번 포트에서 /health 요청에 답합니다.",
+      "analogy": "주방의 전화가 연결된 것과 요리사가 주문을 받아 조리를 마친 것은 서로 다른 일입니다.",
+      "detail": "연결을 받는 주소와 포트가 프록시의 목적지와 맞아야 요청을 전달할 수 있습니다. 연결 이후에는 앱이 같은 요청을 받아 어떤 상태 코드로 처리했는지 확인합니다.",
+      "example": "ss -lnt  # 앱이 실행되는 환경에서 연결을 받는 주소와 포트를 확인합니다.",
+      "pitfall": "앱이 수신 대기 중이어도 프록시에서 그 주소에 도달한다는 보장은 없습니다. 앱 호스트의 결과와 프록시 쪽 연결 기록을 대조합니다.",
       "related": [
         "rev_proxy"
-      ]
+      ],
+      "deepNote": "RFC 9110 §3.7처럼 서버는 요청에 따라 중계 역할도 맡을 수 있습니다. 앱이 다른 서비스의 응답을 중계하다 502를 보냈다면 앞쪽 프록시와 앱의 연결은 성공한 셈입니다. 앱이 호출한 다음 서비스의 기록까지 확인합니다."
     },
     "igw_edge": {
       "name": "Internet Gateway",
@@ -1739,30 +1744,30 @@
     "dns_client--tls_layer": {
       "from": "dns_client",
       "to": "tls_layer",
-      "label": "IP 확정",
+      "label": "접속 주소 선택",
       "kind": "l7",
-      "explanation": "재귀 DNS로부터 A/AAAA 레코드 IP를 응답받으면 클라이언트가 해당 서버 IP의 443 포트로 TCP 3-Way Handshake를 완료하고 즉시 TLS 1.3 암호화 협상을 시작합니다."
+      "explanation": "클라이언트는 조회한 주소 중 하나에 TCP 연결을 맺고 TLS 협상을 시작합니다. 인증서와 비교할 이름은 선택한 주소가 아니라 URL의 호스트 이름입니다."
     },
     "tls_layer--http_codec": {
       "from": "tls_layer",
       "to": "http_codec",
-      "label": "암호화 채널",
+      "label": "검증 후 요청",
       "kind": "l7",
-      "explanation": "ECDHE 1-RTT 키 교환과 인증서 체인 검증, ALPN(h2) 협상을 마친 AEAD 암호화 채널 위로 HTTP/2 이진 프레임(HEADERS, DATA) 또는 HTTP/1.1 메시지를 교환합니다."
+      "explanation": "이 예에서는 TLS 1.3 협상 중 서버가 응용 프로토콜 협상(ALPN)으로 h2를 선택해 알립니다. 클라이언트는 초기 데이터를 보내지 않고 인증서 검증과 협상을 마친 뒤 HTTP/2 요청을 보냅니다. 이름 검증에 실패하면 요청을 보내지 않습니다."
     },
     "http_codec--rev_proxy": {
       "from": "http_codec",
       "to": "rev_proxy",
-      "label": "요청 라우팅",
+      "label": "요청 접수",
       "kind": "l7",
-      "explanation": "복호화된 HTTP 요청의 Host 헤더, URL 경로, 메서드와 쿠키를 파싱한 리버스 프록시가 라우팅 규칙과 헬스 체크 상태를 기준으로 적합한 업스트림 풀을 선택합니다."
+      "explanation": "프록시는 HTTP/2 요청에서 :authority와 :path를 읽어 대상과 경로를 구분합니다. 프록시가 GET을 받았다는 기록은 앱에 전달했다는 증거와 다릅니다."
     },
     "rev_proxy--origin_app": {
       "from": "rev_proxy",
       "to": "origin_app",
-      "label": "업스트림 전달",
+      "label": "상류 연결 시도",
       "kind": "l7",
-      "explanation": "선택된 내부 오리진 앱 서버(예: 10.10.20.11:8080)로 Keep-Alive 커넥션 풀을 통해 요청을 중계하며, 연결 거부(RST)나 읽기 타임아웃 시 502/504를 반환합니다."
+      "explanation": "프록시는 새 연결이나 기존 연결을 이용해 앱으로 요청을 넘깁니다. 이 사례에서는 새 연결을 한 번만 시도합니다. 연결을 거절당하면 앱에 GET을 보내지 못하고 프록시가 502를 돌려줍니다."
     },
     "igw_edge--nacl_gate": {
       "from": "igw_edge",
@@ -1930,14 +1935,14 @@
       "to": "sni_alpn",
       "label": "확장 협상",
       "kind": "control",
-      "explanation": "TLS 1.3 ClientHello 키 교환 단계에서 SNI 확장으로 접속할 가상 호스트 인증서를 선택하고, ALPN 확장으로 암호화 채널 위에서 쓸 앱 프로토콜(h2, http/1.1)을 동시 합의합니다."
+      "explanation": "클라이언트는 ClientHello에서 SNI로 서버 이름을 알리고 ALPN으로 지원하는 프로토콜을 제안합니다. TLS 1.3 서버는 인증서를 보내기에 앞서 EncryptedExtensions에서 선택한 프로토콜을 알립니다."
     },
     "sni_alpn--http2_mux": {
       "from": "sni_alpn",
       "to": "http2_mux",
       "label": "h2 활성화",
       "kind": "l7",
-      "explanation": "SNI 인증서 검증을 마치고 ALPN 협상 결과가 h2로 확정되면, 단일 TCP/TLS 세션 안에서 여러 요청과 응답을 프레임 단위로 섞어 보내는 HTTP/2 멀티플렉싱이 활성화됩니다."
+      "explanation": "이 예에서는 서버가 ALPN으로 h2를 선택합니다. 클라이언트가 인증서를 검증하고 TLS 협상을 마치면 한 연결에서 여러 HTTP/2 스트림의 프레임을 번갈아 보낼 수 있습니다."
     },
     "vpc_rt--nacl_stateless": {
       "from": "vpc_rt",

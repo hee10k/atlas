@@ -358,5 +358,45 @@
     "section": "BPF Documentation; Program Types",
     "productVersion": "Linux 6.12",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cpu-stat",
+    "title": "Control Group v2",
+    "url": "https://docs.kernel.org/6.12/_sources/admin-guide/cgroup-v2.rst.txt",
+    "section": "CPU Interface Files: cpu.stat, cpu.max",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cfs-counters",
+    "title": "kernel/sched/fair.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/kernel/sched/fair.c",
+    "section": "do_sched_cfs_period_timer, do_sched_cfs_slack_timer, unthrottle_cfs_rq",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "linux-cpu-stat-show",
+    "title": "kernel/sched/core.c",
+    "url": "https://raw.githubusercontent.com/torvalds/linux/v6.12/kernel/sched/core.c",
+    "section": "cpu_extra_stat_show",
+    "productVersion": "Linux 6.12",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-accept",
+    "title": "accept(2)",
+    "url": "https://man7.org/linux/man-pages/man2/accept.2.html",
+    "section": "RETURN VALUE; ERRORS: EMFILE, ENFILE",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "man7-proc-pid-fd",
+    "title": "proc_pid_fd(5)",
+    "url": "https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html",
+    "section": "DESCRIPTION",
+    "productVersion": "Linux man-pages 6.20",
+    "checkedAt": "2026-12-28"
   }
 ]

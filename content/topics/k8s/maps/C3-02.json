@@ -227,6 +227,11 @@
   },
   "relatedViews": [
     {
+      "mapId": "C3-01",
+      "label": "선행 · 컨트롤 플레인의 내부 구성",
+      "kind": "graph"
+    },
+    {
       "mapId": "C4-02",
       "label": "etcd Raft 리더 선출 · WAL · MVCC 스냅샷 · Watch 스트림",
       "kind": "graph"

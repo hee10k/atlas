@@ -109,6 +109,11 @@
   "detail": "Kubernetes의 모든 핵심 컴포넌트는 서로 직접 RPC를 호출하지 않고 오직 API 서버의 상태를 감시(Watch)하며 자기 역할만 수행합니다. 덕분에 스케줄러가 잠시 재시작되거나 kubelet 연결이 순단되어도 API 서버와 etcd에 기록된 선언을 기준으로 다음 단계가 자연스럽게 이어집니다.",
   "relatedViews": [
     {
+      "mapId": "C3-01",
+      "label": "다음 · 컨트롤 플레인의 내부 구성",
+      "kind": "graph"
+    },
+    {
       "mapId": "ST-01",
       "label": "Pod 수명주기와 장애 상태 머신",
       "kind": "state"

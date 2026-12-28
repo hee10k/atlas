@@ -165,8 +165,10 @@ test("선 선택, 경로 브레드크럼, 검색, 다크 모드, 순서 다이�
   await expect(page.locator("#world .edge.lit")).toHaveCount(1);
   await expect(page.locator("#world .node.lit")).toHaveCount(2);
   await expect(page.locator("#sidebar")).toBeVisible();
-  await expect(page.locator("#sidebar .edge-endpoints button")).toHaveCount(2);
-  await expect(page.locator("#sidebar")).toContainText("상태 저장");
+  await expect(page.locator("#sidebar .edge-endpoints button")).toHaveText(["출발: API 서버", "도착: etcd"]);
+  const label = page.locator('#world .edge.lit[data-id="apiserver--etcd"] .edge-label');
+  await expect(label).toHaveText(/\S/);
+  await expect(page.locator("#sidebar")).toContainText((await label.textContent())!);
 
   // 브레드크럼으로 상위 이동
   await page.locator("#crumb a", { hasText: "클러스터 전체 구성" }).click();
