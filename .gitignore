@@ -3,3 +3,4 @@ test-results/
 playwright-report/
 /dist/
 /artifacts/atlas.html
+/graphify-out/
