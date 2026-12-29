@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { embedAssets, escapeForScript } from "./embed.ts";
 import { buildManifest, type TopicFile } from "./manifest.ts";
 import type { Manifest } from "../src/loader.ts";
@@ -85,12 +85,14 @@ export function readTopics(root: string): TopicBundle[] {
 
 export async function buildSite(root: string): Promise<SiteOutput> {
   const topics = readTopics(root);
-  const bundle = await bundleApp(root);
-
   const template = readFileSync(join(root, "template.html"), "utf8");
   const css = readFileSync(join(root, "src", "style.css"), "utf8");
+  const [bundle, style] = await Promise.all([
+    bundleApp(root),
+    transform(css, { loader: "css", minifyWhitespace: true, charset: "utf8" }),
+  ]);
   const fill = (s: string): (() => string) => () => s;
-  const shell = template.replace("/*STYLE*/", fill(css)).replace("/*APP*/", fill(bundle));
+  const shell = template.replace("/*STYLE*/", fill(style.code)).replace("/*APP*/", fill(bundle));
   const { manifest, assets, topicFiles } = buildManifest(shell, topics);
   const indexHtml = shell.replace("/*MANIFEST*/", fill(escapeForScript(manifest)));
   const standaloneHtml = embedAssets(indexHtml, assets);
