@@ -330,6 +330,15 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - [네트워크 출처](../../../content/topics/network/sources.json) · `network/C2-06` · `e85e779` · VpcProof **통과**. AWS 공식 문서 `aws.igw`, `aws.vpc-routes`, `aws.elb-routing`, `aws.nlb-targets`, `aws.nlb-client-ip`, `aws.nlb-acls`, `aws.nlb-sg`와 RFC 9293 `tcp.handshake`를 대조했다. 고객 주소를 보존한 TCP 연결에서 서버가 첫 응답을 보내도 대상 서브넷의 송신 규칙이 고객의 임시 포트로 가는 패킷을 막을 수 있다.
 - `aws.nat-addresses`, `aws.nat-basics`, `aws.path-mtu`와 RFC 791 `ipv4.header`, RFC 1191 `ipv4.pmtu`, RFC 8085 `udp.message-size`를 대조했다. 별도 발신 경로에서 외부 라우터 설정과 ICMP 알림으로 한도 1,400바이트를 확인했다. 복구 후에도 첫 1,500바이트 패킷은 버려진다. 이번에는 호스트가 알림을 받아 앱이 데이터 1,472바이트를 1,372바이트와 100바이트로 나눠 보낸다.
 
+#### 일곱째 편집분 기술 검수 기록 · 2026-12-29
+
+두 단원의 6개 절, 사례 10개, 퀴즈 8개를 집필과 별도로 검수했다. 실제 클러스터나 장치의 측정값이 아니라 조건을 바꿔 비교하는 교육용 기록이다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C2-05` · `e3e88e7` · ServicePathProof **재검수 통과**. Kubernetes v1.34 문서와 v1.34.0 구현의 `k8s-net-dns`, `k8s-net-net`, `k8s-net-svc`, `k8s-net-ing`, `k8s-net-gateway`, `k8s-net-proxy`, `k8s-net-ep`, CNI 규격 1.1.0의 `k8s-net-cni`를 대조했다. 다음 절에서는 `k8s-docs-pod-lifecycle`에 따라 Pod 교체와 컨테이너 재시작을 구분하고, 준비된 주소로만 새 연결을 보내는 설명을 종료 중인 대상이 없는 기본 설정에 한정했다.
+- Traefik v3.5.0의 `k8s-net-traefik`에서 일반 Service의 `nativeLB` 설정에 따라 접속 대상이 Pod 주소와 ClusterIP로 갈린다. CoreDNS v1.12.1의 `k8s-net-core`, `k8s-net-watch`와 curl 8.14.1의 `k8s-net-resolve`, `k8s-net-errors`, `k8s-net-output`을 대조했다. `--resolve`로 Host·경로·포트를 유지해 DNS 무응답과 대상이 없는 경우를 구분했다. `ignore empty_service`를 켜면 준비된 대상이 없을 때 이름 조회도 실패할 수 있다.
+- [네트워크 출처](../../../content/topics/network/sources.json) · `network/C3-06` · `9ad5f9e` · RxPathProof **통과**. Linux 6.12의 `linux.rx-dma`, `linux.rx-stats`, `linux.napi`, `linux.skb`, `linux.igb-rx`, `linux.igb-drops`, `linux.igb-ethtool`을 대조했다. `igb` 0번 큐의 누적 폐기는 40건에서 52건으로 늘고 복구 뒤에도 52건이다. 가용 항목이 소진된 시점은 별도 모형으로 제시했다. 장치 전체 통계나 캡처에 패킷이 없다는 사실만으로 특정 링의 고갈을 단정하지 않는다.
+- `linux.tcp-queue`, `linux.tcp-recv`, `linux.tcp-diag`, `linux.inet-accept`, `linux.accept-backlog`와 iproute2 v6.12.0의 `iproute2.ss-queues`를 대조했다. `Recv-Q`는 사례의 ESTAB 행에서는 읽지 않은 바이트 수이고 LISTEN 행에서는 수락을 기다리는 연결 수다. 앱이 읽기를 재개한 구간에서는 이전 잔량과 새 데이터가 각각 8,192바이트여서 총 16,384바이트를 읽었다.
+
 ### 7.4 대표 수업 실습
 
 - [ ] 세 대표 수업마다 독자가 직접 실행해 보는 실습을 하나 둔다. 실습은 그 수업의 정상 상태를 만들고, 장애를 일으키고, 확인 명령으로 원인을 좁히고, 복구하는 순서로 구성한다.
