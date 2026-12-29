@@ -6,12 +6,13 @@
       "roleLine": "외부 서비스 요청자",
       "summary": "클러스터에 배포된 서비스를 HTTP, gRPC, TCP 등의 네트워크 요청으로 이용하는 외부 클라이언트입니다.",
       "analogy": "식당 주방 내부가 어떻게 돌아가는지 몰라도 메뉴를 주문해 요리를 받아 가는 손님과 같습니다.",
-      "detail": "사용자의 요청은 컨트롤 플레인이나 API 서버를 거치지 않고 외부 부하 분산기와 Ingress 컨트롤러, 또는 NodePort를 통해 워커 노드의 앱 Pod으로 직접 전달됩니다. 클러스터 내부에서 Pod이 교체되거나 노드가 이동해도 사용자는 고정된 도메인이나 외부 IP만으로 서비스를 계속 이용합니다.",
+      "detail": "앱 요청은 외부 부하 분산기나 Ingress 프록시 등을 거쳐 Pod에 전달됩니다. 보통 Kubernetes API 서버가 앱 요청을 중계하지 않습니다.",
       "example": "curl -i https://api.example.com/healthz",
-      "pitfall": "사용자 서비스가 느리거나 503 오류가 날 때 API 서버 장애로 오해하기 쉽지만, 실제로는 컨트롤 플레인이 꺼져 있어도 기존 워커 노드와 Ingress가 살아 있으면 사용자 트래픽은 정상 처리됩니다.",
+      "pitfall": "503만으로는 프록시와 앱 중 누가 응답했는지 모릅니다. 두 곳의 요청 기록을 대조합니다.",
       "related": [
         "ingress"
-      ]
+      ],
+      "deepNote": "URL을 IP로 바꾸면 Host도 달라집니다. curl의 --resolve는 URL을 유지하고 접속할 주소만 지정합니다."
     },
     "operator": {
       "name": "운영자",
@@ -163,17 +164,17 @@
       "kind": "컴포넌트",
       "roleLine": "Service 전달 규칙 관리",
       "summary": "각 워커 노드에서 Service와 EndpointSlice를 감시해 ClusterIP·NodePort 트래픽을 실제 Pod IP로 전달하는 커널 규칙을 관리합니다.",
-      "analogy": "대표 전화번호로 걸려 온 전화를 현재 통화 가능한 상담원 내선 번호로 즉시 연결해 주는 교환원 규칙표 관리자와 같습니다.",
-      "detail": "kube-proxy 자체는 데이터 패킷을 직접 중계하지 않습니다. 대신 API 서버에서 Service와 EndpointSlice 변화를 Watch해 리눅스 커널의 iptables, IPVS 또는 nftables에 DNAT 규칙을 작성하고, 실제 패킷 변환과 부하 분산은 커널 넷필터가 처리합니다.",
+      "analogy": "전화를 직접 받지 않고 대표 번호의 착신 전환표를 고치는 관리자와 같습니다.",
+      "detail": "Linux iptables 모드에서 kube-proxy는 API 서버에서 받은 변경을 규칙에 반영합니다. 커널이 규칙에 따라 새 연결의 목적지 주소와 포트를 바꿉니다.",
       "example": "kubectl get daemonset -n kube-system kube-proxy && iptables-save | grep KUBE-SVC | head -n 20",
-      "pitfall": "iptables 모드에서는 Service와 Endpoint가 수천 개로 늘어나면 규칙을 순차 탐색해 지연과 규칙 갱신 부하가 커지므로, 대규모 클러스터에서는 IPVS 모드나 eBPF 기반 CNI(Cilium) 도입을 검토해야 합니다.",
+      "pitfall": "API의 대상 목록과 노드 규칙의 갱신 시점은 다를 수 있습니다. 호출 Pod이 있는 노드의 규칙과 대조합니다.",
       "related": [
         "nw_svc",
         "nw_ep",
         "apiserver",
         "pod"
       ],
-      "deepNote": "kube-proxy는 전통적인 iptables(O(N) 체인 순차 탐색)와 IPVS(커널 해시 테이블 O(1) 조회) 외에 Kubernetes v1.33에서 정식(GA)이 된 nftables 백엔드를 지원합니다. nftables 모드는 원자적 룰셋 교체와 셋/맵 기반 O(1) 분기로 대규모 Service 환경의 규칙 동기화 지연을 획기적으로 줄입니다."
+      "deepNote": "준비된 대상이 없을 때 종료 중이지만 아직 요청을 처리하는 대상이 있으면 대안으로 쓸 수 있습니다. ready가 거짓이라는 이유만으로 거부 규칙을 예상하지 않습니다."
     },
     "cri": {
       "name": "컨테이너 런타임",
@@ -196,17 +197,18 @@
       "name": "Ingress 컨트롤러",
       "kind": "컴포넌트",
       "roleLine": "호스트·경로 외부 입구",
-      "summary": "Ingress 규칙과 TLS 인증서를 감시해 외부 HTTP/HTTPS 요청을 호스트와 경로에 따라 클러스터 내부 백엔드 Pod으로 라우팅하는 진입점입니다.",
-      "analogy": "대형 빌딩 로비에서 방문객의 목적지 부서를 확인하고 보안 검사를 마친 뒤 해당 층으로 안내하는 안내 데스크와 같습니다.",
-      "detail": "Ingress 리소스만 만들어서는 트래픽이 흐르지 않으며, ingress-nginx·Envoy·Traefik 같은 Ingress 컨트롤러가 실행되어야 동작합니다. 컨트롤러는 TLS를 종단하고 호스트·경로 규칙에 맞는 Service의 EndpointSlice를 조회해 보통 kube-proxy를 거치지 않고 Ready Pod IP로 직접 요청을 전달합니다.",
+      "summary": "Ingress에 적힌 호스트와 경로에 맞게 HTTP 요청을 전달하도록 프록시나 부하 분산기를 구성합니다.",
+      "analogy": "방문 목적에 따라 창구를 안내하는 로비와 같습니다. 안내 규칙만 적어 두면 대신 안내해 줄 사람은 없습니다.",
+      "detail": "규칙을 처리할 컨트롤러가 필요합니다. Service를 대상으로 지정해도 실제 접속 주소는 구현과 설정에 따라 다릅니다.",
       "example": "kubectl get ingress -A && kubectl describe ingress web-ing",
-      "pitfall": "Ingress에 ingressClassName을 빠뜨렸거나 클러스터에 기본 IngressClass가 지정되지 않으면 컨트롤러가 규칙을 무시해 외부 요청이 전부 404로 떨어집니다.",
+      "pitfall": "예상한 경로로 가지 않으면 담당 IngressClass와 요청의 Host, 경로를 함께 확인합니다.",
       "related": [
         "nw_svc",
         "nw_ep",
         "pod",
         "kproxy"
-      ]
+      ],
+      "deepNote": "Traefik v3.5.0은 일반 Service에서 nativeLB를 켜면 ClusterIP와 Service 포트를, 끄면 EndpointSlice의 주소와 대상 포트를 사용합니다."
     },
     "pod": {
       "name": "Pod",
@@ -817,19 +819,20 @@
     "nw_svc": {
       "name": "Service",
       "kind": "컴포넌트",
-      "roleLine": "고정 가상 IP·이름 제공",
-      "summary": "동일한 라벨을 가진 여러 Pod 앞단에 고정된 가상 IP(ClusterIP)와 DNS 이름을 부여해 트래픽을 분산하는 논리적 추상화 객체입니다.",
+      "roleLine": "접속 주소와 대상 분리",
+      "summary": "호출자가 개별 Pod 주소를 관리하지 않도록 이름과 포트로 접속할 방법을 정의합니다.",
       "analogy": "담당 직원이 수시로 바뀌고 자리가 이동해도 고객은 항상 변하지 않는 대표 전화번호로 연락할 수 있게 해 주는 대표 번호와 같습니다.",
-      "detail": "Service는 실제로 떠 있는 프로세스나 프록시 컨테이너가 아닙니다. API 서버에 저장된 선언 객체이며, EndpointSlice 컨트롤러가 Ready Pod 목록을 유지하고 각 노드의 kube-proxy가 커널 전달 규칙으로 변환해 부하 분산을 수행합니다.",
+      "detail": "일반적인 selector 기반 Service에서는 컨트롤러가 라벨이 맞는 Pod 주소와 준비 상태를 EndpointSlice에 기록합니다. Service 자체는 중계 프로세스가 아닙니다.",
       "example": "kubectl get svc api -o wide && kubectl describe svc api",
-      "pitfall": "Service의 port(Service가 받는 포트)와 targetPort(Pod 컨테이너가 실제로 듣는 포트)를 반대로 적으면 Endpoints는 정상인데 연결이 계속 Connection refused로 실패합니다.",
+      "pitfall": "port는 호출자가 쓸 포트입니다. targetPort가 앱의 실제 수신 포트와 다르면 대상 주소가 있어도 연결에 실패할 수 있습니다.",
       "related": [
         "nw_ep",
         "nw_clusterip",
         "nw_nodeport",
         "kproxy",
         "ingress"
-      ]
+      ],
+      "deepNote": "selector가 없으면 컨트롤러가 대상 목록을 자동으로 만들지 않습니다. 가상 IP를 두지 않는 Headless 설정과는 별개입니다."
     },
     "nw_ep": {
       "name": "EndpointSlice",
@@ -895,50 +898,51 @@
     "nw_cni": {
       "name": "CNI 플러그인",
       "kind": "컴포넌트",
-      "roleLine": "Pod IP·노드 간 경로 구성",
-      "summary": "컨테이너 런타임(CRI)이 Pod 샌드박스를 생성할 때 호출되어 가상 네트워크 인터페이스(veth)와 Pod IP를 부여하고, 노드 간 Pod 통신 경로를 구성하는 네트워크 플러그인입니다.",
+      "roleLine": "Pod 네트워크 연결",
+      "summary": "런타임의 요청에 따라 Pod을 네트워크에 연결하거나 연결을 정리합니다.",
       "analogy": "새 방이 만들어질 때마다 랜선을 연결해 고유 내선 번호를 개통하고, 서로 다른 건물 사이를 전용 회선으로 이어 주는 사내 통신망 설비 기사와 같습니다.",
-      "detail": "Kubernetes v1.24 이후 dockershim이 제거되면서 kubelet이 아닌 CRI 런타임(containerd·CRI-O)이 /etc/cni/net.d 설정과 /opt/cni/bin 바이너리를 통해 CNI Add·Del을 직접 호출합니다. Calico, Cilium, Flannel 같은 CNI는 IPAM으로 노드 CIDR에서 Pod IP를 할당하고 VXLAN·Geneve 오버레이나 BGP·VPC 라우팅을 구성하며, Calico·Cilium은 NetworkPolicy를 커널 iptables나 eBPF로 강제합니다.",
+      "detail": "일반적인 Linux 환경에서 런타임은 Pod 샌드박스를 만들 때 플러그인을 호출합니다. 인터페이스 구성과 주소 할당은 여러 플러그인이 나눠 맡을 수 있습니다.",
       "example": "ls -la /etc/cni/net.d/ && kubectl get pods -n kube-system | grep -E 'calico|cilium|flannel'",
-      "pitfall": "CNI 데몬이 중단되거나 IPAM 풀이 고갈되면 새 Pod이 ContainerCreating에서 멈추며, Flannel처럼 NetworkPolicy를 미지원하는 CNI에서는 정책 YAML이 오류 없이 조용히 무시됩니다.",
+      "pitfall": "새 Pod의 주소 할당 실패와 기존 Pod의 통신 장애를 구별합니다. 샌드박스 생성 이벤트부터 확인합니다.",
       "related": [
         "cri",
         "nw_podnet",
         "pod",
         "wk_netns"
       ],
-      "deepNote": "CNI 규격은 stdin JSON 설정과 환경 변수(CNI_COMMAND=ADD|DEL, CNI_NETNS, CNI_IFNAME)로 실행되는 단순 프로세스 프로토콜입니다. Cilium 같은 eBPF CNI는 veth + iptables 경로를 커널 tc/XDP eBPF 맵 조회와 소켓 레벨 로드밸런싱(sock_ops)으로 대체해 conntrack·홉 오버헤드를 제거합니다."
+      "deepNote": "CNI는 표준 입력으로 설정을, CNI_COMMAND로 ADD나 DEL 같은 작업을 전달합니다. 노드 간 라우팅 방식을 하나로 정하지 않습니다."
     },
     "nw_podnet": {
       "name": "Pod 네트워크",
       "kind": "컴포넌트",
-      "roleLine": "충돌 없는 Pod 가상망",
-      "summary": "클러스터 안의 모든 Pod이 NAT 없이 고유 IP로 서로 직접 통신할 수 있도록 CNI가 구성한 평면(Flat) 가상 네트워크입니다.",
+      "roleLine": "Pod 사이의 통신 경로",
+      "summary": "네트워크 정책 등으로 차단하지 않는 한 일반 Pod끼리 노드가 달라도 주소 변환 없이 통신할 수 있는 망입니다.",
       "analogy": "어느 층 어느 방에 앉아 있든 중계 교환 없이 상대방 직통 번호만 누르면 바로 연결되는 단일 사내 통신망과 같습니다.",
-      "detail": "Kubernetes 네트워크 모델은 모든 Pod이 다른 노드의 Pod과도 NAT 없이 통신하고, Pod이 스스로 보는 IP와 다른 Pod이 보는 IP가 동일할 것을 요구합니다. 각 노드는 전체 클러스터 Pod CIDR에서 겹치지 않는 서브넷(/24 등)을 배정받아 IP 충돌을 방지합니다.",
-      "example": "kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{\" -> \"}{.spec.podCIDR}{\"\\n\"}{end}'",
+      "detail": "같은 Pod의 컨테이너는 네트워크 공간을 공유합니다. 다른 Pod에 접속할 때는 상대 Pod의 주소나 Service를 사용합니다.",
+      "example": "kubectl get pods -o wide",
       "pitfall": "클러스터 Pod CIDR이나 Service CIDR이 사내 온프레미스 망이나 VPC 대역과 겹치면 외부 통신이나 VPN 연결 시 라우팅 충돌로 간헐적 패킷 유실이 발생합니다.",
       "related": [
         "nw_cni",
         "pod"
-      ]
+      ],
+      "deepNote": "Pod IP끼리 직접 통신할 수 있다는 조건은 노드마다 같은 크기의 주소 대역을 나눠 쓰라는 뜻이 아닙니다. 주소 할당 방식은 구현에 따라 다릅니다."
     },
     "nw_dns": {
       "name": "CoreDNS",
       "kind": "컴포넌트",
       "roleLine": "Service 이름·IP 풀이",
-      "summary": "클러스터 내부 Service와 Pod 이름을 IP로 풀이하고, 외부 도메인 질의는 업스트림 DNS로 전달하는 클러스터 표준 DNS 서버입니다.",
+      "summary": "클러스터의 Service 이름 등에 관한 DNS 질의에 답합니다.",
       "analogy": "부서 이름만 말하면 즉시 사내 내선 번호를 알려 주고, 외부 업체 번호는 114 안내에 대신 물어봐 주는 사내 전화번호부 안내 센터와 같습니다.",
-      "detail": "kube-system 네임스페이스에 Deployment로 실행되며, Corefile 설정의 kubernetes 플러그인이 API 서버에서 Service와 EndpointSlice를 Watch해 메모리에서 즉시 응답합니다. 외부 도메인은 forward 플러그인으로 노드의 /etc/resolv.conf 업스트림 서버에 위임합니다.",
+      "detail": "kubernetes 플러그인이 Service와 EndpointSlice의 변경을 감시합니다. 외부 이름의 처리 방식은 Corefile 설정에 따릅니다.",
       "example": "kubectl get cm -n kube-system coredns -o yaml",
-      "pitfall": "CoreDNS 복제본이 1대뿐이거나 리소스 제한이 너무 작으면 노드 재시작이나 트래픽 급증 시 클러스터 전체의 이름 풀이가 타임아웃되어 모든 마이크로서비스 호출이 동시에 실패합니다.",
+      "pitfall": "DNS 응답이 없다고 서버가 멈췄다고 단정할 수 없습니다. 호출 Pod의 DNS 설정과 질의 경로도 확인합니다.",
       "related": [
         "nw_dnssvc",
         "nw_dnsrecord",
         "nw_upstream",
         "apiserver"
       ],
-      "deepNote": "CoreDNS는 플러그인 체인(errors -> health -> ready -> kubernetes -> forward -> cache -> loop)으로 동작하며 kubernetes 플러그인이 API 서버의 Service·EndpointSlice를 인메모리 감시합니다. 클러스터 규모가 커지면 NodeLocal DNSCache를 DaemonSet으로 배치해 워커 노드 로컬에서 conntrack UDP 경합과 DNS 지연을 제거합니다."
+      "deepNote": "일반 Service의 주소는 Service 정보로 답할 수 있습니다. Headless Service에서 개별 주소를 알려 주려면 대상 목록도 필요합니다."
     },
     "nw_ingctl": {
       "name": "컨트롤러 코어",
@@ -2609,7 +2613,7 @@
       "to": "ingress",
       "label": "HTTPS 요청",
       "kind": "request",
-      "explanation": "사용자의 요청은 Ingress 컨트롤러가 Ingress 규칙에 따라 Service에 전달합니다. Ingress가 없다면 NodePort나 LoadBalancer Service가 입구가 됩니다."
+      "explanation": "프록시가 요청의 호스트와 경로를 Ingress 규칙에 맞춰 대상 Service를 찾습니다."
     },
     "user--cluster": {
       "from": "user",
@@ -2721,7 +2725,7 @@
       "to": "pod",
       "label": "Service 트래픽 전달",
       "kind": "request",
-      "explanation": "kube-proxy가 설정한 전달 규칙에 따라 Service로 온 요청이 Pod에 닿습니다."
+      "explanation": "커널이 kube-proxy가 설치한 규칙에 따라 목적지를 바꾸면 요청이 Pod에 닿습니다."
     },
     "cri--registry": {
       "from": "cri",
@@ -3342,16 +3346,16 @@
     "kproxy--apiserver": {
       "from": "kproxy",
       "to": "apiserver",
-      "label": "Service·Endpoints 감시",
+      "label": "Service·EndpointSlice 감시",
       "kind": "admin",
-      "explanation": "kube-proxy는 API 서버를 관찰하여 Service와 Endpoints의 변경을 알게 됩니다. 변경이 생기면 노드의 전달 규칙을 다시 만듭니다."
+      "explanation": "kube-proxy가 Service와 EndpointSlice의 변경을 감시합니다. 앱 요청을 API 서버에 보내는 선이 아닙니다."
     },
     "nw_cni--nw_podnet": {
       "from": "nw_cni",
       "to": "nw_podnet",
       "label": "Pod 네트워크 연결",
       "kind": "admin",
-      "explanation": "CNI 플러그인은 노드의 Pod IP 대역과 노드 간 통신 경로를 설정합니다. 그래서 사용자가 노드 간 연결을 따로 설정하지 않아도 다른 노드에 있는 Pod끼리 서로 통신할 수 있습니다."
+      "explanation": "플러그인이 Pod을 네트워크에 연결합니다. 다른 노드까지 경로를 관리하는 주체는 구현에 따라 다릅니다."
     },
     "pod--nw_dns": {
       "from": "pod",
@@ -3407,7 +3411,7 @@
       "to": "nw_ep",
       "label": "대상 목록 읽기",
       "kind": "data",
-      "explanation": "kube-proxy는 EndpointSlice에서 ready인 Pod IP와 포트 목록을 읽어 전달 규칙을 만듭니다. Pod이 추가되거나 제거되면 목록이 바뀌고 규칙도 따라 바뀝니다. ready인 주소가 하나도 없으면 전달 규칙 대신 요청을 거부하는 규칙이 남습니다."
+      "explanation": "kube-proxy는 EndpointSlice의 주소와 포트, 상태를 읽습니다. Linux iptables 모드에서 사용 가능한 대상이 전혀 없으면 새 연결을 거부하는 규칙을 만듭니다."
     },
     "cm--nw_ep": {
       "from": "cm",
@@ -3582,14 +3586,14 @@
       "to": "pod",
       "label": "Pod IP로 직접 전달",
       "kind": "request",
-      "explanation": "Ingress 컨트롤러는 Service의 EndpointSlice에서 ready인 Pod IP를 골라 요청을 직접 보냅니다. Service의 ClusterIP나 kube-proxy의 전달 규칙을 거치지 않습니다. ingress-nginx는 기본 설정에서 이 경로를 쓰지만, 구현이나 설정에 따라 ClusterIP로 보내는 경우도 있습니다."
+      "explanation": "Traefik에서 nativeLB를 끈 예입니다. 프록시가 EndpointSlice에서 얻은 Pod 주소로 접속하므로 이 구간에서는 백엔드 Service의 ClusterIP를 거치지 않습니다."
     },
     "pod--nw_svc": {
       "from": "pod",
       "to": "nw_svc",
-      "label": "Service 이름으로 호출",
+      "label": "ClusterIP로 접속",
       "kind": "request",
-      "explanation": "클러스터 안의 Pod은 Service 이름을 조회해 얻은 ClusterIP로 다른 Service를 호출합니다. 이 요청은 Ingress를 거치지 않고 kube-proxy의 전달 규칙으로 전해집니다."
+      "explanation": "앱이 조회하거나 직접 지정한 ClusterIP와 Service 포트로 접속합니다. DNS 서버는 이 요청을 중계하지 않습니다."
     },
     "pod-->ingress": {
       "from": "pod",
@@ -4226,7 +4230,7 @@
       "to": "nw_cni",
       "label": "Pod 네트워크 구성",
       "kind": "data",
-      "explanation": "컨테이너 런타임(containerd·CRI-O)이 Pod 샌드박스를 생성할 때 CNI 플러그인을 직접 호출해 가상 네트워크 인터페이스(veth)와 Pod IP를 부여하고, Pod 삭제 시 정리를 호출합니다."
+      "explanation": "런타임이 일반 Pod의 샌드박스를 만들 때 CNI 플러그인에 네트워크 연결을 요청하고 삭제할 때 정리를 요청합니다."
     },
     "apiserver--kp_informer": {
       "from": "apiserver",

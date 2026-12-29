@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "클러스터 네트워킹 구성",
   "order": 16,
-  "summary": "외부 요청은 Ingress 컨트롤러가 Service의 Endpoints에서 Pod을 골라 직접 전달하고, 클러스터 안의 요청은 Service와 kube-proxy의 전달 규칙으로 Pod에 닿습니다. CNI는 Pod에 네트워크를 붙이고 CoreDNS는 이름을 풉니다.",
+  "summary": "Pod이 이름을 묻는 선과 요청을 보내는 선을 나눠 봅니다. kube-proxy는 규칙을 관리하고, 이 예의 Ingress 프록시는 Pod에 직접 접속합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -124,91 +124,294 @@
       }
     ]
   },
-  "analogy": "사내 전화번호부, 대표 번호, 자동 교환 규칙, 사내 랜망, 로비 안내 데스크가 맞물려 돌아가는 회사 통신망 전체도와 같습니다.",
-  "detail": "Pod IP는 언제든 교체되므로 클러스터 내부 호출은 CoreDNS로 Service 이름을 ClusterIP로 풀고 kube-proxy가 커널 DNAT으로 Ready Pod에 전달합니다. 반면 외부 HTTP/HTTPS 요청은 Ingress 컨트롤러가 EndpointSlice를 직접 읽어 Pod IP로 바로 전달합니다.",
-  "question": "외부 요청과 클러스터 내부 Service 호출은 Ingress, CoreDNS, kube-proxy, CNI 사이를 어떻게 다르게 지나가나요?",
+  "analogy": "전화번호부에서 대표 번호를 찾는 일과 그 번호로 전화하는 일은 다릅니다. 번호가 실려 있어도 받을 사람이 없을 수 있습니다.",
+  "detail": "Kubernetes v1.34의 일반 IPv4 Service와 Linux iptables 모드를 가정합니다. 지도에서 Pod은 내부 호출자와 요청을 받는 별도 Pod을 함께 나타냅니다. 사례의 주소 고정은 DNS만 건너뜁니다.",
+  "question": "이름 조회가 실패한 경우와 전달할 대상이 없는 경우를 어떻게 구별할까요?",
   "evidence": [
     {
       "id": "c2-05-normal",
-      "label": "내부·외부 경로 정상",
-      "summary": "내부 Pod 호출은 CoreDNS 이름 풀이와 kube-proxy DNAT으로 전달되고, 외부 요청은 Ingress가 Pod IP로 직접 라우팅합니다.",
-      "statusStrip": "상태: 정상 · CoreDNS 풀이 성공 · ClusterIP·Ingress 라우팅 활성",
+      "label": "정상 · 두 요청 성공",
+      "summary": "같은 Pod에서 같은 Host와 경로, 포트로 요청합니다. 두 번째만 현재 ClusterIP를 지정합니다.",
+      "statusStrip": "정상 · 두 요청 성공 · 이름 HTTP 200 · 고정 HTTP 200",
       "highlightNodes": [
-        "user",
-        "ingress",
         "pod",
         "nw_dns",
         "nw_svc",
-        "kproxy",
-        "nw_cni",
-        "nw_podnet"
+        "kproxy"
       ],
       "highlightEdges": [
-        "user--ingress",
-        "ingress--pod",
         "pod--nw_dns",
         "pod--nw_svc",
         "nw_svc--kproxy",
-        "kproxy--pod",
-        "nw_cni--pod",
-        "nw_cni--nw_podnet"
+        "kproxy--pod"
       ],
-      "terminal": "$ kubectl exec client-1 -- nslookup api.default.svc.cluster.local\nServer:    10.96.0.10\nAddress:   10.96.0.10:53\nName:      api.default.svc.cluster.local\nAddress:   10.96.42.15\n\n$ kubectl exec client-1 -- curl -s -o /dev/null -w '%{http_code}\\n' http://api/healthz\n200",
-      "nextCheck": "Service, Ingress 컨트롤러, CoreDNS 각 계층의 내부 구성과 패킷 처리 경로를 확인합니다."
+      "terminal": "# 재현용 출력 · client-1, 프록시·캐시 없이 각각 새 연결\n# 유일한 앱 Pod: app=api, Ready · 목록과 규칙 갱신 후\n# 관찰 기록: DNS 응답 10.96.42.15 · ClusterIP 10.96.42.15\n# selector app=api · EndpointSlice 대상 수 1\n$ h=api.default.svc.cluster.local; u=http://$h:80/healthz\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' \"$u\"\nexit=0 http=200\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' --resolve \"$h:80:10.96.42.15\" \"$u\"\nexit=0 http=200",
+      "diff": [
+        {
+          "field": "DNS 응답",
+          "before": "10.96.42.15",
+          "after": "10.96.42.15",
+          "changed": false
+        },
+        {
+          "field": "selector",
+          "before": "app=api",
+          "after": "app=api",
+          "changed": false
+        },
+        {
+          "field": "대상 수",
+          "before": "1",
+          "after": "1",
+          "changed": false
+        },
+        {
+          "field": "이름 요청",
+          "before": "HTTP 200",
+          "after": "HTTP 200",
+          "changed": false
+        },
+        {
+          "field": "주소 고정",
+          "before": "HTTP 200",
+          "after": "HTTP 200",
+          "changed": false
+        }
+      ],
+      "nextCheck": "DNS 응답만 끊었을 때 두 결과를 비교합니다."
     },
     {
       "id": "c2-05-dns-outage",
-      "label": "CoreDNS 장애로 이름 풀이 실패",
-      "summary": "CoreDNS Pod이 모두 내려가거나 kube-dns Endpoint가 비면 ClusterIP 직접 호출은 되더라도 Service 이름으로 호출하는 모든 통신이 실패합니다.",
-      "statusStrip": "상태: 장애 · CoreDNS 0/2 Ready · DNS 이름 풀이 타임아웃",
+      "label": "장애 · DNS 무응답",
+      "summary": "호출 Pod에 DNS 응답만 오지 않습니다. 주소를 지정하면 같은 앱이 응답합니다.",
+      "statusStrip": "장애 · DNS 무응답 · 이름 curl 6 · 고정 HTTP 200",
       "highlightNodes": [
         "pod",
         "nw_svc",
-        "kproxy",
-        "apiserver"
+        "kproxy"
       ],
       "highlightEdges": [
         "pod--nw_dns",
-        "nw_dns--apiserver"
+        "pod--nw_svc",
+        "nw_svc--kproxy",
+        "kproxy--pod"
       ],
       "faultNodes": [
         "nw_dns"
       ],
       "faultBadges": {
-        "nw_dns": "0/2 Ready"
+        "nw_dns": "무응답"
       },
-      "terminal": "$ kubectl get pods -n kube-system -l k8s-app=kube-dns\nNAME                       READY   STATUS             RESTARTS   AGE\ncoredns-5dd5756b68-4k2m9   0/1     CrashLoopBackOff   5          3m\n\n$ kubectl exec client-1 -- curl -s http://api/healthz\ncurl: (6) Could not resolve host: api",
+      "terminal": "# 재현용 출력 · client-1, 프록시·캐시 없이 각각 새 연결\n# 유일한 앱 Pod: app=api, Ready · 목록과 규칙 갱신 후\n# 관찰 기록: DNS 응답 없음 · ClusterIP 10.96.42.15\n# selector app=api · EndpointSlice 대상 수 1\n$ h=api.default.svc.cluster.local; u=http://$h:80/healthz\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' \"$u\"\nexit=6 http=000\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' --resolve \"$h:80:10.96.42.15\" \"$u\"\nexit=0 http=200",
       "diff": [
         {
-          "field": "DNS 질의 (api)",
-          "before": "10.96.42.15 반환",
-          "after": "Could not resolve host",
+          "field": "DNS 응답",
+          "before": "10.96.42.15",
+          "after": "없음",
           "changed": true
         },
         {
-          "field": "ClusterIP 직접 호출",
+          "field": "selector",
+          "before": "app=api",
+          "after": "app=api",
+          "changed": false
+        },
+        {
+          "field": "대상 수",
+          "before": "1",
+          "after": "1",
+          "changed": false
+        },
+        {
+          "field": "이름 요청",
           "before": "HTTP 200",
-          "after": "HTTP 200 (정상 유지)",
+          "after": "curl 6",
+          "changed": true
+        },
+        {
+          "field": "주소 고정",
+          "before": "HTTP 200",
+          "after": "HTTP 200",
           "changed": false
         }
       ],
-      "nextCheck": "CoreDNS의 Corefile 구문 오류나 업스트림 루프 감지(loop plugin) 로그를 점검합니다."
+      "nextCheck": "질의가 CoreDNS에 도착했는지와 응답이 돌아왔는지를 구분합니다."
+    },
+    {
+      "id": "c2-05-dns-restored",
+      "label": "복구 · DNS 응답",
+      "summary": "DNS 응답을 복구하자 이름 요청도 성공합니다. 대상은 여전히 하나입니다.",
+      "statusStrip": "복구 · DNS 응답 · 이름 HTTP 200 · 고정 HTTP 200",
+      "highlightNodes": [
+        "pod",
+        "nw_dns",
+        "nw_svc",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "pod--nw_dns",
+        "pod--nw_svc",
+        "nw_svc--kproxy",
+        "kproxy--pod"
+      ],
+      "terminal": "# 재현용 출력 · client-1, 프록시·캐시 없이 각각 새 연결\n# 유일한 앱 Pod: app=api, Ready · 목록과 규칙 갱신 후\n# 관찰 기록: DNS 응답 10.96.42.15 · ClusterIP 10.96.42.15\n# selector app=api · EndpointSlice 대상 수 1\n$ h=api.default.svc.cluster.local; u=http://$h:80/healthz\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' \"$u\"\nexit=0 http=200\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' --resolve \"$h:80:10.96.42.15\" \"$u\"\nexit=0 http=200",
+      "diff": [
+        {
+          "field": "DNS 응답",
+          "before": "없음",
+          "after": "10.96.42.15",
+          "changed": true
+        },
+        {
+          "field": "selector",
+          "before": "app=api",
+          "after": "app=api",
+          "changed": false
+        },
+        {
+          "field": "대상 수",
+          "before": "1",
+          "after": "1",
+          "changed": false
+        },
+        {
+          "field": "이름 요청",
+          "before": "curl 6",
+          "after": "HTTP 200",
+          "changed": true
+        },
+        {
+          "field": "주소 고정",
+          "before": "HTTP 200",
+          "after": "HTTP 200",
+          "changed": false
+        }
+      ],
+      "nextCheck": "이 상태에서 selector만 바꿔 비교합니다."
+    },
+    {
+      "id": "c2-05-no-target",
+      "label": "장애 · 대상 없음",
+      "summary": "selector만 app=old로 바꿨습니다. DNS 응답은 같지만 대상이 없어 iptables 규칙이 새 연결을 거부합니다.",
+      "statusStrip": "장애 · 대상 없음 · 이름 curl 7 · 고정 curl 7",
+      "highlightNodes": [
+        "pod",
+        "nw_dns",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "pod--nw_dns",
+        "pod--nw_svc",
+        "nw_svc--kproxy"
+      ],
+      "faultNodes": [
+        "nw_svc"
+      ],
+      "faultBadges": {
+        "nw_svc": "대상 0"
+      },
+      "terminal": "# 재현용 출력 · client-1, 프록시·캐시 없이 각각 새 연결\n# 유일한 앱 Pod: app=api, Ready · 목록과 규칙 갱신 후\n# 관찰 기록: DNS 응답 10.96.42.15 · ClusterIP 10.96.42.15\n# selector app=old · EndpointSlice 대상 수 0\n$ h=api.default.svc.cluster.local; u=http://$h:80/healthz\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' \"$u\"\nexit=7 http=000\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' --resolve \"$h:80:10.96.42.15\" \"$u\"\nexit=7 http=000",
+      "diff": [
+        {
+          "field": "DNS 응답",
+          "before": "10.96.42.15",
+          "after": "10.96.42.15",
+          "changed": false
+        },
+        {
+          "field": "selector",
+          "before": "app=api",
+          "after": "app=old",
+          "changed": true
+        },
+        {
+          "field": "대상 수",
+          "before": "1",
+          "after": "0",
+          "changed": true
+        },
+        {
+          "field": "이름 요청",
+          "before": "HTTP 200",
+          "after": "curl 7",
+          "changed": true
+        },
+        {
+          "field": "주소 고정",
+          "before": "HTTP 200",
+          "after": "curl 7",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Service의 selector와 준비된 Pod의 app 라벨을 대조합니다."
+    },
+    {
+      "id": "c2-05-target-restored",
+      "label": "복구 · 대상 복귀",
+      "summary": "selector만 app=api로 되돌리자 같은 주소로 두 요청이 다시 성공합니다.",
+      "statusStrip": "복구 · 대상 복귀 · 이름 HTTP 200 · 고정 HTTP 200",
+      "highlightNodes": [
+        "pod",
+        "nw_dns",
+        "nw_svc",
+        "kproxy"
+      ],
+      "highlightEdges": [
+        "pod--nw_dns",
+        "pod--nw_svc",
+        "nw_svc--kproxy",
+        "kproxy--pod"
+      ],
+      "terminal": "# 재현용 출력 · client-1, 프록시·캐시 없이 각각 새 연결\n# 유일한 앱 Pod: app=api, Ready · 목록과 규칙 갱신 후\n# 관찰 기록: DNS 응답 10.96.42.15 · ClusterIP 10.96.42.15\n# selector app=api · EndpointSlice 대상 수 1\n$ h=api.default.svc.cluster.local; u=http://$h:80/healthz\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' \"$u\"\nexit=0 http=200\n$ curl -4 -s -o /dev/null -w 'exit=%{exitcode} http=%{http_code}\\n' --resolve \"$h:80:10.96.42.15\" \"$u\"\nexit=0 http=200",
+      "diff": [
+        {
+          "field": "DNS 응답",
+          "before": "10.96.42.15",
+          "after": "10.96.42.15",
+          "changed": false
+        },
+        {
+          "field": "selector",
+          "before": "app=old",
+          "after": "app=api",
+          "changed": true
+        },
+        {
+          "field": "대상 수",
+          "before": "0",
+          "after": "1",
+          "changed": true
+        },
+        {
+          "field": "이름 요청",
+          "before": "curl 7",
+          "after": "HTTP 200",
+          "changed": true
+        },
+        {
+          "field": "주소 고정",
+          "before": "curl 7",
+          "after": "HTTP 200",
+          "changed": true
+        }
+      ],
+      "nextCheck": "EndpointSlice의 대상 포트와 앱이 듣는 포트도 비교합니다."
     }
   ],
   "quiz": {
-    "question": "클러스터 내부의 한 Pod에서 다른 네임스페이스(payments)에 있는 Service(billing)를 DNS로 호출할 때, 어느 네임스페이스에서나 모호함 없이 정확하게 통하는 DNS 이름은 무엇인가요?",
+    "question": "새 연결 두 건에서 확인한 사실은 무엇인가요? (재현용 출력)\n같은 Host·경로·포트 · A 응답 10.0.0.8 = ClusterIP\n이름: curl 7 · 주소 고정: curl 7",
     "choices": [
-      "billing (네임스페이스 생략으로 현재 기본 공간만 먼저 조회됨)",
-      "billing.payments.svc.cluster.local",
-      "billing.default.svc.cluster.local",
-      "payments.billing.pod.cluster.local"
+      "이름을 찾지 못해 접속 전에 멈췄습니다.",
+      "두 연결 모두 실패했습니다.",
+      "주소를 지정한 요청만 성공했습니다.",
+      "두 요청 모두 HTTP 오류를 받았습니다."
     ],
     "answer": 1,
     "choiceExplanations": [
-      "짧은 이름만 쓰면 호출한 Pod이 속한 네임스페이스의 Service를 먼저 찾으므로 다른 네임스페이스 대상이 연결되지 않습니다.",
-      "<서비스명>.<네임스페이스>.svc.cluster.local 형식의 FQDN은 어느 네임스페이스에서 호출해도 동일한 Service로 풀립니다.",
-      "해당 Service는 default가 아니라 payments 네임스페이스에 있으므로 잘못된 네임스페이스를 가리킵니다.",
-      "Kubernetes Service DNS는 pod가 아니라 svc 도메인을 사용하며 순서도 서비스명 다음에 네임스페이스 이름이 옵니다."
+      "질의에 올바른 주소가 돌아왔습니다.",
+      "오류 7은 연결 실패입니다. 대상 목록과 포트를 확인합니다.",
+      "주소를 지정해도 오류 7입니다.",
+      "HTTP 상태 코드를 받기 전입니다."
     ]
   },
   "relatedViews": [
@@ -223,5 +426,5 @@
       "kind": "graph"
     }
   ],
-  "deepNote": "CNI는 Pod마다 고유 IP를 부여하고 노드 간 평면 L3 라우팅 또는 오버레이 터널(VXLAN/Geneve)을 구성하며, NetworkPolicy 지원 여부는 선택한 CNI 구현체에 따라 결정됩니다."
+  "deepNote": "CoreDNS의 ignore empty_service 옵션은 끈 상태입니다. 켜면 준비된 대상이 없을 때 NXDOMAIN으로 답할 수 있어 대상 장애가 이름 조회 실패로도 나타납니다."
 }
