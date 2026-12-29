@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "인증과 권한 부여 구성",
   "order": 28,
-  "summary": "API 서버는 모든 요청을 인증, 인가, 어드미션 순서로 검사합니다. 권한은 Role과 ClusterRole로 정의하고 RoleBinding으로 사용자나 ServiceAccount에 연결합니다.",
+  "summary": "설정 한 건을 만들지 못했을 때 요청한 사람과 대상, 인가 결정, 거절 문구를 대조합니다. 같은 403이라도 권한 범위를 벗어난 경우와 할당량을 넘은 경우는 확인할 곳이 다릅니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -96,15 +96,14 @@
       }
     ]
   },
-  "question": "API 서버 요청은 인증, 인가, 어드미션을 통과할 때 어디서 거절될 수 있나요?",
+  "question": "같은 사람이 같은 설정을 등록하는데 왜 하나는 인가에서, 다른 하나는 그 뒤에 거절될까요?",
   "evidence": [
     {
       "id": "rbac-ok",
-      "label": "허용 통과",
-      "summary": "유효한 신원(인증)과 RoleBinding 권한(인가), 어드미션 검사를 통과한 요청만 저장 단계로 갑니다.",
-      "statusStrip": "상태: 허용 · 200 OK · RBAC 통과",
+      "label": "정상 · lab에서 생성",
+      "summary": "lab의 바인딩이 mira에게 설정 생성 작업을 허용합니다. 기존 한 개에 새 설정을 더해도 상한 두 개를 넘지 않아 생성에 성공합니다.",
+      "statusStrip": "정상 · lab · allow · 201 Created",
       "highlightNodes": [
-        "operator",
         "apiserver",
         "sc_authn",
         "sc_authz",
@@ -113,77 +112,299 @@
         "sc_admission"
       ],
       "highlightEdges": [
-        "operator--apiserver",
         "apiserver--sc_authn",
         "apiserver--sc_authz",
         "sc_authz--sc_binding",
         "sc_binding--sc_role",
         "apiserver--sc_admission"
       ],
-      "terminal": "$ kubectl auth can-i get pods --as=system:serviceaccount:default:api-reader\nyes",
-      "nextCheck": "ServiceAccount에 최소 권한 Role만 연결되어 있는지 점검합니다."
-    },
-    {
-      "id": "rbac-denied",
-      "label": "RBAC 403 거부",
-      "summary": "인증에는 성공했지만 RoleBinding에 허용 규칙이 없으면 인가 단계에서 403 Forbidden으로 거부됩니다.",
-      "statusStrip": "상태: 거부 · 403 Forbidden · 인가 실패",
-      "highlightNodes": [
-        "operator",
-        "apiserver",
-        "sc_authn",
-        "sc_sa"
-      ],
-      "highlightEdges": [
-        "operator--apiserver",
-        "apiserver--sc_authn",
-        "apiserver--sc_authz",
-        "sc_binding--sc_sa"
-      ],
-      "faultNodes": [
-        "sc_authz",
-        "sc_binding"
-      ],
-      "faultBadges": {
-        "sc_authz": "403 거부",
-        "sc_binding": "규칙 누락"
-      },
-      "terminal": "$ kubectl get secrets --as=system:serviceaccount:default:api-reader\nError from server (Forbidden): secrets is forbidden: User \"system:serviceaccount:default:api-reader\" cannot list resource \"secrets\" in API group \"\" in the namespace \"default\"",
+      "terminal": "# 재현용 출력 · 가상 정책과 요청 기록 발췌\nRoleBinding: lab · User=mira · roleRef=ClusterRole/notice-writer\nnotice-writer: apiGroups=[\"\"] · resources=[configmaps] · verbs=[create]\n요청 전 lab · ResourceQuota cards · configmaps 사용량 / 상한: 1 / 2\nuser=mira · create configmaps · apiGroup=\"\" · namespace=lab\nauthorization.k8s.io/decision=allow\nHTTP 201 Created",
       "diff": [
         {
-          "field": "인증(AuthN)",
-          "before": "성공",
-          "after": "성공",
+          "field": "사용자",
+          "before": "mira",
+          "after": "mira",
           "changed": false
         },
         {
-          "field": "인가(AuthZ)",
-          "before": "200 Allowed",
+          "field": "요청 동사와 자원",
+          "before": "create configmaps",
+          "after": "create configmaps",
+          "changed": false
+        },
+        {
+          "field": "대상 네임스페이스",
+          "before": "lab",
+          "after": "lab",
+          "changed": false
+        },
+        {
+          "field": "요청 전 사용량 / 상한",
+          "before": "1 / 2",
+          "after": "1 / 2",
+          "changed": false
+        },
+        {
+          "field": "인가 결정",
+          "before": "allow",
+          "after": "allow",
+          "changed": false
+        },
+        {
+          "field": "응답",
+          "before": "201 Created",
+          "after": "201 Created",
+          "changed": false
+        }
+      ],
+      "nextCheck": "같은 사용자의 다른 요청과 비교할 때는 동사와 자원뿐 아니라 대상 네임스페이스도 확인합니다."
+    },
+    {
+      "id": "rbac-denied",
+      "label": "장애 · 대상 범위 불일치",
+      "summary": "요청 대상만 demo로 달라졌습니다. lab의 연결은 적용되지 않고 다른 허용 근거도 없습니다. 인가 결정이 forbid이므로 할당량 검사까지 가지 않았습니다.",
+      "statusStrip": "장애 · demo · forbid · 403 Forbidden",
+      "highlightNodes": [
+        "apiserver",
+        "sc_authn"
+      ],
+      "highlightEdges": [
+        "apiserver--sc_authn",
+        "apiserver--sc_authz"
+      ],
+      "faultNodes": [
+        "sc_authz"
+      ],
+      "faultBadges": {
+        "sc_authz": "범위 밖"
+      },
+      "terminal": "# 재현용 출력 · 가상 정책과 요청 기록 발췌\nRoleBinding: lab · User=mira · roleRef=ClusterRole/notice-writer\nnotice-writer: apiGroups=[\"\"] · resources=[configmaps] · verbs=[create]\n요청 전 demo · ResourceQuota cards · configmaps 사용량 / 상한: 1 / 2\nuser=mira · create configmaps · apiGroup=\"\" · namespace=demo\nauthorization.k8s.io/decision=forbid\nHTTP 403 Forbidden\nUser \"mira\" cannot create resource \"configmaps\" in API group \"\" in the namespace \"demo\"",
+      "diff": [
+        {
+          "field": "사용자",
+          "before": "mira",
+          "after": "mira",
+          "changed": false
+        },
+        {
+          "field": "요청 동사와 자원",
+          "before": "create configmaps",
+          "after": "create configmaps",
+          "changed": false
+        },
+        {
+          "field": "대상 네임스페이스",
+          "before": "lab",
+          "after": "demo",
+          "changed": true
+        },
+        {
+          "field": "요청 전 사용량 / 상한",
+          "before": "1 / 2",
+          "after": "1 / 2",
+          "changed": false
+        },
+        {
+          "field": "인가 결정",
+          "before": "allow",
+          "after": "forbid",
+          "changed": true
+        },
+        {
+          "field": "응답",
+          "before": "201 Created",
           "after": "403 Forbidden",
           "changed": true
         }
       ],
-      "nextCheck": "kubectl describe rolebinding으로 대상 주체와 verbs·resources를 대조합니다."
+      "nextCheck": "거절 문구의 demo와 업무에서 승인한 lab을 대조합니다. 권한을 확대하지 않고 대상이 맞는 요청의 결과를 확인합니다."
+    },
+    {
+      "id": "rbac-restored",
+      "label": "복구 · 업무 범위와 일치",
+      "summary": "요청 대상이 다시 lab입니다. 역할과 바인딩은 그대로인데 인가 결정이 allow로 바뀌고 생성 응답도 201입니다.",
+      "statusStrip": "복구 · lab · allow · 201 Created",
+      "highlightNodes": [
+        "sc_authz",
+        "sc_binding",
+        "sc_role"
+      ],
+      "highlightEdges": [
+        "sc_authz--sc_binding",
+        "sc_binding--sc_role"
+      ],
+      "terminal": "# 재현용 출력 · 가상 정책과 요청 기록 발췌\nRoleBinding: lab · User=mira · roleRef=ClusterRole/notice-writer\nnotice-writer: apiGroups=[\"\"] · resources=[configmaps] · verbs=[create]\n요청 전 lab · ResourceQuota cards · configmaps 사용량 / 상한: 1 / 2\nuser=mira · create configmaps · apiGroup=\"\" · namespace=lab\nauthorization.k8s.io/decision=allow\nHTTP 201 Created",
+      "diff": [
+        {
+          "field": "사용자",
+          "before": "mira",
+          "after": "mira",
+          "changed": false
+        },
+        {
+          "field": "요청 동사와 자원",
+          "before": "create configmaps",
+          "after": "create configmaps",
+          "changed": false
+        },
+        {
+          "field": "대상 네임스페이스",
+          "before": "demo",
+          "after": "lab",
+          "changed": true
+        },
+        {
+          "field": "요청 전 사용량 / 상한",
+          "before": "1 / 2",
+          "after": "1 / 2",
+          "changed": false
+        },
+        {
+          "field": "인가 결정",
+          "before": "forbid",
+          "after": "allow",
+          "changed": true
+        },
+        {
+          "field": "응답",
+          "before": "403 Forbidden",
+          "after": "201 Created",
+          "changed": true
+        }
+      ],
+      "nextCheck": "허용된 작업은 lab의 설정 생성입니다. 다른 동사나 다른 네임스페이스에서도 허용된다고 해석하지 않습니다."
+    },
+    {
+      "id": "quota-denied",
+      "label": "장애 · 설정 개수 초과",
+      "summary": "lab에서 인가는 허용됐습니다. 기존 두 개에 하나를 더하면 상한 두 개를 넘으므로 ResourceQuota가 검증 단계에서 거절했습니다.",
+      "statusStrip": "장애 · allow · 할당량 초과 · 403 Forbidden",
+      "highlightNodes": [
+        "apiserver"
+      ],
+      "highlightEdges": [
+        "apiserver--sc_admission"
+      ],
+      "faultNodes": [
+        "sc_admission"
+      ],
+      "faultBadges": {
+        "sc_admission": "한도 초과"
+      },
+      "terminal": "# 재현용 출력 · 가상 정책과 요청 기록 발췌\nRoleBinding: lab · User=mira · roleRef=ClusterRole/notice-writer\nnotice-writer: apiGroups=[\"\"] · resources=[configmaps] · verbs=[create]\n요청 전 lab · ResourceQuota cards · configmaps 사용량 / 상한: 2 / 2\nuser=mira · create configmaps · apiGroup=\"\" · namespace=lab\nauthorization.k8s.io/decision=allow\nHTTP 403 Forbidden\nexceeded quota: cards, requested: configmaps=1, used: configmaps=2, limited: configmaps=2",
+      "diff": [
+        {
+          "field": "사용자",
+          "before": "mira",
+          "after": "mira",
+          "changed": false
+        },
+        {
+          "field": "요청 동사와 자원",
+          "before": "create configmaps",
+          "after": "create configmaps",
+          "changed": false
+        },
+        {
+          "field": "대상 네임스페이스",
+          "before": "lab",
+          "after": "lab",
+          "changed": false
+        },
+        {
+          "field": "요청 전 사용량 / 상한",
+          "before": "1 / 2",
+          "after": "2 / 2",
+          "changed": true
+        },
+        {
+          "field": "인가 결정",
+          "before": "allow",
+          "after": "allow",
+          "changed": false
+        },
+        {
+          "field": "응답",
+          "before": "201 Created",
+          "after": "403 Forbidden",
+          "changed": true
+        }
+      ],
+      "nextCheck": "응답의 cards가 lab에 적용된 할당량인지 확인하고 requested와 used의 합계를 limited와 대조합니다."
+    },
+    {
+      "id": "quota-restored",
+      "label": "복구 · 한 자리 확보",
+      "summary": "요청 전 사용량이 한 개로 돌아왔습니다. 인가 결정과 상한은 그대로이고 합계가 두 개여서 새 설정을 만들 수 있었습니다.",
+      "statusStrip": "복구 · allow · 201 Created",
+      "highlightNodes": [
+        "apiserver",
+        "sc_admission"
+      ],
+      "highlightEdges": [
+        "apiserver--sc_admission"
+      ],
+      "terminal": "# 재현용 출력 · 가상 정책과 요청 기록 발췌\nRoleBinding: lab · User=mira · roleRef=ClusterRole/notice-writer\nnotice-writer: apiGroups=[\"\"] · resources=[configmaps] · verbs=[create]\n요청 전 lab · ResourceQuota cards · configmaps 사용량 / 상한: 1 / 2\nuser=mira · create configmaps · apiGroup=\"\" · namespace=lab\nauthorization.k8s.io/decision=allow\nHTTP 201 Created",
+      "diff": [
+        {
+          "field": "사용자",
+          "before": "mira",
+          "after": "mira",
+          "changed": false
+        },
+        {
+          "field": "요청 동사와 자원",
+          "before": "create configmaps",
+          "after": "create configmaps",
+          "changed": false
+        },
+        {
+          "field": "대상 네임스페이스",
+          "before": "lab",
+          "after": "lab",
+          "changed": false
+        },
+        {
+          "field": "요청 전 사용량 / 상한",
+          "before": "2 / 2",
+          "after": "1 / 2",
+          "changed": true
+        },
+        {
+          "field": "인가 결정",
+          "before": "allow",
+          "after": "allow",
+          "changed": false
+        },
+        {
+          "field": "응답",
+          "before": "403 Forbidden",
+          "after": "201 Created",
+          "changed": true
+        }
+      ],
+      "nextCheck": "이번 생성으로 두 자리가 모두 찼습니다. 다음 요청의 여유는 그때의 사용량으로 다시 판단합니다."
     }
   ],
-  "analogy": "정문 신분증 확인(인증 401) -> 부서 자료실 권한 대장 대조(RBAC 인가 403) -> 규정·예산 최종 감사(어드미션)의 3단 보안 검문소와 같습니다.",
-  "detail": "API 서버로 들어오는 모든 요청은 인증(AuthN)에서 주체를 확정하고, 인가(AuthZ)에서 RoleBinding·ClusterRoleBinding의 허용 규칙을 대조한 뒤, 쓰기 요청에 한해 어드미션에서 변형·정책 검증을 통과해야 etcd에 저장됩니다.",
+  "analogy": "도서관에서 회원증을 확인하고, 그 회원이 빌릴 수 있는 책인지 살핀 뒤 대출 한도를 따집니다. 다만 단순히 목록을 읽는 요청은 마지막 검사를 거치지 않습니다.",
+  "detail": "다섯 사례는 서로 독립된 가상 기록입니다. 모두 새 공지 설정 한 건을 요청합니다. 인가는 RBAC만 담당하며 이 작업을 허용하는 연결은 lab의 RoleBinding 하나뿐입니다. 두 네임스페이스 모두 설정을 두 개까지 허용합니다. 첫 비교에서는 요청 대상만, 두 번째 비교에서는 요청 전 사용량만 바꿉니다. 지도에서 서버가 검사 모듈로 뻗은 선은 병렬 실행을 뜻하지 않습니다.",
   "quiz": {
-    "question": "CI 파이프라인의 ServiceAccount가 kubectl get secrets -n prod를 실행했을 때 '403 Forbidden' 오류를 받았습니다. 이 오류가 의미하는 단계와 올바른 점검 방법은 무엇인가요?",
+    "question": "두 팀의 생성 요청이 모두 403으로 끝났습니다. 각각 어디에서 거절됐을까요? (재현용 출력)\nA: create services · decision=allow · exceeded quota: ports\nB: create services · decision=forbid · User \"bin\" cannot create resource \"services\"",
     "choices": [
-      "인증(AuthN)에서 토큰이 만료되었으므로 kubeconfig 클라이언트 인증서를 즉시 재발급한다.",
-      "인증(AuthN)은 통과했으나 인가(AuthZ) 거부이므로 Role과 RoleBinding을 점검한다.",
-      "어드미션(Admission) 검증 실패이므로 Secret 객체의 YAML 필드 형식을 다시 확인한다.",
-      "etcd 저장 공간이 가득 찼으므로 불필요한 Secret을 삭제하고 압축(Compaction)을 실행한다."
+      "A는 인가, B는 할당량 검사",
+      "A는 할당량 검사, B는 인가",
+      "두 요청 모두 인가 단계에서 거절",
+      "두 요청 모두 할당량 검사에서 거절"
     ],
     "answer": 1,
     "choiceExplanations": [
-      "자격 증명 실패나 토큰 만료로 신원 확인이 거부될 때는 403 Forbidden이 아니라 401 Unauthorized가 반환됩니다.",
-      "403 Forbidden은 신원은 확인되었으나 RBAC 권한이 부족함을 뜻하므로 kubectl auth can-i와 Role·RoleBinding을 점검해야 합니다.",
-      "어드미션 검증은 주로 쓰기 요청의 정책·형식을 검사하며, get 같은 읽기 조회의 403 오류와는 관련이 없습니다.",
-      "etcd 용량 문제는 저장 실패 오류를 유발하며 RBAC 권한 거부를 뜻하는 403 Forbidden의 원인이 아닙니다."
+      "A의 인가 결정은 allow이고 B는 forbid입니다.",
+      "A는 인가 후 ports 한도를 넘었습니다. B는 인가에서 작업을 허용받지 못했습니다.",
+      "A는 인가를 통과했고 거절 문구에 할당량 이름이 있습니다.",
+      "B는 인가에서 멈췄으므로 할당량 검사까지 가지 않았습니다."
     ]
   },
+  "deepNote": "감사 이벤트의 authorization.k8s.io/decision은 인가 필터의 판정입니다. 필터는 allow를 기록한 뒤 다음 처리기로 넘기므로 같은 요청의 최종 상태가 403일 수 있습니다. 판정이 누락된 기록은 forbid로 간주하지 않습니다. 응답이 나온 단계의 기록과 거절 사유를 함께 봅니다.",
   "relatedViews": [
     {
       "mapId": "C3-11",

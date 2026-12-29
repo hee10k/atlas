@@ -4,7 +4,7 @@
   "depth": 2,
   "title": "워커 노드의 실행 구조",
   "order": 3,
-  "summary": "워커 노드에서는 kubelet이 Pod을 돌보고, kube-proxy가 트래픽을 전달하고, 컨테이너 런타임이 컨테이너를 실행합니다.",
+  "summary": "kubelet은 Pod 실행을 조율하고 런타임은 이미지를 준비해 앱을 시작합니다. kube-proxy는 준비된 앱으로 새 연결을 보낼 규칙을 관리합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -67,85 +67,289 @@
       }
     ]
   },
-  "analogy": "현장 반장이 작업 지시를 챙기고, 설비 제어기가 기계를 돌리며, 사내 교환기가 통화를 연결해 주는 작업장 한 층의 구조와 같습니다.",
-  "detail": "워커 노드는 단순히 컨테이너만 돌리는 서버가 아니라 kubelet(상태 동기화·프로브·볼륨), 컨테이너 런타임(이미지·샌드박스·프로세스 실행), kube-proxy(Service 전달 규칙) 세 핵심 에이전트가 유기적으로 맞물려 Pod 실행과 네트워크 연결을 유지합니다.",
-  "question": "워커 노드에서 kubelet, 컨테이너 런타임, kube-proxy는 어떻게 역할을 나누어 Pod 실행과 네트워크를 유지하나요?",
+  "analogy": "가게 문을 열고 주문을 받을 준비를 마치는 일과 대표 번호의 착신처를 바꾸는 일은 다릅니다. 실제로는 준비 상태를 보고해도 전달 규칙이 바뀌기까지 시간이 걸릴 수 있습니다.",
+  "detail": "먼저 kubelet에서 런타임을 거쳐 레지스트리로 가는 선을 봅니다. 이어서 Pod으로 향하는 두 선에서 준비 검사와 Service 전달을 비교합니다. 사례는 Kubernetes v1.34의 교육용 가상 기록입니다. 두 장애는 각각 같은 정상 상태에서 시작하고 복구는 직전 장애와 비교합니다.",
+  "question": "워커 노드에 배정된 Pod이 요청을 받지 못할 때 이미지 준비, 앱 실행, 연결 전달 중 어디서 멈췄는지 어떻게 알 수 있을까요?",
   "evidence": [
     {
       "id": "c2-02-normal",
-      "label": "정상 에이전트 협력",
-      "summary": "kubelet이 배정된 Pod을 런타임(CRI)에 위임해 이미지를 내려받고 볼륨을 마운트하며, kube-proxy가 서비스 트래픽 규칙을 동기화합니다.",
-      "statusStrip": "상태: 정상 · kubelet Ready · CRI 활성 · kube-proxy 동기화 완료",
+      "label": "정상 · 이미지 확인 후 실행",
+      "summary": "같은 사양의 새 Pod을 비교합니다. 사본이 있어도 Always이므로 런타임은 태그를 조회합니다. 200 응답 뒤 앱이 실행되고 Pod의 Ready도 True가 됩니다.",
+      "statusStrip": "정상 · 이미지 확인 후 실행 · 노드 Ready=True · Pod Running",
       "highlightNodes": [
         "kubelet",
         "cri",
         "registry",
-        "pod",
-        "st_pvc",
-        "kproxy"
+        "pod"
       ],
       "highlightEdges": [
         "kubelet--cri",
         "cri--registry",
-        "kubelet--pod",
-        "st_pvc--pod",
-        "kproxy--pod"
+        "kubelet--pod"
       ],
-      "terminal": "$ kubectl get node worker-1 -o custom-columns='NAME:.metadata.name,READY:.status.conditions[?(@.type==\"Ready\")].status,RUNTIME:.status.nodeInfo.containerRuntimeVersion'\nNAME       READY   RUNTIME\nworker-1   True    containerd://1.7.20\n\n$ kubectl get pods -n kube-system -l k8s-app=kube-proxy --field-selector spec.nodeName=worker-1\nNAME               READY   STATUS    RESTARTS   AGE\nkube-proxy-7x9lm   1/1     Running   0          14d",
-      "nextCheck": "kubelet과 컨테이너 런타임의 내부 모듈, 그리고 리눅스 커널 격리 계층의 동작을 함께 확인합니다."
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · 노드 지정, 앱 이미지 캐시 있음\n# reg.example/orders:v2 · Always · 이 Pod의 기동 시도만 추적\n# kubelet의 CRI Status: RuntimeReady=true\n# 레지스트리 기록: HEAD /v2/orders/manifests/v2 → 200\n$ kubectl get node worker-1 -o jsonpath='{range .status.conditions[?(@.type==\"Ready\")]}{.status}{\" \"}{.reason}{\"\\n\"}{end}'\nTrue KubeletReady\n$ kubectl get pod api -o jsonpath='{.spec.nodeName}{\" \"}{.status.phase}{\"\\n\"}'\nworker-1 Running\n$ kubectl get pod api -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status}{\"\\n\"}'\nTrue",
+      "diff": [
+        {
+          "field": "지정 노드",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "CRI Status",
+          "before": "RuntimeReady=true",
+          "after": "RuntimeReady=true",
+          "changed": false
+        },
+        {
+          "field": "노드 Ready와 사유",
+          "before": "True KubeletReady",
+          "after": "True KubeletReady",
+          "changed": false
+        },
+        {
+          "field": "v2 매니페스트 조회",
+          "before": "200",
+          "after": "200",
+          "changed": false
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
+        }
+      ],
+      "nextCheck": "실제 전달은 별개입니다. EndpointSlice의 준비 상태와 Service 주소로 보낸 요청의 응답을 확인합니다."
     },
     {
       "id": "c2-02-cri-down",
-      "label": "컨테이너 런타임 중단",
-      "summary": "워커 노드의 containerd 소켓 응답이 끊기면 kubelet이 컨테이너 상태를 동기화하지 못해 노드가 NotReady로 전환됩니다.",
-      "statusStrip": "상태: 장애 · containerd 응답 없음 · Ready=False (KubeletNotReady)",
+      "label": "장애 · 런타임 연결 실패",
+      "summary": "정상 동작하던 런타임만 중단한 뒤 새 Pod을 지정합니다. kubelet의 상태 보고는 계속됩니다. 장애가 지속돼 노드 조건이 바뀐 시점에도 앱 이미지 조회는 시작되지 않았습니다.",
+      "statusStrip": "장애 · 런타임 연결 실패 · 노드 Ready=False · Pod Pending",
       "highlightNodes": [
         "kubelet",
-        "kproxy"
-      ],
-      "highlightEdges": [
-        "kubelet--cri"
-      ],
-      "faultNodes": [
-        "cri",
         "pod"
       ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "kubelet--pod"
+      ],
+      "faultNodes": [
+        "cri"
+      ],
       "faultBadges": {
-        "cri": "소켓 단절",
-        "pod": "기동 불가"
+        "cri": "연결 실패"
       },
-      "terminal": "$ kubectl describe node worker-1 | grep -A3 'Conditions:'\n  Ready   False   KubeletNotReady   container runtime status check may not have completed yet\n\n$ systemctl status containerd --no-pager\nActive: failed (Result: exit-code)",
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · 노드 지정, 앱 이미지 캐시 있음\n# reg.example/orders:v2 · Always · 이 Pod의 기동 시도만 추적\n# kubelet의 CRI Status: 연결 실패\n# 레지스트리 기록: HEAD /v2/orders/manifests/v2 → 요청 없음\n$ kubectl get node worker-1 -o jsonpath='{range .status.conditions[?(@.type==\"Ready\")]}{.status}{\" \"}{.reason}{\"\\n\"}{end}'\nFalse KubeletNotReady\n$ kubectl get pod api -o jsonpath='{.spec.nodeName}{\" \"}{.status.phase}{\"\\n\"}'\nworker-1 Pending\n$ journalctl -u kubelet -o cat | grep -o \"Container runtime sanity check failed\" | tail -1\nContainer runtime sanity check failed",
       "diff": [
         {
-          "field": "containerd 서비스",
-          "before": "active (running)",
-          "after": "failed (소켓 응답 없음)",
+          "field": "지정 노드",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "CRI Status",
+          "before": "RuntimeReady=true",
+          "after": "연결 실패",
           "changed": true
         },
         {
-          "field": "Node Ready 조건",
-          "before": "True (KubeletReady)",
-          "after": "False (KubeletNotReady)",
+          "field": "노드 Ready와 사유",
+          "before": "True KubeletReady",
+          "after": "False KubeletNotReady",
+          "changed": true
+        },
+        {
+          "field": "v2 매니페스트 조회",
+          "before": "200",
+          "after": "요청 없음",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Pending",
           "changed": true
         }
       ],
-      "nextCheck": "노드에서 journalctl -u containerd -u kubelet 로그와 /var/lib/containerd 디스크 잔여 용량을 점검합니다."
+      "nextCheck": "kubelet이 쓰는 소켓 경로와 런타임 서비스 로그를 확인합니다. 연결을 복구한 뒤 상태 응답과 노드 조건이 모두 돌아오는지 봅니다."
+    },
+    {
+      "id": "c2-02-cri-restored",
+      "label": "복구 · 런타임 응답 재개",
+      "summary": "런타임만 다시 가동합니다. 노드 상태가 갱신되고 보류됐던 Pod이 이미지를 확인한 뒤 실행됩니다. 레지스트리의 태그는 바꾸지 않았습니다.",
+      "statusStrip": "복구 · 런타임 응답 재개 · 노드 Ready=True · Pod Running",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "registry",
+        "pod"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--registry",
+        "kubelet--pod"
+      ],
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · 노드 지정, 앱 이미지 캐시 있음\n# reg.example/orders:v2 · Always · 이 Pod의 기동 시도만 추적\n# kubelet의 CRI Status: RuntimeReady=true\n# 레지스트리 기록: HEAD /v2/orders/manifests/v2 → 200\n$ kubectl get node worker-1 -o jsonpath='{range .status.conditions[?(@.type==\"Ready\")]}{.status}{\" \"}{.reason}{\"\\n\"}{end}'\nTrue KubeletReady\n$ kubectl get pod api -o jsonpath='{.spec.nodeName}{\" \"}{.status.phase}{\"\\n\"}'\nworker-1 Running\n$ kubectl get pod api -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status}{\"\\n\"}'\nTrue",
+      "diff": [
+        {
+          "field": "지정 노드",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "CRI Status",
+          "before": "연결 실패",
+          "after": "RuntimeReady=true",
+          "changed": true
+        },
+        {
+          "field": "노드 Ready와 사유",
+          "before": "False KubeletNotReady",
+          "after": "True KubeletReady",
+          "changed": true
+        },
+        {
+          "field": "v2 매니페스트 조회",
+          "before": "요청 없음",
+          "after": "200",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Pending",
+          "after": "Running",
+          "changed": true
+        }
+      ],
+      "nextCheck": "노드 Ready와 별개로 해당 Pod의 Ready가 True인지 확인하고 새 연결을 시험합니다."
+    },
+    {
+      "id": "c2-02-image-missing",
+      "label": "장애 · 태그 조회 실패",
+      "summary": "정상 환경에서 공개 저장소의 v2 태그만 지우고 새 Pod을 만듭니다. 런타임은 응답하지만 조회 결과는 404입니다. 노드 캐시가 있어도 이번 정책에서는 앱을 시작하지 못합니다.",
+      "statusStrip": "장애 · 태그 조회 실패 · 노드 Ready=True · Pod Pending",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "pod"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--registry",
+        "kubelet--pod"
+      ],
+      "faultNodes": [
+        "registry"
+      ],
+      "faultBadges": {
+        "registry": "태그 404"
+      },
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · 노드 지정, 앱 이미지 캐시 있음\n# reg.example/orders:v2 · Always · 이 Pod의 기동 시도만 추적\n# kubelet의 CRI Status: RuntimeReady=true\n# 레지스트리 기록: HEAD /v2/orders/manifests/v2 → 404\n$ kubectl get node worker-1 -o jsonpath='{range .status.conditions[?(@.type==\"Ready\")]}{.status}{\" \"}{.reason}{\"\\n\"}{end}'\nTrue KubeletReady\n$ kubectl get pod api -o jsonpath='{.spec.nodeName}{\" \"}{.status.phase}{\"\\n\"}'\nworker-1 Pending\n$ kubectl get pod api -o jsonpath='{.status.containerStatuses[0].state.waiting.reason}{\"\\n\"}'\nImagePullBackOff",
+      "diff": [
+        {
+          "field": "지정 노드",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "CRI Status",
+          "before": "RuntimeReady=true",
+          "after": "RuntimeReady=true",
+          "changed": false
+        },
+        {
+          "field": "노드 Ready와 사유",
+          "before": "True KubeletReady",
+          "after": "True KubeletReady",
+          "changed": false
+        },
+        {
+          "field": "v2 매니페스트 조회",
+          "before": "200",
+          "after": "404",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Pending",
+          "changed": true
+        }
+      ],
+      "nextCheck": "실패한 경로의 저장소 이름과 태그를 배포 명세와 대조합니다. 404가 앱 요청이 아니라 이미지 조회에 대한 응답인지 확인합니다."
+    },
+    {
+      "id": "c2-02-image-restored",
+      "label": "복구 · 태그 조회 성공",
+      "summary": "v2가 원래 이미지를 가리키도록 복구합니다. 다음 시도에서 조회가 200으로 바뀌고 Pod이 실행됩니다. 노드의 Ready는 장애 때도 True였습니다.",
+      "statusStrip": "복구 · 태그 조회 성공 · 노드 Ready=True · Pod Running",
+      "highlightNodes": [
+        "kubelet",
+        "cri",
+        "registry",
+        "pod"
+      ],
+      "highlightEdges": [
+        "kubelet--cri",
+        "cri--registry",
+        "kubelet--pod"
+      ],
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · 노드 지정, 앱 이미지 캐시 있음\n# reg.example/orders:v2 · Always · 이 Pod의 기동 시도만 추적\n# kubelet의 CRI Status: RuntimeReady=true\n# 레지스트리 기록: HEAD /v2/orders/manifests/v2 → 200\n$ kubectl get node worker-1 -o jsonpath='{range .status.conditions[?(@.type==\"Ready\")]}{.status}{\" \"}{.reason}{\"\\n\"}{end}'\nTrue KubeletReady\n$ kubectl get pod api -o jsonpath='{.spec.nodeName}{\" \"}{.status.phase}{\"\\n\"}'\nworker-1 Running\n$ kubectl get pod api -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status}{\"\\n\"}'\nTrue",
+      "diff": [
+        {
+          "field": "지정 노드",
+          "before": "worker-1",
+          "after": "worker-1",
+          "changed": false
+        },
+        {
+          "field": "CRI Status",
+          "before": "RuntimeReady=true",
+          "after": "RuntimeReady=true",
+          "changed": false
+        },
+        {
+          "field": "노드 Ready와 사유",
+          "before": "True KubeletReady",
+          "after": "True KubeletReady",
+          "changed": false
+        },
+        {
+          "field": "v2 매니페스트 조회",
+          "before": "404",
+          "after": "200",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Pending",
+          "after": "Running",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Pod의 준비 상태를 확인합니다. 같은 사고를 줄이려면 배포 전에 태그가 가리키는 다이제스트를 확인하고 고정합니다."
     }
   ],
   "quiz": {
-    "question": "한 워커 노드에서 kube-proxy가 일시적으로 중단되었지만 kubelet과 컨테이너 런타임은 정상 동작 중입니다. 이 워커 노드에서 가장 먼저 나타나는 영향으로 옳은 것은 무엇인가요?",
+    "question": "결제 Pod을 교체한 뒤 어떤 값이 뒤처졌나요? (재현용 출력)\n새 Pod 10.2.0.9 Ready=True · EndpointSlice 유일한 대상 10.2.0.9:8080 ready=true\n호출 노드에서 결제 Service로 들어오는 새 연결의 활성 iptables 경로: DNAT --to-destination 10.2.0.4:8080",
     "choices": [
-      "해당 워커 노드에서 이미 실행 중인 모든 컨테이너 프로세스가 즉시 강제로 종료된다.",
-      "컨테이너 런타임이 새 컨테이너 이미지를 레지스트리에서 내려받지 못해 기동이 차단된다.",
-      "기존 Pod은 유지되지만 새로 바뀐 Service 전달 규칙이 노드에 반영되지 않는다.",
-      "kubelet이 노드에 연결된 PVC 볼륨 마운트를 즉시 해제해 데이터 쓰기가 중단된다."
+      "앱 컨테이너의 시작 상태",
+      "새 Pod의 준비 검사 결과",
+      "호출 노드의 전달 규칙",
+      "EndpointSlice에 등록된 대상 주소"
     ],
     "answer": 2,
     "choiceExplanations": [
-      "컨테이너 실행과 유지는 kubelet과 컨테이너 런타임의 책임이며 kube-proxy 중단 때문에 프로세스가 즉시 종료되지 않습니다.",
-      "이미지 내려받기는 컨테이너 런타임이 수행하는 작업이므로 kube-proxy 중단이 직접 막는 동작이 아닙니다.",
-      "kube-proxy는 Service 트래픽 전달 규칙을 노드에 반영하는 역할이므로, 중단 시 변경된 라우팅 정보가 갱신되지 않습니다.",
-      "볼륨 준비와 마운트는 kubelet이 담당하는 작업이므로 kube-proxy가 멈춰도 자동으로 언마운트되지 않습니다."
+      "새 Pod이 이미 준비돼 있습니다. 시작 전 상태가 아닙니다.",
+      "새 Pod의 Ready와 대상의 ready가 모두 참입니다.",
+      "새 연결에 적용되는 규칙이 이전 주소를 가리킵니다. 사용하지 않는 체인에 옛 주소가 남은 것과는 다릅니다. 호출 노드에서 kube-proxy의 갱신 기록을 확인합니다.",
+      "등록된 주소는 새 Pod의 주소와 일치합니다."
     ]
-  }
+  },
+  "deepNote": "kubelet은 Pod 식별자와 이미지 이름을 묶어 가져오기 재시도 간격을 관리합니다. 대기 중에는 새 요청을 보내지 않을 수 있습니다. 그 순간의 레지스트리 기록이 비어 있다면 직전 실패 이벤트와 컨테이너의 대기 메시지도 확인합니다."
 }

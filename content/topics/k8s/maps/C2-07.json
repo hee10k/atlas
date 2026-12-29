@@ -4,7 +4,7 @@
   "depth": 3,
   "title": "스토리지 구성",
   "order": 21,
-  "summary": "Pod은 PVC로 저장 공간을 요청하고, PVC는 PV와 연결되며, PV는 스토리지 시스템의 실제 볼륨을 가리킵니다. StorageClass와 CSI 드라이버가 새 볼륨을 만드는 방식을 정합니다.",
+  "summary": "Pod이 쓸 저장 공간을 요청하는 일과 노드에서 그 공간을 앱 경로에 연결하는 일은 다릅니다. 영구 볼륨 요청(PVC), 영구 볼륨(PV), 컨테이너의 마운트 지점을 차례로 확인합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [
@@ -121,52 +121,97 @@
       }
     ]
   },
-  "question": "Pod이 다시 만들어져도 데이터가 사라지지 않게 하려면 PVC·PV·CSI가 어떻게 연결되나요?",
+  "question": "Pod이 시작되지 않을 때 저장 공간을 아직 받지 못한 경우와 마운트에 실패한 경우를 어떻게 구별할까요?",
   "evidence": [
     {
       "id": "st-bound",
-      "label": "Bound 정상",
-      "summary": "PVC가 StorageClass를 통해 CSI 드라이버에 볼륨을 요청해 PV와 Bound되고, kubelet이 Pod에 마운트합니다.",
-      "statusStrip": "상태: 정상 · PVC Bound · 볼륨 마운트 완료",
+      "label": "정상 · 마운트 확인",
+      "summary": "PVC와 PV가 서로를 가리키고 앱 컨테이너의 /data에도 ext4가 보입니다. 파일 내용과 쓰기 권한은 아직 확인하지 않았습니다.",
+      "statusStrip": "정상 · 마운트 확인 · PVC Bound · Pod Running · /data ext4",
       "highlightNodes": [
+        "pod",
+        "st_vol",
         "st_pvc",
+        "st_pv",
         "st_sc",
         "st_csi",
-        "st_pv",
         "st_backend",
-        "st_vol",
-        "pod",
         "kubelet"
       ],
       "highlightEdges": [
+        "pod--st_vol",
+        "st_vol--st_pvc",
+        "st_pvc--st_pv",
         "st_pvc--st_sc",
         "st_sc--st_csi",
         "st_csi--st_backend",
         "st_csi--st_pv",
-        "st_pvc--st_pv",
-        "st_vol--st_pvc",
-        "pod--st_vol",
+        "st_pv--st_backend",
         "kubelet--st_vol"
       ],
-      "terminal": "$ kubectl get pvc data-api-0\nNAME         STATUS   VOLUME                                     CAPACITY   STORAGECLASS\ndata-api-0   Bound    pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234   10Gi       gp3",
-      "nextCheck": "PVC 생성부터 동적 프로비저닝, 노드 연결, Pod 마운트까지의 시간 순서를 살펴봅니다."
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · default 네임스페이스\n# 일치하는 기존 PV 없음 · fast 등록 · 노드에서 마운트 허용\n# api-0의 app 컨테이너: /data → orders → data-api-0\n$ kubectl get sc fast --no-headers -o custom-columns=MODE:.volumeBindingMode\nImmediate\n$ kubectl get pvc data-api-0 --no-headers -o custom-columns=SC:.spec.storageClassName,REQ:.spec.resources.requests.storage,PHASE:.status.phase,PV:.spec.volumeName\nfast   10Gi   Bound   pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234\n$ kubectl get pv pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234 --no-headers -o custom-columns=PHASE:.status.phase,NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name\nBound   default   data-api-0\n$ kubectl get pod api-0 --no-headers -o custom-columns=NODE:.spec.nodeName,PHASE:.status.phase\nnode-1   Running\n$ kubectl exec api-0 -c app -- findmnt -rn -M /data -o TARGET,FSTYPE\n/data ext4",
+      "diff": [
+        {
+          "field": "요청량",
+          "before": "10Gi",
+          "after": "10Gi",
+          "changed": false
+        },
+        {
+          "field": "fast 조회",
+          "before": "Immediate",
+          "after": "Immediate",
+          "changed": false
+        },
+        {
+          "field": "PVC 단계",
+          "before": "Bound",
+          "after": "Bound",
+          "changed": false
+        },
+        {
+          "field": "할당된 PV",
+          "before": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "after": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "changed": false
+        },
+        {
+          "field": "Pod 노드",
+          "before": "node-1",
+          "after": "node-1",
+          "changed": false
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Running",
+          "changed": false
+        },
+        {
+          "field": "/data 확인",
+          "before": "/data ext4",
+          "after": "/data ext4",
+          "changed": false
+        }
+      ],
+      "nextCheck": "같은 요청에서 fast만 등록하지 않았다면 어느 값부터 달라질지 예상합니다."
     },
     {
       "id": "st-pending",
-      "label": "PVC Pending",
-      "summary": "지정한 StorageClass가 없거나 용량·접근 방식이 맞는 PV가 없으면 PVC가 Pending에 머뭅니다.",
-      "statusStrip": "상태: 대기 · PVC Pending · StorageClass 불일치",
+      "label": "장애 · 클래스 누락",
+      "summary": "일치하는 기존 PV가 없고 요청한 fast도 없습니다. 새 볼륨을 만들 수 없어 노드를 배정하기 전에 멈췄습니다.",
+      "statusStrip": "장애 · 클래스 누락 · PVC Pending · Pod Pending · 실행 전",
       "highlightNodes": [
-        "operator",
-        "st_pvc",
+        "pod",
         "st_vol",
-        "pod"
+        "st_pvc"
       ],
       "highlightEdges": [
-        "operator--st_pvc",
-        "st_pvc--st_sc",
         "pod--st_vol",
-        "st_vol--st_pvc"
+        "st_vol--st_pvc",
+        "st_pvc--st_sc"
       ],
       "faultNodes": [
         "st_sc"
@@ -174,42 +219,285 @@
       "faultBadges": {
         "st_sc": "없음"
       },
-      "terminal": "$ kubectl describe pvc data-api-0\nEvents:\n  Warning  ProvisioningFailed  storageclass.storage.k8s.io \"fast\" not found",
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · default 네임스페이스\n# 정상과 달리 최초 할당 전에 fast 미등록 · 일치하는 기존 PV 없음\n# api-0의 app 컨테이너: /data → orders → data-api-0\n$ kubectl get sc fast --no-headers -o custom-columns=MODE:.volumeBindingMode\nError from server (NotFound): storageclasses.storage.k8s.io \"fast\" not found\n$ kubectl get pvc data-api-0 --no-headers -o custom-columns=SC:.spec.storageClassName,REQ:.spec.resources.requests.storage,PHASE:.status.phase,PV:.spec.volumeName\nfast   10Gi   Pending   <none>\n$ kubectl get pod api-0 --no-headers -o custom-columns=NODE:.spec.nodeName,PHASE:.status.phase\n<none>   Pending\n# PVC 이벤트 발췌: 사유와 메시지\nProvisioningFailed  storageclass.storage.k8s.io \"fast\" not found\n# /data 확인: 실행 전",
       "diff": [
         {
-          "field": "PVC STATUS",
+          "field": "요청량",
+          "before": "10Gi",
+          "after": "10Gi",
+          "changed": false
+        },
+        {
+          "field": "fast 조회",
+          "before": "Immediate",
+          "after": "NotFound",
+          "changed": true
+        },
+        {
+          "field": "PVC 단계",
           "before": "Bound",
           "after": "Pending",
           "changed": true
         },
         {
-          "field": "StorageClass",
-          "before": "gp3",
-          "after": "fast (미정의)",
+          "field": "할당된 PV",
+          "before": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "after": "<none>",
+          "changed": true
+        },
+        {
+          "field": "Pod 노드",
+          "before": "node-1",
+          "after": "<none>",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Pending",
+          "changed": true
+        },
+        {
+          "field": "/data 확인",
+          "before": "/data ext4",
+          "after": "실행 전",
           "changed": true
         }
       ],
-      "nextCheck": "kubectl get sc로 클러스터에 등록된 StorageClass 이름을 대조합니다."
+      "nextCheck": "요청한 이름과 등록된 클래스를 대조합니다. 실습용 fast를 등록한 뒤 같은 PVC의 단계와 PV 이름을 확인합니다."
+    },
+    {
+      "id": "st-allocated",
+      "label": "복구 · 클래스 등록",
+      "summary": "fast만 등록하자 대기하던 요청에 PV가 할당됐습니다. 노드가 배정되고 /data도 마운트됐습니다.",
+      "statusStrip": "복구 · 클래스 등록 · PVC Bound · Pod Running · /data ext4",
+      "highlightNodes": [
+        "pod",
+        "st_vol",
+        "st_pvc",
+        "st_pv",
+        "st_sc",
+        "st_csi",
+        "st_backend",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "pod--st_vol",
+        "st_vol--st_pvc",
+        "st_pvc--st_pv",
+        "st_pvc--st_sc",
+        "st_sc--st_csi",
+        "st_csi--st_backend",
+        "st_csi--st_pv",
+        "st_pv--st_backend",
+        "kubelet--st_vol"
+      ],
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · default 네임스페이스\n# 기존 요청 유지 · fast 등록 후 할당과 앱 기동 완료\n# api-0의 app 컨테이너: /data → orders → data-api-0\n$ kubectl get sc fast --no-headers -o custom-columns=MODE:.volumeBindingMode\nImmediate\n$ kubectl get pvc data-api-0 --no-headers -o custom-columns=SC:.spec.storageClassName,REQ:.spec.resources.requests.storage,PHASE:.status.phase,PV:.spec.volumeName\nfast   10Gi   Bound   pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234\n$ kubectl get pv pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234 --no-headers -o custom-columns=PHASE:.status.phase,NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name\nBound   default   data-api-0\n$ kubectl get pod api-0 --no-headers -o custom-columns=NODE:.spec.nodeName,PHASE:.status.phase\nnode-1   Running\n$ kubectl exec api-0 -c app -- findmnt -rn -M /data -o TARGET,FSTYPE\n/data ext4",
+      "diff": [
+        {
+          "field": "요청량",
+          "before": "10Gi",
+          "after": "10Gi",
+          "changed": false
+        },
+        {
+          "field": "fast 조회",
+          "before": "NotFound",
+          "after": "Immediate",
+          "changed": true
+        },
+        {
+          "field": "PVC 단계",
+          "before": "Pending",
+          "after": "Bound",
+          "changed": true
+        },
+        {
+          "field": "할당된 PV",
+          "before": "<none>",
+          "after": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "changed": true
+        },
+        {
+          "field": "Pod 노드",
+          "before": "<none>",
+          "after": "node-1",
+          "changed": true
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Pending",
+          "after": "Running",
+          "changed": true
+        },
+        {
+          "field": "/data 확인",
+          "before": "실행 전",
+          "after": "/data ext4",
+          "changed": true
+        }
+      ],
+      "nextCheck": "PVC와 PV를 유지한 채 Pod을 교체하면 어떤 값이 그대로여야 할지 짚어 봅니다."
+    },
+    {
+      "id": "st-mount",
+      "label": "장애 · 마운트 거부",
+      "summary": "같은 PV에 묶였고 node-1도 배정됐습니다. 이번에는 노드 플러그인이 볼륨을 Pod 경로에 연결하는 요청을 거부했습니다.",
+      "statusStrip": "장애 · 마운트 거부 · PVC Bound · Pod Pending · 실행 전",
+      "highlightNodes": [
+        "pod",
+        "st_pvc",
+        "st_pv",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "pod--st_vol",
+        "st_vol--st_pvc",
+        "st_pvc--st_pv",
+        "kubelet--st_vol"
+      ],
+      "faultNodes": [
+        "st_vol"
+      ],
+      "faultBadges": {
+        "st_vol": "거부"
+      },
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · default 네임스페이스\n# 같은 사양으로 Pod 교체 · node-1에서 NodePublishVolume만 거부\n# api-0의 app 컨테이너: /data → orders → data-api-0\n$ kubectl get sc fast --no-headers -o custom-columns=MODE:.volumeBindingMode\nImmediate\n$ kubectl get pvc data-api-0 --no-headers -o custom-columns=SC:.spec.storageClassName,REQ:.spec.resources.requests.storage,PHASE:.status.phase,PV:.spec.volumeName\nfast   10Gi   Bound   pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234\n$ kubectl get pv pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234 --no-headers -o custom-columns=PHASE:.status.phase,NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name\nBound   default   data-api-0\n$ kubectl get pod api-0 --no-headers -o custom-columns=NODE:.spec.nodeName,PHASE:.status.phase\nnode-1   Pending\n# Pod 이벤트 발췌: 사유와 메시지\nFailedMount  MountVolume.SetUp failed for volume \"pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234\" : rpc error: code = PermissionDenied desc = publish denied\n# 실습 드라이버 기록: node-1 · NodePublishVolume · PermissionDenied\n# /data 확인: 실행 전",
+      "diff": [
+        {
+          "field": "요청량",
+          "before": "10Gi",
+          "after": "10Gi",
+          "changed": false
+        },
+        {
+          "field": "fast 조회",
+          "before": "Immediate",
+          "after": "Immediate",
+          "changed": false
+        },
+        {
+          "field": "PVC 단계",
+          "before": "Bound",
+          "after": "Bound",
+          "changed": false
+        },
+        {
+          "field": "할당된 PV",
+          "before": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "after": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "changed": false
+        },
+        {
+          "field": "Pod 노드",
+          "before": "node-1",
+          "after": "node-1",
+          "changed": false
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Running",
+          "after": "Pending",
+          "changed": true
+        },
+        {
+          "field": "/data 확인",
+          "before": "/data ext4",
+          "after": "실행 전",
+          "changed": true
+        }
+      ],
+      "nextCheck": "Pod 이벤트의 PV 이름과 실패 시각으로 node-1의 드라이버 기록을 찾습니다. 실습용 거부 조건을 해제하고 재시도를 관찰합니다."
+    },
+    {
+      "id": "st-mounted",
+      "label": "복구 · 마운트 허용",
+      "summary": "PVC나 PV를 바꾸지 않았습니다. 같은 노드에서 재시도한 뒤 앱이 실행되고 컨테이너의 /data가 마운트 지점으로 보입니다.",
+      "statusStrip": "복구 · 마운트 허용 · PVC Bound · Pod Running · /data ext4",
+      "highlightNodes": [
+        "pod",
+        "st_vol",
+        "st_pvc",
+        "st_pv",
+        "kubelet"
+      ],
+      "highlightEdges": [
+        "pod--st_vol",
+        "st_vol--st_pvc",
+        "st_pvc--st_pv",
+        "kubelet--st_vol"
+      ],
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록 · default 네임스페이스\n# 같은 Pod 유지 · NodePublishVolume 거부 해제 후 재시도\n# api-0의 app 컨테이너: /data → orders → data-api-0\n$ kubectl get sc fast --no-headers -o custom-columns=MODE:.volumeBindingMode\nImmediate\n$ kubectl get pvc data-api-0 --no-headers -o custom-columns=SC:.spec.storageClassName,REQ:.spec.resources.requests.storage,PHASE:.status.phase,PV:.spec.volumeName\nfast   10Gi   Bound   pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234\n$ kubectl get pv pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234 --no-headers -o custom-columns=PHASE:.status.phase,NS:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name\nBound   default   data-api-0\n$ kubectl get pod api-0 --no-headers -o custom-columns=NODE:.spec.nodeName,PHASE:.status.phase\nnode-1   Running\n$ kubectl exec api-0 -c app -- findmnt -rn -M /data -o TARGET,FSTYPE\n/data ext4",
+      "diff": [
+        {
+          "field": "요청량",
+          "before": "10Gi",
+          "after": "10Gi",
+          "changed": false
+        },
+        {
+          "field": "fast 조회",
+          "before": "Immediate",
+          "after": "Immediate",
+          "changed": false
+        },
+        {
+          "field": "PVC 단계",
+          "before": "Bound",
+          "after": "Bound",
+          "changed": false
+        },
+        {
+          "field": "할당된 PV",
+          "before": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "after": "pvc-4a2b91c0-8f12-4d3e-9a11-1c9d0e8f1234",
+          "changed": false
+        },
+        {
+          "field": "Pod 노드",
+          "before": "node-1",
+          "after": "node-1",
+          "changed": false
+        },
+        {
+          "field": "Pod 단계",
+          "before": "Pending",
+          "after": "Running",
+          "changed": true
+        },
+        {
+          "field": "/data 확인",
+          "before": "실행 전",
+          "after": "/data ext4",
+          "changed": true
+        }
+      ],
+      "nextCheck": "앱이 기대하는 파일을 읽을 수 있는지 확인합니다. 마운트 지점만으로 데이터가 온전한지는 알 수 없습니다."
     }
   ],
-  "analogy": "부서가 필요한 면적만 신청서에 적으면, 표준 카탈로그에 따라 물류 대행사가 외부 창고를 계약해 자산 대장에 등록하고 사무실에 연결해 주는 구조와 같습니다.",
-  "detail": "앱 개발자는 스토리지 벤더 구현을 몰라도 PVC로 용량과 접근 모드만 선언하면 됩니다. StorageClass와 CSI 드라이버가 동적 프로비저닝과 노드 연결·마운트를 자동화하며, volumeBindingMode: WaitForFirstConsumer를 쓰면 Pod의 가용 영역(AZ)에 맞춰 안전하게 볼륨이 생성됩니다.",
+  "analogy": "창고 신청서에 배정된 방 번호가 적혀 있어도 열쇠가 돌아가야 문을 열 수 있습니다. 실제로는 같은 방을 계속 쓰더라도 새 작업 공간에 연결할 때마다 준비가 필요합니다.",
+  "detail": "Pod의 볼륨 이름부터 따라갑니다. Kubernetes v1.34의 기본 스케줄러와 Linux 노드 하나, 동적 할당을 지원하는 실습용 CSI 드라이버를 가정합니다. 두 실습 모두 10Gi를 요청합니다. 첫 실습은 할당 전 같은 상태에서 클래스 등록 여부만 바꿉니다. 두 번째는 할당을 유지하고 교체한 Pod의 마운트 허용 여부만 바꿉니다. 앱 이미지에는 findmnt가 있습니다.",
   "quiz": {
-    "question": "멀티 AZ 클러스터에서 새 PVC와 Pod을 함께 배포했는데, 볼륨은 zone-a에 생성되고 Pod은 zone-b에 스케줄되면서 마운트에 실패했습니다. 이를 근본적으로 예방하는 StorageClass 설정은 무엇인가요?",
+    "question": "새 Pod이 시작되지 않습니다. 어느 조건을 먼저 대조해야 할까요? (재현용 출력)\nPVC report: Bound · Pod: Pending · nodeName: <none>\nFailedScheduling  0/1 nodes are available: 1 node(s) didn't match PersistentVolume's node affinity.",
     "choices": [
-      "reclaimPolicy 필드를 Retain으로 변경해 볼륨이 다른 AZ에서 삭제되지 않게 보호한다.",
-      "allowVolumeExpansion 필드를 false로 설정해 동적 볼륨 크기 변경을 사전에 차단한다.",
-      "PVC의 accessModes를 ReadOnlyMany로 바꿔 여러 AZ의 노드가 동시에 쓰도록 허용한다.",
-      "volumeBindingMode를 WaitForFirstConsumer로 바꿔 Pod 배정 후 생성한다."
+      "요청한 용량과 할당 가능한 PV의 크기입니다.",
+      "노드 플러그인의 마운트 권한과 앱 경로입니다.",
+      "클래스 이름과 등록된 프로비저너 이름입니다.",
+      "PV의 노드 조건과 노드 라벨입니다."
     ],
     "answer": 3,
     "choiceExplanations": [
-      "reclaimPolicy는 PVC 삭제 이후 PV를 보존할지 삭제할지 결정하는 옵션이며 생성 시점의 AZ 일치와는 무관합니다.",
-      "allowVolumeExpansion은 볼륨 용량 확장 허용 여부를 제어하므로 프로비저닝 위치 불일치를 해결하지 못합니다.",
-      "ReadOnlyMany는 읽기 전용 다중 접근 모드이므로 쓰기가 필요한 일반 볼륨의 AZ 불일치 해결책이 아닙니다.",
-      "WaitForFirstConsumer를 지정하면 스케줄러가 Pod의 노드를 확정한 뒤 그 노드와 같은 AZ에 볼륨을 생성해 마운트 실패를 막습니다."
+      "이 요청은 이미 Bound입니다. 새 PV를 찾는 단계가 아닙니다.",
+      "노드를 배정하지 못해 마운트 단계에 이르지 않았습니다.",
+      "새 볼륨 생성 오류가 아니라 기존 PV의 배치 제약을 보고했습니다.",
+      "후보 노드가 PV의 nodeAffinity 조건을 충족하지 못했습니다. 해당 조건의 키와 값을 노드 라벨에서 찾습니다."
     ]
   },
+  "deepNote": "지연 할당을 지원하는 CSI 드라이버라도 선택한 노드의 위치만 허용하는지는 설정에 따라 다릅니다. external-provisioner가 엄격한 토폴로지 설정을 쓰지 않으면 그 위치를 우선하되 다른 위치도 허용할 수 있습니다. 스케줄러는 최종 배정 전에 실제 PV의 노드 조건을 다시 대조합니다.",
   "relatedViews": [
     {
       "mapId": "C3-09",
