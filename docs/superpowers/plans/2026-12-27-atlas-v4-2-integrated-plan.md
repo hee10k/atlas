@@ -255,7 +255,8 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 
 - [ ] 사례에 정상·장애·복구 유형을 명시한다. `evidence.length >= 2`만 검사하지 말고 지도마다 정상 1건과 장애 1건 이상을 보장한다. 장애마다 `diff`에 관측값의 전후 차이·해석을 한 행 이상 기록한다. 출력·강조 대상·차이표·설명·다음 확인이 모순되면 실패다.
 - [ ] Network `DYN-01`은 ARP 무응답, `DYN-02`는 매핑 또는 반환 경로 이상, `DYN-04`는 이름 해석이나 인증서 실패를 추가한다. `DYN-03`은 이미 재전송, `DYN-05`는 이미 블랙홀 사례이므로 각각 손실 없는 정상 전송과 정상 PMTUD를 짝으로 넣는다. 기존 사례의 장애 구간에는 차이표를 붙인다.
-- [ ] 기존 누락 6건: Network `C2-06/net-c2-06-mtu`, `DYN-06/net-dyn-06-fw`, `DYN-06/net-dyn-06-dns`, `ST-01/net-st-01-timewait`, `ST-01/net-st-01-closewait`, OS `DYN-06/os-dyn-06-dstate`. 정상적인 TIME_WAIT 자체를 장애로 가르치지 않는다.
+- [x] Network `C2-06/net-c2-06-mtu`: 경로 한도 알림을 호스트가 거부한 경우와 다시 허용한 경우의 차이표를 추가했다. 여섯째 편집분에서 정상·장애·복구 출력을 대조했다.
+- [ ] 남은 차이표 5건: Network `DYN-06/net-dyn-06-fw`, `DYN-06/net-dyn-06-dns`, `ST-01/net-st-01-timewait`, `ST-01/net-st-01-closewait`, OS `DYN-06/os-dyn-06-dstate`. 정상적인 TIME_WAIT 자체를 장애로 가르치지 않는다.
 - [ ] 지도 대표 퀴즈와 절 퀴즈를 분리 집계한다. 대표 퀴즈는 K8s 13→26, Network 6→18, OS 4→17로 **최소 38개 전환, 61/99개 이상**을 달성한다. 신규 15개는 모두 추론형으로 작성한다. 출시 시 전체 76/114개 이상과 각 주제 60% 이상을 모두 만족한다.
 - [ ] 짧은 로그·명령 출력·증상 1~2줄을 읽어야 후보를 좁히거나 다음 확인을 고를 수 있어야 한다. 단서를 가려도 답을 고를 수 있으면 회상형이다. `Pending` 정의 대신 이벤트로 자원 부족과 배치 제약을 구분하게 한다. 네 보기 각각의 `choiceExplanations`에서 해당 단서로 채택·배제하는 이유를 설명한다.
 - [ ] `kubectl get/describe/events`, 502·403, `ss -ti`, `tcpdump`, `dig`, MTU·TLS, `vmstat`, `iostat -x`, `ps -eLo`, `free -h`, `dmesg`, D 상태·False Sharing·OOM을 주제별로 배분한다. 주제별 정답 위치 최대 비중과 최장 보기가 정답인 비중은 기존 **35% 이하**를 유지한다. 상투적인 공통 접두어와 정답 길이 단서는 제거한다.
@@ -319,6 +320,15 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C3-01` · PlaneProof **통과**, 앞뒤 지도 연결 **재검수 통과**. v1.34 문서와 v1.34.0 구현의 `k8s-cp-` 출처 24개, `k8s-node-print`, `k8s-kubelet`, `k8s-docs-pod-lifecycle`을 대조했다. `k8s-cp-timeout`, `k8s-cp-probe`, `k8s-cp-not-found`에 따라 시간 초과와 etcd 검사만으로 쓰기 결과를 단정하지 않는다. 연결이 복구되고 원래 요청이 끝난 뒤 같은 위치에서 다시 조회한다. `k8s-cp-fit`, `k8s-cp-bind`에 따라 최근 배치 실패 이벤트와 현재 노드 이름을 함께 읽고 배정과 기동을 구분한다.
 - [네트워크 출처](../../../content/topics/network/sources.json) · `network/C2-05` · ProxyProof **재검수 통과**. `dns.resolver`, `tls.sni`, `tls.handshake`, `tls.identity`, `curl.verify`, `http.gateway`, `http.h2`, `aws.alb-502`, `nginx.retry`를 대조했다. RFC 8446 §2·§4.2에 따라 TLS 1.3 서버가 인증서보다 먼저 `EncryptedExtensions`에서 ALPN 선택 결과를 알리도록 선 세 곳의 설명을 고쳤다. 초기 데이터가 없는 새 연결에서 이름 검증에 실패한 경우와, 프록시가 상류 연결을 한 번 시도했다가 거절당해 502를 보낸 경우를 구분한다.
 - [운영체제 출처](../../../content/topics/os/sources.json) · `os/C2-06` · CpuCounterProof **재검수 통과**. Linux 6.12의 `linux-napi`, `linux-eventpoll`, `linux-cgroup-pids`, `linux-cpu-stat`, `linux-cfs-counters`, `linux-cpu-stat-show`와 man-pages 6.20의 `man7-epoll`, `man7-epoll-wait`, `man7-getrlimit`, `man7-accept`, `man7-proc-pid-fd`를 대조했다. 같은 그룹의 `nr_throttled`는 장애 구간에 371에서 412로 늘고 복구 구간에는 412로 유지된다. `do_sched_cfs_period_timer`는 기간 경계에서 집계한다. `do_sched_cfs_slack_timer`가 남은 시간을 재분배해 제한이 도중에 풀리면 `throttled_usec`만 늘 수 있다. 파일 서술자 한도 사례에서는 `accept`의 반환값과 `errno`를 구분한다.
+
+#### 여섯째 편집분 기술 검수 기록 · 2026-12-29
+
+두 단원의 5개 절과 사례 10개, 퀴즈 7개를 집필과 별도로 검수했다. 사례의 출력은 판독 연습용이며 실제 클러스터나 AWS 환경에서 측정한 값이 아니다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- [Kubernetes 출처](../../../content/topics/k8s/sources.json) · `k8s/C2-08` · `2a12049` · WorkloadProof **재검수 통과**. Kubernetes v1.34 문서 `k8s-cp-deploy`, `k8s-cp-rs`, `k8s-docs-pod-lifecycle`, `k8s-wl-probe`와 v1.34.0 구현 `k8s-node-print`, `k8s-cp-replicas`, `k8s-cp-active`, `k8s-wl-rolling`을 대조했다. 준비된 세 개가 모두 이전 버전일 수 있다. 새 버전의 준비 실패 사례에서 이전 복제본을 줄일 수 있는 수는 4 − 3 − 1 = 0이다. API 서버에 요청을 보내는 운영자와 각 컨트롤러를 구분했다.
+- `k8s-wl-statefulset`, `k8s-wl-daemonset`으로 복제본의 순번과 대상 노드 수를 비교했다. `k8s-wl-cron-jobs`, `k8s-wl-cronctl`, `k8s-wl-job`, `k8s-wl-jobctl`로 예약 기록과 실행별 최종 조건을 구분했다. `manageJob`에서 `parallelism`은 활성 Pod의 목표 수에 두는 상한이다. 종료 중인 Pod과 대체 Pod이 겹치면 실제 실행 수는 이를 넘을 수 있어 해설을 고쳤다.
+- [네트워크 출처](../../../content/topics/network/sources.json) · `network/C2-06` · `e85e779` · VpcProof **통과**. AWS 공식 문서 `aws.igw`, `aws.vpc-routes`, `aws.elb-routing`, `aws.nlb-targets`, `aws.nlb-client-ip`, `aws.nlb-acls`, `aws.nlb-sg`와 RFC 9293 `tcp.handshake`를 대조했다. 고객 주소를 보존한 TCP 연결에서 서버가 첫 응답을 보내도 대상 서브넷의 송신 규칙이 고객의 임시 포트로 가는 패킷을 막을 수 있다.
+- `aws.nat-addresses`, `aws.nat-basics`, `aws.path-mtu`와 RFC 791 `ipv4.header`, RFC 1191 `ipv4.pmtu`, RFC 8085 `udp.message-size`를 대조했다. 별도 발신 경로에서 외부 라우터 설정과 ICMP 알림으로 한도 1,400바이트를 확인했다. 복구 후에도 첫 1,500바이트 패킷은 버려진다. 이번에는 호스트가 알림을 받아 앱이 데이터 1,472바이트를 1,372바이트와 100바이트로 나눠 보낸다.
 
 ### 7.4 대표 수업 실습
 
