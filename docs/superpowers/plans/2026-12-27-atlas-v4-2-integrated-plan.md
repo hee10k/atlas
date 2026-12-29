@@ -191,7 +191,7 @@
 
 **수정**: `package.json`, `scripts/build.ts`, `scripts/embed.ts`, `scripts/check-bundle.ts`, `scripts/serve.ts`, `template.html`, `src/app.ts`, `src/route.ts`, `.github/workflows/ci.yml`, `.gitignore`, `README.md`. **신규**: `src/loader.ts`, `tests/e2e/loading.spec.ts`, `tests/e2e/standalone.spec.ts`. 기존 `tests/unit/embed.test.ts`, `tests/unit/bundle.test.ts`, `tests/unit/route.test.ts`도 두 출력 형식에 맞춘다.
 
-- [x] **웹**: `npm run build`로 `dist/index.html`, `topics/<id>.json`, `guides/<id>/<mapId>.json`, `search-index.json`, `manifest.json`을 만든다. 첫 주소의 주제만 읽고, 노드 상세 해설은 지도를 기준으로, 검색 색인은 첫 검색어 입력 때 불러온다. 상대 경로를 사용하며 셸에 기록한 해시와 다른 파일은 사용하지 않는다.
+- [x] **웹**: `npm run build`로 `dist/index.html`, `topics/<id>.json`, `guides/<id>/<mapId>.json`, `search-index.json`, `manifest.json`을 만든다. 첫 주소의 주제만 읽고, 그래프의 연결선 설명과 노드 상세 해설은 해당 지도에서 둘 중 하나를 처음 열 때 함께 읽는다. 시퀀스 설명은 본문에 유지하고 검색 색인은 첫 검색어 입력 때 불러온다. 상대 경로를 사용하며 셸에 기록한 해시와 다른 파일은 사용하지 않는다.
 - [x] **오프라인**: `npm run build:standalone`으로 `artifacts/atlas.html`을 만든다. 동일한 로더가 HTTP 대신 내장 자료를 읽는다. 네트워크를 차단한 `file://`에서 책·노드 해설·검색·지도·주제 이동을 확인했다. 외부 요청은 0건이었다.
 - [x] **전환 상태**: 이전 본문과 선택은 요청이 끝날 때까지 유지한다. `AbortController`와 요청 식별자로 늦게 도착한 응답을 배제한다. 성공한 경우에만 선택·화면·방문 기록을 확정한다. 실패하면 같은 주소로 다시 시도하거나 취소할 수 있다. 첫 요청이 실패하면 요청한 주소를 보여 준다.
 - [x] **예산**: 각 주제의 첫 지도와 대표 절에 빈 캐시로 직접 진입했다. 조작 가능한 화면까지의 자동 요청은 HTML과 주제 JSON 두 건뿐이다. gzip 합은 각 경로에서 **250,000바이트 이하**여야 한다. 2026-12-28 `5d0081d1` 기준 Kubernetes 237,052바이트, 네트워크 197,508바이트, 운영체제 203,502바이트였다.
@@ -212,7 +212,7 @@
 | Network 4개 | `C2-04`, `C2-05`, `C2-06`, `C3-06` |
 | OS 3개 | `C2-04`, `C2-05`, `C2-06` |
 
-- [ ] 허브별 기존 절 하나를 첫 단계로 쓰고 최소 한 절을 더 만든다. 핵심 경로 → 주변 구성 요소 → 필요한 경우 장애 비교 순이다. 기존 14절을 유지하고 13개 허브에 최소 2절씩 적용하여 **40절 이상**으로 만든다. 원안의 34절 이상을 충족하며 단계 수를 중복 집계하지 않는다.
+- [x] 허브 13개의 기존 첫 절 주소를 유지하고, 핵심 경로 → 주변 구성 요소 → 필요한 경우 장애 비교 순으로 나눴다. 2026-12-30에 허브의 37개 절을 브라우저에서 직접 열어 주소와 강조 대상을 대조했다. 점진적 조명은 허브 외 21개 절을 합쳐 **58개 절**에 적용했다. 목표 40개 절을 넘었으며, 중복 없이 주제별로 Kubernetes 28개, 네트워크 16개, 운영체제 14개다.
 
 **허브별 절 경계와 강조할 선** · 첫 열의 절 주소는 유지한다. `→`는 현재 지도에 있는 선의 방향이고, 쉼표는 서로 다른 분기다. 두 번째 단계부터는 앞 단계에서 무엇이 달라지는지 묻는다. 아래는 집필 기준이며 구현·독자 검증 완료 목록이 아니다.
 
@@ -338,6 +338,17 @@ OS 가상 메모리는 이미 네 절이므로 새 절을 중복 생성하지 �
 - Traefik v3.5.0의 `k8s-net-traefik`에서 일반 Service의 `nativeLB` 설정에 따라 접속 대상이 Pod 주소와 ClusterIP로 갈린다. CoreDNS v1.12.1의 `k8s-net-core`, `k8s-net-watch`와 curl 8.14.1의 `k8s-net-resolve`, `k8s-net-errors`, `k8s-net-output`을 대조했다. `--resolve`로 Host·경로·포트를 유지해 DNS 무응답과 대상이 없는 경우를 구분했다. `ignore empty_service`를 켜면 준비된 대상이 없을 때 이름 조회도 실패할 수 있다.
 - [네트워크 출처](../../../content/topics/network/sources.json) · `network/C3-06` · `9ad5f9e` · RxPathProof **통과**. Linux 6.12의 `linux.rx-dma`, `linux.rx-stats`, `linux.napi`, `linux.skb`, `linux.igb-rx`, `linux.igb-drops`, `linux.igb-ethtool`을 대조했다. `igb` 0번 큐의 누적 폐기는 40건에서 52건으로 늘고 복구 뒤에도 52건이다. 가용 항목이 소진된 시점은 별도 모형으로 제시했다. 장치 전체 통계나 캡처에 패킷이 없다는 사실만으로 특정 링의 고갈을 단정하지 않는다.
 - `linux.tcp-queue`, `linux.tcp-recv`, `linux.tcp-diag`, `linux.inet-accept`, `linux.accept-backlog`와 iproute2 v6.12.0의 `iproute2.ss-queues`를 대조했다. `Recv-Q`는 사례의 ESTAB 행에서는 읽지 않은 바이트 수이고 LISTEN 행에서는 수락을 기다리는 연결 수다. 앱이 읽기를 재개한 구간에서는 이전 잔량과 새 데이터가 각각 8,192바이트여서 총 16,384바이트를 읽었다.
+
+#### 여덟째 편집분 기술 검수 기록 · 2026-12-30
+
+[Kubernetes 출처](../../../content/topics/k8s/sources.json) · `9d8c563` · 3개 단원의 9개 절, 사례 15개, 퀴즈 12개를 집필과 별도로 검수했다. Kubernetes v1.34 문서와 v1.34.0 구현을 기준으로 삼았다. 출력은 실제 환경의 측정값이 아니라 조건을 바꿔 비교하는 교육용 기록이다. **독자 시험과 사용자 승인은 미검증**이다.
+
+- `k8s/C2-07` · StorageProof-2 **통과**. `k8s-storage-volumes`, `k8s-storage-pv`, `k8s-storage-class`, `k8s-storage-binder`, `k8s-storage-helpers`, `k8s-storage-controller`, `k8s-storage-lister`, CSI external-provisioner v5.3.0의 `k8s-storage-provisioner`를 대조했다. 지연 할당에서는 사용할 Pod이 없어 기다릴 수 있다. 반면 이 사례에서는 일치하는 기존 PV가 없고 요청한 클래스도 등록되지 않아 할당에 실패했다.
+- `k8s-storage-mount`, `k8s-storage-message`, `k8s-storage-events`, `k8s-storage-publish`, `k8s-storage-columns`, util-linux 2.41.1의 `k8s-storage-findmnt`를 대조했다. PVC가 Bound여도 노드에서 `NodePublishVolume`을 거부하면 앱이 시작되지 않는다. 복구 뒤에는 예전 실패 이벤트가 아니라 컨테이너의 현재 `/data` 마운트를 확인했다.
+- `k8s/C2-09` · AccessProof **재검수 통과**. `k8s-policy-authn`, `k8s-policy-authz`, `k8s-policy-rbac`, `k8s-policy-least`, `k8s-policy-sa`, `k8s-policy-resolve`, `k8s-policy-match`를 대조했다. 역할의 종류는 `ClusterRole`, 이름은 `notice-writer`로 바로잡았다. 이 역할을 참조하는 RoleBinding은 `lab` 안에서만 허용 근거가 된다.
+- `k8s-policy-admission`, `k8s-policy-quota`, `k8s-policy-audit`, `k8s-policy-decision`, `k8s-policy-message`, `k8s-policy-check`, `k8s-policy-create`를 대조했다. 대상이 `demo`이면 인가에서 거절한다. `lab`에서는 인가가 허용돼도 기존 2개에 1개를 더하면 상한 2개를 넘는다. 응답은 둘 다 403이므로 인가 결정과 거부 문구를 함께 읽는다.
+- `k8s/C2-02` · RuntimeProof **재검수 통과**. `k8s-worker-images`, `k8s-worker-cri`, `k8s-worker-pull`, `k8s-worker-image-api`, `k8s-worker-start`, `k8s-worker-events`, `k8s-worker-runtime`, `k8s-worker-pod`, OCI Distribution Specification v1.1.1의 `k8s-worker-manifest`를 대조했다. 런타임이 응답하지 않아 태그 조회를 시작하지 못한 경우와 조회에 404가 돌아온 경우를 구분했다.
+- `k8s-worker-slices`, `k8s-worker-endpoint`, `k8s-net-proxy`를 대조했다. 사용하지 않는 iptables 체인에는 이전 주소가 남을 수 있다. 대표 퀴즈에는 결제 Service로 들어오는 새 연결이 실제로 이전 주소로 전달되는 경로를 명시했다.
 
 ### 7.4 대표 수업 실습
 
