@@ -939,73 +939,75 @@
     "nic_dma": {
       "name": "NIC 하드웨어 · DMA",
       "kind": "l1",
-      "roleLine": "DMA 프레임 RAM 적재",
-      "summary": "랜선·광섬유로 들어온 비트열을 이더넷 프레임으로 조립하고, CPU 개입 없이 DMA(Direct Memory Access)로 호스트 RAM에 직접 써 넣는 하드웨어입니다.",
-      "analogy": "택배 트럭이 기사님(CPU)을 매번 부르지 않고, 미리 지정된 창고 칸(RAM)에 짐을 자동으로 내려놓는 무인 하역 시스템과 같습니다.",
-      "detail": "매 바이트마다 CPU가 복사하면 기가비트 속도도 감당할 수 없습니다. NIC는 드라이버가 미리 할당해 둔 물리 메모리 주소로 프레임 전체를 DMA 전송한 뒤 완료 신호만 보냅니다.",
-      "example": "lspci -vv | grep -i ethernet  # NIC PCIe 링크 대역폭과 드라이버(ixgbe, ena, mlx5) 확인",
-      "pitfall": "멀티코어 서버에서 RSS(Receive Side Scaling)가 꺼져 있으면 모든 패킷이 CPU 코어 0번 하나에만 몰려 전체 CPU가 남아도 패킷 드롭이 생깁니다.",
+      "roleLine": "수신 버퍼에 프레임 기록",
+      "summary": "네트워크 인터페이스 카드(NIC)는 드라이버가 준비한 버퍼에 직접 메모리 접근(DMA) 방식으로 프레임을 씁니다.",
+      "analogy": "하역기가 작업자가 지정한 창고 칸에 짐을 내려놓습니다. 작업자가 짐을 직접 나르지 않아도 어느 칸을 쓸지 정하고 다시 준비하는 일은 남습니다.",
+      "detail": "드라이버가 수신에 쓸 메모리를 확보하고 장치가 사용할 주소를 링에 적습니다. 랜카드는 프레임을 버퍼에 쓴 뒤 디스크립터에 수신 길이 등을 기록합니다. 이 단계만으로 앱이 데이터를 읽었다고 볼 수 없습니다.",
+      "example": "ethtool -i eth0  # 가상 사례에서 확인할 드라이버는 igb입니다.",
+      "pitfall": "tcpdump에 보이지 않는 프레임을 모두 랜카드가 버렸다고 판단하지 않습니다. 관찰한 인터페이스와 필터, 같은 구간의 수신 큐 통계를 대조합니다.",
       "related": [
         "ring_buffer"
-      ]
+      ],
+      "deepNote": "장치에 알려 주는 DMA 주소는 프로세서가 쓰는 물리 주소와 다를 수 있습니다. 입출력 메모리 관리 장치(IOMMU)가 두 주소 사이를 변환할 수 있기 때문입니다. igb는 매핑한 주소에 페이지 안의 위치를 더해 디스크립터에 기록합니다."
     },
     "ring_buffer": {
       "name": "RX/TX Ring Buffer",
       "kind": "table",
-      "roleLine": "NIC-드라이버 공유 원형 큐",
-      "summary": "NIC 하드웨어와 리눅스 드라이버가 포인터를 맞물려 프레임을 주고받는 고정 길이 원형 디스크립터 큐입니다.",
-      "analogy": "회전초밥 레일(원형 큐)과 같습니다. 요리사(NIC)가 접시를 계속 올리는데 손님(커널)이 제때 집어 가지 못하면 새 접시를 올릴 자리가 없어 버려집니다.",
-      "detail": "수신(RX) 링 버퍼 크기는 보통 256~4096 슬롯입니다. 순간 트래픽 폭주 시 커널이 비우는 속도보다 NIC가 채우는 속도가 빠르면 하드웨어 드롭(rx_missed_errors)이 발생합니다.",
-      "example": "ethtool -g eth0  # 현재 RX/TX Ring Buffer 크기와 최대 설정 가능 크기 조회",
-      "pitfall": "링 버퍼가 넘쳐 생기는 패킷 손실은 tcpdump에조차 찍히지 않습니다(커널에 도달하기 전 NIC에서 버려짐). 반드시 `ethtool -S` 카운터를 봐야 잡힙니다.",
+      "roleLine": "수신 버퍼 주소와 완료 상태",
+      "summary": "수신 링은 랜카드와 드라이버가 버퍼를 번갈아 사용할 수 있도록 디스크립터를 원형으로 배열한 구조입니다. 송신에는 별도 링을 씁니다.",
+      "analogy": "창고에서 빈 칸의 위치와 입고 여부를 적는 장부입니다. 마지막 줄까지 쓰면 첫 줄로 돌아가지만 아직 처리하지 않은 줄을 마음대로 덮어쓰지는 못합니다.",
+      "detail": "드라이버가 수신을 마친 항목을 확인하고 장치가 다시 쓸 버퍼를 보충합니다. 짧은 시간에 프레임이 몰리면 보충하기 전에 가용 항목이 바닥날 수 있습니다. 링 크기와 그 순간 장치가 쓸 수 있는 항목 수는 다릅니다.",
+      "example": "ethtool -S eth0  # igb의 rx_queue_0_drops를 같은 큐에서 두 번 읽어 증가량을 구합니다.",
+      "pitfall": "igb의 큐별 폐기 건수는 어느 연결에서 손실이 났는지 알려 주지 않습니다. 해당 큐의 부하와 보충 시점, 수신 앱의 기록을 함께 봅니다.",
       "related": [
         "nic_dma",
         "napi_softirq"
       ],
-      "deepNote": "RX Ring Buffer 슬롯은 실제 패킷이 아니라 DMA 대상 버퍼의 물리 주소를 가리키는 디스크립터 배열입니다. 슬롯이 너무 크면(예: 4096) 순간 폭주 드롭은 줄지만 Bufferbloat로 꼬리 지연(p99)이 늘 수 있어 `ethtool -S`와 지연을 함께 튜닝합니다."
+      "deepNote": "igb_alloc_rx_buffers는 버퍼 주소를 다시 기록하고 장치에 새로 사용할 범위를 알립니다. igb_clean_rx_irq는 완료 길이를 확인한 뒤 dma_rmb()로 메모리 읽기 순서를 보장합니다. 한 번에 여러 항목을 보충하면 장치에 매번 알리는 비용을 줄일 수 있습니다."
     },
     "napi_softirq": {
       "name": "IRQ · NAPI SoftIRQ",
       "kind": "control",
-      "roleLine": "인터럽트 폭풍 방지 · 배치 폴링",
-      "summary": "패킷이 올 때마다 CPU를 깨우는 하드웨어 인터럽트(IRQ) 대신, 트래픽이 몰리면 인터럽트를 끄고 SoftIRQ가 한 번에 묶어 꺼내 가는(NAPI) 메커니즘입니다.",
-      "analogy": "편지가 한 통 올 때마다 초인종을 울리는 대신, 우편물이 쏟아질 때는 초인종을 끄고 1분에 한 번씩 우체통을 통째로 비우는 것과 같습니다.",
-      "detail": "첫 프레임 도착 시 Hard IRQ가 `NET_RX_SOFTIRQ`를 예약하고 인터럽트를 마스킹한 뒤 `do_softirq()`가 `net_rx_action()`을 실행합니다. 드라이버별 NAPI poll `weight` 기본값은 64패킷이고 전체 루프 한도(`net.core.netdev_budget`) 기본값은 300패킷이며, 시간·루프 한도를 넘을 때만 `ksoftirqd`로 넘겨 CPU를 양보합니다.",
-      "example": "cat /proc/net/softnet_stat  # 코어별 처리 패킷(1열), 드롭(2열), budget 시간 초과(3열) 확인",
-      "pitfall": "`top`에서 `%si`(SoftIRQ)가 100%에 육박하고 `/proc/net/softnet_stat`의 3열(time_squeeze)이 늘어나면 `net.core.netdev_budget`·`netdev_budget_usecs` 조정이나 RSS 분산이 필요합니다.",
+      "roleLine": "수신 처리 예약과 폴링",
+      "summary": "일반적인 인터럽트 경로에서는 장치가 알림을 보내면 드라이버가 NAPI 폴링을 예약합니다. 커널은 드라이버의 처리 함수를 불러 여러 수신 항목을 확인합니다.",
+      "analogy": "도착 알림을 받은 직원이 보관함 여러 칸을 한 번에 확인합니다. 매분 정해진 시각에 도는 순찰과 달리 처리할 일이 남으면 알림을 새로 받지 않아도 다시 확인합니다.",
+      "detail": "수신 처리가 이어지는 동안 같은 인터럽트를 거듭 받을 필요가 없습니다. 드라이버는 한 번에 처리할 수신량을 제한하고, 일을 남겼다면 다시 폴링합니다. 처리를 마치면 해당 인터럽트를 다시 허용할 수 있습니다.",
+      "example": "가상 기록에서 한도가 32건이고 39건이 기다린다면 첫 호출에 32건을 처리하고 나머지는 다음 호출에서 확인합니다.",
+      "pitfall": "폴링 한도를 다 썼다는 기록은 폐기 건수가 아닙니다. 한도는 모든 장치에서 같은 값이라고 가정하지 않습니다.",
       "related": [
         "ring_buffer",
         "sk_buff_core"
       ],
-      "deepNote": "리눅스 수신 경로는 Hard IRQ -> `__raise_softirq_irqoff(NET_RX_SOFTIRQ)` -> `do_softirq()` -> `net_rx_action()` 순으로 실행됩니다. 드라이버 poll `weight`(기본 64)와 전역 `netdev_budget`(기본 300), `netdev_budget_usecs`(기본 2000~8000us)를 소진하면 `ksoftirqd` 스레드로 이관됩니다."
+      "deepNote": "보통 소프트웨어 인터럽트 문맥에서 폴링하지만 전용 스레드를 쓰거나 앱이 먼저 폴링할 수도 있습니다. Linux 6.12에서 수신 한도가 0인 호출은 송신 완료 처리만 요청할 수 있으며 이때 드라이버는 수신을 처리하지 않아야 합니다."
     },
     "sk_buff_core": {
       "name": "커널 sk_buff 처리",
       "kind": "l3",
-      "roleLine": "포인터 이동 역캡슐화",
-      "summary": "리눅스 커널이 패킷 데이터를 메모리에 다시 복사하지 않고 `data` 포인터만 뒤로 밀면서 이더넷·IP·TCP 헤더를 순서대로 해석하는 핵심 구조체입니다.",
-      "analogy": "러시아 마트료시카 인형을 열 때마다 내용물을 새 상자로 옮기지 않고 겉껍질에 책갈피(포인터)만 한 겹씩 넘겨 읽는 것과 같습니다.",
-      "detail": "네트워크 계층을 올라갈 때 `skb_pull()`로 헤더 길이만큼 포인터를 전진시키고 IP/TCP/Netfilter 스택을 복사 없이 통과하며, 내려갈 때는 `skb_push()`로 headroom에 헤더를 덧씌웁니다. L2·L3·L4·L7 헤더가 실제 프레임에 쌓이는 모습은 패킷 캡슐화 해부도에서 바이트 단위로 확인할 수 있습니다.",
-      "example": "perf trace -e 'net:*'  # 커널 내부 netif_receive_skb -> tcp_v4_rcv 호출 흐름 추적",
-      "pitfall": "커널에서 eBPF/XDP나 넷필터 훅이 복잡하게 걸려 `sk_buff` 복제(clone)가 잦아지면 고대역폭 환경에서 메모리 대역폭과 CPU가 급격히 소모됩니다.",
+      "roleLine": "패킷 길이와 버퍼 위치 관리",
+      "summary": "sk_buff는 커널이 패킷을 다룰 때 쓰는 메타데이터 구조체입니다. 실제 헤더와 본문 바이트는 이 구조체가 가리키는 버퍼에 있습니다.",
+      "analogy": "서류철의 위치와 읽을 쪽을 적은 색인 카드에 가깝습니다. 카드만 바꿔 다음 쪽을 펼칠 수 있어도 서류를 다른 사람에게 줄 때는 복사본이 필요할 수 있습니다.",
+      "detail": "드라이버가 수신 데이터를 sk_buff와 연결해 넘기면 커널이 헤더를 해석합니다. 헤더를 읽고 데이터 시작 위치만 옮길 수도 있습니다. 프레임 한 개가 앱의 읽기 한 번에 그대로 대응하지는 않습니다.",
+      "example": "가상 기록에서 앱이 8,192바이트를 읽어도 그 값만으로 수신 프레임이 몇 개였는지는 알 수 없습니다.",
+      "pitfall": "버퍼를 공유할 수 있다는 설명을 수신 경로 전체에서 복사가 없다는 뜻으로 해석하지 않습니다. 일반적인 TCP recv()는 사용자 버퍼로 데이터를 복사합니다.",
       "related": [
         "napi_softirq",
         "socket_buf"
       ],
-      "deepNote": "리눅스 `struct sk_buff`는 `head`, `data`, `tail`, `end` 네 포인터로 패킷 버퍼를 관리해 역캡슐화 시 메모리 복사를 피합니다. XDP(eXpress Data Path)는 `sk_buff` 할당 자체보다 앞선 NIC 드라이버 훅에서 실행돼 초당 수천만 패킷을 L2/L3에서 즉시 DROP/TX/REDIRECT합니다."
+      "deepNote": "igb는 설정에 따라 igb_build_skb와 igb_construct_skb 중 하나를 사용합니다. 후자는 앞부분을 복사하고 남은 데이터가 있으면 페이지 조각으로 연결합니다. 커널은 skb_clone()으로 메타데이터를 새로 만들면서 데이터 버퍼는 공유할 수도 있습니다."
     },
     "socket_buf": {
       "name": "소켓 수신·송신 버퍼",
       "kind": "l4",
-      "roleLine": "sk_rmem/wmem · epoll",
-      "summary": "L4 프로토콜 처리를 마친 순수 페이로드가 사용자 공간 앱의 `read()`/`recv()` 호출을 기다리며 머무는 소켓별 커널 메모리 큐입니다.",
-      "analogy": "주방으로 넘어가기 직전 배식대 위에 올려 둔 완료 트레이와 같습니다. 앱이 빠르게 가져가야 다음 주문(rwnd)을 계속 받을 수 있습니다.",
-      "detail": "소켓 수신 버퍼(`sk_rmem`)가 차면 커널은 TCP Window(`rwnd`)를 줄여 송신 측에 백프레셔를 겁니다. 데이터가 도착하면 `epoll`/`select`로 잠들어 있던 앱 스레드를 깨웁니다.",
-      "example": "ss -tm dst :443  # 각 TCP 소켓의 rmem(수신 버퍼)과 wmem(송신 버퍼) 실제 사용 바이트 확인",
-      "pitfall": "앱이 느린 동기 I/O나 긴 GC Pause로 소켓 수신 버퍼를 비우지 못하면 `Recv-Q`가 쌓이고 결국 TCP Zero Window로 전체 통신이 멈춥니다.",
+      "roleLine": "연결별 읽기 대기량",
+      "summary": "커널은 TCP 연결마다 수신 데이터와 송신 데이터를 따로 관리합니다. 일반적인 연결에서 앱이 순서대로 읽을 수 있지만 아직 읽지 않은 양을 ESTAB 행의 Recv-Q에서 확인합니다.",
+      "analogy": "수령인별 보관함에 도착한 서류는 주인이 찾아갈 때까지 남습니다. 반면 접수 창구 앞에 몇 사람이 기다리는지는 보관함에 남은 서류의 분량과 다릅니다.",
+      "detail": "ss -tan에서 양 끝 주소와 포트가 일치하는 연결을 찾습니다. ESTAB 행에서는 남은 바이트를, LISTEN 행에서는 앱이 accept()로 받아 가기를 기다리는 연결 수를 봅니다. 같은 열이라도 두 값을 더하지 않습니다.",
+      "example": "가상 기록에서 8,192바이트가 기다리는 동안 같은 양이 새로 도착했습니다. 앱이 일반 recv()로 합계 16,384바이트를 읽으면 남은 양은 0입니다.",
+      "pitfall": "한 번 관찰한 대기량만으로 앱이 멈췄다고 단정하지 않습니다. 같은 연결에서 대기량이 변하는 동안 앱이 실제로 읽은 양과 호출 시점을 확인합니다.",
       "related": [
         "sk_buff_core"
-      ]
+      ],
+      "deepNote": "tcp_diag_get_info는 수신 대기 중인 서버 소켓에서는 sk_ack_backlog를 보고합니다. 연결된 TCP 스트림에서는 rcv_nxt와 copied_seq의 차이를 음수가 되지 않게 계산합니다. 이 값은 버퍼에 할당한 메모리 총량이나 수신 한도가 아닙니다."
     },
     "vip_ingress": {
       "name": "VIP 진입점",
@@ -1981,30 +1983,30 @@
     "nic_dma--ring_buffer": {
       "from": "nic_dma",
       "to": "ring_buffer",
-      "label": "DMA 프레임 적재",
+      "label": "버퍼에 기록",
       "kind": "l2",
-      "explanation": "NIC 하드웨어가 물리 회선에서 수신한 이더넷 프레임을 CPU 복사 개입 없이 PCIe DMA 엔진으로 RAM의 RX Ring Buffer 디스크립터 슬롯에 직접 적재합니다."
+      "explanation": "수신 링의 디스크립터가 가리키는 버퍼에 랜카드가 DMA로 프레임을 씁니다. igb 드라이버는 디스크립터에 기록된 길이를 보고 수신 완료 여부를 확인합니다."
     },
     "ring_buffer--napi_softirq": {
       "from": "ring_buffer",
       "to": "napi_softirq",
-      "label": "IRQ · NAPI 폴링",
+      "label": "폴링 예약",
       "kind": "control",
-      "explanation": "첫 프레임 적재 시 NIC가 하드웨어 IRQ를 올리면 커널 NAPI가 인터럽트를 일시 마스킹하고 NET_RX SoftIRQ 폴링 루프로 전환해 링 버퍼의 패킷을 배치 단위로 고속 수거합니다."
+      "explanation": "이 경로에서는 장치의 인터럽트를 받은 드라이버가 NAPI 폴링을 예약합니다. 폴링 중에 수신이 끝난 항목을 처리하고 장치가 다시 쓸 버퍼를 보충합니다."
     },
     "napi_softirq--sk_buff_core": {
       "from": "napi_softirq",
       "to": "sk_buff_core",
-      "label": "sk_buff 파싱",
+      "label": "패킷 전달",
       "kind": "l3",
-      "explanation": "NIC 드라이버가 수거한 프레임 메모리를 sk_buff 구조체로 감싸 커널 네트워크 스택에 올리면, 페이로드 복사 없이 헤더 포인터(pull/push)만 이동하며 L2·L3·L4를 고속 파싱합니다."
+      "explanation": "igb 드라이버는 폴링 중에 수신 데이터와 sk_buff를 연결하고 napi_gro_receive()에 넘깁니다. 설정에 따라 앞부분을 복사하고 나머지를 페이지 조각으로 연결하기도 합니다."
     },
     "sk_buff_core--socket_buf": {
       "from": "sk_buff_core",
       "to": "socket_buf",
-      "label": "소켓 큐 전달",
+      "label": "연결별 수신",
       "kind": "l4",
-      "explanation": "sk_buff가 IP/TCP/Netfilter 스택을 복사 없이 통과하면, 목적지 포트와 5-튜플에 일치하는 소켓 수신 버퍼(sk_rmem) 큐에 페이로드를 연결하고 epoll/recv() 대기 앱을 깨웁니다."
+      "explanation": "커널은 수신한 TCP 데이터의 연결과 순번을 확인합니다. 순서가 이어지는 데이터를 수신 큐에 넣거나 마지막 항목과 합칩니다. 일반적인 recv()로 앱에 복사하는 시점은 이와 다릅니다."
     },
     "vip_ingress--hash_sched": {
       "from": "vip_ingress",

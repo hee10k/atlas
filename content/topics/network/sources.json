@@ -302,5 +302,109 @@
     "section": "3.2 Message Size Guidelines; 3.3 Reliability Guidelines",
     "productVersion": "RFC 8085",
     "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.rx-dma",
+    "title": "Dynamic DMA mapping Guide",
+    "url": "https://docs.kernel.org/6.12/core-api/dma-api-howto.html",
+    "section": "CPU and DMA addresses",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.rx-stats",
+    "title": "Interface statistics",
+    "url": "https://docs.kernel.org/6.12/networking/statistics.html",
+    "section": "Driver-defined statistics; struct rtnl_link_stats64: rx_dropped, rx_missed_errors",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.napi",
+    "title": "NAPI",
+    "url": "https://docs.kernel.org/6.12/networking/napi.html",
+    "section": "Datapath API; Scheduling and IRQ masking; Busy polling; Threaded NAPI",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.skb",
+    "title": "struct sk_buff",
+    "url": "https://docs.kernel.org/6.12/networking/skbuff.html",
+    "section": "Basic sk_buff geometry; Shared skbs and skb clones",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.igb-rx",
+    "title": "Intel igb 수신 링과 폴링",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/drivers/net/ethernet/intel/igb/igb_main.c#L8189-L8223",
+    "section": "igb_msix_ring (7064), igb_poll (8189), igb_construct_skb (8492), igb_clean_rx_irq (8869), igb_alloc_rx_buffers (9072)",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.igb-drops",
+    "title": "Intel igb 수신 큐별 폐기 집계",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/drivers/net/ethernet/intel/igb/igb_main.c#L6667-L6699",
+    "section": "igb_setup_srrctl (4714), igb_update_stats: E1000_RQDPC (6692), E1000_MPC (6747), rx_missed_errors (6827)",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.igb-ethtool",
+    "title": "Intel igb ethtool 통계 이름과 출력 순서",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/drivers/net/ethernet/intel/igb/igb_ethtool.c#L2291-L2372",
+    "section": "igb_get_ethtool_stats, igb_get_strings: rx_queue_%u_drops",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.tcp-queue",
+    "title": "Linux TCP 수신 큐",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_input.c#L5148-L5305",
+    "section": "tcp_queue_rcv, tcp_data_queue: sk_receive_queue, out_of_order_queue",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.tcp-recv",
+    "title": "Linux TCP 수신 데이터 복사",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp.c#L2556-L2781",
+    "section": "tcp_recvmsg_locked: copied_seq, MSG_PEEK, skb_copy_datagram_msg",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.tcp-diag",
+    "title": "Linux TCP 소켓 상태별 큐 길이",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_diag.c#L18-L35",
+    "section": "tcp_diag_get_info: TCP_LISTEN, sk_ack_backlog, rcv_nxt, copied_seq",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.inet-accept",
+    "title": "Linux 연결 수락 대기열",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/net/ipv4/inet_connection_sock.c#L664-L699",
+    "section": "inet_csk_accept (664), inet_csk_reqsk_queue_add (1401)",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "linux.accept-backlog",
+    "title": "Linux 연결 수락 대기 수 집계",
+    "url": "https://github.com/torvalds/linux/blob/v6.12/include/net/sock.h#L1013-L1021",
+    "section": "sk_acceptq_removed, sk_acceptq_added: sk_ack_backlog",
+    "productVersion": "Linux v6.12",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "iproute2.ss-queues",
+    "title": "ss: TCP 상태와 Recv-Q 출력",
+    "url": "https://github.com/iproute2/iproute2/blob/v6.12.0/misc/ss.c#L3398-L3412",
+    "section": "Recv-Q (148), ESTAB, LISTEN (1407, 1416), COL_RECVQ (1460), parse_diag_msg: idiag_rqueue (3411)",
+    "productVersion": "iproute2 v6.12.0",
+    "checkedAt": "2026-12-29"
   }
 ]
