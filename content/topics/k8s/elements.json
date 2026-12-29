@@ -214,13 +214,14 @@
       "roleLine": "컨테이너 배치·실행 단위",
       "summary": "Kubernetes에서 스케줄링과 실행의 최소 단위가 되며, 같은 네트워크와 볼륨을 공유하는 하나 이상의 컨테이너 묶음입니다.",
       "analogy": "같은 사무실 주소와 공유 화이트보드를 쓰면서 서로 협업하는 소규모 프로젝트 팀 한 조와 같습니다.",
-      "detail": "Pod 안의 컨테이너들은 Pause 컨테이너가 유지하는 Network·IPC·UTS 네임스페이스를 공유하므로 하나의 Pod IP를 함께 쓰고 localhost 포트로 직접 통신합니다. 하지만 각 컨테이너는 독립된 PID·마운트 네임스페이스와 cgroup 자원 제한을 가지며, Pod은 일회성이라 죽으면 재생성되는 대상입니다.",
+      "detail": "같은 Pod의 컨테이너는 네트워크 공간을 공유하고 지정한 볼륨을 함께 사용할 수 있습니다. 컨테이너가 재시작되는 경우와 Pod 자체가 교체되는 경우를 구분합니다.",
       "example": "kubectl get pod api-1 -o wide && kubectl describe pod api-1",
-      "pitfall": "Pod을 Deployment 없이 단독으로 생성하면 노드가 장애 나거나 Pod이 삭제되었을 때 아무도 다시 띄워 주지 않으므로, 운영 워크로드는 반드시 상위 컨트롤러로 관리해야 합니다.",
+      "pitfall": "단독 Pod을 삭제해도 같은 역할의 Pod이 자동으로 생기지 않습니다. 대체할 주체가 있는지 소유 관계를 확인합니다.",
       "related": [
         "kubelet",
         "kproxy"
-      ]
+      ],
+      "deepNote": "Pod을 교체하면 이름을 다시 쓰더라도 metadata.uid가 바뀝니다. 같은 Pod 안에서 컨테이너만 재시작하면 이 값은 유지됩니다."
     },
     "cp_authn": {
       "name": "인증",
@@ -1308,89 +1309,95 @@
     "dp_deploy": {
       "name": "Deployment",
       "kind": "워크로드",
-      "roleLine": "무상태 앱 선언·롤링 교체",
-      "summary": "무상태(Stateless) 애플리케이션의 원하는 복제 수, Pod 템플릿, 무중단 롤링 업데이트와 롤백 이력을 선언·관리하는 핵심 워크로드 객체입니다.",
-      "analogy": "동일한 규격의 매장 직원을 항상 N명 유지하고, 유니폼이나 매뉴얼이 바뀌면 몇 명씩 교대시켜 영업 중단 없이 교체하는 표준 운영 지침서와 같습니다.",
-      "detail": "Deployment 컨트롤러가 버전별 ReplicaSet을 생성해 Pod 개수를 간접 관리합니다. 롤아웃 일시 정지(pause), 재개(resume), 이전 리비전으로의 즉시 롤백(rollout undo) 기능을 기본 제공해 웹 API나 마이크로서비스 배포의 표준으로 쓰입니다.",
-      "example": "kubectl set image deployment/api app=api:v2 && kubectl rollout status deployment/api",
-      "pitfall": "Deployment의 모든 Pod은 동일한 PVC를 공유하게 되므로, ReadWriteOnce 블록 스토리지가 필요한 데이터베이스에 Deployment(replicas >= 2)를 쓰면 두 번째 Pod이 Multi-Attach 오류로 뜨지 못합니다.",
+      "roleLine": "버전별 복제 수 조정",
+      "summary": "Pod의 틀과 목표 수, 교체 방식을 선언합니다.",
+      "analogy": "영업 중인 창구의 담당자를 차례로 바꿉니다. 교대 계획을 세워도 새 담당자가 제때 일을 시작한다는 보장은 없습니다.",
+      "detail": "컨트롤러가 새 틀에 맞는 ReplicaSet을 찾아 늘리고 이전 것을 줄입니다. 개수만 바꾸면 새 버전이 생기지 않습니다.",
+      "example": "kubectl get deploy api",
+      "pitfall": "READY에는 이전 버전도 포함됩니다. UP-TO-DATE는 새 틀로 만든 수이지 준비된 수가 아닙니다.",
       "related": [
         "dp_rs",
         "dp_deployctl",
         "dp_sts",
         "apiserver"
-      ]
+      ],
+      "deepNote": "추가로 만들 수 있는 수는 maxSurge, 교체 중 부족해도 되는 수는 maxUnavailable로 정합니다. 둘을 동시에 0으로 둘 수 없습니다."
     },
     "dp_rs": {
       "name": "ReplicaSet",
       "kind": "워크로드",
-      "roleLine": "라벨 일치 Pod 복제 수 유지",
-      "summary": "지정한 라벨 셀렉터와 일치하는 무상태 Pod의 실행 개수를 항상 원하는 replicas 값으로 유지하는 워크로드 객체입니다.",
-      "analogy": "정원 3명이 적힌 현황표를 보며 결원이 나면 즉시 충원하고 초과하면 정리하는 정원 유지 장치와 같습니다.",
-      "detail": "Deployment 아래에서 버전별 Pod 집합을 실제로 소유하는 하위 컨트롤러 대상입니다. 각 Pod의 metadata.ownerReferences에 자신을 기록해 가비지 컬렉션 시 연쇄 삭제를 보장하며, Pod이 죽거나 노드가 장애 나면 즉시 새 Pod을 생성합니다.",
-      "example": "kubectl get rs -l app=api --show-labels  # Deployment가 생성한 신구 ReplicaSet과 pod-template-hash 확인",
-      "pitfall": "Deployment가 관리 중인 ReplicaSet의 replicas를 kubectl scale rs로 직접 수정해도 잠시 뒤 Deployment 컨트롤러가 Deployment 선언값으로 즉시 덮어씁니다.",
+      "roleLine": "활성 복제 수 유지",
+      "summary": "관리하는 활성 Pod 수를 목표와 비교합니다.",
+      "analogy": "교대표의 빈자리를 채웁니다. 출근한 사람과 업무 준비를 마친 사람은 따로 셉니다.",
+      "detail": "선택 조건과 소유 관계를 확인한 뒤 부족하면 만들고 남으면 줄입니다. 준비되지 않았다는 이유만으로 하나를 더 만들지는 않습니다.",
+      "example": "kubectl get rs -l app=api",
+      "pitfall": "라벨만 같다고 같은 소유자는 아닙니다. Pod의 metadata.ownerReferences도 봅니다.",
       "related": [
         "dp_deploy",
         "dp_rsctl",
         "pod"
-      ]
+      ],
+      "deepNote": "삭제 시각이 있거나 단계가 Succeeded 또는 Failed인 Pod은 활성 수에서 뺍니다. 종료 중인 Pod이 남아 있으면 목록이 목표보다 길 수 있습니다."
     },
     "dp_sts": {
       "name": "StatefulSet",
       "kind": "워크로드",
-      "roleLine": "고정 이름·순서·볼륨 유지",
-      "summary": "예측 가능한 고정 이름(0, 1, 2), 순차적 생성·종료 순서, Pod마다 고유하게 묶이는 영구 스토리지(PVC)를 보장하는 상태 유지 워크로드 객체입니다.",
-      "analogy": "각자 고유 번호가 적힌 지정석과 개인 금고를 배정받고, 0번부터 순서대로 출근해 자기 자리와 금고를 그대로 이어 쓰는 전담 팀과 같습니다.",
-      "detail": "Headless Service와 함께 사용하여 각 Pod에 '<pod>-0.<svc>.<ns>.svc.cluster.local' 형태의 고정 DNS 주소를 부여합니다. volumeClaimTemplates를 통해 Pod이 재생성되거나 다른 노드로 옮겨가도 자기 번호의 기존 PVC를 그대로 다시 마운트합니다.",
-      "example": "kubectl get statefulset,pvc -l app=postgres",
-      "pitfall": "StatefulSet을 삭제하거나 축소해도 데이터 보호를 위해 자동 생성된 PVC는 삭제되지 않으므로, 테스트 환경을 정리할 때 PVC를 따로 지우지 않으면 클라우드 디스크 비용이 계속 청구됩니다.",
+      "roleLine": "순번과 이름 유지",
+      "summary": "교체 뒤에도 같은 순번의 이름을 다시 씁니다.",
+      "analogy": "지정석에는 좌석 번호가 남습니다. 짐은 보관함을 따로 마련해야 남습니다.",
+      "detail": "기본 순번은 0부터입니다. 저장소 요청 틀을 두면 복제본마다 별도 요청을 만들고 교체할 때 같은 순번의 요청을 다시 씁니다.",
+      "example": "kubectl get statefulset store",
+      "pitfall": "이름이 같아도 UID나 주소는 달라질 수 있습니다. 저장소가 자동으로 백업되지는 않습니다.",
       "related": [
         "dp_deploy",
         "pod"
-      ]
+      ],
+      "deepNote": "기본 OrderedReady에서는 앞 순번이 준비돼야 다음 순번을 만듭니다. Parallel은 확장 시 이 대기를 없애지만 순번은 유지합니다."
     },
     "dp_ds": {
       "name": "DaemonSet",
       "kind": "워크로드",
-      "roleLine": "모든 노드에 Pod 1개 실행",
-      "summary": "클러스터의 모든 워커 노드(또는 특정 라벨·노드 셀렉터가 일치하는 모든 노드)에 정확히 하나씩 Pod이 실행되도록 보장하는 워크로드 객체입니다.",
-      "analogy": "새 지점이 문을 열 때마다 자동으로 경비원 1명과 소방 점검원 1명을 빠짐없이 배치하는 전 지점 필수 상주 규칙과 같습니다.",
-      "detail": "로그 수집기(Fluent Bit), 노드 메트릭 수집기(node-exporter), CNI 네트워크 에이전트, CSI 노드 플러그인, kube-proxy처럼 노드 단위로 동작해야 하는 인프라 데몬에 쓰입니다. 새 노드가 클러스터에 합류하면 자동으로 Pod이 배치되고 노드가 빠지면 정리됩니다.",
-      "example": "kubectl get daemonset -A -o wide  # 모든 워커 노드에 1개씩 배치된 에이전트 DaemonSet 상태 확인",
-      "pitfall": "컨트롤 플레인 노드에도 모니터링이나 보안 DaemonSet을 띄워야 한다면 node-role.kubernetes.io/control-plane:NoSchedule에 대응하는 tolerations를 명시해야 배치됩니다.",
+      "roleLine": "대상 노드별 배치",
+      "summary": "조건에 맞는 노드마다 Pod 하나를 두는 것이 목표입니다.",
+      "analogy": "대상 지점마다 수집함을 둡니다. 지점 수만큼 준비해도 설치를 마쳤는지는 따로 확인합니다.",
+      "detail": "노드 선택 조건에 맞는 곳을 찾아 해당 노드용 Pod을 만듭니다. 새 노드도 조건을 만족해야 목표가 늘어납니다.",
+      "example": "kubectl get ds -A",
+      "pitfall": "모든 노드가 대상이라는 뜻은 아닙니다. 목표 수와 준비된 노드 수를 구분합니다.",
       "related": [
         "dp_deploy",
         "pod",
         "kubelet"
-      ]
+      ],
+      "deepNote": "컨트롤러가 대상 노드를 고르고 그 이름에 맞는 노드 어피니티를 Pod에 설정합니다. 실제 배정은 기본적으로 스케줄러가 맡습니다."
     },
     "dp_job": {
       "name": "Job",
       "kind": "워크로드",
-      "roleLine": "완료까지 재시도 배치 작업",
-      "summary": "하나 이상의 Pod을 실행해 지정된 완료 횟수(completions)만큼 성공적으로 종료(exit 0)될 때까지 재시도를 보장하는 배치 워크로드 객체입니다.",
-      "analogy": "상시 근무가 아니라 '이번 달 정산 보고서 1건 작성 완료'라는 목표를 끝낼 때까지 수행하고 끝나면 퇴근하는 일회성 프로젝트 과업과 같습니다.",
-      "detail": "restartPolicy는 Never 또는 OnFailure만 허용하며, 실패 시 backoffLimit(기본 6회)까지 지수 백오프로 재시도합니다. parallelism으로 동시 실행 Pod 수를 제어하고, ttlSecondsAfterFinished로 완료 후 자동 정리 시점을 지정할 수 있습니다.",
-      "example": "kubectl create job db-migrate --image=app:v2 -- /bin/migrate && kubectl get jobs",
-      "pitfall": "ttlSecondsAfterFinished를 설정하지 않고 Job을 대량 생성하면 Completed 상태의 Job과 Pod 객체가 etcd에 수천 개씩 쌓여 API 서버와 스케줄러 성능을 저하시킵니다.",
+      "roleLine": "완료 횟수 추적",
+      "summary": "지정한 수만큼 실행이 성공했는지 관리합니다.",
+      "analogy": "납품을 마치면 작업대를 비웁니다. 작업대가 비었다고 납품이 끝났다는 뜻은 아닙니다.",
+      "detail": "고정 횟수 작업에서 completions는 필요한 성공 수이고 parallelism은 활성 Pod의 목표 수에 두는 상한입니다. 종료 중인 Pod과 대체 Pod이 겹치면 실제 실행 수는 잠시 이보다 많을 수 있습니다.",
+      "example": "kubectl get jobs",
+      "pitfall": "실패가 반복돼 한도를 넘으면 성공하지 못하고 끝납니다. Failed와 Complete를 구분합니다.",
       "related": [
         "dp_cronjob",
         "pod"
-      ]
+      ],
+      "deepNote": "기본 구성의 Kubernetes 1.34에서는 작업 종료가 결정돼도 관련 Pod이 모두 종료돼야 Job에 최종 조건이 붙습니다."
     },
     "dp_cronjob": {
       "name": "CronJob",
       "kind": "워크로드",
-      "roleLine": "주기적 Job 예약 실행기",
-      "summary": "유닉스 Cron 스케줄 표현식에 따라 정해진 시각마다 주기적으로 Job 객체를 자동 생성하는 예약 실행 워크로드 객체입니다.",
-      "analogy": "매일 새벽 2시마다 알람이 울리면 백업 작업 지시서(Job)를 자동으로 발행하는 정기 업무 스케줄러와 같습니다.",
-      "detail": "CronJob 컨트롤러가 schedule(예: '0 2 * * *')과 timeZone에 맞춰 Job을 만듭니다. 이전 실행이 아직 끝나지 않았을 때의 동작은 concurrencyPolicy(Allow, Forbid, Replace)로 제어하고, 완료·실패 이력 보관 개수는 successfulJobsHistoryLimit과 failedJobsHistoryLimit으로 제한합니다.",
-      "example": "kubectl create job --from=cronjob/nightly-backup manual-backup-1",
-      "pitfall": "concurrencyPolicy를 기본값(Allow)으로 둔 채 작업 시간이 실행 주기보다 길어지면 이전 Job과 새 Job이 겹쳐 실행되면서 DB 락 경합이나 노드 자원 고갈을 일으킵니다.",
+      "roleLine": "일정에 따라 Job 생성",
+      "summary": "예약 시각에 맞춰 별도 Job을 만들도록 설정합니다.",
+      "analogy": "달력에 맞춰 작업 지시서를 발행합니다. 발행 기록은 완료 확인서가 아닙니다.",
+      "detail": "schedule과 timeZone을 읽어 실행 시각을 정합니다. 예약을 바꿔도 이미 시작된 Job에는 적용되지 않습니다.",
+      "example": "kubectl get cronjobs",
+      "pitfall": "예약이 중복되거나 빠질 수 있으므로 같은 입력을 다시 처리해도 결과가 중복되지 않게 설계합니다.",
       "related": [
         "dp_job"
-      ]
+      ],
+      "deepNote": "동시 실행 정책 Forbid는 같은 CronJob의 앞선 실행이 끝나지 않았을 때 새 실행을 건너뜁니다. 별도로 만든 Job과의 중복까지 막지는 않습니다."
     },
     "dp_deployctl": {
       "name": "Deployment 컨트롤러",
@@ -3797,23 +3804,23 @@
     "dp_deploy--apiserver": {
       "from": "dp_deploy",
       "to": "apiserver",
-      "label": "정의 저장·감시",
+      "label": "교체 계획 반영",
       "kind": "admin",
-      "explanation": "운영자가 보낸 Deployment 정의는 API 서버에 저장되고, 컨트롤러 매니저가 이를 관찰합니다. Deployment의 현재 상태를 읽고 Pod을 바꾸는 일은 모두 API 서버를 거칩니다."
+      "explanation": "Deployment 컨트롤러가 선언을 읽고 ReplicaSet 생성이나 크기 변경을 API 서버에 요청합니다."
     },
     "dp_rs--apiserver": {
       "from": "dp_rs",
       "to": "apiserver",
-      "label": "복제 수 저장·감시",
+      "label": "목표와 상태",
       "kind": "admin",
-      "explanation": "ReplicaSet의 원하는 복제 수는 API 서버에 저장됩니다. ReplicaSet 컨트롤러가 이 값과 실제 Pod 수를 API 서버에서 비교하여 맞춥니다."
+      "explanation": "ReplicaSet 컨트롤러가 변경을 감시하고 목표 수와 활성 Pod 수를 비교해 필요한 생성이나 삭제를 요청합니다."
     },
     "dp_sts--apiserver": {
       "from": "dp_sts",
       "to": "apiserver",
-      "label": "정의 저장·감시",
+      "label": "선언 조회",
       "kind": "admin",
-      "explanation": "StatefulSet 정의에는 Pod 이름 규칙, 시작 순서, 저장소 요청이 담깁니다. StatefulSet 컨트롤러가 API 서버에서 이를 읽어 Pod을 순서대로 만들고 관리합니다."
+      "explanation": "StatefulSet 컨트롤러는 API 서버에서 복제 수와 관리 정책을 읽습니다. 순서대로 생성할지 병렬로 확장할지는 정책에 따라 달라집니다."
     },
     "dp_ds--apiserver": {
       "from": "dp_ds",
@@ -3832,44 +3839,44 @@
     "dp_deploy--dp_rs": {
       "from": "dp_deploy",
       "to": "dp_rs",
-      "label": "Pod 관리 위임",
+      "label": "버전별 수 조정",
       "kind": "admin",
-      "explanation": "Deployment는 Pod을 직접 만들지 않고 ReplicaSet에 맡깁니다. Pod 템플릿이 바뀌면 새 ReplicaSet을 만들고 이전 것을 줄여 교체합니다."
+      "explanation": "Deployment 컨트롤러가 Pod 템플릿에 맞는 ReplicaSet을 찾아 목표 수를 조정합니다. 템플릿이 바뀌면 이전 버전과 새 버전이 공존할 수 있습니다."
     },
     "dp_cronjob--dp_job": {
       "from": "dp_cronjob",
       "to": "dp_job",
-      "label": "주기적 Job 생성",
+      "label": "일정별 생성",
       "kind": "admin",
-      "explanation": "CronJob은 Cron 표현식에 맞는 시간이 되면 Job을 만듭니다. 동시 실행 정책으로 이전 Job이 아직 실행 중일 때 새 Job을 둘지, 건너뛸지, 오래된 것을 지울지 정합니다."
+      "explanation": "CronJob 컨트롤러가 일정과 동시 실행 정책을 확인해 Job을 만듭니다. 새 Job의 성공 여부는 그 Job의 상태에서 읽습니다."
     },
     "dp_rs--pod": {
       "from": "dp_rs",
       "to": "pod",
-      "label": "복제 수 유지",
+      "label": "활성 수 유지",
       "kind": "admin",
-      "explanation": "ReplicaSet은 라벨이 일치하는 Pod을 세어 부족하면 만들고 남으면 삭제합니다. Pod이 죽거나 노드에서 사라지면 다시 만들어 복제 수를 지킵니다."
+      "explanation": "ReplicaSet 컨트롤러는 관리하는 활성 Pod을 셉니다. 준비 검사를 통과하지 못해도 실행 중이며 삭제 중이 아니면 이 수에 포함됩니다."
     },
     "dp_sts--pod": {
       "from": "dp_sts",
       "to": "pod",
-      "label": "고정 이름·저장소로 실행",
+      "label": "순번 유지",
       "kind": "admin",
-      "explanation": "StatefulSet은 Pod마다 고정된 이름과 순서를 주고, Pod이 다시 만들어져도 같은 저장소에 붙게 합니다. 노드가 바뀌어도 데이터는 그대로 남습니다."
+      "explanation": "StatefulSet 컨트롤러가 같은 순번의 이름을 다시 씁니다. 저장소 요청을 따로 설정하고 유지해야 교체 뒤에도 그 저장소를 다시 쓸 수 있습니다."
     },
     "dp_ds--pod": {
       "from": "dp_ds",
       "to": "pod",
-      "label": "노드마다 하나 실행",
+      "label": "대상별 배치",
       "kind": "admin",
-      "explanation": "DaemonSet은 조건에 맞는 각 노드에 정확히 하나의 Pod을 둡니다. 노드가 추가되면 새 Pod이 따라 생기고, DaemonSet을 지우면 그 Pod도 함께 사라집니다."
+      "explanation": "DaemonSet 컨트롤러가 조건에 맞는 각 노드에 Pod을 두도록 조정합니다. 노드가 대상에 들어온 때와 Pod이 준비된 때는 다를 수 있습니다."
     },
     "dp_job--pod": {
       "from": "dp_job",
       "to": "pod",
-      "label": "완료까지 실행",
+      "label": "성공 수 확인",
       "kind": "admin",
-      "explanation": "Job은 Pod을 만들어 성공할 때까지 실행합니다. Pod이 실패하면 재시도 횟수 안에서 다시 만들고, 지정한 수가 완료되면 끝납니다."
+      "explanation": "Job 컨트롤러가 Pod의 종료 결과를 집계합니다. 성공 횟수를 채우기 전에 재시도 한도를 넘기면 실패로 끝날 수 있습니다."
     },
     "dp_deployctl--dp_newrs": {
       "from": "dp_deployctl",
@@ -4420,9 +4427,9 @@
     "dp_cronjob--apiserver": {
       "from": "dp_cronjob",
       "to": "apiserver",
-      "label": "예약 Job 생성 선언",
+      "label": "예약 상태 기록",
       "kind": "admin",
-      "explanation": "CronJob 컨트롤러는 지정된 크론 일정이 도래할 때마다 API 서버에 새 Job 객체를 생성해 배치 작업을 실행합니다."
+      "explanation": "CronJob 컨트롤러는 API 서버에 Job 생성을 요청하고 처리한 예약 시각을 기록합니다. 생성 시각과 예약 시각은 다를 수 있습니다."
     },
     "cp_validating--cp_webhook": {
       "from": "cp_validating",
