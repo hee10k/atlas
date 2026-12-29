@@ -4,10 +4,10 @@
   "depth": 2,
   "title": "클라우드 VPC · 퍼블릭 LB · NAT GW · NACL/SG",
   "order": 7,
-  "question": "클라우드 VPC 안에서 외부 인바운드와 사설 아웃바운드는 어떤 서브넷 경계와 게이트웨이를 지나나요?",
-  "summary": "외부 트래픽은 IGW에서 공인 IP가 없는 사설 서버로 바로 갈 수 없으며, 퍼블릭 서브넷의 L4/L7 로드밸런서로 먼저 진입한 뒤 프라이빗 서브넷의 NACL과 Security Group을 거쳐 워크로드에 닿습니다. 사설 워크로드의 외부 호출은 퍼블릭 서브넷의 NAT Gateway를 통해 SNAT되어 나갑니다.",
-  "analogy": "단지 정문, 방문객을 받아 안쪽으로 안내하는 로비 데스크, 구역 검문소, 호실 보안문, 내부 직원 전용 발신 출구가 겹겹이 보호하는 보안 구역과 같습니다.",
-  "detail": "클라우드 VPC에서 퍼블릭과 프라이빗 서브넷의 본질적 차이는 라우트 테이블 기본 경로(0.0.0.0/0)가 IGW를 향하는지 NAT Gateway를 향하는지에 있습니다. 공인 IP 없는 사설 워크로드는 외부에서 직접 인입받지 않고 퍼블릭 서브넷 로드밸런서 뒤편에서 NACL(stateless)과 Security Group(stateful)의 이중 검사를 통과한 트래픽만 받습니다.",
+  "question": "사설 서버가 고객에게 답할 때와 외부 수집기로 먼저 보낼 때, 어느 경로를 따라가야 할까요?",
+  "summary": "외부에서 시작한 연결은 인터넷에 공개한 로드 밸런서가 사설 서버에 전달합니다. 같은 서버가 수집기로 새로 보내는 데이터는 주소 변환 게이트웨이를 거칩니다. 두 화살표는 한 바퀴 도는 경로가 아닙니다.",
+  "analogy": "안내대에서 연결해 준 전화를 받으면 그 통화에서 손님에게 답합니다. 직원이 거래처로 새로 전화할 때는 회사 대표 번호가 표시됩니다. 다만 실제 네트워크에서는 번호가 같아도 여러 직원의 통신을 구분해 각자에게 답을 돌려줍니다.",
+  "detail": "AWS의 IPv4 예입니다. 인터넷 게이트웨이에서 출발해 공개 네트워크 로드 밸런서(NLB)가 고객의 연결을 넘기는 과정을 따라갑니다. 대상 서브넷의 접근 제어 목록(NACL)과 서버의 보안 그룹(SG)은 응답을 다르게 처리합니다. 서버에서 출발하는 위쪽 선은 새 발신의 주소 변환(NAT) 경로입니다. 이 선에서는 보안 검사를 생략해 그렸습니다.",
   "diagram": {
     "kind": "graph",
     "groups": [
@@ -92,19 +92,127 @@
   },
   "evidence": [
     {
-      "id": "net-c2-06-fw",
-      "label": "NACL 임시 포트 누락",
-      "summary": "퍼블릭 LB에서 프라이빗 서브넷으로 들어가는 인바운드 443/8080은 열었지만 stateless NACL의 아웃바운드 1024-65535가 막혀 SYN-ACK 응답이 돌아가지 못합니다.",
-      "statusStrip": "장애: NACL 아웃바운드 차단 · SYN-ACK 폐기",
+      "id": "net-c2-06-normal",
+      "label": "정상 · 외부 접속과 기록 전송",
+      "summary": "고객이 시작한 TCP 연결과 같은 서버가 외부 수집기로 보낸 UDP 기록을 함께 봅니다. 고객은 응답을 받았습니다. 큰 패킷은 첫 시도에 막혔지만, 서버가 크기 알림을 받아 데이터를 나눠 보내자 수집기가 기록을 완성했습니다.",
+      "statusStrip": "정상 · 고객 연결 성공 · 크기 알림 수신 · 기록 완성",
       "highlightNodes": [
         "igw_edge",
         "l4_transport",
-        "sg_filter"
+        "nacl_gate",
+        "sg_filter",
+        "priv_workload",
+        "nat_gw"
       ],
       "highlightEdges": [
         "igw_edge--l4_transport",
         "l4_transport--nacl_gate",
-        "nacl_gate--sg_filter"
+        "nacl_gate--sg_filter",
+        "sg_filter--priv_workload",
+        "priv_workload--nat_gw",
+        "nat_gw--igw_edge"
+      ],
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록과 규칙 대조 결과입니다.\n# 각 시도는 연결 상태와 경로 한도 추정값을 초기화합니다.\n[고객 → 공개 NLB → 사설 서버] IPv4 TCP · 고객 주소 보존\n고객 192.0.2.8:52340 → NLB 203.0.113.5:443\n서버 10.10.20.11:443 · SYN 출발지=192.0.2.8:52340\n요청: 대상 서브넷 NACL=허용  서버 SG=허용  SYN=수신\n응답: SYN-ACK=송신 → 192.0.2.8:52340  SG=허용\n대상 서브넷 송신 NACL: 100번 TCP 192.0.2.8/32:49152~65535 허용\n응답에 처음 일치한 규칙=100 허용\n고객 SYN-ACK=수신 (203.0.113.5:443)  서버 마지막 ACK=수신\n고객 TCP 연결=성공\n[사설 서버 → 퍼블릭 NAT → IGW → 외부 수집기]\nUDP 10.10.20.11:51000 → 198.51.100.7:9000 · 경로 고정\n출발지: 서버 10.10.20.11 → NAT 10.10.1.9 → 수집기 관찰 203.0.113.9\nDF=1  IPv4 헤더=20  UDP 헤더=8  단위=바이트\n수집기: 총길이 1400=수신  총길이 1500=미수신\n외부 라우터: 다음 구간 MTU=1400  총길이 1500 폐기\n해당 패킷에 대한 ICMP 송신=유형 3 코드 4 · MTU 1400\n서버: 해당 ICMP 도착  호스트 필터=허용  경로 추정=1500 → 1400\n앱: 데이터 1472 → 1372 + 100 (각 총길이 1400, 128)\n수집기: 큰 기록=2/2 · 완성",
+      "diff": [
+        {
+          "field": "서버의 SYN 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 SYN-ACK 송신",
+          "before": "송신",
+          "after": "송신",
+          "changed": false
+        },
+        {
+          "field": "고객 52340번으로 나가는 첫 일치 규칙",
+          "before": "100 허용",
+          "after": "100 허용",
+          "changed": false
+        },
+        {
+          "field": "고객의 SYN-ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 마지막 ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "고객의 TCP 연결",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "수집기가 본 출발지",
+          "before": "203.0.113.9",
+          "after": "203.0.113.9",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,400바이트",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,500바이트",
+          "before": "미수신",
+          "after": "미수신",
+          "changed": false
+        },
+        {
+          "field": "라우터의 크기 알림",
+          "before": "유형 3 코드 4 · MTU 1400",
+          "after": "유형 3 코드 4 · MTU 1400",
+          "changed": false
+        },
+        {
+          "field": "서버의 알림 필터",
+          "before": "허용",
+          "after": "허용",
+          "changed": false
+        },
+        {
+          "field": "송신 측 한도 추정값",
+          "before": "1500 → 1400",
+          "after": "1500 → 1400",
+          "changed": false
+        },
+        {
+          "field": "큰 기록의 분할 수신",
+          "before": "2/2 · 완성",
+          "after": "2/2 · 완성",
+          "changed": false
+        }
+      ],
+      "nextCheck": "고객이 받은 응답의 출발지와 수집기에서 본 출발지가 다릅니다. 다음 사례에서는 고객에게 답하는 규칙만 달라집니다."
+    },
+    {
+      "id": "net-c2-06-fw",
+      "label": "장애 · 고객에게 보내는 첫 응답 차단",
+      "summary": "서버에서 고객의 SYN을 보고 SYN-ACK도 보냈습니다. 대상 서브넷에서 고객의 52340번 포트로 나가는 응답은 100번 허용 규칙이 빠져 마지막 거부 규칙에 걸립니다. 수집기로 보내는 기록은 그대로 도착합니다.",
+      "statusStrip": "장애 · 서브넷에서 SYN-ACK 거부 · 고객 연결 시간 초과",
+      "highlightNodes": [
+        "igw_edge",
+        "l4_transport",
+        "sg_filter",
+        "priv_workload"
+      ],
+      "highlightEdges": [
+        "igw_edge--l4_transport",
+        "l4_transport--nacl_gate",
+        "nacl_gate--sg_filter",
+        "sg_filter--priv_workload"
       ],
       "faultNodes": [
         "nacl_gate"
@@ -112,30 +220,199 @@
       "faultBadges": {
         "nacl_gate": "응답 차단"
       },
-      "terminal": "$ tcpdump -nn 'tcp port 8080'\n14:21:00.100 IP 10.10.1.20.52340 > 10.10.20.11.8080: Flags [S]\n14:21:00.101 IP 10.10.20.11.8080 > 10.10.1.20.52340: Flags [S.]\n# SYN-ACK가 서브넷 경계 Egress NACL에서 폐기되어 LB 헬스 체크 및 연결 타임아웃",
+      "terminal": "# 재현용 출력 · 교육용 가상 기록과 규칙 대조 결과입니다.\n# 각 시도는 연결 상태와 경로 한도 추정값을 초기화합니다.\n[고객 → 공개 NLB → 사설 서버] IPv4 TCP · 고객 주소 보존\n고객 192.0.2.8:52340 → NLB 203.0.113.5:443\n서버 10.10.20.11:443 · SYN 출발지=192.0.2.8:52340\n요청: 대상 서브넷 NACL=허용  서버 SG=허용  SYN=수신\n응답: SYN-ACK=송신 → 192.0.2.8:52340  SG=허용\n대상 서브넷 송신 NACL: 100번 TCP 192.0.2.8/32:49152~65535 누락\n응답에 처음 일치한 규칙=* 거부\n고객 SYN-ACK=미수신  서버 마지막 ACK=미수신\n고객 TCP 연결=시간 초과\n[사설 서버 → 퍼블릭 NAT → IGW → 외부 수집기]\nUDP 10.10.20.11:51000 → 198.51.100.7:9000 · 경로 고정\n출발지: 서버 10.10.20.11 → NAT 10.10.1.9 → 수집기 관찰 203.0.113.9\nDF=1  IPv4 헤더=20  UDP 헤더=8  단위=바이트\n수집기: 총길이 1400=수신  총길이 1500=미수신\n외부 라우터: 다음 구간 MTU=1400  총길이 1500 폐기\n해당 패킷에 대한 ICMP 송신=유형 3 코드 4 · MTU 1400\n서버: 해당 ICMP 도착  호스트 필터=허용  경로 추정=1500 → 1400\n앱: 데이터 1472 → 1372 + 100 (각 총길이 1400, 128)\n수집기: 큰 기록=2/2 · 완성",
       "diff": [
         {
-          "field": "NACL Egress",
-          "before": "ALLOW 1024-65535",
-          "after": "DENY all (누락)",
+          "field": "서버의 SYN 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 SYN-ACK 송신",
+          "before": "송신",
+          "after": "송신",
+          "changed": false
+        },
+        {
+          "field": "고객 52340번으로 나가는 첫 일치 규칙",
+          "before": "100 허용",
+          "after": "* 거부",
           "changed": true
         },
         {
-          "field": "연결 결과",
-          "before": "200 OK",
-          "after": "TCP 타임아웃",
+          "field": "고객의 SYN-ACK 수신",
+          "before": "수신",
+          "after": "미수신",
           "changed": true
+        },
+        {
+          "field": "서버의 마지막 ACK 수신",
+          "before": "수신",
+          "after": "미수신",
+          "changed": true
+        },
+        {
+          "field": "고객의 TCP 연결",
+          "before": "성공",
+          "after": "시간 초과",
+          "changed": true
+        },
+        {
+          "field": "수집기가 본 출발지",
+          "before": "203.0.113.9",
+          "after": "203.0.113.9",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,400바이트",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,500바이트",
+          "before": "미수신",
+          "after": "미수신",
+          "changed": false
+        },
+        {
+          "field": "라우터의 크기 알림",
+          "before": "유형 3 코드 4 · MTU 1400",
+          "after": "유형 3 코드 4 · MTU 1400",
+          "changed": false
+        },
+        {
+          "field": "서버의 알림 필터",
+          "before": "허용",
+          "after": "허용",
+          "changed": false
+        },
+        {
+          "field": "송신 측 한도 추정값",
+          "before": "1500 → 1400",
+          "after": "1500 → 1400",
+          "changed": false
+        },
+        {
+          "field": "큰 기록의 분할 수신",
+          "before": "2/2 · 완성",
+          "after": "2/2 · 완성",
+          "changed": false
         }
       ],
-      "nextCheck": "VPC 라우트 테이블에서 stateless NACL과 stateful Security Group으로 이어지는 직렬 평가 구성을 확인해 보세요."
+      "nextCheck": "서버에서 관찰한 응답의 목적지 주소와 포트를 송신 규칙에 대조합니다. 해당 허용 규칙을 복원한 뒤 새 연결의 마지막 ACK가 서버에 도착하는지 확인합니다."
+    },
+    {
+      "id": "net-c2-06-fw-recovered",
+      "label": "복구 · 고객과 연결 수립",
+      "summary": "고객 주소와 임시 포트 범위에 적용하던 100번 규칙만 복원했습니다. 서버가 SYN-ACK를 보낸 점은 같지만 이제 고객이 이 응답을 받고 서버에도 마지막 ACK가 도착합니다.",
+      "statusStrip": "복구 · 응답 허용 · 고객 연결 성공",
+      "highlightNodes": [
+        "igw_edge",
+        "l4_transport",
+        "nacl_gate",
+        "sg_filter",
+        "priv_workload"
+      ],
+      "highlightEdges": [
+        "igw_edge--l4_transport",
+        "l4_transport--nacl_gate",
+        "nacl_gate--sg_filter",
+        "sg_filter--priv_workload"
+      ],
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록과 규칙 대조 결과입니다.\n# 각 시도는 연결 상태와 경로 한도 추정값을 초기화합니다.\n[고객 → 공개 NLB → 사설 서버] IPv4 TCP · 고객 주소 보존\n고객 192.0.2.8:52340 → NLB 203.0.113.5:443\n서버 10.10.20.11:443 · SYN 출발지=192.0.2.8:52340\n요청: 대상 서브넷 NACL=허용  서버 SG=허용  SYN=수신\n응답: SYN-ACK=송신 → 192.0.2.8:52340  SG=허용\n대상 서브넷 송신 NACL: 100번 TCP 192.0.2.8/32:49152~65535 허용\n응답에 처음 일치한 규칙=100 허용\n고객 SYN-ACK=수신 (203.0.113.5:443)  서버 마지막 ACK=수신\n고객 TCP 연결=성공\n[사설 서버 → 퍼블릭 NAT → IGW → 외부 수집기]\nUDP 10.10.20.11:51000 → 198.51.100.7:9000 · 경로 고정\n출발지: 서버 10.10.20.11 → NAT 10.10.1.9 → 수집기 관찰 203.0.113.9\nDF=1  IPv4 헤더=20  UDP 헤더=8  단위=바이트\n수집기: 총길이 1400=수신  총길이 1500=미수신\n외부 라우터: 다음 구간 MTU=1400  총길이 1500 폐기\n해당 패킷에 대한 ICMP 송신=유형 3 코드 4 · MTU 1400\n서버: 해당 ICMP 도착  호스트 필터=허용  경로 추정=1500 → 1400\n앱: 데이터 1472 → 1372 + 100 (각 총길이 1400, 128)\n수집기: 큰 기록=2/2 · 완성",
+      "diff": [
+        {
+          "field": "서버의 SYN 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 SYN-ACK 송신",
+          "before": "송신",
+          "after": "송신",
+          "changed": false
+        },
+        {
+          "field": "고객 52340번으로 나가는 첫 일치 규칙",
+          "before": "* 거부",
+          "after": "100 허용",
+          "changed": true
+        },
+        {
+          "field": "고객의 SYN-ACK 수신",
+          "before": "미수신",
+          "after": "수신",
+          "changed": true
+        },
+        {
+          "field": "서버의 마지막 ACK 수신",
+          "before": "미수신",
+          "after": "수신",
+          "changed": true
+        },
+        {
+          "field": "고객의 TCP 연결",
+          "before": "시간 초과",
+          "after": "성공",
+          "changed": true
+        },
+        {
+          "field": "수집기가 본 출발지",
+          "before": "203.0.113.9",
+          "after": "203.0.113.9",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,400바이트",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,500바이트",
+          "before": "미수신",
+          "after": "미수신",
+          "changed": false
+        },
+        {
+          "field": "라우터의 크기 알림",
+          "before": "유형 3 코드 4 · MTU 1400",
+          "after": "유형 3 코드 4 · MTU 1400",
+          "changed": false
+        },
+        {
+          "field": "서버의 알림 필터",
+          "before": "허용",
+          "after": "허용",
+          "changed": false
+        },
+        {
+          "field": "송신 측 한도 추정값",
+          "before": "1500 → 1400",
+          "after": "1500 → 1400",
+          "changed": false
+        },
+        {
+          "field": "큰 기록의 분할 수신",
+          "before": "2/2 · 완성",
+          "after": "2/2 · 완성",
+          "changed": false
+        }
+      ],
+      "nextCheck": "새 연결의 양쪽 기록을 대조합니다. 이 연결에 성공해도 같은 서버가 수집기로 보낸 큰 기록까지 도착했다는 보장은 없습니다."
     },
     {
       "id": "net-c2-06-mtu",
-      "label": "자체 VPN/NAT 인스턴스 터널 MTU 블랙홀",
-      "summary": "관리형 NAT Gateway는 호스트 인터페이스를 노출하지 않지만, 자체 구축 VPN/NAT 게이트웨이 인스턴스의 tun0(MTU 1400B)에 MSS Clamping이 빠지면 1500B DF 패킷이 정체됩니다.",
-      "statusStrip": "장애: 자체 VPN/NAT 인스턴스 tun0 MTU 1400B · 큰 TLS 응답 멈춤",
+      "label": "장애 · 서버에서 크기 알림 차단",
+      "summary": "외부 라우터가 1,500바이트 패킷을 버리고 크기 알림을 보냈습니다. 원래 패킷을 인용한 알림이 서버에 왔지만 호스트 필터가 버렸습니다. 이 앱은 알림을 받지 못하면 관찰 시간 안에 크기를 줄이지 않습니다.",
+      "statusStrip": "장애 · 호스트 필터에서 ICMP 차단 · 큰 기록 미완성",
       "highlightNodes": [
-        "priv_workload",
+        "nat_gw",
         "igw_edge"
       ],
       "highlightEdges": [
@@ -143,32 +420,211 @@
         "nat_gw--igw_edge"
       ],
       "faultNodes": [
-        "nat_gw"
+        "priv_workload"
       ],
       "faultBadges": {
-        "nat_gw": "터널 MTU 1400"
+        "priv_workload": "알림 차단"
       },
-      "terminal": "# 관리형 NAT GW가 아닌 자체 구축 Linux NAT/VPN 게이트웨이 인스턴스 내부 점검\n$ ip link show tun0\n4: tun0: <POINTOPOINT,UP> mtu 1400 qdisc fq_codel state UP\n$ iptables -t mangle -L FORWARD -n -v | grep TCPMSS\n(no TCPMSS clamping rule configured)",
-      "nextCheck": "MTU 블랙홀과 PMTUD 진단 흐름에서 NAT Gateway 및 터널 경계의 ICMP 차단 영향을 확인해 보세요."
+      "terminal": "# 재현용 출력 · 교육용 가상 기록과 규칙 대조 결과입니다.\n# 각 시도는 연결 상태와 경로 한도 추정값을 초기화합니다.\n[고객 → 공개 NLB → 사설 서버] IPv4 TCP · 고객 주소 보존\n고객 192.0.2.8:52340 → NLB 203.0.113.5:443\n서버 10.10.20.11:443 · SYN 출발지=192.0.2.8:52340\n요청: 대상 서브넷 NACL=허용  서버 SG=허용  SYN=수신\n응답: SYN-ACK=송신 → 192.0.2.8:52340  SG=허용\n대상 서브넷 송신 NACL: 100번 TCP 192.0.2.8/32:49152~65535 허용\n응답에 처음 일치한 규칙=100 허용\n고객 SYN-ACK=수신 (203.0.113.5:443)  서버 마지막 ACK=수신\n고객 TCP 연결=성공\n[사설 서버 → 퍼블릭 NAT → IGW → 외부 수집기]\nUDP 10.10.20.11:51000 → 198.51.100.7:9000 · 경로 고정\n출발지: 서버 10.10.20.11 → NAT 10.10.1.9 → 수집기 관찰 203.0.113.9\nDF=1  IPv4 헤더=20  UDP 헤더=8  단위=바이트\n수집기: 총길이 1400=수신  총길이 1500=미수신\n외부 라우터: 다음 구간 MTU=1400  총길이 1500 폐기\n해당 패킷에 대한 ICMP 송신=유형 3 코드 4 · MTU 1400\n서버: 해당 ICMP 도착  호스트 필터=거부  경로 추정=1500 유지\n앱: 데이터 1472 → 분할 전송 없음\n수집기: 큰 기록=0/2 · 미완성",
+      "diff": [
+        {
+          "field": "서버의 SYN 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 SYN-ACK 송신",
+          "before": "송신",
+          "after": "송신",
+          "changed": false
+        },
+        {
+          "field": "고객 52340번으로 나가는 첫 일치 규칙",
+          "before": "100 허용",
+          "after": "100 허용",
+          "changed": false
+        },
+        {
+          "field": "고객의 SYN-ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 마지막 ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "고객의 TCP 연결",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "수집기가 본 출발지",
+          "before": "203.0.113.9",
+          "after": "203.0.113.9",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,400바이트",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,500바이트",
+          "before": "미수신",
+          "after": "미수신",
+          "changed": false
+        },
+        {
+          "field": "라우터의 크기 알림",
+          "before": "유형 3 코드 4 · MTU 1400",
+          "after": "유형 3 코드 4 · MTU 1400",
+          "changed": false
+        },
+        {
+          "field": "서버의 알림 필터",
+          "before": "허용",
+          "after": "거부",
+          "changed": true
+        },
+        {
+          "field": "송신 측 한도 추정값",
+          "before": "1500 → 1400",
+          "after": "1500 유지",
+          "changed": true
+        },
+        {
+          "field": "큰 기록의 분할 수신",
+          "before": "2/2 · 완성",
+          "after": "0/2 · 미완성",
+          "changed": true
+        }
+      ],
+      "nextCheck": "라우터가 보낸 알림과 호스트 필터에서 거부한 알림이 같은 전송에 대한 것인지 대조합니다. 필터를 복원한 뒤 송신 측이 한도를 낮추고 수집기가 두 부분을 모두 받는지 확인합니다."
+    },
+    {
+      "id": "net-c2-06-mtu-recovered",
+      "label": "복구 · 크기 알림을 받아 분할 전송",
+      "summary": "서버의 크기 알림 처리만 복원했습니다. 처음 보낸 1,500바이트 패킷은 여전히 외부 라우터에서 버립니다. 이번에는 송신 측이 한도를 1,400바이트로 낮추고 앱이 두 부분으로 나눠 보내 기록이 완성됩니다.",
+      "statusStrip": "복구 · 크기 알림 수신 · 두 부분 수신 완료",
+      "highlightNodes": [
+        "priv_workload",
+        "nat_gw",
+        "igw_edge"
+      ],
+      "highlightEdges": [
+        "priv_workload--nat_gw",
+        "nat_gw--igw_edge"
+      ],
+      "faultNodes": [],
+      "faultBadges": {},
+      "terminal": "# 재현용 출력 · 교육용 가상 기록과 규칙 대조 결과입니다.\n# 각 시도는 연결 상태와 경로 한도 추정값을 초기화합니다.\n[고객 → 공개 NLB → 사설 서버] IPv4 TCP · 고객 주소 보존\n고객 192.0.2.8:52340 → NLB 203.0.113.5:443\n서버 10.10.20.11:443 · SYN 출발지=192.0.2.8:52340\n요청: 대상 서브넷 NACL=허용  서버 SG=허용  SYN=수신\n응답: SYN-ACK=송신 → 192.0.2.8:52340  SG=허용\n대상 서브넷 송신 NACL: 100번 TCP 192.0.2.8/32:49152~65535 허용\n응답에 처음 일치한 규칙=100 허용\n고객 SYN-ACK=수신 (203.0.113.5:443)  서버 마지막 ACK=수신\n고객 TCP 연결=성공\n[사설 서버 → 퍼블릭 NAT → IGW → 외부 수집기]\nUDP 10.10.20.11:51000 → 198.51.100.7:9000 · 경로 고정\n출발지: 서버 10.10.20.11 → NAT 10.10.1.9 → 수집기 관찰 203.0.113.9\nDF=1  IPv4 헤더=20  UDP 헤더=8  단위=바이트\n수집기: 총길이 1400=수신  총길이 1500=미수신\n외부 라우터: 다음 구간 MTU=1400  총길이 1500 폐기\n해당 패킷에 대한 ICMP 송신=유형 3 코드 4 · MTU 1400\n서버: 해당 ICMP 도착  호스트 필터=허용  경로 추정=1500 → 1400\n앱: 데이터 1472 → 1372 + 100 (각 총길이 1400, 128)\n수집기: 큰 기록=2/2 · 완성",
+      "diff": [
+        {
+          "field": "서버의 SYN 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 SYN-ACK 송신",
+          "before": "송신",
+          "after": "송신",
+          "changed": false
+        },
+        {
+          "field": "고객 52340번으로 나가는 첫 일치 규칙",
+          "before": "100 허용",
+          "after": "100 허용",
+          "changed": false
+        },
+        {
+          "field": "고객의 SYN-ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "서버의 마지막 ACK 수신",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "고객의 TCP 연결",
+          "before": "성공",
+          "after": "성공",
+          "changed": false
+        },
+        {
+          "field": "수집기가 본 출발지",
+          "before": "203.0.113.9",
+          "after": "203.0.113.9",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,400바이트",
+          "before": "수신",
+          "after": "수신",
+          "changed": false
+        },
+        {
+          "field": "IPv4 총길이 1,500바이트",
+          "before": "미수신",
+          "after": "미수신",
+          "changed": false
+        },
+        {
+          "field": "라우터의 크기 알림",
+          "before": "유형 3 코드 4 · MTU 1400",
+          "after": "유형 3 코드 4 · MTU 1400",
+          "changed": false
+        },
+        {
+          "field": "서버의 알림 필터",
+          "before": "거부",
+          "after": "허용",
+          "changed": true
+        },
+        {
+          "field": "송신 측 한도 추정값",
+          "before": "1500 유지",
+          "after": "1500 → 1400",
+          "changed": true
+        },
+        {
+          "field": "큰 기록의 분할 수신",
+          "before": "0/2 · 미완성",
+          "after": "2/2 · 완성",
+          "changed": true
+        }
+      ],
+      "nextCheck": "수집기에서 두 부분을 합친 데이터가 원래 기록 1,472바이트와 일치하는지 확인합니다. 경로의 한도가 커져서 복구된 것은 아닙니다."
     }
   ],
   "quiz": {
-    "question": "클라우드 VPC의 프라이빗 서브넷(공인 IP 없음)에 배치된 앱 서버가 외부 HTTPS 요청을 안전하게 처리하면서, 동시에 외부 패키지 저장소로 아웃바운드 통신도 하려면 어떤 배치가 정확한가요?",
+    "question": "같은 서버의 두 통신을 비교합니다. 먼저 확인할 곳은 어디인가요? (재현용 출력)\n고객 TCP 연결 성공 · 수집기에서 DF=1인 IPv4 총길이 1300 수신, 1450 미수신\n외부 라우터: 해당 패킷에 ICMP 유형 3 코드 4, MTU=1380 송신 · 서버: 같은 알림이 호스트 입력에서 거부됨",
     "choices": [
-      "프라이빗 서브넷 라우트 테이블의 0.0.0.0/0을 IGW로 직접 연결해 공인 IP 없이도 외부 패킷이 바로 도달하게 한다",
-      "NAT Gateway를 프라이빗 서브넷에 두고 인바운드 443 트래픽을 받아 앱 서버로 DNAT 분산하도록 구성한다",
-      "퍼블릭 서브넷의 Security Group만 모두 열면 라우트 테이블에 IGW나 NAT GW 경로가 없어도 인터넷 통신이 열린다",
-      "외부 인바운드는 퍼블릭 서브넷 LB로 받아 전달하고, 사설 아웃바운드는 퍼블릭 서브넷 NAT GW를 경유시킨다"
+      "대상 서브넷에서 고객의 임시 포트로 나가는 규칙",
+      "수집기 주소에 적용되는 사설 서브넷의 기본 경로",
+      "로드 밸런서의 고객 주소 보존 설정",
+      "서버의 ICMP 수신 필터"
     ],
     "answer": 3,
     "choiceExplanations": [
-      "IGW는 공인 IP/EIP가 매핑된 리소스에만 1:1 NAT을 수행하므로, 공인 IP 없는 사설 서버는 IGW와 직접 통신할 수 없습니다.",
-      "NAT Gateway는 퍼블릭 서브넷에 배치해야 하며, 사설망의 아웃바운드 전용 SNAT만 처리하고 외부 인바운드 요청을 받지 않습니다.",
-      "Security Group이 열려 있어도 서브넷 라우트 테이블에 IGW 또는 NAT GW 경로가 없으면 패킷이 VPC 밖으로 나가지 못합니다.",
-      "퍼블릭 서브넷 LB가 외부 인바운드를 받아 프라이빗 워크로드로 넘기고, 프라이빗 서브넷의 기본 경로(0.0.0.0/0)는 퍼블릭 서브넷의 NAT GW를 가리켜 아웃바운드 SNAT을 수행합니다."
+      "고객과 TCP 연결이 이미 열렸습니다. 고객에게 돌아가는 첫 응답이 차단된 사례와 다릅니다.",
+      "같은 수집기에 작은 패킷이 도착했고 큰 패킷도 외부 라우터까지 갔습니다. 두 크기 모두 경로가 없었던 상황이 아닙니다.",
+      "주소 보존 설정은 고객이 시작한 연결에 영향을 줍니다. 서버가 먼저 수집기로 보낸 패킷의 크기 알림과는 별개입니다.",
+      "라우터가 알린 한도는 1,380바이트입니다. 서버에 도착한 해당 알림이 입력 단계에서 막혀 송신 측이 크기를 조정하지 못했는지 확인합니다."
     ]
   },
-  "deepNote": "VPC의 관리형 NAT 게이트웨이는 단일 공인 IP당 동일 목적지 IP:Port 조합으로 약 55,000개의 동시 포트만 할당할 수 있어, 짧은 아웃바운드 연결 폭주 시 보조 공인 IP 추가나 커넥션 풀 재사용이 필요합니다.",
+  "deepNote": "TCP 대상 그룹이 고객 주소를 보존하면 서버가 고객 주소로 응답해도 로드 밸런서가 전달한 연결에 속합니다. 반면 서버가 시작한 별도 통신에서는 목적지에 더 구체적인 경로가 없을 때 사설 서브넷의 기본 경로를 따릅니다. 이 예의 퍼블릭 NAT 게이트웨이는 ICMP 크기 알림을 지원합니다. RFC 1191의 경로 한도 갱신에는 알림이 송신 측 처리 단계까지 전달돼야 하므로 라우터의 발송 기록과 서버의 처리 결과를 구분합니다.",
   "relatedViews": [
     {
       "mapId": "C3-08",

@@ -190,5 +190,117 @@
     "section": "proxy_next_upstream",
     "productVersion": "NGINX · ngx_http_proxy_module",
     "checkedAt": "2026-12-28"
+  },
+  {
+    "id": "aws.igw",
+    "title": "Enable internet access for a VPC using an internet gateway",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html",
+    "section": "Internet gateway basics · Routing configuration · IP addresses and NAT",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.vpc-routes",
+    "title": "Example routing options",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/route-table-options.html",
+    "section": "Routing to an internet gateway · Routing to a NAT device",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.elb-routing",
+    "title": "How Elastic Load Balancing works",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/how-elastic-load-balancing-works.html",
+    "section": "Request routing · Routing algorithm · Load balancer scheme",
+    "productVersion": "Elastic Load Balancing · Network Load Balancer",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nlb-targets",
+    "title": "Target groups for your Network Load Balancers",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html",
+    "section": "Routing configuration",
+    "productVersion": "Elastic Load Balancing · Network Load Balancer",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nlb-client-ip",
+    "title": "Edit target group attributes for your Network Load Balancer",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html",
+    "section": "Client IP preservation · Default settings · Requirements and considerations",
+    "productVersion": "Elastic Load Balancing · Network Load Balancer",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nlb-acls",
+    "title": "Register targets for your Network Load Balancer",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/target-group-register-targets.html",
+    "section": "Target security groups · Network ACLs · Recommended rules for instance subnets",
+    "productVersion": "Elastic Load Balancing · Network Load Balancer",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nlb-sg",
+    "title": "Update the security groups for your Network Load Balancer",
+    "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-security-groups.html",
+    "section": "Example: Accept traffic only from the Network Load Balancer",
+    "productVersion": "Elastic Load Balancing · Network Load Balancer",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nat-addresses",
+    "title": "NAT gateways",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html",
+    "section": "Public · Private · Considerations",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.nat-basics",
+    "title": "NAT gateway basics",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html",
+    "section": "NAT gateway basics",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "aws.path-mtu",
+    "title": "Path MTU Discovery and network ACLs",
+    "url": "https://docs.aws.amazon.com/vpc/latest/userguide/path_mtu_discovery.html",
+    "section": "Path MTU Discovery and network ACLs",
+    "productVersion": "Amazon VPC User Guide",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "tcp.handshake",
+    "title": "Transmission Control Protocol (TCP)",
+    "url": "https://www.rfc-editor.org/rfc/rfc9293.txt",
+    "section": "3.5 Establishing a Connection · Figure 6: Basic Three-Way Handshake for Connection Synchronization",
+    "productVersion": "RFC 9293",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "ipv4.header",
+    "title": "Internet Protocol",
+    "url": "https://www.rfc-editor.org/rfc/rfc791.txt",
+    "section": "3.1 Internet Header Format · IHL, Total Length, Flags",
+    "productVersion": "RFC 791",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "ipv4.pmtu",
+    "title": "Path MTU discovery",
+    "url": "https://www.rfc-editor.org/rfc/rfc1191.txt",
+    "section": "2 Protocol overview; 4 Router specification",
+    "productVersion": "RFC 1191",
+    "checkedAt": "2026-12-29"
+  },
+  {
+    "id": "udp.message-size",
+    "title": "UDP Usage Guidelines",
+    "url": "https://www.rfc-editor.org/rfc/rfc8085.txt",
+    "section": "3.2 Message Size Guidelines; 3.3 Reliability Guidelines",
+    "productVersion": "RFC 8085",
+    "checkedAt": "2026-12-29"
   }
 ]
