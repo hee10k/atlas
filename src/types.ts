@@ -231,7 +231,8 @@ export interface EdgeInfo {
   to: string;
   label: string;
   kind: string;
-  explanation: string;
+  /** 원본과 시퀀스에는 필수이며, 배포한 그래프에서는 지도별 해설로 읽는다. */
+  explanation?: string;
 }
 
 export interface Elements {

@@ -31,7 +31,10 @@ export interface LoaderOptions {
   fetchImpl?: typeof fetch;
 }
 
-export type Guide = Record<string, Partial<NodeInfo>>;
+export interface Guide {
+  nodes: Record<string, Partial<NodeInfo>>;
+  edges: Record<string, string>;
+}
 
 export interface TopicLoader {
   loaded(id: string): boolean;
@@ -106,7 +109,7 @@ export function createTopicLoader(options: LoaderOptions): TopicLoader {
     },
     async loadGuide(topicId, mapId) {
       const entry = topicEntry(topicId).guides[mapId];
-      if (!entry) return {};
+      if (!entry) return { nodes: {}, edges: {} };
       const cached = guides.get(entry.file);
       if (cached) return cached;
       const pending = readAsset<Guide>(options, entry).catch((error) => {

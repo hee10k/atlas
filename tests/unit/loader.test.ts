@@ -4,6 +4,7 @@ import { createTopicLoader, LoadError, type Manifest } from "../../src/loader.ts
 import { contentHash } from "../../scripts/manifest.ts";
 
 const topic = JSON.stringify({ topic: { id: "k8s" } });
+const guide = { nodes: { user: { detail: "해설" } }, edges: { "user--cluster": "요청을 보냅니다." } };
 const asset = (file: string, text: string) => ({ file, hash: contentHash(text), bytes: Buffer.byteLength(text) });
 const manifest: Manifest = {
   version: "0123456789abcdef",
@@ -11,7 +12,7 @@ const manifest: Manifest = {
     k8s: {
       ...asset("topics/k8s.json", topic),
       title: "Kubernetes", root: "C1-01", mapCount: 1,
-      guides: { "C1-01": asset("guides/k8s/C1-01.json", '{"user":{"detail":"해설"}}') },
+      guides: { "C1-01": asset("guides/k8s/C1-01.json", JSON.stringify(guide)) },
     },
   },
   search: asset("search-index.json", "{}"),
@@ -82,12 +83,13 @@ test("동시 해설 요청은 공유하고 실패한 해설은 다시 요청한�
     manifest, base: "https://example.test/",
     fetchImpl: fakeFetch(async () => ++requests === 1
       ? new Response("", { status: 503 })
-      : jsonResponse({ user: { detail: "해설" } })),
+      : jsonResponse(guide)),
   });
   const open = () => loader.loadGuide("k8s", "C1-01");
   await Promise.all([assert.rejects(open(), { kind: "http" }), assert.rejects(open(), { kind: "http" })]);
   const [a, b] = await Promise.all([open(), open()]);
-  assert.equal(a.user.detail, "해설");
+  assert.equal(a.nodes.user.detail, "해설");
+  assert.equal(b.edges["user--cluster"], "요청을 보냅니다.");
   assert.equal(a, b);
   assert.equal(requests, 2);
 });

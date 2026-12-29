@@ -3,9 +3,9 @@ import { join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Manifest } from "../src/loader.ts";
+import type { Guide, Manifest } from "../src/loader.ts";
 import { buildSearchIndex } from "../src/search-index.ts";
-import type { NodeInfo, TopicBundle } from "../src/types.ts";
+import { edgeId, type TopicBundle } from "../src/types.ts";
 import { buildSite, readTopics, webFiles, type SiteOutput } from "./build.ts";
 import { escapeForScript } from "./embed.ts";
 import { GUIDE_FIELDS, manifestVersion, verifyManifest } from "./manifest.ts";
@@ -67,33 +67,55 @@ function verifyTopic(source: TopicBundle, entry: Manifest["topics"][string], ass
   }
   const { topic: restored, emDashes } = verifyTopicJson(assets[entry.file]);
   if (emDashes) throw new Error(`${id}: 주제 JSON에 엠대시가 남아 있다`);
-  const core = restored.elements.nodes;
-  const nodes = { ...core };
+  const core = restored.elements;
+  const nodes = { ...core.nodes };
+  const edges = { ...core.edges };
   const remaining = new Set(Object.keys(entry.guides));
   for (const { id: mapId, diagram } of source.maps) {
     const asset = entry.guides[mapId];
-    const guide: Record<string, Partial<NodeInfo>> = asset ? JSON.parse(assets[asset.file]) : {};
-    if (asset && !Object.keys(guide).length) throw new Error(`빈 해설: ${asset.file}`);
+    const guide: Guide = asset ? JSON.parse(assets[asset.file]) : { nodes: {}, edges: {} };
+    if (asset && Object.keys(guide).some((key) => key !== "nodes" && key !== "edges")) {
+      throw new Error(`알 수 없는 해설 항목: ${asset.file}`);
+    }
+    if (asset && !Object.keys(guide.nodes).length && !Object.keys(guide.edges).length) {
+      throw new Error(`빈 해설: ${asset.file}`);
+    }
     remaining.delete(mapId);
     const refs = diagram.kind === "graph" ? diagram.nodes : diagram.kind === "sequence" ? diagram.participants : [];
     for (const ref of refs) {
       const key = typeof ref === "string" ? ref : ref.id;
       // 다른 지도의 해설을 먼저 읽지 않아도 이 지도만으로 원본을 복원할 수 있어야 한다.
-      if (GUIDE_FIELDS.some((field) => Object.hasOwn(core[key], field))) {
+      if (GUIDE_FIELDS.some((field) => Object.hasOwn(core.nodes[key], field))) {
         throw new Error(`${id}/${mapId}/${key}: 본문에 해설이 남아 있다`);
       }
-      const extra = guide[key];
-      const node = extra ? { ...core[key], ...extra } : core[key];
+      const extra = guide.nodes[key];
+      const node = extra ? { ...core.nodes[key], ...extra } : core.nodes[key];
       if (!isDeepStrictEqual(node, source.elements.nodes[key])) {
         throw new Error(`${id}/${mapId}/${key}: 지도 해설로 원본을 복원할 수 없다`);
       }
       nodes[key] = node;
-      delete guide[key];
+      delete guide.nodes[key];
     }
-    if (Object.keys(guide).length) throw new Error(`${id}/${mapId}: 지도에 없는 노드의 해설이 있다`);
+    if (Object.keys(guide.nodes).length) throw new Error(`${id}/${mapId}: 지도에 없는 노드의 해설이 있다`);
+    if (diagram.kind === "graph") {
+      for (const { from, to } of diagram.edges) {
+        const key = edgeId(from, to);
+        if (Object.hasOwn(core.edges[key], "explanation")) {
+          throw new Error(`${id}/${mapId}/${key}: 본문에 선 설명이 남아 있다`);
+        }
+        const explanation = guide.edges[key];
+        if (!explanation || explanation !== source.elements.edges[key].explanation) {
+          throw new Error(`${id}/${mapId}/${key}: 지도 해설로 선 설명을 복원할 수 없다`);
+        }
+        edges[key] = { ...core.edges[key], explanation };
+        delete guide.edges[key];
+      }
+    }
+    if (Object.keys(guide.edges).length) throw new Error(`${id}/${mapId}: 지도에 없는 선의 해설이 있다`);
   }
   if (remaining.size) throw new Error(`${id}: 없는 지도에 해설이 있다: ${[...remaining].join(", ")}`);
   restored.elements.nodes = nodes;
+  restored.elements.edges = edges;
   if (!isDeepStrictEqual(restored, source)) throw new Error(`${id}: 오프라인 주제가 원본과 다르다`);
 }
 

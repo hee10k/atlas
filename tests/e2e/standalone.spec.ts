@@ -42,6 +42,10 @@ async function searchState(page: Page) {
   await expect(page).toHaveURL(/#\/k8s\/ST-01\/state\//);
 }
 
+const edgeHash = "#/k8s/C1-01/edge/user--cluster";
+const edgeExplanation = "외부 사용자는 도메인이나 로드밸런서 주소를 통해";
+const guidePath = "**/guides/k8s/C1-01.json";
+
 test("네트워크를 끈 file://에서 책과 해설, 검색, 주제 전환이 외부 요청 없이 동작한다", async ({ context, page }) => {
   const requests: string[] = [];
   const file = pathToFileURL("artifacts/atlas.html").href;
@@ -62,12 +66,54 @@ test("네트워크를 끈 file://에서 책과 해설, 검색, 주제 전환이 
     await expect(page).toHaveURL(new RegExp(`#/${topic}/C1-01$`));
     await expect(page.locator("#world .node").first()).toBeVisible();
   }
+  await page.goto(`${file}${edgeHash}`);
+  await expect(page.locator("#sidebar p.guide-detail")).toContainText(edgeExplanation);
   expect(requests).toEqual([]);
+});
+
+test("선 해설을 재시도해도 방문 기록이 늘지 않고 노드와 뒤로가기에서 같은 해설을 재사용한다", async ({ page }) => {
+  let requests = 0;
+  await page.route(guidePath, (route) => ++requests === 1
+    ? route.fulfill({ status: 503 })
+    : route.continue());
+  await page.goto(`/atlas/${edgeHash}`);
+  const detail = page.locator("#sidebar p.guide-detail");
+  const retry = page.locator("#sidebar .guide-retry");
+  await expect(retry).toBeVisible();
+  await expect(detail).toHaveCount(0);
+  const before = await page.evaluate(() => history.length);
+  await retry.click();
+  await expect(detail).toContainText(edgeExplanation);
+  await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => history.length)).toBe(before);
+
+  await page.getByRole("button", { name: "도착: 클러스터" }).click();
+  await expect(page.locator("#sidebar .node-guide .explain-card.analogy")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(`/atlas/${edgeHash}`);
+  await expect(detail).toContainText(edgeExplanation);
+  expect(requests).toBe(2);
+});
+
+test("선 해설을 기다리는 동안 출발 노드를 선택하면 늦게 도착한 선 설명이 노드 해설을 덮지 않는다", async ({ page }) => {
+  await page.route(guidePath, async (route) => {
+    await page.locator("#sidebar .node-guide").waitFor();
+    await route.continue();
+  });
+  await Promise.all([page.waitForRequest(guidePath), page.goto(`/atlas/${edgeHash}`)]);
+  const title = page.locator("#sidebar h1");
+  const endpoints = page.locator("#sidebar .edge-endpoints button");
+  await expect(title).toHaveText("서비스 이용");
+  await expect(endpoints).toHaveText(["출발: 사용자", "도착: 클러스터"]);
+  await endpoints.first().click();
+  await expect(page.locator("#sidebar p.guide-detail")).toContainText("앱 요청은 외부 부하 분산기");
+  await expect(title).toHaveText("사용자");
+  await expect(page).toHaveURL(/#\/k8s\/C1-01\/node\/user$/);
 });
 
 test("같은 지도에서 함께 실패한 해설은 한 번만 재시도해도 모두 복구된다", async ({ page }) => {
   let failed = true;
-  await page.route("**/guides/k8s/C1-01.json", (route) => failed
+  await page.route(guidePath, (route) => failed
     ? route.fulfill({ status: 503 })
     : route.continue());
   await page.goto("/atlas/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
@@ -86,7 +132,7 @@ test("같은 지도에서 함께 실패한 해설은 한 번만 재시도해도 
 test("검색과 지도별 상세 해설은 필요할 때만 요청하고 실패하면 다시 읽는다", async ({ page }) => {
   const paths: string[] = [];
   page.on("request", (req) => paths.push(new URL(req.url()).pathname));
-  await page.route("**/guides/k8s/C1-01.json", (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(guidePath, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await page.route("**/search-index.json", (route) => route.fulfill({ status: 404 }), { times: 1 });
   await page.goto("/atlas/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
   const card = page.locator(".book-item-card").first();

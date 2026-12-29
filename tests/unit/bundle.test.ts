@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 import { buildSite, readTopics, writeSite } from "../../scripts/build.ts";
 import { verifyDisk, verifyShell, verifySite, verifyTopicJson } from "../../scripts/check-bundle.ts";
 import { buildManifest, verifyManifest } from "../../scripts/manifest.ts";
-import type { TopicBundle } from "../../src/types.ts";
+import { edgeId, stepId, type TopicBundle } from "../../src/types.ts";
 
 test("웹과 오프라인 출력은 같은 원본을 재현하며 각 주제의 최초 gzip 전송량은 250,000바이트 이하다", async () => {
   const root = process.cwd();
@@ -56,27 +56,52 @@ test("웹과 오프라인 출력은 같은 원본을 재현하며 각 주제의 
   }
 });
 
-test("그래프와 시퀀스가 공유하는 노드는 양쪽에서 해설을 읽고 지도 밖 노드는 본문에 남는다", () => {
+test("같은 ID의 노드와 선은 지도마다 해설을 따로 두고 시퀀스 설명은 본문에 남긴다", () => {
   const source = readTopics(process.cwd())[0];
-  const node = { name: "노드", kind: "system", summary: "요약", related: [], detail: "상세", deepNote: "심화" };
+  const node = { name: "노드", kind: "system", summary: "요약", related: [] };
+  const detail = { detail: "상세", deepNote: "심화" };
+  const ref = { from: "a", to: "b" };
+  const key = edgeId(ref.from, ref.to);
+  const edge = { ...ref, label: "요청", kind: "call" };
+  const graph = { kind: "graph" as const, nodes: [{ id: "a" }, { id: "b" }], edges: [ref] };
+  const sequence = {
+    kind: "sequence" as const, participants: ["a", "b", key], steps: [ref, { ...ref, explanation: "단계별 설명" }],
+  };
   const topic: TopicBundle = {
     topic: source.topic,
-    elements: { nodes: { shared: node, unused: node }, edges: {} },
+    elements: {
+      nodes: { a: node, b: node, [key]: { ...node, ...detail }, unused: { ...node, ...detail } },
+      edges: {
+        [key]: { ...edge, explanation: "공유 선 설명" },
+        [stepId("a", "b")]: { ...edge, explanation: "단계 기본 설명" },
+        [edgeId("b", "a")]: { ...edge, from: "b", to: "a", explanation: "지도 밖 선 설명" },
+      },
+    },
     maps: [
-      { ...source.maps[0], id: "C1-01", diagram: { kind: "graph", nodes: [{ id: "shared" }], edges: [] } },
-      { ...source.maps[1], id: "DYN-01", diagram: { kind: "sequence", participants: ["shared"], steps: [] } },
-      { ...source.maps[2], id: "C2-01", diagram: { kind: "graph", nodes: [], edges: [] } },
+      { ...source.maps[0], id: "C1-01", diagram: { ...graph, nodes: [...graph.nodes, { id: key }] } },
+      { ...source.maps[1], id: "DYN-01", diagram: sequence },
+      { ...source.maps[2], id: "C2-01", diagram: graph },
+      { ...source.maps[3], id: "C2-02", diagram: { kind: "graph", nodes: [], edges: [] } },
     ],
   };
+  const original = structuredClone(topic);
   const { manifest, assets } = buildManifest("shell", [topic]);
+  assert.deepEqual(topic, original);
   const entry = manifest.topics[topic.topic.id];
   const core = JSON.parse(assets[entry.file]) as TopicBundle;
-  assert.deepEqual(core.elements.nodes.unused, node);
-  assert.deepEqual(core.elements.nodes.shared, { name: "노드", kind: "system", summary: "요약", related: [] });
-  for (const id of ["C1-01", "DYN-01"]) {
-    assert.deepEqual(JSON.parse(assets[entry.guides[id].file]), { shared: { detail: "상세", deepNote: "심화" } });
-  }
-  assert.equal(entry.guides["C2-01"], undefined);
+  assert.deepEqual(core.elements.nodes, { ...topic.elements.nodes, [key]: node });
+  assert.deepEqual(core.elements.edges, { ...topic.elements.edges, [key]: edge });
+  assert.deepEqual(core.maps[1].diagram, sequence);
+  const guide = (id: string) => JSON.parse(assets[entry.guides[id].file]);
+  const nodes = { [key]: detail };
+  const edges = { [key]: "공유 선 설명" };
+  assert.deepEqual(guide("C1-01"), { nodes, edges });
+  assert.deepEqual(guide("C2-01"), { nodes: {}, edges });
+  assert.deepEqual(guide("DYN-01"), { nodes, edges: {} });
+  assert.equal(entry.guides["C2-02"], undefined);
+
+  topic.elements.edges[key] = edge;
+  assert.throws(() => buildManifest("shell", [topic]), /a--b/);
 });
 
 test("3개 주제의 모든 지도에 책 본문과 해설이 있는 퀴즈가 있고 정답 분포가 고르다", async () => {

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import type { Asset, Manifest } from "../src/loader.ts";
+import type { Asset, Guide, Manifest } from "../src/loader.ts";
 import { parsePortalTarget } from "../src/route.ts";
 import { buildSearchIndex } from "../src/search-index.ts";
-import type { NodeInfo, TopicBundle } from "../src/types.ts";
+import { edgeId, type NodeInfo, type TopicBundle } from "../src/types.ts";
 import { escapeForScript } from "./embed.ts";
 
 /** 내용 해시. 처음 16자만 쓴다. */
@@ -20,12 +20,13 @@ export const GUIDE_FIELDS = ["analogy", "detail", "example", "pitfall", "deepNot
 function splitTopic(bundle: TopicBundle, emit: (file: string, data: unknown) => Asset): Manifest["topics"][string] {
   const { id, title, root } = bundle.topic;
   const nodes = { ...bundle.elements.nodes };
+  const edges = { ...bundle.elements.edges };
   const guides: Record<string, Asset> = {};
   const details = new Map<string, Partial<NodeInfo>>();
   for (const { id: mapId, diagram } of bundle.maps) {
     if (diagram.kind !== "graph" && diagram.kind !== "sequence") continue;
     const refs = diagram.kind === "graph" ? diagram.nodes : diagram.participants;
-    const guide: Record<string, Partial<NodeInfo>> = Object.create(null);
+    const guide: Guide = { nodes: Object.create(null), edges: Object.create(null) };
     for (const ref of refs) {
       const nodeId = typeof ref === "string" ? ref : ref.id;
       // 여러 지도에서 쓰는 노드는 각 지도에 해설을 넣고, 지도 밖 노드는 본문에 그대로 둔다.
@@ -36,12 +37,26 @@ function splitTopic(bundle: TopicBundle, emit: (file: string, data: unknown) => 
         extra = { analogy, detail, example, pitfall, deepNote };
         details.set(nodeId, extra);
       }
-      if (Object.values(extra).some((value) => value !== undefined)) guide[nodeId] = extra;
+      if (Object.values(extra).some((value) => value !== undefined)) guide.nodes[nodeId] = extra;
     }
-    if (Object.keys(guide).length) guides[mapId] = emit(`guides/${id}/${mapId}.json`, guide);
+    if (diagram.kind === "graph") {
+      for (const { from, to } of diagram.edges) {
+        const key = edgeId(from, to);
+        const edge = bundle.elements.edges[key];
+        if (!edge?.explanation) throw new Error(`${id}/${mapId}/${key}: 원본에 선 설명이 없다`);
+        guide.edges[key] = edge.explanation;
+        if (edges[key] === edge) {
+          edges[key] = { ...edge };
+          delete edges[key].explanation;
+        }
+      }
+    }
+    if (Object.keys(guide.nodes).length || Object.keys(guide.edges).length) {
+      guides[mapId] = emit(`guides/${id}/${mapId}.json`, guide);
+    }
   }
 
-  const asset = emit(`topics/${id}.json`, { ...bundle, elements: { ...bundle.elements, nodes } });
+  const asset = emit(`topics/${id}.json`, { ...bundle, elements: { ...bundle.elements, nodes, edges } });
   return { ...asset, title, root, mapCount: bundle.maps.length, guides };
 }
 

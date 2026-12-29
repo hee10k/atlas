@@ -19,13 +19,23 @@ export function renderNodeGuide(
   { topicId, mapId, nodeId, summary }: { topicId: string; mapId: string; nodeId: string; summary: string },
   render: (info: RichGuide) => void,
 ): void {
+  renderMapGuide(target, load, topicId, mapId, (guide) => render({ summary, ...guide.nodes[nodeId] }));
+}
+
+function renderMapGuide(
+  target: HTMLElement,
+  load: TopicLoader["loadGuide"],
+  topicId: string,
+  mapId: string,
+  render: (guide: Guide) => void,
+): void {
   const status = html("p", { class: "meta guide-status", role: "status" });
   target.append(status);
   const key = `${topicId}/${mapId}`;
   function show(guide: Guide): void {
     if (!status.isConnected) return;
     target.replaceChildren();
-    render({ summary, ...guide[nodeId] });
+    render(guide);
   }
   async function request(): Promise<void> {
     status.textContent = "상세 해설을 불러오는 중입니다.";
@@ -351,7 +361,8 @@ export class Sidebar {
       const info = bundle.elements.edges[selection.id]!;
       const fromNode = bundle.elements.nodes[info.from]!;
       const toNode = bundle.elements.nodes[info.to]!;
-      const kindMeta = { ...bundle.topic.edgeKinds }[info.kind];
+      const kindMeta = bundle.topic.edgeKinds[info.kind];
+      const detail = html("div");
       targetEl.append(
         heading(info.label),
         html("p", {}, html("span", { class: "tag" }, kindMeta?.name ?? info.kind)),
@@ -372,8 +383,11 @@ export class Sidebar {
           ),
         ),
         html("h2", { class: "guide-subhead" }, "연결 설명"),
-        html("p", { class: "guide-detail" }, info.explanation),
+        detail,
       );
+      renderMapGuide(detail, this.loadGuide, bundle.topic.id, mapId, (guide) => {
+        detail.append(html("p", { class: "guide-detail" }, guide.edges[selection.id]));
+      });
       return;
     }
 
@@ -386,7 +400,7 @@ export class Sidebar {
           targetEl.append(
             heading(`단계 ${selection.index + 1}`),
             para(`${bundle.elements.nodes[step.from]!.name} → ${bundle.elements.nodes[step.to]!.name} · ${step.label ?? info.label}`),
-            para(step.explanation ?? info.explanation),
+            para(step.explanation ?? info.explanation!),
           );
           return;
         }
