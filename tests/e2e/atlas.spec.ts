@@ -411,3 +411,75 @@ test("M1/M2 학습 깊이 렌즈·기호 범례·흐름 배지·복사 버튼·�
 
   expect(errors).toEqual([]);
 });
+
+test("통합 3주제 검색(epoll), 한국어 별칭(인그레스), 내부 지도 ID 비노출", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C1-01");
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+
+  // 한국어 별칭 검색: 인그레스 -> Ingress, 부제목에 내부 지도 ID 비노출
+  await page.keyboard.press("/");
+  await page.locator("#search-input").fill("인그레스");
+  const ingressHit = page.locator("#search-results .search-hit", { hasText: /Ingress/i }).first();
+  await expect(ingressHit).toBeVisible();
+  const subtitles = await page.locator("#search-results .search-hit-sub").allInnerTexts();
+  for (const sub of subtitles) {
+    expect(sub).not.toMatch(/\b(C[1-4]|DYN|ST|AN)-\d{2}\b/);
+  }
+
+  // 다른 주제에서 찾기: K8s에서 epoll 검색 -> OS 결과 클릭 후 #/os/... 이동
+  await page.locator("#search-input").fill("epoll");
+  const crossGroup = page.locator("#search-results", { hasText: "다른 주제에서 찾기" });
+  await expect(crossGroup).toBeVisible();
+  const crossHit = page.locator('#search-results [data-hit-kind="topic"]').first();
+  await expect(crossHit).toBeVisible();
+  await crossHit.click();
+  await expect(page).toHaveURL(/#\/os\//);
+});
+
+test("학습 도구: 단축키(?), 진도·백업 모달, 링크 복사, 화이트보드 실행 취소", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/C1-01");
+  await expect(page.locator("#canvas")).toHaveAttribute("data-map-id", "C1-01");
+
+  // ? 단축키 안내 모달
+  await page.locator("#canvas").focus();
+  await page.keyboard.press("?");
+  await expect(page.locator("#help-modal")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#help-modal")).toBeHidden();
+
+  // 설정 -> 학습 진도·백업 모달 (3개 주제)
+  await page.locator("#settings-open").click();
+  await page.locator("#progress-open").click();
+  await expect(page.locator("#progress-modal")).toBeVisible();
+  await expect(page.locator("#progress-body .progress-row")).toHaveCount(3);
+  await page.locator("#progress-close").click();
+  await expect(page.locator("#progress-modal")).toBeHidden();
+
+  // 링크 복사 버튼 존재 및 클릭 가능
+  const shareBtn = page.locator("#share-link");
+  await expect(shareBtn).toBeVisible();
+  await shareBtn.click();
+
+  // 강의 모드 펜 그리기 -> 실행 취소 버튼 및 Ctrl+Z
+  await page.locator("#canvas").focus();
+  await page.keyboard.press("p");
+  await page.keyboard.press("d");
+  await page.mouse.move(400, 300);
+  await page.mouse.down();
+  await page.mouse.move(550, 380);
+  await page.mouse.up();
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(1);
+  await page.locator("#wb-undo").click();
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(0);
+
+  await page.mouse.move(420, 320);
+  await page.mouse.down();
+  await page.mouse.move(580, 410);
+  await page.mouse.up();
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(0);
+  await page.keyboard.press("p");
+});

@@ -53,6 +53,19 @@ export class Sequence {
       const x2 = lane(to);
       const y = HEAD + ROW * index + ROW / 2;
       const g = svg("g", { class: "msg future", "data-index": index, role: "button", tabindex: 0, "aria-label": `단계 ${index + 1}: ${label}` });
+      g.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowDown" || ev.key === "ArrowRight") {
+          ev.preventDefault();
+          const next = this.stepEls[index + 1];
+          next?.focus();
+          next?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        } else if (ev.key === "ArrowUp" || ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          const prev = this.stepEls[index - 1];
+          prev?.focus();
+          prev?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        }
+      });
       g.append(
         svg("path", { class: "line-glow", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 7, "stroke-linecap": "round" }),
         svg("path", { class: "line", d: `M${x1},${y} L${x2},${y}`, fill: "none", stroke: kind.color, "stroke-width": 2.2, "stroke-dasharray": DASH[kind.pattern] }),

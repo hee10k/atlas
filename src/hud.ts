@@ -58,11 +58,16 @@ export class Hud {
     const searchOpen = document.getElementById("search-open")!;
     searchOpen.replaceChildren(uiIcon("search", 15), html("kbd", { class: "kbd-mini" }, "/"));
 
+    const shareLink = document.getElementById("share-link");
+    if (shareLink) shareLink.replaceChildren(uiIcon("link", 15));
+
     const settingsOpen = document.getElementById("settings-open")!;
     settingsOpen.replaceChildren(uiIcon("sliders", 15));
 
     this.lectureBtn.replaceChildren(uiIcon("present", 15));
     this.wbPenBtn.replaceChildren(uiIcon("pen", 13), html("span", {}, "펜 (D)"));
+    const wbUndo = document.getElementById("wb-undo");
+    if (wbUndo) wbUndo.replaceChildren(uiIcon("undo", 14));
     this.wbClearBtn.replaceChildren(uiIcon("trash", 14));
     this.legendBtn.replaceChildren(uiIcon("info", 14));
 

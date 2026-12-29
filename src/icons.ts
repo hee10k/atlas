@@ -136,7 +136,6 @@ export type UiIconName =
   | "chevron"
   | "panel"
   | "map"
-  | "sim"
   | "book"
   | "star"
   | "starFill"
@@ -145,7 +144,9 @@ export type UiIconName =
   | "trash"
   | "copy"
   | "check"
-  | "info";
+  | "info"
+  | "undo"
+  | "link";
 
 const UI_ICON_PATHS: Record<UiIconName, string> = {
   tree: `<path d="M4 5h4M4 11h4M8 5v6M8 8h4M12 6h4v4h-4zM12 12h4v4h-4zM4 3h4v4H4z"/>`,
@@ -164,7 +165,6 @@ const UI_ICON_PATHS: Record<UiIconName, string> = {
   chevron: `<path d="M6.5 8.2 10 11.7l3.5-3.5"/>`,
   panel: `<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M12.2 4v12"/>`,
   map: `<path d="M3.5 5.5 7.8 3.8l4.4 1.7 4.3-1.7v10.7l-4.3 1.7-4.4-1.7-4.3 1.7V5.5ZM7.8 3.8v10.7M12.2 5.5v10.7"/>`,
-  sim: `<path d="M3.5 10.5h3l2-5 3 9 2-5.5 1.2 1.5h1.8"/>`,
   book: `<path d="M3.5 4.8A2.2 2.2 0 0 1 5.7 3.5H10v13H5.7a2.2 2.2 0 0 0-2.2 1.3V4.8ZM16.5 4.8A2.2 2.2 0 0 0 14.3 3.5H10v13h4.3a2.2 2.2 0 0 1 2.2 1.3V4.8Z"/>`,
   star: `<path d="m10 3.3 2 4.1 4.5.6-3.3 3.2.8 4.5L10 13.5l-4 2.2.8-4.5L3.5 8l4.5-.6 2-4.1Z"/>`,
   starFill: `<path d="m10 3.3 2 4.1 4.5.6-3.3 3.2.8 4.5L10 13.5l-4 2.2.8-4.5L3.5 8l4.5-.6 2-4.1Z" fill="currentColor"/>`,
@@ -173,6 +173,8 @@ const UI_ICON_PATHS: Record<UiIconName, string> = {
   trash: `<path d="M4.5 6h11M8 6V4.2h4V6M6.2 6l.7 10.2h6.2l.7-10.2"/>`,
   copy: `<rect x="7" y="7" width="9" height="9" rx="1.8"/><path d="M13 7V5.2A1.2 1.2 0 0 0 11.8 4H5.2A1.2 1.2 0 0 0 4 5.2v6.6A1.2 1.2 0 0 0 5.2 13H7"/>`,
   check: `<path d="m4.5 10.5 3.5 3.5 7.5-7.5"/>`,
+  undo: `<path d="M5 8.5h7a4 4 0 1 1 0 8H8M5 8.5l3-3M5 8.5l3 3"/>`,
+  link: `<path d="M8.5 11.5 11.5 8.5M7 13l-1.5 1.5a2.6 2.6 0 1 1-3.7-3.7L3.3 9.3M13 7l1.5-1.5a2.6 2.6 0 1 1 3.7 3.7L16.7 10.7"/>`,
   info: `<circle cx="10" cy="10" r="6.8"/><path d="M10 9.2v4.3M10 6.8h.01"/>`,
 };
 

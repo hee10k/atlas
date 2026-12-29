@@ -56,7 +56,8 @@ function splitTopic(bundle: TopicBundle, emit: (file: string, data: unknown) => 
     }
   }
 
-  const asset = emit(`topics/${id}.json`, { ...bundle, elements: { ...bundle.elements, nodes, edges } });
+  const { sources: _sources, ...runtimeBundle } = bundle;
+  const asset = emit(`topics/${id}.json`, { ...runtimeBundle, elements: { ...bundle.elements, nodes, edges } });
   return { ...asset, title, root, mapCount: bundle.maps.length, guides };
 }
 

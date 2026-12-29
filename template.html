@@ -58,6 +58,7 @@
         </div>
         <span class="hud-sep" aria-hidden="true"></span>
         <button id="lecture-toggle" type="button" class="hud-icon-btn" aria-label="강의 모드 전환" aria-pressed="false" title="강의·프레젠테이션 모드 (P)"></button>
+        <button id="share-link" type="button" class="hud-icon-btn" aria-label="현재 위치 링크 복사" title="현재 위치 링크 복사"></button>
         <button id="search-open" type="button" class="hud-icon-btn" aria-label="개념 검색" title="개념 검색 (/)"></button>
         <button id="theme-toggle" type="button" class="hud-icon-btn" aria-label="다크 모드 전환" aria-pressed="false" title="다크 모드 전환"></button>
         <div class="settings-wrap">
@@ -66,7 +67,11 @@
             <p class="popover-title">지도 탐색 설정</p>
             <label class="toggle-row"><input type="checkbox" id="opt-zoom-drill"> <span>마우스 휠 확대·축소로 상·하위 지도 이동</span></label>
             <label class="toggle-row"><input type="checkbox" id="opt-motion"> <span>연결선 흐름 애니메이션</span></label>
-            <p class="popover-hint">단축키: <code>M</code> 트리 · <code>I</code> 해설 · <code>/</code> 검색 · <code>P</code> 강의 · <code>D</code> 펜 · <code>Backspace</code> 상위</p>
+            <div class="popover-actions">
+              <button type="button" id="progress-open" class="hud-pill-btn">학습 진도·백업</button>
+              <button type="button" id="help-open" class="hud-pill-btn">단축키 (?)</button>
+            </div>
+            <p class="popover-hint">단축키: <code>/</code> 검색 · <code>M</code> 목차 · <code>P</code> 강의 · <code>?</code> 전체</p>
           </div>
         </div>
         <button id="detail-open" type="button" class="hud-pill-btn accent-soft" aria-controls="sidebar" aria-expanded="false" title="상세 해설 (I)"></button>
@@ -81,6 +86,7 @@
         <button type="button" class="wb-swatch" data-color="#f59e0b" aria-pressed="false" aria-label="주황 펜" style="--swatch:#f59e0b"></button>
         <button type="button" class="wb-swatch" data-color="#0d9488" aria-pressed="false" aria-label="청록 펜" style="--swatch:#0d9488"></button>
       </div>
+      <button id="wb-undo" type="button" class="hud-icon-btn" aria-label="필기 실행 취소" title="실행 취소 (Ctrl+Z)"></button>
       <button id="wb-clear" type="button" class="hud-icon-btn" aria-label="필기 지우기" title="필기 지우기 (C)"></button>
       <span class="hud-sep" aria-hidden="true"></span>
       <button id="lecture-prev" type="button" class="hud-pill-btn" title="이전 사례/단계 (←)">← 이전</button>
@@ -128,11 +134,21 @@
     </div>
 
     <aside id="tree-drawer" class="floating-drawer left" hidden aria-label="지도 목차"></aside>
+    <div id="welcome-bar" class="hud-island welcome-bar" role="region" aria-label="시작 안내" hidden>
+      <span>처음 방문하셨나요? 3개 주제 중 책 읽기 1장부터 시작해 보세요.</span>
+      <button id="welcome-book" type="button" class="primary">책 읽기 시작</button>
+      <button id="welcome-close" type="button" aria-label="안내 닫기">닫기</button>
+    </div>
   </main>
 
-  <aside id="sidebar" class="inspector closed" aria-label="상세 해설">
+  <aside id="sidebar" class="inspector closed" aria-label="상세 해설" data-sheet-size="half">
     <div id="sidebar-head">
       <span id="sidebar-eyebrow" class="sidebar-eyebrow">상세 해설</span>
+      <div id="mobile-sheet-size" role="group" aria-label="패널 높이">
+        <button type="button" data-sheet-size="map" aria-pressed="false">지도</button>
+        <button type="button" data-sheet-size="half" aria-pressed="true">균형</button>
+        <button type="button" data-sheet-size="read" aria-pressed="false">본문</button>
+      </div>
       <div class="sidebar-head-actions">
         <button id="sidebar-pin" type="button" class="hud-icon-btn" aria-pressed="false" aria-label="패널 고정" title="오른쪽에 해설 패널 고정"></button>
         <button id="sidebar-close" type="button" class="hud-icon-btn" aria-label="패널 닫기" title="닫기 (ESC)"></button>
@@ -150,6 +166,21 @@
       <kbd class="kbd-hint">ESC</kbd>
     </div>
     <div id="search-results"></div>
+  </div>
+</div>
+
+<div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="단축키 안내" hidden><div class="panel modal-panel"><div class="modal-head"><h2>키보드 단축키</h2><button type="button" id="help-close" class="hud-icon-btn" aria-label="닫기">×</button></div><dl id="help-list" class="shortcut-grid"></dl></div></div>
+
+<div id="progress-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="학습 진도 및 백업" hidden>
+  <div class="panel modal-panel">
+    <div class="modal-head"><h2>학습 진도 · 백업</h2><button type="button" id="progress-close" class="hud-icon-btn" aria-label="닫기">×</button></div>
+    <div id="progress-body"></div>
+    <div class="modal-actions">
+      <button type="button" id="progress-review" class="primary">오답·복습 절 열기</button>
+      <button type="button" id="progress-export">JSON 내보내기</button>
+      <label class="hud-pill-btn file-label">JSON 불러오기<input type="file" id="progress-import" accept="application/json,.json" hidden></label>
+    </div>
+    <p id="progress-status" class="meta" role="status" aria-live="polite"></p>
   </div>
 </div>
 

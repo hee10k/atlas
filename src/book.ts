@@ -43,6 +43,7 @@ export class BookReader {
   private exploring = false;
   private expandAll = false;
   private reviewOnly = false;
+  private chapterOnly = false;
   private chaptersCache: BookChapter[] = [];
   private pane: HTMLElement | null = null;
   private progressTextEl: HTMLElement | null = null;
@@ -74,6 +75,7 @@ export class BookReader {
     this.saved = null;
     this.expandAll = false;
     this.reviewOnly = false;
+    this.chapterOnly = false;
   }
 
   setDepthLens(lens: DepthLens): void {
@@ -152,6 +154,28 @@ export class BookReader {
       this.expandAll ? "요약 카드로 접기" : "전체 상세 펼치기",
     );
 
+    const chapterOnlyBtn = html(
+      "button",
+      {
+        type: "button",
+        class: "book-expand-btn",
+        "data-book-chapter-only": "true",
+        "aria-pressed": String(this.chapterOnly),
+        onclick: () => {
+          this.chapterOnly = !this.chapterOnly;
+          if (this.chapterOnly && this.reviewOnly) {
+            this.reviewOnly = false;
+            reviewFilterBtn.setAttribute("aria-pressed", "false");
+            reviewFilterBtn.textContent = "복습·오답만";
+          }
+          chapterOnlyBtn.setAttribute("aria-pressed", String(this.chapterOnly));
+          chapterOnlyBtn.textContent = this.chapterOnly ? "전체 장 보기" : "현재 장만";
+          this.applyReviewFilter();
+        },
+      },
+      this.chapterOnly ? "전체 장 보기" : "현재 장만",
+    );
+
     const reviewFilterBtn = html(
       "button",
       {
@@ -161,6 +185,11 @@ export class BookReader {
         "aria-pressed": String(this.reviewOnly),
         onclick: () => {
           this.reviewOnly = !this.reviewOnly;
+          if (this.reviewOnly && this.chapterOnly) {
+            this.chapterOnly = false;
+            chapterOnlyBtn.setAttribute("aria-pressed", "false");
+            chapterOnlyBtn.textContent = "현재 장만";
+          }
           reviewFilterBtn.setAttribute("aria-pressed", String(this.reviewOnly));
           reviewFilterBtn.textContent = this.reviewOnly ? "전체 절 보기" : "복습·오답만";
           this.applyReviewFilter();
@@ -256,7 +285,7 @@ export class BookReader {
           html("div", { class: "book-progress-meta" }, progressText, masteryText),
           html("div", { class: "book-progress-track" }, progressFill),
         ),
-        html("div", { class: "book-toolbar-btns" }, reviewFilterBtn, expandAllBtn),
+        html("div", { class: "book-toolbar-btns" }, chapterOnlyBtn, reviewFilterBtn, expandAllBtn),
       ),
       nav,
       tocDetails,
@@ -307,7 +336,7 @@ export class BookReader {
     this.applyReviewFilter();
 
     const shouldScroll = Boolean(
-      chosen && (initial?.sectionId || initial?.chapterId || (initial?.mapId && entries.indexOf(chosen) > 0)),
+      chosen && entries.indexOf(chosen) > 0 && (initial?.sectionId || initial?.chapterId || initial?.mapId),
     );
     if (shouldScroll && chosen) {
       this.suppressObserverUntil = performance.now() + 450;
@@ -361,6 +390,10 @@ export class BookReader {
   private applyReviewFilter(): void {
     if (!this.pane) return;
     const topicId = this.model.bundle.topic.id;
+    const activeChapter = this.saved?.chapter.id ?? "";
+    this.pane.querySelectorAll<HTMLElement>("article.book-chapter").forEach((chEl) => {
+      chEl.hidden = this.chapterOnly && chEl.dataset.chapter !== activeChapter;
+    });
     this.pane.querySelectorAll<HTMLElement>("section.book-sec").forEach((el) => {
       if (!this.reviewOnly) {
         el.hidden = false;
@@ -373,6 +406,15 @@ export class BookReader {
       const isWrong = store.isWrongQuiz(mapKey(topicId, mapId));
       el.hidden = !(isMarkedReview || isWrong);
     });
+  }
+
+  stepSection(delta: -1 | 1): boolean {
+    if (!this.active || !this.saved || !this.entries.length) return false;
+    const idx = this.entries.findIndex((e) => e.chapter.id === this.saved!.chapter.id && e.section.id === this.saved!.section.id);
+    const next = this.entries[idx + delta];
+    if (!next) return false;
+    this.jumpToSection(next.chapter, next.section);
+    return true;
   }
 
   private renderCodeBlock(codeText: string): HTMLElement {
@@ -1108,6 +1150,7 @@ export class BookReader {
     this.exploring = false;
     this.returnBtn.hidden = true;
     this.suppressObserverUntil = performance.now() + 500;
+    this.applyReviewFilter();
     this.scrollSectionIntoPane(chapter.id, section.id, "smooth");
     this.syncHighlight();
     this.onSectionChange(section, chapter, "click");
@@ -1115,14 +1158,27 @@ export class BookReader {
 
   private scrollSectionIntoPane(chapterId: string, sectionId: string, behavior: ScrollBehavior): void {
     if (!this.pane) return;
+    const pane = this.pane;
     const selector = `section.book-sec[data-chapter="${CSS.escape(chapterId)}"][data-section="${CSS.escape(sectionId)}"]`;
-    const target = this.pane.querySelector<HTMLElement>(selector);
+    const target = pane.querySelector<HTMLElement>(selector);
     if (!target) return;
     const reduced =
       document.documentElement.dataset.motion === "off" ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.suppressObserverUntil = Math.max(this.suppressObserverUntil, performance.now() + 450);
     target.scrollIntoView({ behavior: reduced ? "instant" : behavior, block: "start" });
+    if (behavior === "instant") {
+      // content-visibility: auto 추정 높이 보정으로 깊은 절이 뷰포트 밖에 남지 않도록 레이아웃 안정 후 재정렬한다.
+      const resnap = (left: number): void => {
+        if (!this.active || this.pane !== pane || left <= 0) return;
+        const drift = target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+        if (drift < -40 || drift > pane.clientHeight * 0.6) {
+          target.scrollIntoView({ behavior: "instant", block: "start" });
+        }
+        requestAnimationFrame(() => resnap(left - 1));
+      };
+      requestAnimationFrame(() => resnap(2));
+    }
   }
 
   private bindObserver(entries: ActiveBookEntry[]): void {

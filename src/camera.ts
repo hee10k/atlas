@@ -12,6 +12,7 @@ export class Camera {
   private readonly world: HTMLElement;
   readonly content: { width: number; height: number };
   private rafId: number | null = null;
+  private bottomInset = 0;
 
   constructor(canvas: HTMLElement, world: HTMLElement, content: { width: number; height: number }) {
     this.canvas = canvas;
@@ -19,6 +20,10 @@ export class Camera {
     this.content = content;
     this.fit();
     this.bind();
+  }
+
+  setBottomInset(px: number): void {
+    this.bottomInset = Math.max(0, px);
   }
 
   private apply(): void {
@@ -41,7 +46,7 @@ export class Camera {
     if (w === 0 || h === 0) return null;
     const padX = Math.max(36, Math.min(84, w * 0.06));
     const padTop = 76;
-    const padBottom = 86;
+    const padBottom = Math.max(86, this.bottomInset + 20);
     const availW = Math.max(120, w - padX * 2);
     const availH = Math.max(120, h - padTop - padBottom);
     const scale = Math.min(availW / this.content.width, availH / this.content.height, 1.35);
@@ -118,13 +123,16 @@ export class Camera {
       end = this.computeFitView();
     } else {
       const pad = 0.62;
-      const rawScale = Math.min((cw * pad) / Math.max(1, target.w), (ch * pad) / Math.max(1, target.h));
+      const padTop = 76;
+      const padBottom = Math.max(86, this.bottomInset + 20);
+      const availH = Math.max(120, ch - padTop - padBottom);
+      const rawScale = Math.min((cw * pad) / Math.max(1, target.w), (availH * pad) / Math.max(1, target.h));
       const min = this.fitScale * 0.45;
       const max = Math.min(this.fitScale * 2.0, this.fitScale * 6);
       const scale = Math.min(max, Math.max(min, rawScale));
       const cx = target.x + target.w / 2;
       const cy = target.y + target.h / 2;
-      end = { scale, x: cw / 2 - cx * scale, y: ch / 2 - cy * scale };
+      end = { scale, x: cw / 2 - cx * scale, y: padTop + availH / 2 - cy * scale };
     }
     if (!end) return;
 
@@ -252,10 +260,10 @@ export class Camera {
         if (!drag.moved && Math.hypot(dx, dy) < 4 && pointers.size === 1) return;
         if (!el.hasPointerCapture(pe.pointerId)) el.setPointerCapture(pe.pointerId);
         if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
           const now = track();
-          if (pinch > 0) {
-            const rect = el.getBoundingClientRect();
-            this.zoomAt(rect.left + el.clientWidth / 2, rect.top + el.clientHeight / 2, now / pinch);
+          if (pinch > 0 && a && b) {
+            this.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, now / pinch);
             this.onInteract?.();
           }
           pinch = now;

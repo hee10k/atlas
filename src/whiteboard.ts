@@ -7,6 +7,7 @@ export class WhiteboardOverlay {
   private drawing = false;
   private color = "#ef4444";
   private activePath: SVGPathElement | null = null;
+  private strokes: SVGPathElement[] = [];
   private points: string[] = [];
 
   constructor(host: HTMLElement) {
@@ -35,6 +36,7 @@ export class WhiteboardOverlay {
         "stroke-linejoin": "round",
       });
       this.root.append(this.activePath);
+      this.strokes.push(this.activePath);
     });
 
     this.root.addEventListener("pointermove", (e) => {
@@ -81,8 +83,16 @@ export class WhiteboardOverlay {
     return this.color;
   }
 
+  undo(): boolean {
+    const last = this.strokes.pop();
+    if (!last) return false;
+    last.remove();
+    return true;
+  }
+
   clear(): void {
     this.root.replaceChildren();
+    this.strokes.length = 0;
     this.drawing = false;
     this.activePath = null;
     this.points = [];

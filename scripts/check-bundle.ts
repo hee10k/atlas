@@ -114,9 +114,11 @@ function verifyTopic(source: TopicBundle, entry: Manifest["topics"][string], ass
     if (Object.keys(guide.edges).length) throw new Error(`${id}/${mapId}: 지도에 없는 선의 해설이 있다`);
   }
   if (remaining.size) throw new Error(`${id}: 없는 지도에 해설이 있다: ${[...remaining].join(", ")}`);
+  if (Object.hasOwn(restored, "sources")) throw new Error(`${id}: 런타임 주제 JSON에 sources가 남아 있다`);
   restored.elements.nodes = nodes;
   restored.elements.edges = edges;
-  if (!isDeepStrictEqual(restored, source)) throw new Error(`${id}: 오프라인 주제가 원본과 다르다`);
+  const { sources: _sources, ...expected } = source;
+  if (!isDeepStrictEqual(restored, expected)) throw new Error(`${id}: 오프라인 주제가 원본과 다르다`);
 }
 
 export function verifySite(site: SiteOutput, originals: TopicBundle[]): BundleStats {

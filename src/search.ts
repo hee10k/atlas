@@ -3,19 +3,33 @@ import type { Model } from "./model.ts";
 import type { SearchIndex } from "./search-index.ts";
 import type { Selection } from "./types.ts";
 
+export interface SearchTarget {
+  topicId?: string;
+  mapId: string;
+  selection?: Selection | null;
+  book?: { chapterId: string; sectionId: string };
+}
+
 interface SearchHit {
-  kind: "node" | "state" | "anatomy" | "map" | "glossary";
+  kind: "node" | "state" | "anatomy" | "map" | "section" | "glossary" | "topic";
   badge: string;
   title: string;
   subtitle: string;
-  mapId: string;
-  selection: Selection | null;
+  target: SearchTarget;
 }
 
-function firstMatches<T extends { fields: string[] }>(entries: T[], query: string, limit: number): T[] {
+export function normSearch(s: string): string {
+  return s.toLowerCase().replace(/[\s\-_./·()]+/g, "");
+}
+
+function matchesAny(fields: string[], raw: string, norm: string): boolean {
+  return fields.some((f) => f.includes(raw) || normSearch(f).includes(norm));
+}
+
+function firstMatches<T extends { fields: string[] }>(entries: T[], raw: string, norm: string, limit: number): T[] {
   const hits: T[] = [];
   for (const entry of entries) {
-    if (entry.fields.some((field) => field.includes(query))) hits.push(entry);
+    if (matchesAny(entry.fields, raw, norm)) hits.push(entry);
     if (hits.length === limit) break;
   }
   return hits;
@@ -24,7 +38,7 @@ function firstMatches<T extends { fields: string[] }>(entries: T[], query: strin
 export class Search {
   readonly root: HTMLElement;
   private model: Model;
-  private readonly onPick: (mapId: string, selection?: Selection | null) => void;
+  private readonly onPick: (target: SearchTarget) => void;
   private readonly onClose?: () => void;
   private readonly loadSearch: () => Promise<SearchIndex>;
   private index?: SearchIndex;
@@ -35,7 +49,7 @@ export class Search {
 
   constructor(
     model: Model,
-    onPick: (mapId: string, selection?: Selection | null) => void,
+    onPick: (target: SearchTarget) => void,
     onClose: (() => void) | undefined,
     loadSearch: () => Promise<SearchIndex>,
   ) {
@@ -125,7 +139,7 @@ export class Search {
             onclick: (event) => {
               if (!this.isOpen() || !this.results.contains(event.currentTarget as Node)) return;
               this.close();
-              this.onPick(h.mapId, h.selection);
+              this.onPick(h.target);
             },
           },
           html(
@@ -175,9 +189,8 @@ export class Search {
         kind: "map",
         badge: this.model.layerCode(m),
         title: m.title,
-        subtitle: `${m.id} · ${this.model.layerName(m)}`,
-        mapId: m.id,
-        selection: null,
+        subtitle: this.model.layerName(m),
+        target: { mapId: m.id, selection: null },
       }));
       this.renderGroup("빠른 이동 · 대표 지도", quickMaps);
       return;
@@ -189,64 +202,86 @@ export class Search {
       return;
     }
 
-    const { topic, elements } = this.model.bundle;
+    const norm = normSearch(q);
+    const { topic } = this.model.bundle;
     const index = this.index[topic.id];
-    const rank = (name: string) => name === q ? 0 : name.startsWith(q) ? 1 : 2;
-    const nodeHits: SearchHit[] = index.nodes
-      .filter(({ fields }) => fields.some((field) => field.includes(q)))
-      .sort((a, b) => rank(a.fields[0]) - rank(b.fields[0]))
-      .slice(0, 8)
-      .map(({ id, mapId }) => {
-        const info = elements.nodes[id];
-        return {
-          kind: "node",
-          badge: info.kind,
-          title: info.name,
-          subtitle: `${this.model.map(mapId).title} · ${info.summary}`,
-          mapId,
-          selection: { type: "node", id },
-        };
-      });
+    const rank = (name: string) => {
+      const nn = normSearch(name);
+      return nn === norm ? 0 : nn.startsWith(norm) ? 1 : 2;
+    };
 
-    const detailHits: SearchHit[] = firstMatches(index.details, q, 6).map(({ kind, id, title, subtitle, mapId }) => ({
+    const nodeHits: SearchHit[] = index.nodes
+      .filter(({ fields }) => matchesAny(fields, q, norm))
+      .sort((a, b) => rank(a.fields[0]) - rank(b.fields[0]))
+      .slice(0, 7)
+      .map((n) => ({
+        kind: "node",
+        badge: n.badge,
+        title: n.title,
+        subtitle: n.subtitle,
+        target: { mapId: n.mapId, selection: { type: "node", id: n.id } },
+      }));
+
+    const detailHits: SearchHit[] = firstMatches(index.details, q, norm, 5).map(({ kind, id, title, subtitle, mapId }) => ({
       kind,
       badge: kind === "state" ? "상태" : "해부",
       title,
       subtitle,
-      mapId,
-      selection: { type: kind, id },
+      target: { mapId, selection: { type: kind, id } },
     }));
 
-    const mapHits: SearchHit[] = firstMatches(index.maps, q, 5).map(({ mapId }) => {
-      const map = this.model.map(mapId);
-      return {
-        kind: "map",
-        badge: this.model.layerCode(map),
-        title: map.title,
-        subtitle: `${mapId} · ${map.summary}`,
-        mapId,
-        selection: null,
-      };
-    });
+    const mapHits: SearchHit[] = firstMatches(index.maps, q, norm, 5).map((m) => ({
+      kind: "map",
+      badge: m.badge,
+      title: m.title,
+      subtitle: m.subtitle,
+      target: { mapId: m.mapId, selection: null },
+    }));
 
-    const glossaryHits: SearchHit[] = firstMatches(index.glossary, q, 4).map(({ term, mapId }) => ({
+    const sectionHits: SearchHit[] = firstMatches(index.sections ?? [], q, norm, 5).map((s) => ({
+      kind: "section",
+      badge: "책 읽기",
+      title: s.title,
+      subtitle: s.subtitle,
+      target: { mapId: s.mapId, book: { chapterId: s.chapterId, sectionId: s.sectionId } },
+    }));
+
+    const glossaryHits: SearchHit[] = firstMatches(index.glossary, q, norm, 4).map(({ term, mapId, subtitle }) => ({
       kind: "glossary",
       badge: "용어",
       title: term,
-      subtitle: `${topic.glossary[term]} (${this.model.map(mapId).title})`,
-      mapId,
-      selection: null,
+      subtitle,
+      target: { mapId, selection: null },
     }));
 
-    if (!nodeHits.length && !detailHits.length && !mapHits.length && !glossaryHits.length) {
-      this.results.append(html("p", { class: "meta" }, "일치하는 지도, 개념, 상태, 용어가 없습니다."));
+    const otherHits: SearchHit[] = [];
+    for (const [tid, tIdx] of Object.entries(this.index)) {
+      if (tid === topic.id || otherHits.length >= 6) continue;
+      const badge = tIdx.topicTitle.split("·")[0]!.trim();
+      const pushHits = (list: { mapId: string; title: string; subtitle: string; fields: string[] }[], makeTarget: (item: any) => SearchTarget) => {
+        for (const it of list) {
+          if (otherHits.length >= 6) break;
+          if (matchesAny(it.fields, q, norm)) {
+            otherHits.push({ kind: "topic", badge, title: it.title, subtitle: it.subtitle, target: makeTarget(it) });
+          }
+        }
+      };
+      pushHits(tIdx.nodes, (n) => ({ topicId: tid, mapId: n.mapId, selection: { type: "node", id: n.id } }));
+      pushHits(tIdx.maps, (m) => ({ topicId: tid, mapId: m.mapId, selection: null }));
+      pushHits(tIdx.sections ?? [], (s) => ({ topicId: tid, mapId: s.mapId, book: { chapterId: s.chapterId, sectionId: s.sectionId } }));
+    }
+
+    if (!nodeHits.length && !detailHits.length && !mapHits.length && !sectionHits.length && !glossaryHits.length && !otherHits.length) {
+      this.results.append(html("p", { class: "meta" }, "일치하는 지도, 개념, 상태, 책 읽기 절, 용어가 없습니다."));
       return;
     }
 
     this.renderGroup("아키텍처 개념", nodeHits);
     this.renderGroup("상태 · 구조 해부 항목", detailHits);
     this.renderGroup("아키텍처 지도", mapHits);
+    this.renderGroup("책 읽기 절", sectionHits);
     this.renderGroup("용어 사전", glossaryHits);
+    this.renderGroup("다른 주제에서 찾기", otherHits);
 
     const buttons = Array.from(this.results.querySelectorAll<HTMLButtonElement>("button.search-hit"));
     if (buttons.length) this.setActive(buttons, 0);

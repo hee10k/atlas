@@ -8,6 +8,7 @@ export interface Settings {
   motion?: boolean;
   pinnedInspector?: boolean;
   depthLens: DepthLens;
+  dismissedWelcome?: boolean;
 }
 
 const KEY = "atlas";
@@ -52,6 +53,7 @@ function load(): Stored {
         depthLens: isDepthLens(rawSettings.depthLens) ? rawSettings.depthLens : DEFAULT_SETTINGS.depthLens,
         ...(typeof rawSettings.motion === "boolean" ? { motion: rawSettings.motion } : {}),
         ...(typeof rawSettings.pinnedInspector === "boolean" ? { pinnedInspector: rawSettings.pinnedInspector } : {}),
+        ...(typeof rawSettings.dismissedWelcome === "boolean" ? { dismissedWelcome: rawSettings.dismissedWelcome } : {}),
       },
       ...(typeof data?.lastTopic === "string" && data.lastTopic ? { lastTopic: data.lastTopic } : {}),
     };
@@ -125,5 +127,40 @@ export const store = {
     if (!topicId || state.lastTopic === topicId) return;
     state.lastTopic = topicId;
     save();
+  },
+  summary(): { read: string[]; marks: string[]; mastery: Record<string, MasteryStatus>; wrongQuizzes: string[] } {
+    return {
+      read: [...state.read],
+      marks: [...state.marks],
+      mastery: { ...state.mastery },
+      wrongQuizzes: [...state.wrongQuizzes],
+    };
+  },
+  exportJson(): string {
+    return JSON.stringify(this.summary(), null, 2);
+  },
+  importJson(raw: string): boolean {
+    try {
+      const data = JSON.parse(raw) as Partial<Stored> | null;
+      if (!data || typeof data !== "object") return false;
+      const strings = (v: unknown): string[] | null =>
+        Array.isArray(v) && v.every((x) => typeof x === "string") ? [...new Set(v)] : null;
+      const read = strings(data.read);
+      const marks = strings(data.marks);
+      const wrongQuizzes = strings(data.wrongQuizzes);
+      if (!read || !marks || !wrongQuizzes || !data.mastery || typeof data.mastery !== "object" || Array.isArray(data.mastery)) {
+        return false;
+      }
+      const mastery: Record<string, MasteryStatus> = {};
+      for (const [k, v] of Object.entries(data.mastery)) {
+        if (v !== "done" && v !== "review") return false;
+        mastery[k] = v;
+      }
+      state = { ...state, read, marks, mastery, wrongQuizzes };
+      save();
+      return true;
+    } catch {
+      return false;
+    }
   },
 };

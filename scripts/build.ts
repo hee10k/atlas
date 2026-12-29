@@ -85,11 +85,11 @@ export function readTopics(root: string): TopicBundle[] {
 
 export async function buildSite(root: string): Promise<SiteOutput> {
   const topics = readTopics(root);
-  const template = readFileSync(join(root, "template.html"), "utf8");
+  const template = readFileSync(join(root, "template.html"), "utf8").replace(/>\s+</g, "><").trim();
   const css = readFileSync(join(root, "src", "style.css"), "utf8");
   const [bundle, style] = await Promise.all([
     bundleApp(root),
-    transform(css, { loader: "css", minifyWhitespace: true, charset: "utf8" }),
+    transform(css, { loader: "css", minify: true, charset: "utf8" }),
   ]);
   const fill = (s: string): (() => string) => () => s;
   const shell = template.replace("/*STYLE*/", fill(style.code)).replace("/*APP*/", fill(bundle));

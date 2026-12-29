@@ -266,3 +266,51 @@ test("신규 Network QUIC 절과 OS 프로세스 수명주기 절 딥링크가 �
   }
   expect(errors).toEqual([]);
 });
+
+test("모바일 책 읽기 모드 3단 시트 높이 전환과 첫 절 문제 문장·지도 가시성", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
+  const sidebar = page.locator("#sidebar");
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveAttribute("data-sheet-size", "half");
+
+  const problem = page.locator('#book-pane section.book-sec[data-section="sec-k8s-01-why-cluster"] .book-problem');
+  await expect(problem).toBeInViewport();
+
+  const halfHeight = (await sidebar.boundingBox())!.height;
+  await expect.poll(async () => {
+    const sb = await sidebar.boundingBox();
+    const nodes = await page.locator("#world .node rect.node-box").all();
+    if (!sb || nodes.length === 0) return false;
+    for (const n of nodes) {
+      const box = await n.boundingBox();
+      if (box && box.y + box.height <= sb.y + 12) return true;
+    }
+    return false;
+  }).toBe(true);
+
+  await page.locator('#mobile-sheet-size button[data-sheet-size="map"]').click();
+  await expect(sidebar).toHaveAttribute("data-sheet-size", "map");
+  await expect.poll(async () => (await sidebar.boundingBox())!.height).toBeLessThan(halfHeight - 60);
+
+  await page.locator('#mobile-sheet-size button[data-sheet-size="read"]').click();
+  await expect(sidebar).toHaveAttribute("data-sheet-size", "read");
+  await expect.poll(async () => (await sidebar.boundingBox())!.height).toBeGreaterThan(halfHeight + 60);
+});
+
+test("현재 장만 토글이 비활성 장을 숨기고 다시 누르면 복원한다", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
+  const btn = page.locator('#book-pane button[data-book-chapter-only="true"]');
+  await expect(btn).toBeVisible();
+  const totalChapters = await page.locator("#book-pane article.book-chapter").count();
+  expect(totalChapters).toBeGreaterThan(1);
+
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#book-pane article.book-chapter:not([hidden])")).toHaveCount(1);
+
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#book-pane article.book-chapter:not([hidden])")).toHaveCount(totalChapters);
+});

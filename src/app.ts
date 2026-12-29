@@ -5,6 +5,7 @@ import { clear } from "./dom.ts";
 import { Graph, type ParentContextInfo } from "./graph.ts";
 import { Hud, type TopicMenuItem } from "./hud.ts";
 import { createTopicLoader, type Manifest } from "./loader.ts";
+import { html } from "./dom.ts";
 import { uiIcon } from "./icons.ts";
 import { Model } from "./model.ts";
 import { AtlasMotion } from "./motion.ts";
@@ -19,8 +20,9 @@ import { TreeDrawer } from "./tree.ts";
 import { edgeId, type DepthLens, type EvidenceCase, type Map, type Selection, type TopicBundle, type ViewMode } from "./types.ts";
 import { WhiteboardOverlay } from "./whiteboard.ts";
 
-const manifest = JSON.parse(document.getElementById("atlas-manifest")!.textContent!) as Manifest;
-const embedded = document.getElementById("atlas-embedded");
+const byId = (id: string) => document.getElementById(id)!;
+const manifest = JSON.parse(byId("atlas-manifest").textContent!) as Manifest;
+const embedded = byId("atlas-embedded");
 const loader = createTopicLoader({
   manifest,
   base: document.baseURI,
@@ -43,43 +45,43 @@ function rootRoute(topic: string): Route {
   return { topic, mapId: manifest.topics[topic]!.root, selection: null };
 }
 
-const loadPendingEl = document.getElementById("load-pending")!;
-const loadPendingMessageEl = document.getElementById("load-pending-message")!;
-const loadErrorEl = document.getElementById("load-error")!;
-const loadErrorMessageEl = document.getElementById("load-error-message")!;
-const loadErrorCancelBtn = document.getElementById("load-error-cancel")!;
+const loadPendingEl = byId("load-pending");
+const loadPendingMessageEl = byId("load-pending-message");
+const loadErrorEl = byId("load-error");
+const loadErrorMessageEl = byId("load-error-message");
+const loadErrorCancelBtn = byId("load-error-cancel");
 
-const workspaceEl = document.getElementById("workspace")!;
-const canvas = document.getElementById("canvas")!;
-const world = document.getElementById("world")!;
-const player = document.getElementById("player")!;
-const stepRange = document.getElementById("step-range") as HTMLInputElement;
-const stepLabel = document.getElementById("step-label")!;
-const playButton = document.getElementById("play") as HTMLButtonElement;
-const speedSelect = document.getElementById("speed") as HTMLSelectElement;
-const sidebarEl = document.getElementById("sidebar")!;
-const sidebarBodyEl = document.getElementById("sidebar-body")!;
-const sidebarEyebrowEl = document.getElementById("sidebar-eyebrow")!;
-const sidebarPinBtn = document.getElementById("sidebar-pin") as HTMLButtonElement;
-const sidebarCloseBtn = document.getElementById("sidebar-close") as HTMLButtonElement;
-const detailToggle = document.getElementById("detail-open") as HTMLButtonElement;
-const treeOpenBtn = document.getElementById("tree-open") as HTMLButtonElement;
-const topicBtn = document.getElementById("topic-btn") as HTMLButtonElement;
-const topicMenuEl = document.getElementById("topic-menu")!;
-const settingsOpenBtn = document.getElementById("settings-open") as HTMLButtonElement;
-const settingsEl = document.getElementById("settings")!;
-const searchOpenBtn = document.getElementById("search-open") as HTMLButtonElement;
-const themeToggleBtn = document.getElementById("theme-toggle") as HTMLButtonElement;
-const motionToggleBtn = document.getElementById("motion-toggle") as HTMLButtonElement;
-const returnToBookBtn = document.getElementById("return-to-book") as HTMLButtonElement;
-const lectureToggleBtn = document.getElementById("lecture-toggle") as HTMLButtonElement;
-const lectureExitBtn = document.getElementById("lecture-exit") as HTMLButtonElement;
-const lecturePrevBtn = document.getElementById("lecture-prev") as HTMLButtonElement;
-const lectureNextBtn = document.getElementById("lecture-next") as HTMLButtonElement;
-const wbPenBtn = document.getElementById("wb-pen") as HTMLButtonElement;
-const wbClearBtn = document.getElementById("wb-clear") as HTMLButtonElement;
-const legendOpenBtn = document.getElementById("legend-open") as HTMLButtonElement;
-const legendPopoverEl = document.getElementById("legend-popover")!;
+const workspaceEl = byId("workspace");
+const canvas = byId("canvas");
+const world = byId("world");
+const player = byId("player");
+const stepRange = byId("step-range") as HTMLInputElement;
+const stepLabel = byId("step-label");
+const playButton = byId("play") as HTMLButtonElement;
+const speedSelect = byId("speed") as HTMLSelectElement;
+const sidebarEl = byId("sidebar");
+const sidebarBodyEl = byId("sidebar-body");
+const sidebarEyebrowEl = byId("sidebar-eyebrow");
+const sidebarPinBtn = byId("sidebar-pin") as HTMLButtonElement;
+const sidebarCloseBtn = byId("sidebar-close") as HTMLButtonElement;
+const detailToggle = byId("detail-open") as HTMLButtonElement;
+const treeOpenBtn = byId("tree-open") as HTMLButtonElement;
+const topicBtn = byId("topic-btn") as HTMLButtonElement;
+const topicMenuEl = byId("topic-menu");
+const settingsOpenBtn = byId("settings-open") as HTMLButtonElement;
+const settingsEl = byId("settings");
+const searchOpenBtn = byId("search-open") as HTMLButtonElement;
+const themeToggleBtn = byId("theme-toggle") as HTMLButtonElement;
+const motionToggleBtn = byId("motion-toggle") as HTMLButtonElement;
+const returnToBookBtn = byId("return-to-book") as HTMLButtonElement;
+const lectureToggleBtn = byId("lecture-toggle") as HTMLButtonElement;
+const lectureExitBtn = byId("lecture-exit") as HTMLButtonElement;
+const lecturePrevBtn = byId("lecture-prev") as HTMLButtonElement;
+const lectureNextBtn = byId("lecture-next") as HTMLButtonElement;
+const wbPenBtn = byId("wb-pen") as HTMLButtonElement;
+const wbClearBtn = byId("wb-clear") as HTMLButtonElement;
+const legendOpenBtn = byId("legend-open") as HTMLButtonElement;
+const legendPopoverEl = byId("legend-popover");
 
 let workspace: Workspace | undefined;
 let committedHash = "";
@@ -202,6 +204,22 @@ function boot(firstBundle: TopicBundle): Workspace {
     return viewMode === "book" || inspectorPinned;
   }
 
+  function syncCameraInset(refit = false): void {
+    if (!camera) return;
+    let inset = 0;
+    if (isCompactViewport() && (inspectorOpen || viewMode === "book")) {
+      const measured = sidebarEl.getBoundingClientRect().height;
+      const mode = sidebarEl.dataset.sheetSize ?? "half";
+      const ratio = mode === "map" ? 0.34 : mode === "read" ? 0.76 : 0.52;
+      inset = measured > 80 ? measured + 10 : Math.round(window.innerHeight * ratio) + 10;
+    }
+    camera.setBottomInset(inset);
+    if (refit) {
+      camera.fit();
+      hud.updateMinimapViewport(camera);
+    }
+  }
+
   function syncInspectorLayout(refitCamera = true): void {
     const docked = isInspectorDocked();
     sidebarEl.classList.toggle("closed", !inspectorOpen);
@@ -225,10 +243,9 @@ function boot(firstBundle: TopicBundle): Workspace {
 
     hud.syncDetailButton(inspectorOpen);
     if (refitCamera && camera) {
-      requestAnimationFrame(() => {
-        camera?.fit();
-        hud.updateMinimapViewport(camera);
-      });
+      requestAnimationFrame(() => syncCameraInset(true));
+    } else if (camera) {
+      syncCameraInset(false);
     }
   }
 
@@ -627,7 +644,7 @@ function boot(firstBundle: TopicBundle): Workspace {
     syncPlayer();
     syncHud();
     syncSide();
-    syncInspectorLayout(false);
+    syncInspectorLayout(isCompactViewport() && (inspectorOpen || viewMode === "book"));
     treeDrawer.render(map.id);
   }
 
@@ -830,6 +847,7 @@ function boot(firstBundle: TopicBundle): Workspace {
       bookSectionOverlay = null;
     }
     if (viewMode === "book") {
+      dismissWelcome();
       inspectorOpen = true;
       syncInspectorLayout(false);
       const entry = bookReader.activate(model.bundle.chapters ?? [], { mapId: currentMap?.id });
@@ -1127,7 +1145,18 @@ function boot(firstBundle: TopicBundle): Workspace {
 
   const search = new Search(
     model,
-    (mapId, nextSel) => go(mapId, nextSel ?? null),
+    (target) => {
+      const tid = target.topicId ?? model.bundle.topic.id;
+      if (target.book) {
+        const hash = formatBookHash(tid, target.book.chapterId, target.book.sectionId);
+        void navigate(hash, true);
+      } else if (tid !== model.bundle.topic.id) {
+        const hash = formatHash({ topic: tid, mapId: target.mapId, selection: target.selection ?? null });
+        void navigate(hash, true);
+      } else {
+        go(target.mapId, target.selection ?? null);
+      }
+    },
     () => searchOpenBtn.focus(),
     () => loader.loadSearch(),
   );
@@ -1246,6 +1275,129 @@ function boot(firstBundle: TopicBundle): Workspace {
       hud.syncLectureMode(lectureMode, true, color);
     });
   });
+  const welcomeBar = byId("welcome-bar");
+  const helpModal = byId("help-modal");
+  const progressModal = byId("progress-modal");
+  const progressBody = byId("progress-body");
+  const progressStatus = byId("progress-status");
+  const dismissWelcome = (): void => {
+    if (!welcomeBar.hidden) welcomeBar.hidden = true;
+    store.setSetting("dismissedWelcome", true);
+  };
+  if (!store.settings().dismissedWelcome && viewMode === "map" && !parseBookHash(location.hash)) {
+    welcomeBar.hidden = false;
+  }
+  byId("welcome-book")?.addEventListener("click", () => {
+    dismissWelcome();
+    setMode("book");
+  });
+  byId("welcome-close")?.addEventListener("click", dismissWelcome);
+
+  // 호버·포커스 의도가 있을 때만 현재 지도의 해설 청크를 미리 불러온다(초기 로드 네트워크 무영향).
+  const prefetchCurrentGuide = (): void => {
+    if (currentMap) void loader.loadGuide(model.bundle.topic.id, currentMap.id).catch(() => {});
+  };
+  for (const ev of ["mouseover", "focusin"] as const) {
+    canvas.addEventListener(ev, (e) => {
+      if (viewMode === "map" && e.target instanceof Element && e.target.closest("g.node,g.edge")) prefetchCurrentGuide();
+    }, ev === "mouseover" ? { passive: true } : undefined);
+  }
+  detailToggle.addEventListener("pointerenter", prefetchCurrentGuide, { passive: true });
+
+  // 모바일 3단 시트 높이 토글
+  const sheetBtns = document.querySelectorAll<HTMLButtonElement>("#mobile-sheet-size button[data-sheet-size]");
+  sheetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sidebarEl.dataset.sheetSize = btn.dataset.sheetSize ?? "half";
+      sheetBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      requestAnimationFrame(() => syncCameraInset(true));
+    });
+  });
+
+  // 현재 위치 링크 복사
+  byId("share-link")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      hud.showZoomHint("현재 위치 링크를 복사했습니다");
+    } catch {
+      hud.showZoomHint("주소창의 링크를 직접 복사해 주세요");
+    }
+  });
+
+  // 단축키 안내 및 학습 진도·백업 모달
+  const renderProgress = (): void => {
+    const s = store.summary();
+    progressBody.replaceChildren(...topicMenu.map((t) => {
+      const p = `${t.id}/`;
+      const readCount = s.read.filter((k) => k.startsWith(p)).length;
+      const doneCount = Object.entries(s.mastery).filter(([k, v]) => v === "done" && k.startsWith(p)).length;
+      const wrongCount = s.wrongQuizzes.filter((k) => k.startsWith(p)).length;
+      const pct = t.mapCount ? Math.round((readCount / t.mapCount) * 100) : 0;
+      return html("div", { class: "progress-row" }, html("strong", {}, t.title), html("span", { class: "meta" }, `열람 ${readCount}/${t.mapCount} (${pct}%) · 완료 ${doneCount} · 오답 ${wrongCount}`));
+    }));
+    progressStatus.textContent = "";
+  };
+  const helpList = byId("help-list");
+  const openHelp = (): void => {
+    if (!helpList.childElementCount) {
+      for (const [k, d] of [
+        ["/ · Ctrl+K", "통합·책 검색"],
+        ["M / I / 0", "목차 / 해설 / 맞춤"],
+        ["Backspace · [", "상위 지도"],
+        ["Alt+← / →", "책 이전/다음 절"],
+        ["P / D / Ctrl+Z / C", "강의 / 펜 / 취소 / 지우기"],
+        ["← / →", "강의 사례/단계"],
+        ["? / Esc", "도움말 / 닫기"],
+      ]) helpList.append(html("dt", {}, html("kbd", {}, k)), html("dd", {}, d));
+    }
+    overlays.closeOthers("help");
+    helpModal.hidden = false;
+  };
+  const closeModals = (): void => {
+    helpModal.hidden = progressModal.hidden = true;
+  };
+  byId("help-open")?.addEventListener("click", openHelp);
+  byId("progress-open")?.addEventListener("click", () => {
+    overlays.closeOthers("settings");
+    renderProgress();
+    progressModal.hidden = false;
+  });
+  for (const [id, modal, priority] of [["help", helpModal, 35], ["progress", progressModal, 34]] as const) {
+    const close = (): void => { modal.hidden = true; };
+    byId(`${id}-close`)?.addEventListener("click", close);
+    modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+    overlays.register({
+      id,
+      el: modal.querySelector<HTMLElement>(".modal-panel")!,
+      trigger: settingsOpenBtn,
+      priority,
+      isOpen: () => !modal.hidden,
+      close,
+    });
+  }
+  byId("progress-review")?.addEventListener("click", () => {
+    progressModal.hidden = true;
+    setMode("book");
+    const btn = document.querySelector<HTMLButtonElement>('#book-pane button[data-book-review-filter="true"]');
+    if (btn && btn.getAttribute("aria-pressed") !== "true") btn.click();
+  });
+  byId("progress-export")?.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([store.exportJson()], { type: "application/json" }));
+    Object.assign(document.createElement("a"), { href: url, download: "atlas-progress.json" }).click();
+    URL.revokeObjectURL(url);
+    progressStatus.textContent = "학습 진도 파일을 저장했습니다.";
+  });
+  byId("progress-import")?.addEventListener("change", async (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const ok = store.importJson(await file.text());
+    progressStatus.textContent = ok ? "학습 진도를 불러왔습니다." : "올바른 진도 JSON 파일이 아닙니다.";
+    if (ok) renderProgress();
+    input.value = "";
+  });
+
+  byId("wb-undo")?.addEventListener("click", () => { whiteboard.undo(); });
   wbClearBtn.addEventListener("click", () => whiteboard.clear());
 
   legendOpenBtn.addEventListener("click", () => {
@@ -1268,8 +1420,8 @@ function boot(firstBundle: TopicBundle): Workspace {
     applyTheme(next);
   });
 
-  const zoomDrillToggle = document.getElementById("opt-zoom-drill") as HTMLInputElement;
-  const motionOptToggle = document.getElementById("opt-motion") as HTMLInputElement;
+  const zoomDrillToggle = byId("opt-zoom-drill") as HTMLInputElement;
+  const motionOptToggle = byId("opt-motion") as HTMLInputElement;
   zoomDrillToggle.checked = store.settings().zoomDrill;
   motionOptToggle.checked = motionEnabled;
 
@@ -1297,17 +1449,17 @@ function boot(firstBundle: TopicBundle): Workspace {
     syncMotion();
   });
 
-  document.getElementById("zoom-in")!.addEventListener("click", () => {
+  byId("zoom-in").addEventListener("click", () => {
     exitBookLock();
     const c = center();
     camera?.zoomAt(c.x, c.y, 1.28);
   });
-  document.getElementById("zoom-out")!.addEventListener("click", () => {
+  byId("zoom-out").addEventListener("click", () => {
     exitBookLock();
     const c = center();
     camera?.zoomAt(c.x, c.y, 1 / 1.28);
   });
-  document.getElementById("zoom-fit")!.addEventListener("click", () => {
+  byId("zoom-fit").addEventListener("click", () => {
     exitBookLock();
     camera?.animateTo("fit", 220);
   });
@@ -1350,8 +1502,22 @@ function boot(firstBundle: TopicBundle): Workspace {
       search.open();
       return;
     }
+    if (lectureMode && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      whiteboard.undo();
+      return;
+    }
+    if (e.altKey && viewMode === "book" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      bookReader.stepSection(e.key === "ArrowRight" ? 1 : -1);
+      return;
+    }
     if (isTyping() || overlays.hasOpenModal()) return;
-    if (e.key === "/") {
+    if (e.key === "?") {
+      e.preventDefault();
+      closeModals();
+      openHelp();
+    } else if (e.key === "/") {
       e.preventDefault();
       overlays.closeOthers("search");
       search.open();
@@ -1442,7 +1608,7 @@ function stayHere(): void {
   }
 }
 
-document.getElementById("load-cancel")!.addEventListener("click", () => {
+byId("load-cancel").addEventListener("click", () => {
   if (workspace) {
     stayHere();
     return;
@@ -1453,7 +1619,7 @@ document.getElementById("load-cancel")!.addEventListener("click", () => {
   loadErrorEl.hidden = false;
 });
 loadErrorCancelBtn.addEventListener("click", stayHere);
-document.getElementById("load-error-retry")!.addEventListener("click", () => retry?.());
+byId("load-error-retry").addEventListener("click", () => retry?.());
 
 window.addEventListener("popstate", (event) => {
   if (event.state?.atlasIndex === undefined) {
