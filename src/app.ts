@@ -438,6 +438,7 @@ function boot(firstBundle: TopicBundle): Workspace {
     if (bundle !== model.bundle) bindTopic(bundle);
     if ("chapterId" in route) {
       viewMode = "book";
+      byId("welcome-bar").hidden = true;
       inspectorOpen = true;
       syncInspectorLayout(false);
       const entry = bookReader.activate(bundle.chapters ?? [], route);
