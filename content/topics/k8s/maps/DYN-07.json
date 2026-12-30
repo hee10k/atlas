@@ -168,5 +168,6 @@
       "복제 수 0인 상태에서는 트래픽을 받을 새 Pod이 없으므로 이전 ReplicaSet을 축소할 수 없습니다.",
       "이전 Pod을 먼저 다 종료한 뒤 새 Pod을 띄우는 방식은 롤링 업데이트가 아니라 Recreate 전략에 가깝습니다."
     ]
-  }
+  },
+  "deepNote": "maxSurge와 maxUnavailable이 모두 정수 올림·내림으로 계산되어 replicas=1일 때도 기본값(25%)은 임시 Pod 2개 분량의 여유 자원을 요구합니다. minReadySeconds=0이면 기동 직후 크래시도 성공으로 오인됩니다."
 }

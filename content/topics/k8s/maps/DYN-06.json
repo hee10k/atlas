@@ -138,5 +138,6 @@
       "staging 디렉터리와 Pod 경로 마운트는 VolumeAttachment 완료 후 kubelet이 CSI 노드 플러그인에 요청합니다.",
       "Pod 배정 후 VolumeAttachment가 생기면 external-attacher가 CSI 컨트롤러 플러그인에 노드 연결을 요청합니다."
     ]
-  }
+  },
+  "deepNote": "동적 프로비저닝의 volumeBindingMode: WaitForFirstConsumer를 쓰면 스케줄링된 노드 가용 영역(AZ)에 맞춰 디스크를 만듭니다. Immediate는 Pod 배치 불가 AZ에 PV가 먼저 묶여 Pending 교착을 유발할 수 있습니다."
 }

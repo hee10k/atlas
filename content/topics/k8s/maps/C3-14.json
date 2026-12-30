@@ -16,7 +16,8 @@
       {
         "id": "np_cni_enf",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "portal": "network:C3-05"
       },
       {
         "id": "np_default_deny",

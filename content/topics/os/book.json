@@ -1020,7 +1020,8 @@
         "body": "워터마크가 무너지면 정상 여유에서 kswapd, Direct Reclaim, 스왑 스래싱을 거쳐 끝내 OOM Killer의 SIGKILL(137) 회수로 넘어갑니다.",
         "paragraphs": [
           "정상 여유와 캐시 활용 구간에서는 free가 줄어도 지연이 없습니다. low 아래로 내려가도 kswapd가 조용히 정리해 high 수위를 되찾아 옵니다.",
-          "하지만 min 수위가 깨지면 앱이 Direct Reclaim에 멈춰 서고 스왑 스래싱으로 번지다가 끝내 SIGKILL(137)과 oom_reaper로 강제 회수됩니다."
+          "하지만 min 수위가 깨지면 앱이 Direct Reclaim에 멈춰 서고 스왑 스래싱으로 번지다가 끝내 SIGKILL(137)과 oom_reaper로 강제 회수됩니다.",
+          "pgsteal_direct가 늘고 kswapd가 뒤처지면 vm.watermark_scale_factor와 memory.high로 조기 회수를 유도합니다."
         ],
         "limit": "메모리의 탄생부터 최후의 회수까지 모두 보았습니다. 이제 전원이 꺼져도 데이터가 사라지지 않게 파일과 디스크로 넘기는 5장 VFS·스토리지 기둥으로 갑니다.",
         "callout": "available, /proc/zoneinfo 워터마크, vmstat si/so, pgsteal_direct를 함께 보면 OOM(137) 직전 징후를 조기에 잡습니다.",
@@ -1269,7 +1270,8 @@
         "body": "bio는 blk-mq의 코어별 큐와 I/O 스케줄러를 거쳐 하드웨어 큐 태그를 받은 뒤 NVMe SQ, DMA, CQ를 통해 처리되며 태그 고갈 시 D-상태 정체가 생깁니다.",
         "paragraphs": [
           "과거의 단일 큐 락 병목을 깨기 위해 blk-mq는 코어별 소프트웨어 큐와 다중 하드웨어 큐로 요청을 병렬 분배합니다.",
-          "하드웨어 큐에서 태그를 받은 명령이 NVMe SQ에 들어가면 장치가 PCIe DMA로 데이터를 직접 옮기고 CQ와 MSI-X 인터럽트로 완료를 알립니다. 태그가 바닥나면 요청 스레드들이 모두 D-상태에 묶입니다."
+          "하드웨어 큐에서 태그를 받은 명령이 NVMe SQ에 들어가면 장치가 PCIe DMA로 데이터를 직접 옮기고 CQ와 MSI-X 인터럽트로 완료를 알립니다. 태그가 바닥나면 요청 스레드들이 모두 D-상태에 묶입니다.",
+          "쓰기 폭주로 읽기 꼬리 지연이 뛰면 mq-deadline이나 kyber를 적용하고, biolatency로 큐 대기와 장치 지연을 분리합니다."
         ],
         "limit": "블록 계층과 하드웨어 큐까지 모두 열었습니다. 이제 일반 버퍼 쓰기와 fsync 저널 커밋을 시간순으로 비교해 데이터 안전성과 지연의 거래를 확인합니다.",
         "callout": "iostat -xz 1에서 aqu-sz와 w_await이 동시에 뛰고 %util이 100%에 붙어 있으면 NVMe 큐 포화입니다."

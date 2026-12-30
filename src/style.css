@@ -2183,6 +2183,13 @@ button.primary:hover:not(:disabled) { background: var(--accent-hover); border-co
 .anat-item:focus-visible .anat-item-box { stroke: var(--accent); stroke-width: 2.6; }
 .node:focus-visible .node-box { stroke: var(--accent); stroke-width: 2.6; }
 .state-node.faded, .state-tr.faded { opacity: 0.2; }
+.state-node.ev-dim, .state-tr.ev-dim, .anat-item.ev-dim { opacity: 0.28; }
+.state-node.ev-active .state-box { stroke: var(--accent); stroke-width: 2.5; filter: drop-shadow(0 6px 14px rgba(15, 118, 110, 0.22)); }
+.state-tr.ev-active .tr-path { stroke: var(--accent); stroke-width: 2.4; }
+.state-tr.ev-active .tr-head { fill: var(--accent); }
+.anat-item.ev-active .anat-item-box { stroke: var(--accent); stroke-width: 2.4; filter: drop-shadow(0 4px 12px rgba(15, 118, 110, 0.22)); }
+.state-node.ev-fault .state-box, .anat-item.ev-fault .anat-item-box { fill: #fff1f2; stroke: #e11d48; stroke-width: 2.6; filter: drop-shadow(0 6px 16px rgba(225, 29, 72, 0.24)); }
+:root[data-theme="dark"] .state-node.ev-fault .state-box, :root[data-theme="dark"] .anat-item.ev-fault .anat-item-box { fill: #3b0d1b; stroke: #fb7185; }
 
 .state-tr { cursor: pointer; transition: opacity 160ms ease; }
 .state-tr .hit { fill: none; stroke: #000; stroke-opacity: 0; stroke-width: 18; pointer-events: stroke; }

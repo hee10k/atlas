@@ -51,7 +51,8 @@
       {
         "id": "wk_netns",
         "x": 3,
-        "y": 1
+        "y": 1,
+        "portal": "os:C3-06"
       },
       {
         "id": "wk_init",
@@ -453,5 +454,6 @@
       "label": "컨테이너 시작과 헬스 검사 통과",
       "kind": "sequence"
     }
-  ]
+  ],
+  "deepNote": "컨테이너는 unshare·clone으로 Pause의 Network·IPC 네임스페이스에 합류하고 Mount·PID는 기본 분리됩니다. shareProcessNamespace를 켜면 디버깅이 쉬우나 시그널 권한과 PID 1 좀비 회수 책임이 바뀝니다."
 }

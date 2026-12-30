@@ -149,5 +149,6 @@
       "Pod의 spec.nodeName이 기록되면 API 서버 Watch 스트림이 해당 노드의 kubelet에 배정 이벤트를 전달해 실행이 이어집니다.",
       "kubelet은 etcd에 직접 연결하지 않으며 오직 API 서버의 Watch 스트림을 통해 배정된 Pod을 전달받습니다."
     ]
-  }
+  },
+  "deepNote": "API 서버 Watch 캐시와 ResourceVersion 덕분에 컴포넌트 간 직접 RPC가 필요 없습니다. 단, Watch가 Compaction된 과거 revision을 요청하면 410 Gone이 돌아와 전체 LIST 재동기화 부하가 급증합니다."
 }

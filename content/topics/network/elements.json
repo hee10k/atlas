@@ -11,7 +11,8 @@
       "pitfall": "로컬 방화벽, 프록시 환경변수(HTTP_PROXY), 잘못된 /etc/hosts나 DNS 설정 때문에 첫 패킷이 아예 엉뚱한 곳으로 향하는 경우가 잦습니다.",
       "related": [
         "network_fabric"
-      ]
+      ],
+      "deepNote": "발신 호스트는 `connect()` 전에 목적지 IP를 라우팅 표와 대조해 출구 인터페이스를 고릅니다. 리눅스는 `ip_local_port_range`(32768~60999)에서 임시 포트를 배정하며 4-튜플로 세션을 구분합니다."
     },
     "network_fabric": {
       "name": "전달망 (L2·L3·L4·L7)",
@@ -25,7 +26,8 @@
       "related": [
         "browser_client",
         "edge_gateway"
-      ]
+      ],
+      "deepNote": "RFC 1122 계층 분리상 중간 장비는 필요한 헤더까지만 역캡슐화합니다. L2 스위치는 이더넷 헤더만 보고 포트를 정하고, L3 라우터는 TTL을 1 줄여 체크섬을 재계산한 뒤 MAC 헤더를 갈아 끼웁니다."
     },
     "edge_gateway": {
       "name": "경계 게이트웨이 · 보안",
@@ -39,7 +41,8 @@
       "related": [
         "network_fabric",
         "backend_service"
-      ]
+      ],
+      "deepNote": "경계 게이트웨이는 라우팅·NAT·방화벽·LB를 묶어 처리합니다. VRRP(RFC 5798)나 BGP ECMP로 이중화하며, 차단 정책을 DROP(무응답)으로 둘지 REJECT(RST/ICMP)로 둘지 명확히 정해야 합니다."
     },
     "backend_service": {
       "name": "목적지 호스트 / 서비스",
@@ -52,7 +55,8 @@
       "pitfall": "외부 DNS와 방화벽이 다 열려 있어도 목적지 서버의 앱 프로세스가 127.0.0.1에만 바인딩돼 있거나 죽어 있으면 연결 거부(RST)나 502 오류가 납니다.",
       "related": [
         "edge_gateway"
-      ]
+      ],
+      "deepNote": "리눅스 서버는 `bind()` 주소(`127.0.0.1` 대 `0.0.0.0`)와 `net.core.somaxconn`(기본 4096)으로 인입을 제어합니다. 백로그 포화 시 `tcp_abort_on_overflow=0`이면 ACK가 무시되므로 `ss -lnt`로 확인합니다."
     },
     "client": {
       "name": "클라이언트",
@@ -65,7 +69,8 @@
       "pitfall": "서브넷 마스크를 /24 대신 /16으로 잘못 설정하면 라우터를 타야 할 외부 IP를 같은 LAN으로 착각해 ARP만 보내다 통신에 실패합니다.",
       "related": [
         "switch"
-      ]
+      ],
+      "deepNote": "호스트는 서브넷 마스크 비트 AND 연산으로 온링크 여부를 가린 뒤 `ip route get <ip>` 경로를 고릅니다. RFC 1918 사설 대역은 인터넷 직접 라우팅이 불가해 게이트웨이와 `OUTPUT` 체인을 거칩니다."
     },
     "switch": {
       "name": "L2 스위치",
@@ -80,7 +85,8 @@
         "client",
         "local_peer",
         "nat_router"
-      ]
+      ],
+      "deepNote": "IEEE 802.1Q 스위치는 ASIC CAM(FDB)에 출발지 MAC을 300초 Aging으로 학습합니다. 미등록·브로드캐스트는 동일 VLAN 전체로 플러딩하므로 RSTP(802.1w)를 꺼 두면 L2 루프 폭풍이 납니다."
     },
     "local_peer": {
       "name": "로컬 LAN 피어",
@@ -93,7 +99,8 @@
       "pitfall": "같은 LAN인데도 클라이언트 호스트 방화벽이나 스위치 포트 격리(Private VLAN)가 켜져 있으면 로컬 피어 통신도 막힐 수 있습니다.",
       "related": [
         "switch"
-      ]
+      ],
+      "deepNote": "같은 L2 서브넷(RFC 1918) 통신은 TTL 감소와 NAT 없이 ARP(RFC 826) 학습 후 스위치 한 홉으로 끝납니다. RTT가 1ms 미만인데 막힌다면 라우팅보다 호스트 방화벽이나 포트 격리를 먼저 점검합니다."
     },
     "nat_router": {
       "name": "NAT 라우터",
@@ -109,7 +116,8 @@
         "dns_resolver",
         "isp_bgp",
         "firewall"
-      ]
+      ],
+      "deepNote": "RFC 3022 NAPT 라우터는 사설 IP:포트를 공인 IP:포트로 재매핑해 단일 공인 주소를 공유합니다. IP·L4 주소가 모두 바뀌므로 두 체크섬을 재계산하고 매핑을 커널 `nf_conntrack`에 저장합니다."
     },
     "dns_resolver": {
       "name": "재귀 DNS",
@@ -122,7 +130,8 @@
       "pitfall": "DNS 레코드 변경 후 TTL이 길게 잡혀 있거나, 오타 도메인에 대한 부정 캐싱(NXDOMAIN TTL) 때문에 즉시 반영되지 않는 일이 잦습니다.",
       "related": [
         "nat_router"
-      ]
+      ],
+      "deepNote": "RFC 1035 리졸버는 UDP 53을 쓰되 응답이 512B(EDNS0 확장, RFC 6891)를 넘고 TC 비트가 켜지면 TCP 53으로 재질의합니다. DNSSEC 검증 실패는 `SERVFAIL`이므로 `dig +cd`로 원인을 가릅니다."
     },
     "isp_bgp": {
       "name": "인터넷 · ISP/BGP 백본",
@@ -136,7 +145,8 @@
       "related": [
         "nat_router",
         "firewall"
-      ]
+      ],
+      "deepNote": "BGP-4(RFC 4271)는 TCP 179로 도달 가능성과 AS_PATH를 교환하는 경로 벡터 프로토콜입니다. LPM과 별개로 Weight, Local Preference, 짧은 AS_PATH, ORIGIN, MED 순으로 최적 홉을 정합니다."
     },
     "firewall": {
       "name": "방화벽 / SG",
@@ -152,7 +162,8 @@
         "isp_bgp",
         "l4_transport",
         "l7_proxy"
-      ]
+      ],
+      "deepNote": "Linux netfilter 상태 추적은 `NEW`, `ESTABLISHED`, `RELATED`, `INVALID`로 패킷을 분류합니다. `DROP`은 조용히 버려 타임아웃을 키우고, `REJECT`는 RST/ICMP를 즉시 보내 실패를 빨리 알립니다."
     },
     "l4_transport": {
       "name": "L4 전송 계층 · L4 LB",
@@ -182,7 +193,8 @@
         "firewall",
         "l4_transport",
         "app_server"
-      ]
+      ],
+      "deepNote": "Envoy·Nginx 같은 L7 프록시는 TLS를 종료하고 HTTP를 파싱한 뒤 백엔드 풀로 새 TCP를 엽니다. `Forwarded`(RFC 7239) 등으로 원본 IP를 넘기며 업스트림 장애 시 502/503/504를 구분해 반환합니다."
     },
     "app_server": {
       "name": "앱 서버",
@@ -195,7 +207,8 @@
       "pitfall": "앱이 외부 연결의 소켓을 닫지 않으면 CLOSE_WAIT가 쌓여 파일 디스크립터가 고갈되고, Listen 백로그(somaxconn)가 작으면 SYN 폭주 시 연결이 드롭됩니다.",
       "related": [
         "l7_proxy"
-      ]
+      ],
+      "deepNote": "NIC 인터럽트와 SoftIRQ(`NET_RX`)가 `sk_buff`를 `so_rcvbuf`에 올려야 `epoll_wait()`로 요청을 읽습니다. 응답 뒤 `close()`를 누락하면 `CLOSE_WAIT`가 파일 디스크립터 한도를 잠식합니다."
     },
     "host_nic": {
       "name": "호스트 NIC",
@@ -208,7 +221,8 @@
       "pitfall": "케이블 불량이나 Duplex 불일치(Half vs Full)가 생기면 CRC 에러가 폭증해 핑은 가는데 파일 전송 속도가 극도로 느려집니다.",
       "related": [
         "l2_switch"
-      ]
+      ],
+      "deepNote": "NIC는 DMA 링 버퍼와 체크섬 오프로딩, GRO/TSO로 CPU 부담을 줄입니다. 케이블 불량이나 듀플렉스 불일치는 `ethtool -S`의 `rx_crc_errors`, `rx_missed_errors`와 `ip -s link` 드롭으로 드러납니다."
     },
     "l2_switch": {
       "name": "액세스 스위치",
@@ -223,7 +237,8 @@
         "host_nic",
         "arp_proto",
         "vlan_trunk"
-      ]
+      ],
+      "deepNote": "액세스 스위치는 브로드캐스트 도메인을 VLAN으로 나누고 ASIC에서 와이어 스피드로 포워딩합니다. MAC Flooding으로 테이블이 차면 전체 플러딩되므로 Port Security로 학습 수를 제한합니다."
     },
     "arp_proto": {
       "name": "ARP 해석기",
@@ -236,7 +251,8 @@
       "pitfall": "같은 LAN에서 공격자나 오설정 장비가 거짓 ARP Reply를 보내는 ARP 스푸핑이 발생하면 트래픽이 엉뚱한 호스트로 가로채입니다.",
       "related": [
         "l2_switch"
-      ]
+      ],
+      "deepNote": "RFC 826 ARP는 EtherType `0x0806`과 `ff:ff:ff:ff:ff:ff`로 같은 브로드캐스트 도메인만 돕니다. IPv6는 이를 NDP(RFC 4861)로 대체해 멀티캐스트(`ff02::1:ffxx:xxxx`)로 브로드캐스트 부하를 줄입니다."
     },
     "vlan_trunk": {
       "name": "802.1Q 트렁크",
@@ -250,7 +266,8 @@
       "related": [
         "l2_switch",
         "gw_port"
-      ]
+      ],
+      "deepNote": "IEEE 802.1Q 트렁크는 출발지 MAC 뒤에 TPID `0x8100`과 PCP·DEI·12비트 VLAN ID를 붙입니다. 양단 Native VLAN이 어긋나면 비태그 ARP 프레임이 다른 VLAN으로 섞여 보안 경계가 무너집니다."
     },
     "gw_port": {
       "name": "게이트웨이 포트",
@@ -263,7 +280,8 @@
       "pitfall": "호스트에 기본 게이트웨이가 빠져 있거나 잘못된 IP로 지정되면 같은 LAN 통신은 잘 되는데 외부 인터넷·타 서브넷만 전부 먹통이 됩니다.",
       "related": [
         "vlan_trunk"
-      ]
+      ],
+      "deepNote": "라우터 SVI는 `ip_forward=1`에서 자신 MAC으로 온 프레임을 벗겨 L3 조회로 넘깁니다. 브로드캐스트가 여기서 끊기며, 인터페이스 MTU를 넘는 DF=1 패킷은 ICMP 3/4 회신과 함께 폐기됩니다."
     },
     "ip_packet": {
       "name": "IPv4 패킷",
@@ -276,7 +294,8 @@
       "pitfall": "라우팅 루프가 생기면 TTL이 홉마다 1씩 줄다가 0이 되어 폐기되고, 라우터가 ICMP Time Exceeded를 돌려줍니다.",
       "related": [
         "routing_eng"
-      ]
+      ],
+      "deepNote": "IPv4(RFC 791)는 20B 기본 헤더에 TTL·Protocol·DF/MF를 싣습니다. IPv6(RFC 8200)는 40B 고정 헤더에서 체크섬과 중간 단편화를 제거하고 Hop Limit·Next Header로 코어 처리를 단순화했습니다."
     },
     "routing_eng": {
       "name": "라우팅 엔진",
@@ -291,7 +310,8 @@
         "ip_packet",
         "nat_engine",
         "pmtud_ctrl"
-      ]
+      ],
+      "deepNote": "리눅스 포워딩은 FIB 트라이에서 최장 접두사 일치(LPM) 경로를 찾습니다. ECMP 환경은 `fib_multipath_hash_policy`로 L3/L4 해시 기준을 정하며, 루프 방지를 위해 홉마다 TTL을 1 줄입니다."
     },
     "nat_engine": {
       "name": "NAT / conntrack",
@@ -305,7 +325,8 @@
       "related": [
         "routing_eng",
         "next_hop"
-      ]
+      ],
+      "deepNote": "Linux `nf_nat`는 첫 패킷에만 NAT 규칙을 평가하고 이후는 `nf_conntrack` 해시 조회로 재작성합니다. 임시 포트가 소진되면 신규 연결이 드롭되므로 `buckets`와 다중 SNAT IP 풀을 함께 조정합니다."
     },
     "pmtud_ctrl": {
       "name": "MTU / PMTUD",
@@ -319,7 +340,8 @@
       "related": [
         "routing_eng",
         "next_hop"
-      ]
+      ],
+      "deepNote": "IPv4 PMTUD(RFC 1191)는 DF=1 패킷 폐기 시 ICMP 3/4 회신을 기다려 경로 MTU를 찾습니다. 오버레이 터널에서 ICMP가 막히면 `TCPMSS --clamp-mss-to-pmtu` 또는 RFC 8899 PLPMTUD를 병행합니다."
     },
     "next_hop": {
       "name": "다음 홉 링크",
@@ -333,7 +355,8 @@
       "related": [
         "nat_engine",
         "pmtud_ctrl"
-      ]
+      ],
+      "deepNote": "L3 라우팅이 다음 홉 IP를 정하면 커널은 `ip neigh`에서 해당 MAC을 찾아 목적지 MAC만 교체합니다. 종단 IP는 유지되지만 MAC은 매 홉 바뀌며 VRRP 전환 시 Gratuitous ARP가 갱신을 당깁니다."
     },
     "app_socket": {
       "name": "애플리케이션 소켓",
@@ -570,7 +593,8 @@
       "related": [
         "ixp_peering",
         "tier1_transit"
-      ]
+      ],
+      "deepNote": "Edge AS는 PPPoE·IPoE 집선 장비(BNG)로 가입자 주소를 할당하고 eBGP로 접두사를 광고합니다. PPPoE는 8B 오버헤드로 MTU가 1492B(MSS 1452B)로 줄어 MSS Clamping을 흔히 켭니다."
     },
     "ixp_peering": {
       "name": "IXP 피어링 포인트",
@@ -584,7 +608,8 @@
       "related": [
         "edge_as",
         "anycast_cdn"
-      ]
+      ],
+      "deepNote": "IXP는 참여 AS들이 거대 L2 패브릭의 BGP 라우트 서버(RFC 7947)로 직접 피어링하는 교환점입니다. 트랜짓 비용과 홉을 줄이지만 단일 포트 포화 시 BGP Local Preference 조정이 필요합니다."
     },
     "tier1_transit": {
       "name": "Tier-1 트랜짓 백본",
@@ -598,7 +623,8 @@
       "related": [
         "edge_as",
         "anycast_cdn"
-      ]
+      ],
+      "deepNote": "Tier-1 사업자는 트랜짓 없는 DFZ 망을 이루며 95만 개 이상 IPv4 접두사를 풀 테이블에 보유합니다. 하이재킹을 막으려 RPKI(RFC 6811) ROA 검증과 ROV 필터링으로 Invalid 경로를 폐기합니다."
     },
     "anycast_cdn": {
       "name": "Anycast / CDN 엣지 PoP",
@@ -613,7 +639,8 @@
         "ixp_peering",
         "tier1_transit",
         "origin_as"
-      ]
+      ],
+      "deepNote": "Anycast(RFC 4786)는 여러 PoP가 같은 공인 접두사를 광고해 가까운 엣지로 트래픽을 흡수합니다. DNS 같은 UDP에는 강하지만 TCP는 BGP 경로 전환 시 세션이 튀어 RST가 날 수 있습니다."
     },
     "origin_as": {
       "name": "목적지 AS · 오리진 DC",
@@ -626,7 +653,8 @@
       "pitfall": "CDN 캐시 키 설정을 잘못해 모든 요청이 오리진으로 쏟아지면(Cache Stampede) 오리진 DC가 순식간에 과부하로 마비됩니다.",
       "related": [
         "anycast_cdn"
-      ]
+      ],
+      "deepNote": "오리진 AS는 엣지 미스 동적 요청을 받으며, TLS 비용을 줄이려 지속 연결 풀과 전용선을 운영합니다. 이중 회선에서는 AS_PATH Prepending과 BGP Community(RFC 1997)로 인바운드를 조절합니다."
     },
     "frame_parser": {
       "name": "프레임 파서",
@@ -640,7 +668,8 @@
       "related": [
         "mac_table",
         "arp_cache"
-      ]
+      ],
+      "deepNote": "IEEE 802.3 수신 파서는 64B 미만 Runt, MTU 초과 Giant, 32비트 FCS 오류 프레임을 테이블 조회 전에 폐기합니다. 누적 손상은 `ethtool -S`의 `rx_length_errors`·`rx_crc_errors`로 확인합니다."
     },
     "mac_table": {
       "name": "MAC 학습 테이블",
@@ -890,7 +919,8 @@
       "related": [
         "nacl_stateless",
         "sg_stateful"
-      ]
+      ],
+      "deepNote": "VPC 라우트 표는 LPM으로 출구를 정하되 자체 CIDR의 `local` 경로는 삭제나 덮어쓰기가 불가능합니다. `0.0.0.0/0 -> igw` 경로가 있어도 공인 IP나 NAT GW가 없으면 회신 주소를 잃습니다."
     },
     "nacl_stateless": {
       "name": "NACL 규칙",
@@ -934,7 +964,8 @@
       "related": [
         "nacl_stateless",
         "sg_stateful"
-      ]
+      ],
+      "deepNote": "`tcpdump`는 커널 AF_PACKET으로 드라이버 경계(수신 스택 전, 송신 드라이버 전)를 복사합니다. 따라서 방화벽에 막힌 인바운드는 보이지만 아웃바운드 드롭은 보이지 않으니 방향을 가려 판독합니다."
     },
     "nic_dma": {
       "name": "NIC 하드웨어 · DMA",
@@ -1020,7 +1051,8 @@
       "pitfall": "ECMP 환경에서 LB 장비 대수가 바뀔 때 단순 모듈러 해시를 쓰면 기존 TCP 연결들이 엉뚱한 LB로 튀어 대규모 연결 끊김이 발생합니다.",
       "related": [
         "hash_sched"
-      ]
+      ],
+      "deepNote": "VIP는 BGP ECMP로 여러 L4 LB에 동시 광고되는 대표 가상 주소입니다. 앞단 라우터가 5-튜플 해시로 LB를 고르므로 증설 시 단순 모듈로 해시를 쓰면 기존 TCP 세션이 일시에 RST로 끊깁니다."
     },
     "hash_sched": {
       "name": "일관 해시 스케줄러",
@@ -1035,7 +1067,8 @@
         "vip_ingress",
         "lb_conntrack",
         "dsr_mode_mac"
-      ]
+      ],
+      "deepNote": "Maglev 일관 해시는 65537 같은 소수 크기 테이블을 미리 채워 백엔드 증감 시 재매핑 비율을 낮춥니다. O(1) 분산이지만 NAT 뒤 사용자나 장기 HTTP/2 연결 편중은 연결 수 지표로 감시합니다."
     },
     "lb_conntrack": {
       "name": "L4 세션 테이블",
@@ -1049,7 +1082,8 @@
       "related": [
         "hash_sched",
         "nat_mode_dnat"
-      ]
+      ],
+      "deepNote": "L4 세션 테이블은 5-튜플과 RIP 매핑을 지켜 풀 변경 중에도 기존 연결을 보호합니다. IPVS는 `ipvsadm -ln --stats`로 확인하며, SYN 폭주는 `tcp_syncookies=1`이나 XDP 드롭으로 막습니다."
     },
     "nat_mode_dnat": {
       "name": "NAT 모드 (DNAT/SNAT)",
@@ -1078,7 +1112,8 @@
       "related": [
         "hash_sched",
         "backend_pool"
-      ]
+      ],
+      "deepNote": "L2 DSR은 목적지 IP(VIP)는 두고 MAC만 바꿔 백엔드가 직접 응답합니다. L3 경계를 넘으면 IP-in-IP(RFC 2003)나 GRE를 쓰므로 외곽 헤더(20~24B)만큼 내부 MTU와 PMTUD를 맞춰야 합니다."
     },
     "backend_pool": {
       "name": "백엔드 서버 풀",
@@ -1092,7 +1127,8 @@
       "related": [
         "nat_mode_dnat",
         "dsr_mode_mac"
-      ]
+      ],
+      "deepNote": "DSR 백엔드는 `lo`에 VIP `/32`를 올리되 `arp_ignore=1`, `arp_announce=2`로 ARP 응답을 막습니다. 헬스 체크는 TCP 포트 외에 L7 HTTP 상태와 지연을 함께 봐야 좀비 서버를 격리합니다."
     },
     "tls_client_hello": {
       "name": "ClientHello",
@@ -1106,7 +1142,8 @@
       "related": [
         "ecdhe_keyshare",
         "alpn_sni_ext"
-      ]
+      ],
+      "deepNote": "TLS 1.3 ClientHello(RFC 8446)는 호환성을 위해 `legacy_version`을 `0x0303`으로 두고 `supported_versions`에 `0x0304`를 적습니다. `key_share` 선제 동봉으로 1-RTT 핸드셰이크를 이룹니다."
     },
     "ecdhe_keyshare": {
       "name": "ECDHE 키 교환 · HKDF",
@@ -1120,7 +1157,8 @@
       "related": [
         "tls_client_hello",
         "cert_chain_verify"
-      ]
+      ],
+      "deepNote": "TLS 1.3은 X25519·secp256r1 일회용 ECDHE만 허용해 정적 RSA를 폐지하고 PFS를 강제합니다. HKDF(RFC 5869)로 `handshake_secret`와 `master_secret`을 유도해 키 용도를 엄격히 나눕니다."
     },
     "alpn_sni_ext": {
       "name": "SNI · ALPN 확장 처리",
@@ -1134,7 +1172,8 @@
       "related": [
         "tls_client_hello",
         "cert_chain_verify"
-      ]
+      ],
+      "deepNote": "SNI(RFC 6066)는 단일 IP에 여러 인증서를 얹게 하고 ALPN(RFC 7301)은 Upgrade 왕복 없이 `h2`를 합의합니다. gRPC 프록시에서 `h2` 광고가 빠지면 TLS 직후 스트림 협상이 실패합니다."
     },
     "cert_chain_verify": {
       "name": "X.509 인증서 체인 검증",
@@ -1149,7 +1188,8 @@
         "ecdhe_keyshare",
         "alpn_sni_ext",
         "cert_verify_sig"
-      ]
+      ],
+      "deepNote": "RFC 5280·6125에 따라 클라이언트는 CN보다 SAN 일치를 우선 검사하고 Intermediate CA부터 Root CA까지 체인을 검증합니다. 만료일, NTP 시계 오차, OCSP 누락 모두 핸드셰이크 실패를 부릅니다."
     },
     "cert_verify_sig": {
       "name": "CertVerify 서명 검증",
@@ -1163,7 +1203,8 @@
       "related": [
         "cert_chain_verify",
         "aead_record_pipe"
-      ]
+      ],
+      "deepNote": "CertificateVerify는 핸드셰이크 전체 트랜스크립트 해시에 서버 개인키로 서명한 값입니다. RFC 8446은 PKCS#1 v1.5를 금지해 RSA-PSS를 강제하며, 서명과 Finished MAC 통과로 신뢰를 확정합니다."
     },
     "aead_record_pipe": {
       "name": "AEAD 암호화 파이프",
@@ -1176,7 +1217,8 @@
       "pitfall": "TLS 레코드 크기를 최대(16KB)로 키우면 패킷 하나만 늦어져도 전체 레코드가 도착할 때까지 복호화를 시작하지 못해 첫 화면(TTFB) 지연이 커질 수 있습니다.",
       "related": [
         "cert_verify_sig"
-      ]
+      ],
+      "deepNote": "RFC 8446은 CBC·RC4를 제거하고 AES-GCM·ChaCha20-Poly1305 같은 AEAD(RFC 5116)만 씁니다. 16바이트 태그로 1비트 변조도 `bad_record_mac`을 내며 최대 평문 레코드는 16KiB입니다."
     },
     "posix_sock": {
       "name": "POSIX Socket API",

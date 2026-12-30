@@ -152,5 +152,6 @@
       "기본 스케줄러는 클러스터 노드를 직접 생성·증설하지 않으며 그 역할은 별도의 오토스케일러가 맡습니다.",
       "API 서버는 스케줄링 필터링을 대신 우회하거나 kubelet에 임의 배정하지 않습니다."
     ]
-  }
+  },
+  "deepNote": "스케줄러는 activeQ·backoffQ·unschedulablePods 3큐로 대기 Pod을 분리하고 노드 스냅샷에서 Filter·Score를 수행합니다. requests 합계만 기준이라 실제 사용량이 낮아도 Insufficient cpu로 Pending될 수 있습니다."
 }

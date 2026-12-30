@@ -1,5 +1,5 @@
 import { on, svg } from "./dom.ts";
-import type { AnatomyDiagram, AnatomyItem, Map, Selection } from "./types.ts";
+import type { AnatomyDiagram, AnatomyItem, EvidenceCase, Map, Selection } from "./types.ts";
 
 const PAD = 34;
 const GROUP_W = 940;
@@ -68,6 +68,8 @@ export class AnatomyDiagramView {
   readonly size: { width: number; height: number };
   readonly map: Map;
   private readonly itemEls = new globalThis.Map<string, SVGGElement>();
+  private readonly itemWidths = new globalThis.Map<string, number>();
+  private readonly faultEls: SVGGElement[] = [];
 
   constructor(map: Map, onSelect: (selection: Selection) => void) {
     this.map = map;
@@ -235,6 +237,7 @@ export class AnatomyDiagramView {
           });
 
           this.itemEls.set(item.id, ig);
+          this.itemWidths.set(item.id, iw);
           gWrap.append(ig);
           ix += iw + ITEM_GAP;
         }
@@ -249,6 +252,39 @@ export class AnatomyDiagramView {
     for (const [id, el] of this.itemEls) {
       el.classList.toggle("lit", activeId === id);
       el.classList.toggle("faded", activeId !== null && activeId !== id);
+    }
+  }
+
+  applyEvidence(ev: EvidenceCase | null): void {
+    for (const badge of this.faultEls) badge.remove();
+    this.faultEls.length = 0;
+    for (const el of this.itemEls.values()) el.classList.remove("ev-active", "ev-fault", "ev-dim");
+    if (!ev) return;
+
+    const active = new Set(ev.highlightNodes ?? []);
+    const fault = new Set(ev.faultNodes ?? []);
+    if (!active.size && !fault.size) return;
+
+    for (const [id, el] of this.itemEls) {
+      if (fault.has(id)) {
+        el.classList.add("ev-fault", "ev-active");
+        const label = ev.faultBadges?.[id];
+        if (label) {
+          const iw = this.itemWidths.get(id) ?? MIN_ITEM_W;
+          const bw = Math.max(46, Math.ceil(estimateW(label, 9.8)) + 14);
+          const bg = svg("g", { class: "fault-badge", transform: `translate(${iw - bw - 4} -9)` });
+          bg.append(
+            svg("rect", { class: "fault-pill", width: bw, height: 17, rx: 8.5 }),
+            svg("text", { class: "fault-text", x: bw / 2, y: 8.5, "dominant-baseline": "central", "text-anchor": "middle" }, label),
+          );
+          el.append(bg);
+          this.faultEls.push(bg);
+        }
+      } else if (active.has(id)) {
+        el.classList.add("ev-active");
+      } else {
+        el.classList.add("ev-dim");
+      }
     }
   }
 }

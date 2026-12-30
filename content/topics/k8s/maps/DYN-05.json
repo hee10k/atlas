@@ -134,5 +134,6 @@
       "Ingress 컨트롤러는 감시해 둔 EndpointSlice에서 Ready Pod IP를 선택해 kube-proxy DNAT 없이 직접 전달합니다.",
       "외부 사용자 HTTP 요청의 데이터 경로는 API 서버나 etcd를 절대 경유하지 않습니다."
     ]
-  }
+  },
+  "deepNote": "Ingress 컨트롤러가 EndpointSlice의 Pod IP로 직접 프록시하면 ClusterIP DNAT과 conntrack 이중 추적을 피합니다. 반대로 Readiness 통과 전 graceful shutdown이 짧으면 프록시 업스트림 갱신 지연으로 502가 납니다."
 }

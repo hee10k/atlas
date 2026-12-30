@@ -46,6 +46,7 @@
       {
         "id": "seccomp_cap",
         "group": "res_limit",
+        "portal": "k8s:ANAT-02",
         "x": 1,
         "y": 0
       },
@@ -59,6 +60,7 @@
       {
         "id": "cgroup_ctrl",
         "group": "res_limit",
+        "portal": "k8s:C3-06",
         "x": 2,
         "y": 1
       },

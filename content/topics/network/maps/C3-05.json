@@ -193,5 +193,6 @@
       "label": "DHCP · ICMP · 핵심 보안",
       "kind": "graph"
     }
-  ]
+  ],
+  "deepNote": "Stateless NACL은 응답 임시 포트(1024~65535)를 누락하면 SYN-ACK를 드롭하지만 Stateful SG는 세션 추적을 유지합니다. `ss -tin` 지표와 `tcpdump -ni any`를 나란히 보면 드롭 지점이 확정됩니다."
 }

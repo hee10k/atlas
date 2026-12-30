@@ -122,6 +122,40 @@
         }
       ],
       "nextCheck": "`ping -M do -s <크기>` 이진 탐색으로 실제 통과 MTU를 찾고, `tcpdump -nn -i any 'icmp or tcp[tcpflags] & tcp-syn != 0'`로 ICMP 3/4 차단 여부와 SYN MSS 값을 확인합니다."
+    },
+    {
+      "id": "net-dyn-05-mss-clamping",
+      "label": "정상 복구 대비 (MSS Clamping)",
+      "summary": "경계 라우터에 TCP MSS Clamping(1360B)을 적용하고 방화벽에서 ICMP Type 3 Code 4를 허용하면 1400B 터널에서도 PMTUD가 수렴해 대용량 응답이 멈추지 않습니다.",
+      "statusStrip": "복구: MSS 1360 Clamping · ICMP 3/4 허용 · PMTUD 수렴",
+      "highlightNodes": [
+        "client",
+        "firewall",
+        "nat_router",
+        "l7_proxy"
+      ],
+      "terminal": "$ iptables -t mangle -S FORWARD | grep TCPMSS\n-A FORWARD -p tcp -m tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu\n$ tcpdump -nn -c 2 'tcp[tcpflags] & tcp-syn != 0'\n14:15:01.001 IP 192.168.1.10.52410 > 203.0.113.20.443: Flags [S], options [mss 1360,sackOK]\n14:15:01.012 IP 203.0.113.20.443 > 192.168.1.10.52410: Flags [S.], options [mss 1360,sackOK]\n$ ping -M do -s 1372 -c 2 203.0.113.20\n2 packets transmitted, 2 received, 0% packet loss, rtt avg=12.1ms\n$ curl -sS -o /dev/null -w \"%{http_code} %{size_download}B\\n\" https://api.example.com/large.bin\n200 1048576B",
+      "diff": [
+        {
+          "field": "TCP SYN MSS",
+          "before": "1460B (이더넷 기본)",
+          "after": "1360B (Clamping 보정)",
+          "changed": true
+        },
+        {
+          "field": "ICMP 3/4 경로",
+          "before": "방화벽 차단 (블랙홀)",
+          "after": "허용 및 PMTUD 1400B 수렴",
+          "changed": true
+        },
+        {
+          "field": "대용량 TLS/HTTP",
+          "before": "1500B 폐기 · 연결 정체",
+          "after": "1400B 이하 분할 통과 (200 OK)",
+          "changed": true
+        }
+      ],
+      "nextCheck": "양방향 SYN과 SYN-ACK 모두 MSS 1360 이하로 협상되는지 `tcpdump`로 재검증하고, `ip route get 203.0.113.20`의 캐시된 `mtu` 값이 1400으로 수렴했는지 확인합니다."
     }
   ],
   "quiz": {
@@ -139,5 +173,6 @@
       "802.1Q 태그는 동일 L2 구간에서만 유효하고, IP TTL 상향은 MTU 초과 폐기와 무관합니다.",
       "작은 SYN은 통과하지만 1500B DF=1 패킷이 버려지고 ICMP 3/4마저 막힌 MTU 블랙홀이므로 `ping -M do -s`로 경로 MTU를 실측하고 MSS Clamping(1360B)을 적용해야 합니다."
     ]
-  }
+  },
+  "deepNote": "RFC 1191/4443은 DF=1 폐기 시 ICMP 3/4(IPv6 Type 2)로 다음 홉 MTU를 알리도록 요구합니다. 방화벽이 막으면 `net.ipv4.tcp_mtu_probing=1`이나 경계 `TCPMSS --clamp-mss-to-pmtu`로 회피합니다."
 }

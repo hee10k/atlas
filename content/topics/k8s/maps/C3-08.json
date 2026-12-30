@@ -28,7 +28,8 @@
       {
         "id": "nw_upstream",
         "x": 3,
-        "y": 0
+        "y": 0,
+        "portal": "network:C3-04"
       },
       {
         "id": "nw_dnssvc",
@@ -200,5 +201,6 @@
       "label": "클러스터 네트워킹 구성",
       "kind": "graph"
     }
-  ]
+  ],
+  "deepNote": "Corefile의 cache 기본 TTL은 30초이며 autopath 없이 ndots:5를 쓰면 외부 조회마다 search 접미사가 3회 이상 선행됩니다. 외부 호출 지연 시 DNS 옵션 조정이나 NodeLocal DNSCache 도입을 검토합니다."
 }

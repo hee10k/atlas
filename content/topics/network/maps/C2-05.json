@@ -42,7 +42,8 @@
         "id": "rev_proxy",
         "group": "l7_edge",
         "x": 3,
-        "y": 1
+        "y": 1,
+        "portal": "k8s:C3-07"
       },
       {
         "id": "origin_app",

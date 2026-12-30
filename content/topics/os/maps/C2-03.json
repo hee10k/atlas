@@ -8,6 +8,7 @@
   "summary": "여러 워커 스레드가 공유 상태를 고치려면 Mutex·Futex로 경쟁 상태를 막아야 하지만, 스레드마다 락 획득 순서가 어긋나면 순환 대기(Deadlock)로 멈춰 섭니다. 전역 락 순서 규칙이 순환 고리를 구조적으로 끊습니다.",
   "analogy": "외길 다리 양쪽에서 진입한 두 트럭이 서로 '네가 먼저 비켜라'며 시동을 끈 채 멈춘 모습입니다. 기름은 쓰지 않지만 도로는 완전히 마비됩니다.",
   "detail": "교착 상태는 CPU가 96% 유휴(idle)인데 요청 응답만 0이 되는 전형적인 Hang 증상을 보입니다. 장애 시 재기동부터 하기 전에 ps -eLo wchan(futex_wait_queue)과 스레드 스택 덤프를 확보해야 역순 락 지점을 정확히 고칠 수 있습니다.",
+  "deepNote": "futex 경합 시 커널은 mm과 오프셋 해시로 futex_hash_bucket을 분산해 버킷 스핀락 충돌을 줄입니다. FUTEX_WAIT_BITSET은 CLOCK_MONOTONIC 절대 시각으로 spurious wakeup 재대기를 줄이고, 커널 락 역전은 lockdep이 탐지합니다.",
   "diagram": {
     "kind": "graph",
     "nodes": [

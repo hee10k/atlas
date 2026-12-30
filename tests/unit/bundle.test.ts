@@ -7,6 +7,7 @@ import { gzipSync } from "node:zlib";
 import { buildSite, readTopics, writeSite } from "../../scripts/build.ts";
 import { verifyDisk, verifyShell, verifySite, verifyTopicJson } from "../../scripts/check-bundle.ts";
 import { buildManifest, verifyManifest } from "../../scripts/manifest.ts";
+import { auditTopic } from "../../scripts/content-audit.ts";
 import { edgeId, stepId, type TopicBundle } from "../../src/types.ts";
 
 test("웹과 오프라인 출력은 같은 원본을 재현하며 각 주제의 최초 gzip 전송량은 250,000바이트 이하다", async () => {
@@ -183,4 +184,29 @@ test("verifyTopicJson은 엠대시가 든 주제 JSON을 거부하고 JSON이 �
   assert.equal(verifyTopicJson('{"title":"A-B"}').emDashes, 0);
   assert.equal(verifyTopicJson('{"title":"A—B"}').emDashes, 1);
   assert.throws(() => verifyTopicJson("{"), SyntaxError);
+});
+
+test("Priority 5 콘텐츠 품질 회귀 게이트: 0개 누락 deepNote·단문 절, 교차 주제 포털 24+, 네트워크 시퀀스 다중 사례", () => {
+  const topics = readTopics(process.cwd());
+  let crossPortals = 0;
+
+  for (const t of topics) {
+    const audit = auditTopic(t);
+    assert.deepEqual(audit.shortSections, [], `${t.topic.id}: 200자 미만 절 남음`);
+    assert.deepEqual(audit.mapMissingDeepNote, [], `${t.topic.id}: map deepNote 누락`);
+    assert.deepEqual(audit.nodeMissingDeepNote, [], `${t.topic.id}: node deepNote 누락`);
+
+    for (const m of t.maps) {
+      if (m.diagram.kind === "graph") {
+        for (const n of m.diagram.nodes) {
+          if (n.portal && n.portal.includes(":")) crossPortals += 1;
+        }
+      }
+      if (t.topic.id === "network" && m.diagram.kind === "sequence") {
+        assert.ok((m.evidence?.length ?? 0) >= 2, `network/${m.id}: evidence 사례 2건 미만`);
+      }
+    }
+  }
+
+  assert.ok(crossPortals >= 24, `교차 주제 포털 부족: ${crossPortals} < 24`);
 });

@@ -121,6 +121,43 @@
         }
       ],
       "nextCheck": "`conntrack -L`과 NAT 경계 양쪽 `tcpdump -nn` 캡처를 나란히 대조하고, L7 프록시의 `ss -tn`에서 앞단·뒷단 TCP 세션이 분리됨을 확인합니다."
+    },
+    {
+      "id": "net-dyn-02-conntrack-full",
+      "label": "conntrack 포화 · SNAT 드롭",
+      "summary": "단기 연결이 폭주해 NAT 라우터의 nf_conntrack 테이블이 상한에 닿거나 SNAT 임시 포트가 고갈되면 신규 패킷이 조용히 드롭되어 타임아웃이 발생합니다.",
+      "statusStrip": "장애: nf_conntrack table full · SNAT 신규 연결 드롭",
+      "highlightNodes": [
+        "client"
+      ],
+      "faultNodes": [
+        "nat_router"
+      ],
+      "faultBadges": {
+        "nat_router": "conntrack 포화"
+      },
+      "terminal": "$ dmesg -T | grep conntrack | tail -n 2\n[Wed Dec 30 00:48:11 2026] nf_conntrack: nf_conntrack: table full, dropping packet\n[Wed Dec 30 00:48:12 2026] nf_conntrack: nf_conntrack: table full, dropping packet\n$ conntrack -C && sysctl net.netfilter.nf_conntrack_max\n262144\nnet.netfilter.nf_conntrack_max = 262144\n$ conntrack -S | head -n 1\ncpu=0 found=1402 invalid=18 drop=412 insert_failed=409 early_drop=0",
+      "diff": [
+        {
+          "field": "conntrack 사용량",
+          "before": "여유 슬롯 존재 ([ASSURED] 기록)",
+          "after": "262144 / 262144 (상한 포화)",
+          "changed": true
+        },
+        {
+          "field": "신규 SNAT 패킷",
+          "before": "203.0.113.10 매핑 후 전달",
+          "after": "insert_failed 증가 · 조용히 DROP",
+          "changed": true
+        },
+        {
+          "field": "클라이언트 증상",
+          "before": "정상 응답 복귀",
+          "after": "간헐적 SYN 타임아웃",
+          "changed": true
+        }
+      ],
+      "nextCheck": "`conntrack -S`에서 `drop`·`insert_failed` 증가를 확인하고, `nf_conntrack_max`·해시 버킷(`buckets`)·`TIME_WAIT` 타임아웃과 다중 공인 IP SNAT 풀 분산을 점검합니다."
     }
   ],
   "quiz": {
@@ -138,5 +175,6 @@
       "IP를 건드리지 않고 목적지 MAC만 교체해 넘기는 방식은 L4 로드밸런서의 DSR 모드입니다.",
       "NAT 라우터는 기존 TCP 연결의 상태를 conntrack으로 유지하며 패킷 헤더 주소만 변환해 포워딩합니다."
     ]
-  }
+  },
+  "deepNote": "Linux netfilter는 `PREROUTING` DNAT·`POSTROUTING` SNAT을 `nf_conntrack`에 함께 기록합니다. 상한 도달 시 `table full`로 신규 SYN이 버려지며, L7 프록시는 양단 소켓으로 임시 포트도 더 씁니다."
 }

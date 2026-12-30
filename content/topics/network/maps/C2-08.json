@@ -28,7 +28,8 @@
         "id": "posix_sock",
         "group": "host_api",
         "x": 0,
-        "y": 0
+        "y": 0,
+        "portal": "os:DYN-01"
       },
       {
         "id": "addr_roles",

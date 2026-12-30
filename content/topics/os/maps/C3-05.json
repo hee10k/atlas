@@ -52,6 +52,7 @@
       {
         "id": "ebpf_probe",
         "drill": "DYN-06",
+        "portal": "k8s:C3-14",
         "x": 2,
         "y": 1
       }

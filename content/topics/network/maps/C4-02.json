@@ -179,5 +179,6 @@
       "브라우저는 AIA 정보로 중간 CA를 자동 다운로드하기도 하지만 curl/SDK는 서버가 보낸 체인만 검사하므로 Leaf+Intermediate가 담긴 `fullchain.pem`을 배포해야 합니다.",
       "ALPN 프로토콜 선택(h2 vs http/1.1)은 인증서 체인 검증이 끝난 뒤에 사용하는 응용 프로토콜 협상이므로 체인 오류를 해결하지 못합니다."
     ]
-  }
+  },
+  "deepNote": "TLS 1.3(RFC 8446) 0-RTT 재개는 리플레이 위험이 있어 비멱등 POST에 주의해야 합니다. 서버가 KeyShare 그룹을 미지원하면 HelloRetryRequest로 2-RTT가 되므로 `openssl s_client -tls1_3`으로 확인합니다."
 }

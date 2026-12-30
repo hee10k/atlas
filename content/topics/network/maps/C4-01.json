@@ -195,5 +195,6 @@
       "클라이언트 IP를 사설 IP로 덮어쓰는 것은 Full-NAT/SNAT 동작이며, DSR은 원본 IP 헤더를 건드리지 않아 클라이언트 IP가 그대로 유지됩니다.",
       "DSR 모드는 TCP와 UDP 모두에 널리 쓰이며 특히 대용량 HTTP/미디어 응답 트래픽에서 LB 대역폭 병목을 없애 줍니다."
     ]
-  }
+  },
+  "deepNote": "L4 LB는 L7 파싱 대신 5-튜플 일관 해시(Maglev)로 연결 고정성을 지킵니다. IPVS-DR과 Katran DSR은 백엔드 `lo`에 VIP를 올리므로 `arp_ignore=1`, `arp_announce=2`를 빼면 ARP 충돌이 납니다."
 }

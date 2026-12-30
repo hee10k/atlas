@@ -314,3 +314,18 @@ test("현재 장만 토글이 비활성 장을 숨기고 다시 누르면 복원
   await expect(btn).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#book-pane article.book-chapter:not([hidden])")).toHaveCount(totalChapters);
 });
+
+test("책 읽기 모드 깊이 렌즈(입문 비유 노출, 심화 deepDive 자동 펼침 및 deepNote 표시)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/k8s/book/ch1-context/sec-k8s-01-why-cluster");
+
+  await page.locator('#depth-switch button[data-depth="beginner"]').click();
+  const sec1 = page.locator('#book-pane section.book-sec[data-section="sec-k8s-01-why-cluster"]');
+  await expect(sec1.locator(".explain-card.analogy").first()).toBeVisible();
+
+  await page.goto("/#/k8s/book/ch4-service-debug/sec-c2-05");
+  await page.locator('#depth-switch button[data-depth="expert"]').click();
+  const sec5 = page.locator('#book-pane section.book-sec[data-section="sec-c2-05"]');
+  await expect(sec5.locator(".book-deepdive")).toHaveAttribute("open", /.*/);
+  await expect(page.locator("#book-pane .explain-card.deep").first()).toBeVisible();
+});

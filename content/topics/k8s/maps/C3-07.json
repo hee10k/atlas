@@ -32,7 +32,8 @@
       {
         "id": "nw_tlssecret",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "portal": "network:C4-02"
       },
       {
         "id": "nw_ingconf",

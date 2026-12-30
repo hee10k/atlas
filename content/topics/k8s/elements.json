@@ -54,7 +54,8 @@
       "related": [
         "controlplane",
         "worker"
-      ]
+      ],
+      "deepNote": "다중 클러스터 분리는 장애·보안 반경(커널 취약점, etcd 쿼터, RBAC 오설정)을 줄이는 대신 운영 복잡도와 네트워크 메시 비용을 늘립니다. 단일 클러스터에서 네임스페이스만으로 완전한 멀티 테넌트 격리는 보장되지 않습니다."
     },
     "controlplane": {
       "name": "컨트롤 플레인",
@@ -70,7 +71,8 @@
         "etcd",
         "scheduler",
         "cm"
-      ]
+      ],
+      "deepNote": "etcd Raft 정족수(N/2+1) 때문에 컨트롤 플레인은 3대(1대 허용) 또는 5대(2대 허용) 홀수로 둡니다. 2대 구성은 1대 장애 시 정족수를 잃어 단일 장애와 가용성 이점이 없고 오히려 분산 비용만 증가합니다."
     },
     "worker": {
       "name": "워커 노드",
@@ -84,7 +86,8 @@
       "related": [
         "kubelet",
         "kproxy"
-      ]
+      ],
+      "deepNote": "kubelet은 Capacity에서 system-reserved·kube-reserved·eviction-hard를 뺀 Allocatable만 스케줄러에 보고합니다. eviction-hard(기본 memory.available<100Mi 등) 임계치를 넘으면 QoS 낮은 Pod부터 즉시 축출됩니다."
     },
     "apiserver": {
       "name": "API 서버",
@@ -238,7 +241,8 @@
       "related": [
         "cp_authz",
         "apiserver"
-      ]
+      ],
+      "deepNote": "API 서버는 X.509 인증서 CN·O, ServiceAccount JWT(--service-account-issuer), OIDC, Webhook Token을 순서대로 검증합니다. 인증된 사용자 정보는 불변으로 인가에 넘어가며 TLS 클라이언트 인증서 CN은 RBAC User로 매핑됩니다."
     },
     "cp_authz": {
       "name": "인가",
@@ -252,7 +256,8 @@
       "related": [
         "cp_authn",
         "cp_mutating"
-      ]
+      ],
+      "deepNote": "Authorization 모드(--authorization-mode=Node,RBAC)는 하나라도 Allow를 반환하면 통과하고 NoOpinion이면 다음 모드로 넘깁니다. kubectl auth can-i --as=<sa> --namespace=<ns>로 실제 판정 결과를 바로 검증할 수 있습니다."
     },
     "cp_mutating": {
       "name": "변형 어드미션 단계",
@@ -267,7 +272,8 @@
         "cp_authz",
         "cp_validate",
         "cp_webhook"
-      ]
+      ],
+      "deepNote": "Mutating 웹훅은 등록 순서대로 직렬 실행되며 한 웹훅이 바꾼 필드를 앞선 웹훅이 다시 봐야 하면 reinvocationPolicy: IfNeeded를 지정합니다. 실행 시간이 길면 API 쓰기 지연이 직선으로 누적되므로 timeoutSeconds를 짧게 둡니다."
     },
     "cp_validate": {
       "name": "스키마 검증",
@@ -297,7 +303,8 @@
       "related": [
         "cp_validate",
         "apiserver"
-      ]
+      ],
+      "deepNote": "ValidatingAdmissionPolicy는 K8s v1.30 GA 기능으로 외부 웹훅 네트워크 왕복 없이 API 서버 메모리에서 CEL 표현식을 평가합니다. 장애 반경과 지연을 크게 줄이므로 단순 필드·라벨 검사는 웹훅보다 내장 CEL 정책을 우선합니다."
     },
     "cp_webhook": {
       "name": "어드미션 Webhook",
@@ -311,7 +318,8 @@
       "related": [
         "cp_mutating",
         "cp_validating"
-      ]
+      ],
+      "deepNote": "API 서버는 clientConfig.service로 요청할 때 클러스터 DNS를 거쳐 해당 Service IP로 HTTPS 연결을 엽니다. 웹훅 caBundle과 서버 TLS 인증서가 불일치하거나 API 서버가 CNI Pod 대역에 도달하지 못하면 타임아웃 오류가 발생합니다."
     },
     "cp_openapi": {
       "name": "OpenAPI 스키마",
@@ -325,7 +333,8 @@
       "related": [
         "cp_validate",
         "apiserver"
-      ]
+      ],
+      "deepNote": "OpenAPI v3 스키마(/openapi/v3)는 내장 리소스뿐 아니라 CRD의 x-kubernetes-validations(CEL) 규칙까지 포함합니다. kubectl apply --server-side는 이 스키마와 managedFields를 기준으로 필드 소유권 충돌을 엄격히 검사합니다."
     },
     "cp_watch": {
       "name": "감시 스트림",
@@ -389,7 +398,8 @@
         "kproxy",
         "pod",
         "apiserver"
-      ]
+      ],
+      "deepNote": "EndpointSlice는 슬라이스당 최대 100개(--max-endpoints-per-slice)로 쪼개 Watch 전송량을 줄입니다. 종료 중(terminating=true)인 Pod은 ready=false이나 serving=true로 남아 기존 연결을 보존합니다."
     },
     "cp_sched_queue": {
       "name": "스케줄 큐",
@@ -403,7 +413,8 @@
       "related": [
         "scheduler",
         "cp_filter"
-      ]
+      ],
+      "deepNote": "kube-scheduler의 unschedulablePods는 ClusterEvent가 발생해야 activeQ로 복귀하며 기본 flush 주기는 5분입니다. backoffQ는 실패 횟수에 따라 지수 백오프로 재시도를 지연해 무한 필터링으로 인한 컨트롤 플레인 CPU 과부하를 막습니다."
     },
     "cp_filter": {
       "name": "필터링",
@@ -436,7 +447,8 @@
         "cp_filter",
         "cp_bind",
         "cp_node_res"
-      ]
+      ],
+      "deepNote": "Score 플러그인은 NormalizeScore 단계에서 점수를 0~100으로 정규화한 뒤 가중치를 곱해 합산합니다. BalancedAllocation과 LeastAllocated 조합은 CPU·메모리 한쪽만 고갈되어 남은 자원이 버려지는 단편화를 줄입니다."
     },
     "cp_bind": {
       "name": "노드 바인딩",
@@ -450,7 +462,8 @@
       "related": [
         "cp_score",
         "apiserver"
-      ]
+      ],
+      "deepNote": "기본 스케줄러는 Reserve·Permit 단계가 끝난 뒤 Bind를 비동기 고루틴으로 수행해 다른 Pod의 스케줄링을 막지 않습니다. spec.nodeName이 한 번 기록되면 불변이며, 바인딩 직후 노드 자원이 경합되면 kubelet이 Pod을 거부(OutOfcpu)합니다."
     },
     "cp_node_res": {
       "name": "노드 자원",
@@ -465,7 +478,8 @@
         "worker",
         "cp_filter",
         "cp_score"
-      ]
+      ],
+      "deepNote": "스케줄러는 실제 사용량(cAdvisor)이 아니라 Pod requests 합계로 빈자리를 계산하고, requests가 없으면 limits 값을 복사해 씁니다. limits만 과대 지정하면 노드가 한가해도 신규 Pod이 Pending되고, 반대로 requests를 너무 낮추면 과밀로 OOM이 잦습니다."
     },
     "cp_taint": {
       "name": "Taint와 Toleration",
@@ -480,7 +494,8 @@
         "worker",
         "cp_filter",
         "cp_affinity"
-      ]
+      ],
+      "deepNote": "NoExecute는 실행 중 Pod도 축출하며 tolerationSeconds만큼 유예합니다. 컨트롤 플레인 기본 Taint(node-role.kubernetes.io/control-plane:NoSchedule)는 기존 Pod을 유지하고 신규 배치만 막습니다."
     },
     "cp_affinity": {
       "name": "친화성 규칙",
@@ -495,7 +510,8 @@
         "cp_filter",
         "cp_score",
         "cp_taint"
-      ]
+      ],
+      "deepNote": "podAntiAffinity는 모든 Pod 라벨을 비교해 대규모 클러스터에서 비용이 큽니다. 노드·존 단위 분산은 계산이 가벼운 topologySpreadConstraints(DoNotSchedule·ScheduleAnyway)가 유리합니다."
     },
     "wk_ns": {
       "name": "커널 네임스페이스",
@@ -510,7 +526,8 @@
         "wk_kernel",
         "wk_cgroup",
         "wk_netns"
-      ]
+      ],
+      "deepNote": "clone() 플래그(CLONE_NEWPID·NEWNET·NEWMNT·NEWIPC·NEWUTS)로 프로세스 시야를 격리합니다. 컨테이너 내부 PID 1이 죽으면 커널이 같은 PID 네임스페이스의 나머지 프로세스 전체에 SIGKILL을 보내 컨테이너가 종료됩니다."
     },
     "wk_cgroup": {
       "name": "cgroup",
@@ -540,7 +557,8 @@
         "wk_ns",
         "wk_cgroup",
         "kproxy"
-      ]
+      ],
+      "deepNote": "컨테이너는 하이퍼바이저 없이 호스트 커널 ABI에 직접 진입하므로 커널 버전·sysctl(net.core.somaxconn 등)과 취약점을 모두 공유합니다. 더 강한 격리가 필요하면 gVisor나 Kata Containers 같은 샌드박스 RuntimeClass를 선택해야 합니다."
     },
     "wk_manifest": {
       "name": "Pod 정의",
@@ -554,7 +572,8 @@
       "related": [
         "kubelet",
         "pod"
-      ]
+      ],
+      "deepNote": "PodSpec은 image·activeDeadlineSeconds·일부 tolerations 외에는 대부분 불변입니다. 단독 Pod spec을 고치면 422 Invalid가 나며 kubectl replace --force는 삭제 후 재생성을 수반합니다."
     },
     "wk_pause": {
       "name": "Pause 컨테이너",
@@ -585,7 +604,8 @@
         "wk_ns",
         "wk_pause",
         "pod"
-      ]
+      ],
+      "deepNote": "Pause 컨테이너가 유지하는 Network 네임스페이스는 노드에서 /proc/<pid>/ns/net 경로로 식별되며 CNI가 여기에 veth 쌍의 한쪽(eth0)을 이동시킵니다. 덕분에 앱 컨테이너가 재시작되어도 eth0과 Pod IP, 라우팅 테이블이 그대로 보존됩니다."
     },
     "wk_app": {
       "name": "앱 컨테이너",
@@ -601,7 +621,8 @@
         "wk_sidecar",
         "wk_init",
         "st_vol"
-      ]
+      ],
+      "deepNote": "종료 시 preStop 훅을 실행한 뒤 PID 1에 SIGTERM을 보내고 terminationGracePeriodSeconds(기본 30초) 뒤 SIGKILL을 보냅니다. preStop과 SIGTERM이 같은 유예 시간을 나눠 씁니다."
     },
     "wk_sidecar": {
       "name": "사이드카 컨테이너",
@@ -615,7 +636,8 @@
       "related": [
         "wk_app",
         "pod"
-      ]
+      ],
+      "deepNote": "K8s v1.33 GA인 네이티브 사이드카(initContainers[].restartPolicy: Always)는 startupProbe 성공 뒤에야 다음 컨테이너를 시작합니다. 종료 때는 앱 컨테이너가 먼저 멈춘 뒤 역순으로 SIGTERM을 받아 로그 유실과 프록시 조기 종료를 예방합니다."
     },
     "wk_init": {
       "name": "초기화 컨테이너",
@@ -629,7 +651,8 @@
       "related": [
         "wk_app",
         "pod"
-      ]
+      ],
+      "deepNote": "Init 컨테이너는 순서대로 실행되고 실패하면 Pod의 restartPolicy에 따라 백오프 재시도합니다. Pod 유효 요청 자원은 앱 requests 합계와 개별 Init 컨테이너 최댓값 중 큰 쪽으로 계산됩니다."
     },
     "wk_podworker": {
       "name": "Pod 워커",
@@ -754,7 +777,8 @@
         "cri",
         "registry",
         "wk_snapshot"
-      ]
+      ],
+      "deepNote": "containerd는 레이어를 /var/lib/containerd 아래 content 저장소에 digest로 둡니다. imageGCHighThresholdPercent(85%)를 넘으면 Low(80%)까지 오래된 이미지부터 삭제합니다."
     },
     "wk_snapshot": {
       "name": "스냅샷",
@@ -768,7 +792,8 @@
       "related": [
         "wk_ims",
         "wk_task"
-      ]
+      ],
+      "deepNote": "OverlayFS는 lowerdir(읽기 전용 이미지 레이어), upperdir(컨테이너 쓰기), workdir를 합쳐 merged 루트 뷰를 만듭니다. 파일을 삭제해도 lowerdir은 지워지지 않고 upperdir에 whiteout 파일만 쌓여 디스크 회수 시점이 늦어질 수 있습니다."
     },
     "wk_sandbox": {
       "name": "Pod 샌드박스",
@@ -784,7 +809,8 @@
         "wk_ns",
         "wk_pause",
         "wk_task"
-      ]
+      ],
+      "deepNote": "RunPodSandbox는 Pause로 Network·IPC 네임스페이스를 열고 CNI ADD를 호출하는 단계입니다. 실패가 반복되면 crictl pods와 kubelet 로그의 sandbox 오류부터 확인합니다."
     },
     "wk_task": {
       "name": "컨테이너 프로세스",
@@ -800,7 +826,8 @@
         "wk_runc",
         "wk_cgroup",
         "wk_snapshot"
-      ]
+      ],
+      "deepNote": "containerd-shim-runc-v2는 컨테이너마다 독립 데몬으로 동작하며 OCI stdio 파이프를 /var/log/pods 파일에 복사합니다. shim이 PID 1 종료 코드를 회수해 containerd에 보고하므로 containerd 데몬 업그레이드 중에도 앱 프로세스는 유지됩니다."
     },
     "wk_runc": {
       "name": "OCI 런타임",
@@ -865,7 +892,8 @@
         "nw_svc",
         "kproxy",
         "ingress"
-      ]
+      ],
+      "deepNote": "ClusterIP는 API 서버가 --service-cluster-ip-range에서 할당한 가상 IP이며 어떤 NIC에도 바인딩되지 않아 ping(ICMP)이 응답하지 않습니다. 디버깅 시 ping 대신 nc·curl로 TCP/UDP 포트에 직접 붙어 DNAT 규칙 동작을 확인해야 합니다."
     },
     "nw_nodeport": {
       "name": "NodePort Service",
@@ -880,7 +908,8 @@
         "nw_svc",
         "nw_lbalancer",
         "kproxy"
-      ]
+      ],
+      "deepNote": "NodePort(30000-32767)는 모든 노드에 규칙을 엽니다. externalTrafficPolicy: Cluster는 타 노드 홉 시 SNAT으로 원본 IP가 사라지고, Local은 보존하지만 로컬 Pod이 없으면 드롭됩니다."
     },
     "nw_lbalancer": {
       "name": "클라우드 부하 분산기",
@@ -894,7 +923,8 @@
       "related": [
         "nw_nodeport",
         "user"
-      ]
+      ],
+      "deepNote": "클라우드 LB의 Health Check가 NodePort나 ExternalTrafficPolicy: Local의 healthCheckNodePort(자동 할당 30000번대)를 감시합니다. LB 대상 그룹에서 Pod 없는 노드가 제외되지 않으면 일부 요청이 간헐적 타임아웃(SYN 드롭)을 겪습니다."
     },
     "nw_cni": {
       "name": "CNI 플러그인",
@@ -974,7 +1004,8 @@
         "nw_ingctl",
         "nw_ingclass",
         "nw_tlssecret"
-      ]
+      ],
+      "deepNote": "Ingress는 L7 HTTP/HTTPS 규칙만 표현하는 v1 API로 TCP·UDP·세밀한 트래픽 분할에는 한계가 있습니다. 복잡한 라우팅, gRPC, 역할 분리(인프라 팀과 앱 팀)가 필요하면 차세대 표준인 Gateway API(GatewayClass·HTTPRoute)로 전환하는 추세입니다."
     },
     "nw_ingclass": {
       "name": "IngressClass",
@@ -988,7 +1019,8 @@
       "related": [
         "nw_ingress",
         "nw_ingctl"
-      ]
+      ],
+      "deepNote": "IngressClass는 spec.controller와 spec.parameters로 설정을 분리합니다. 구형 kubernetes.io/ingress.class 어노테이션은 spec.ingressClassName보다 우선 적용되므로 혼용을 피합니다."
     },
     "nw_tlssecret": {
       "name": "TLS Secret",
@@ -1002,7 +1034,8 @@
       "related": [
         "nw_ingress",
         "nw_ingctl"
-      ]
+      ],
+      "deepNote": "TLS Secret(kubernetes.io/tls)은 tls.crt에 리프 인증서와 중간 체인을 순서대로 담고 tls.key와 짝을 맞춰야 합니다. Secret이 갱신되면 Ingress 컨트롤러가 Watch 이벤트로 인증서를 핫 리로드하므로 프록시 프로세스를 재시작할 필요가 없습니다."
     },
     "nw_ingconf": {
       "name": "라우팅 설정",
@@ -1016,7 +1049,8 @@
       "related": [
         "nw_ingctl",
         "nw_proxy"
-      ]
+      ],
+      "deepNote": "ingress-nginx 컨트롤러는 변경 시 Lua 메모리로 upstream Pod IP는 무중단 갱신하지만 server·location 구조 변경은 nginx -s reload를 유발합니다. 대규모 클러스터에서 reload가 잦으면 기존 장기 연결(WebSocket)과 worker 메모리가 흔들립니다."
     },
     "nw_proxy": {
       "name": "리버스 프록시",
@@ -1031,7 +1065,8 @@
         "nw_ingconf",
         "nw_svc",
         "user"
-      ]
+      ],
+      "deepNote": "리버스 프록시는 keepalive 풀로 지연을 줄이지만 앱 keep-alive timeout이 더 짧으면 간헐적 502가 납니다. client_max_body_size(1m)와 proxy_read_timeout(60s)도 앱에 맞춰 조정합니다."
     },
     "nw_resolv": {
       "name": "Pod의 DNS 설정",
@@ -1046,7 +1081,8 @@
         "pod",
         "nw_dnssvc",
         "kubelet"
-      ]
+      ],
+      "deepNote": "기본 dnsPolicy: ClusterFirst의 ndots:5는 점이 4개 이하인 도메인마다 검색 도메인을 먼저 질의합니다. 외부 호출 지연이 크면 FQDN 끝에 점(.)을 붙이거나 dnsConfig로 ndots를 낮춥니다."
     },
     "nw_dnssvc": {
       "name": "kube-dns Service",
@@ -1061,7 +1097,8 @@
         "nw_dns",
         "nw_resolv",
         "kproxy"
-      ]
+      ],
+      "deepNote": "kube-dns IP는 보통 --service-cluster-ip-range의 10번째 주소로 kubelet --cluster-dns에 고정됩니다. selector와 CoreDNS Pod 라벨이 어긋나면 EndpointSlice가 비어 DNS가 멈춥니다."
     },
     "nw_dnszone": {
       "name": "클러스터 도메인",
@@ -1075,7 +1112,8 @@
       "related": [
         "nw_dnsrecord",
         "nw_dns"
-      ]
+      ],
+      "deepNote": "cluster.local은 kubelet --cluster-domain과 Corefile kubernetes 존 양쪽에 일치해야 합니다. Pod DNS도 생기지만 IP 변경에 취약하므로 앱 간 호출에는 Service DNS가 안전합니다."
     },
     "nw_dnsrecord": {
       "name": "Service 레코드",
@@ -1090,7 +1128,8 @@
         "nw_dns",
         "nw_dnszone",
         "nw_svc"
-      ]
+      ],
+      "deepNote": "일반 Service는 ClusterIP 단일 A 레코드를 반환해 클라이언트 DNS 캐싱 중에도 kube-proxy가 백엔드로 분산합니다. 반면 Headless Service(clusterIP: None)는 Ready Pod IP 여러 개를 반환하므로 앱이 TTL 만료와 연결 재분산을 직접 다뤄야 합니다."
     },
     "nw_upstream": {
       "name": "업스트림 DNS",
@@ -1103,7 +1142,8 @@
       "pitfall": "워커 노드의 /etc/resolv.conf가 루프백(127.0.0.1)을 가리키고 있으면 CoreDNS가 자기 자신에게 질의를 무한 전달하는 DNS 포워딩 루프(CrashLoopBackOff)에 빠집니다.",
       "related": [
         "nw_dns"
-      ]
+      ],
+      "deepNote": "CoreDNS forward는 노드 /etc/resolv.conf로 외부 질의를 넘깁니다. systemd-resolved(127.0.0.53)가 있으면 loop 오류로 재시작되므로 kubelet --resolv-conf=/run/systemd/resolve/resolv.conf를 지정합니다."
     },
     "st_pv": {
       "name": "PersistentVolume",
@@ -1229,7 +1269,8 @@
         "kubelet",
         "st_registrar",
         "st_csi_controller"
-      ]
+      ],
+      "deepNote": "CSI 노드 플러그인은 /var/lib/kubelet/plugins/<driver>/csi.sock으로 kubelet과 통신합니다. NodeStageVolume은 장치별 글로벌 마운트를, NodePublishVolume은 Pod별 바인드 마운트를 맡습니다."
     },
     "st_provisioner": {
       "name": "external-provisioner",
@@ -1244,7 +1285,8 @@
         "st_pvc",
         "st_sc",
         "st_csi_controller"
-      ]
+      ],
+      "deepNote": "external-provisioner는 Leader Election으로 동작하며 StorageClass의 parameters와 reclaimPolicy를 CreateVolume에 전달합니다. reclaimPolicy가 Delete면 PVC 삭제 시 원본 디스크도 지워집니다."
     },
     "st_attacher": {
       "name": "external-attacher",
@@ -1258,7 +1300,8 @@
       "related": [
         "st_va",
         "st_csi_controller"
-      ]
+      ],
+      "deepNote": "external-attacher는 ControllerPublishVolume gRPC로 클라우드 API를 호출하며 노드당 연결 한도(예: EBS)를 넘으면 실패합니다. 무응답 노드에서는 detachTimeout(6분) 뒤 강제 분리를 시도합니다."
     },
     "st_resizer": {
       "name": "external-resizer",
@@ -1272,7 +1315,8 @@
       "related": [
         "st_pvc",
         "st_csi_controller"
-      ]
+      ],
+      "deepNote": "온라인 확장 지원 드라이버는 Pod이 실행 중일 때 PVC 용량을 늘려도 재시작 없이 NodeExpandVolume(resize2fs·xfs_growfs)을 수행합니다. 오프라인 전용 드라이버는 Pod이 종료되어 볼륨이 언마운트된 뒤에야 파일 시스템 확장이 완료됩니다."
     },
     "st_snapshotter": {
       "name": "external-snapshotter",
@@ -1286,7 +1330,8 @@
       "related": [
         "st_csi_controller",
         "st_pv"
-      ]
+      ],
+      "deepNote": "CreateSnapshot은 시점 복제만 수행해 DB 파일 시스템 플러시를 보장하지 않으므로 사전 fsfreeze나 체크포인트가 필요합니다. deletionPolicy가 Delete면 스냅샷 객체 삭제 시 원본 스냅샷도 함께 사라집니다."
     },
     "st_registrar": {
       "name": "node-driver-registrar",
@@ -1300,7 +1345,8 @@
       "related": [
         "st_csi_node",
         "kubelet"
-      ]
+      ],
+      "deepNote": "node-driver-registrar는 /var/lib/kubelet/plugins_registry/<driver>-reg.sock으로 Plugin Manager 핸드셰이크를 수행합니다. 등록 실패 시 CSINode에서 드라이버와 볼륨 한도가 빠집니다."
     },
     "st_va": {
       "name": "VolumeAttachment",
@@ -1315,7 +1361,8 @@
         "st_attacher",
         "kubelet",
         "st_pv"
-      ]
+      ],
+      "deepNote": "VolumeAttachment는 PV와 노드명 해시로 생성되며 spec.attacher·nodeName·persistentVolumeName을 담습니다. Multi-Attach 오류 시 kubectl get volumeattachment로 점유 노드를 확인합니다."
     },
     "dp_deploy": {
       "name": "Deployment",
@@ -1427,7 +1474,8 @@
         "dp_rs",
         "cp_informers",
         "apiserver"
-      ]
+      ],
+      "deepNote": "Deployment 컨트롤러는 spec.template 해시로 신구 ReplicaSet을 추적합니다. progressDeadlineSeconds(기본 600초) 동안 진전이 없으면 ProgressDeadlineExceeded가 False로 찍힙니다."
     },
     "dp_newrs": {
       "name": "새 ReplicaSet",
@@ -1442,7 +1490,8 @@
         "dp_oldrs",
         "dp_deployctl",
         "dp_rsctl"
-      ]
+      ],
+      "deepNote": "새 ReplicaSet은 pod-template-hash 라벨을 selector에 자동 추가해 이전 Pod과 섞이지 않게 합니다. 기동 실패 시 kubectl describe rs와 Pod Events로 이미지·프로브·쿼터 원인을 가립니다."
     },
     "dp_oldrs": {
       "name": "이전 ReplicaSet",
@@ -1457,7 +1506,8 @@
         "dp_newrs",
         "dp_revhist",
         "dp_rollback"
-      ]
+      ],
+      "deepNote": "이전 ReplicaSet의 replicas가 0이 되면 etcd 용량은 작게 유지되지만 revisionHistoryLimit이 너무 크면 불필요한 객체가 누적됩니다. 배포 정책에 따라 3~10 사이로 관리하고, spec.selector를 바꾼 경우 구버전 ReplicaSet과의 소유권 충돌에 주의합니다."
     },
     "dp_rsctl": {
       "name": "ReplicaSet 컨트롤러",
@@ -1475,7 +1525,8 @@
         "pod",
         "cp_informers",
         "apiserver"
-      ]
+      ],
+      "deepNote": "ReplicaSet 컨트롤러는 ownerReferences와 selector 일치 여부로 자기 Pod을 관리합니다. 장애 분석 중 Pod 라벨을 떼면 고아(orphan)가 되고 부족분을 메우기 위해 대체 Pod이 새로 생성됩니다."
     },
     "dp_strategy": {
       "name": "업데이트 전략",
@@ -1489,7 +1540,8 @@
       "related": [
         "dp_deploy",
         "dp_deployctl"
-      ]
+      ],
+      "deepNote": "maxSurge·maxUnavailable을 모두 0으로 두면 거부됩니다. replicas=1 무중단 교체는 maxSurge=1·maxUnavailable=0이 적합하며, RWO 단일 디스크 앱은 Recreate 전략이 필수입니다."
     },
     "dp_rollout": {
       "name": "롤아웃 상태",
@@ -1503,7 +1555,8 @@
       "related": [
         "dp_deploy",
         "dp_deployctl"
-      ]
+      ],
+      "deepNote": "Available 조건은 availableReplicas가 minReadySeconds를 통과했을 때 True입니다. kubectl rollout status는 이 조건과 observedGeneration이 generation에 도달했는지까지 확인합니다."
     },
     "dp_revhist": {
       "name": "리비전 이력",
@@ -1517,7 +1570,8 @@
       "related": [
         "dp_oldrs",
         "dp_rollback"
-      ]
+      ],
+      "deepNote": "kubectl rollout history의 CHANGE-CAUSE는 deprecated된 change-cause 어노테이션만 보여 주며 커밋·이미지를 자동 기록하지 않습니다. 실무에서는 GitOps 도구 이력을 기준선으로 삼습니다."
     },
     "dp_rollback": {
       "name": "롤백",
@@ -1531,7 +1585,8 @@
       "related": [
         "dp_deploy",
         "dp_revhist"
-      ]
+      ],
+      "deepNote": "kubectl rollout undo --to-revision=N은 해당 템플릿을 Deployment에 패치해 새 리비전으로 롤아웃합니다. 이름이 같은 ConfigMap·Secret 내용이 이미 바뀌었다면 이전 설정은 복원되지 않습니다."
     },
     "dp_node": {
       "name": "장애 난 노드",
@@ -1546,7 +1601,8 @@
         "worker",
         "kubelet",
         "dp_nodelifecycle"
-      ]
+      ],
+      "deepNote": "노드가 네트워크 단절(파티션)로 Lease만 못 보낼 때 커널과 컨테이너는 여전히 외부 DB나 볼륨에 쓰기 작업을 계속할 수 있습니다. 이를 fencing하지 않으면 새 노드에 뜬 Pod과 동시 쓰기(스플릿 브레인)가 벌어지므로 StatefulSet 축출이 보수적으로 설계됩니다."
     },
     "dp_nodelifecycle": {
       "name": "노드 상태 컨트롤러",
@@ -1561,7 +1617,8 @@
         "dp_node",
         "apiserver",
         "cm"
-      ]
+      ],
+      "deepNote": "node-eviction-rate(0.1/s)로 축출 속도를 제한하며 노드 55% 이상이 무응답이면 secondary-node-eviction-rate(0.01/s)나 0으로 내려 정상 Pod 연쇄 삭제를 막습니다."
     },
     "sc_authn": {
       "name": "인증 모듈",
@@ -1690,7 +1747,8 @@
         "sc_val",
         "sc_whweb",
         "sc_sa"
-      ]
+      ],
+      "deepNote": "Mutating 단계에서 기본값과 사이드카가 주입되므로 요청 YAML과 실제 객체가 달라질 수 있습니다. 필드 출처는 kubectl get pod -o yaml과 managedFields 기록으로 추적합니다."
     },
     "sc_val": {
       "name": "검증 어드미션",
@@ -1706,7 +1764,8 @@
         "sc_mut",
         "sc_whweb",
         "sc_quota"
-      ]
+      ],
+      "deepNote": "Validating 단계는 모든 변경이 끝난 최종 객체에 대해 병렬로 실행되며 거부 시 첫 실패 사유가 아닌 전체 위반을 보고할 수 있습니다. 정책 도입 초기에는 validationActions를 Audit 또는 Warn으로 먼저 돌려 기존 CI 배포 차단 사고를 예방합니다."
     },
     "sc_whweb": {
       "name": "Webhook 서버",
@@ -1722,7 +1781,8 @@
         "sc_val",
         "sc_whcfg",
         "sc_secret"
-      ]
+      ],
+      "deepNote": "어드미션 웹훅은 API 서버가 매 쓰기 요청마다 동기 HTTPS 호출을 보내므로 p99 지연이 곧 클러스터 전체 배포 속도가 됩니다. 최소 2개 이상 replica와 PodAntiAffinity, 그리고 kube-system 제외 namespaceSelector를 기본으로 적용해야 합니다."
     },
     "sc_whcfg": {
       "name": "Webhook 설정",
@@ -1737,7 +1797,8 @@
         "sc_admission",
         "sc_whweb",
         "apiserver"
-      ]
+      ],
+      "deepNote": "matchPolicy: Equivalent는 다른 API 버전 요청도 변환해 가로챕니다. reinvocationPolicy와 failurePolicy 조합이 API 쓰기 가용성을 좌우하므로 웹훅 설정을 정기 감사해야 합니다."
     },
     "sc_quota": {
       "name": "ResourceQuota",
@@ -1751,7 +1812,8 @@
       "related": [
         "sc_val",
         "sc_admission"
-      ]
+      ],
+      "deepNote": "ResourceQuota는 CPU·메모리뿐 아니라 persistentvolumeclaims, count/pods, services.loadbalancers도 제한합니다. 기존 Pod에는 소급되지 않고 생성·확장 Validating 단계에서만 평가됩니다."
     },
     "sc_cm": {
       "name": "ConfigMap",
@@ -1767,7 +1829,8 @@
         "sc_env",
         "sc_vol",
         "apiserver"
-      ]
+      ],
+      "deepNote": "immutable: true로 선언한 ConfigMap은 API 서버가 수정 요청을 거부하므로 대규모 클러스터에서 kubelet의 반복 Watch 부하를 크게 줄일 수 있습니다. 변경이 필요할 때는 새 이름으로 만들고 Pod 템플릿을 갱신해 안전하게 롤링 교체합니다."
     },
     "sc_secret": {
       "name": "Secret",
@@ -1783,7 +1846,8 @@
         "sc_enc",
         "sc_vol",
         "sc_dockercfg"
-      ]
+      ],
+      "deepNote": "API 서버의 EncryptionConfiguration(aescbc 또는 kms v2)을 켜야 etcd bbolt 파일 안의 Secret이 평문 저장되지 않습니다. kms v2는 키 회전 시 DEK 재암호화 비용을 낮추고 API 서버 시작 시 복호화 지연도 줄여 운영 환경의 표준으로 권장됩니다."
     },
     "sc_enc": {
       "name": "저장 데이터 암호화",
@@ -1815,7 +1879,8 @@
         "sc_secret",
         "sc_vol",
         "pod"
-      ]
+      ],
+      "deepNote": "optional: true가 없는 secretKeyRef 키가 빠지면 CreateContainerConfigError가 납니다. 환경 변수는 /proc/<pid>/environ과 크래시 로그에 노출되기 쉬워 고기밀 값은 볼륨 마운트를 우선합니다."
     },
     "sc_vol": {
       "name": "볼륨 마운트",
@@ -1832,7 +1897,8 @@
         "sc_env",
         "kubelet",
         "pod"
-      ]
+      ],
+      "deepNote": "kubelet은 projected 볼륨처럼 ..<timestamp> 디렉터리에 파일을 쓴 뒤 ..data 심볼릭 링크를 rename() 시스템 콜로 원자 교체합니다. subPath는 개별 파일을 직접 바인드 마운트하므로 rename() 교체가 전달되지 않아 갱신과 파일 잠금 이슈가 생깁니다."
     },
     "sc_dockercfg": {
       "name": "ImagePullSecret",
@@ -1847,7 +1913,8 @@
         "sc_secret",
         "sc_sa",
         "kubelet"
-      ]
+      ],
+      "deepNote": "imagePullSecrets 배열에서 레지스트리 호스트명이 맞는 인증을 고릅니다. ECR처럼 토큰이 12시간마다 만료되면 CronJob 대신 kubelet credential provider 플러그인을 쓰는 편이 안전합니다."
     },
     "kp_informer": {
       "name": "EndpointSlice 감시기",
@@ -1863,7 +1930,8 @@
         "nw_ep",
         "kp_syncer",
         "kproxy"
-      ]
+      ],
+      "deepNote": "kube-proxy는 EndpointSlice를 사용할 때 대규모 클러스터의 변경 데이터 크기를 기존 Endpoints 대비 수십 분의 일로 줄입니다. nodeName 필드와 topologyHints를 이용해 로컬 노드·동일 존(AZ) 엔드포인트만 선별하는 최적화도 이 계층에서 처리합니다."
     },
     "kp_syncer": {
       "name": "규칙 동기화 루프",
@@ -1879,7 +1947,8 @@
         "kp_iptables",
         "kp_ipvs",
         "kproxy"
-      ]
+      ],
+      "deepNote": "iptables는 O(N) 규칙 재작성 비용이 크지만 v1.33 GA인 nftables 모드는 set·map 기반 증분 갱신을 지원합니다. syncPeriod(기본 30초)마다 드리프트를 보정하고 minSyncPeriod로 변경을 묶습니다."
     },
     "kp_iptables": {
       "name": "iptables 체인 규칙",
@@ -1946,7 +2015,8 @@
         "kp_ipvs",
         "kp_conntrack",
         "pod"
-      ]
+      ],
+      "deepNote": "kube-proxy가 설정한 DNAT은 TCP/UDP 연결의 첫 패킷(NEW)에서만 규칙을 조회해 conntrack 엔트리에 기록합니다. 이후 패킷(ESTABLISHED)은 NAT 테이블을 다시 타지 않고 빠른 경로로 주소를 뒤집으므로 규칙 변경 전 맺어진 장기 연결은 기존 Pod에 남습니다."
     },
     "et_grpc": {
       "name": "gRPC 요청 게이트웨이",
@@ -1962,7 +2032,8 @@
         "etcd",
         "et_raft",
         "et_mvcc"
-      ]
+      ],
+      "deepNote": "API 서버와 etcd 간 gRPC는 HTTP/2 단일 연결에 수천 건의 Watch·Txn을 다중화합니다. Serializable Read는 낡은 값을 볼 수 있어 기본 조회는 리더 합의 기반 Linearizable Read입니다."
     },
     "et_raft": {
       "name": "Raft 합의 엔진",
@@ -2027,7 +2098,8 @@
         "et_mvcc",
         "et_wal",
         "et_raft"
-      ]
+      ],
+      "deepNote": "etcd 기본 DB 할당량은 2GiB(--quota-backend-bytes, 권장 상한 8GiB)이며 초과 시 NOSPACE 알람이 켜져 모든 쓰기가 거부됩니다. 복구 순서는 compaction -> defrag(팔로워 먼저, 리더 마지막) -> etcdctl alarm disarm 순으로 진행합니다."
     },
     "et_watchhub": {
       "name": "Watch 브로드캐스터",
@@ -2042,7 +2114,8 @@
         "et_mvcc",
         "cp_watch",
         "apiserver"
-      ]
+      ],
+      "deepNote": "watchHub는 키 범위(prefix)를 btree로 색인해 커밋된 Revision당 일치하는 구독자 버퍼로만 이벤트를 푸시합니다. 느린 구독자의 버퍼가 차면 스트림이 강제 취소되고 API 서버는 캐시 정합성을 맞추기 위해 etcd에서 전체 키를 다시 읽어야 합니다."
     },
     "gw_class": {
       "name": "GatewayClass",

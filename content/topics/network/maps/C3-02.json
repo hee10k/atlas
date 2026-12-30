@@ -35,7 +35,8 @@
         "group": "router_mem",
         "drill": "DYN-02",
         "x": 1,
-        "y": 1
+        "y": 1,
+        "portal": "k8s:C4-01"
       },
       {
         "id": "egress_encap",

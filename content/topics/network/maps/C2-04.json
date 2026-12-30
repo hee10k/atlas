@@ -22,7 +22,8 @@
         "id": "app_socket",
         "group": "l4_stack",
         "x": 0,
-        "y": 1
+        "y": 1,
+        "portal": "os:C3-05"
       },
       {
         "id": "tcp_core",
@@ -100,10 +101,20 @@
       "label": "장애 · 지연과 재전송 증가",
       "summary": "전송이 느려진 시점의 예시입니다. 누적 재전송 수가 14로 늘고 혼잡 윈도는 4로 줄었습니다. 수신 윈도는 여전히 65,536바이트입니다. 두 시점의 차이만으로 손실 위치나 윈도가 줄어든 횟수는 알 수 없습니다.",
       "statusStrip": "장애 · 누적 재전송 14 · cwnd:4",
-      "highlightNodes": ["tcp_core", "nic_queue"],
-      "highlightEdges": ["tcp_core--cc_engine", "cc_engine--nic_queue"],
-      "faultNodes": ["cc_engine"],
-      "faultBadges": { "cc_engine": "송신 한도 감소" },
+      "highlightNodes": [
+        "tcp_core",
+        "nic_queue"
+      ],
+      "highlightEdges": [
+        "tcp_core--cc_engine",
+        "cc_engine--nic_queue"
+      ],
+      "faultNodes": [
+        "cc_engine"
+      ],
+      "faultBadges": {
+        "cc_engine": "송신 한도 감소"
+      },
       "terminal": "$ ss -nti dst 203.0.113.20:443\nESTAB  0  24576  192.168.1.10:52340  203.0.113.20:443\n  cubic rtt:148.2/41.5 mss:1448 cwnd:4 bytes_acked:61530 retrans:0/14 snd_wnd:65536",
       "diff": [
         {
@@ -138,8 +149,15 @@
       "label": "복구 · 확인 응답이 다시 전진",
       "summary": "같은 연결에서 지연이 가라앉은 뒤의 예시입니다. 누적 재전송 수는 14로 남았지만 추가 재전송 없이 확인받은 바이트가 늘고 송신 큐가 비었습니다.",
       "statusStrip": "복구 · 추가 재전송 0 · 왕복 시간 12.1ms",
-      "highlightNodes": ["tcp_core", "cc_engine", "nic_queue"],
-      "highlightEdges": ["tcp_core--cc_engine", "cc_engine--nic_queue"],
+      "highlightNodes": [
+        "tcp_core",
+        "cc_engine",
+        "nic_queue"
+      ],
+      "highlightEdges": [
+        "tcp_core--cc_engine",
+        "cc_engine--nic_queue"
+      ],
       "terminal": "$ ss -nti dst 203.0.113.20:443\nESTAB  0  0  192.168.1.10:52340  203.0.113.20:443\n  cubic rtt:12.1/2.3 mss:1448 cwnd:16 bytes_acked:180266 retrans:0/14 snd_wnd:65536",
       "nextCheck": "같은 부하에서 파일 전송 시간도 평소 수준으로 돌아왔는지 확인하세요. 누적 수치가 0으로 돌아올 필요는 없습니다."
     },
@@ -148,8 +166,15 @@
       "label": "정상 · 두 번 쓴 값의 경계",
       "summary": "센서가 보낸 두 값이 모두 순서대로 도착한 경우의 앱 기록입니다. 수신 버퍼가 충분할 때 가능한 한 가지 예시입니다.",
       "statusStrip": "정상 · 데이터 4바이트 · 서로 다른 읽기 경계",
-      "highlightNodes": ["app_socket", "tcp_core", "udp_core"],
-      "highlightEdges": ["app_socket--tcp_core", "app_socket--udp_core"],
+      "highlightNodes": [
+        "app_socket",
+        "tcp_core",
+        "udp_core"
+      ],
+      "highlightEdges": [
+        "app_socket--tcp_core",
+        "app_socket--udp_core"
+      ],
       "terminal": "TCP  write(\"12\")  write(\"34\")\n     recv → \"1234\"\nUDP  sendto(\"12\")  sendto(\"34\")\n     recvfrom → \"12\"\n     recvfrom → \"34\"",
       "nextCheck": "TCP 수신 앱이 한 번 읽은 내용을 측정값 하나로 처리하는지, 구분자를 찾아 나누는지 확인하세요."
     }

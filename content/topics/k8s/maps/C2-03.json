@@ -61,7 +61,8 @@
       {
         "id": "wk_kernel",
         "x": 1,
-        "y": 3
+        "y": 3,
+        "portal": "os:C2-01"
       }
     ],
     "edges": [
@@ -201,5 +202,6 @@
       "스케줄러의 노드 배치 판단에는 requests가 주로 쓰이며, limits는 호스트 리눅스 커널 cgroup이 실행 중에 직접 강제합니다.",
       "CPU 초과 시에는 CFS 스로틀링으로 속도만 제한되지만, 메모리 상한 초과 시에는 OOM Killer가 SIGKILL(Exit 137)로 종료합니다."
     ]
-  }
+  },
+  "deepNote": "kubelet(--kube-reserved, --system-reserved)과 컨테이너 런타임은 호스트 커널을 공유합니다. nf_conntrack_max 포화나 OverlayFS inode 고갈은 개별 Pod limit과 무관하게 노드 전체 NotReady를 유발합니다."
 }

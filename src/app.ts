@@ -555,6 +555,7 @@ function boot(firstBundle: TopicBundle): Workspace {
         if (selection !== null && viewMode === "map") clearSelection();
       };
       stateView.select(selection);
+      syncGraphOverlay();
       setupSemanticWheelZoom();
       hud.renderMinimap(null, null);
       hud.syncZoomPercent(camera.view.scale, camera.fitScale);
@@ -573,6 +574,7 @@ function boot(firstBundle: TopicBundle): Workspace {
         if (selection !== null && viewMode === "map") clearSelection();
       };
       anatomyView.select(selection);
+      syncGraphOverlay();
       setupSemanticWheelZoom();
       hud.renderMinimap(null, null);
       hud.syncZoomPercent(camera.view.scale, camera.fitScale);
@@ -765,8 +767,29 @@ function boot(firstBundle: TopicBundle): Workspace {
   }
 
   function syncGraphOverlay(): void {
-    if (!graph || !currentMap) return;
+    if (!currentMap) return;
     const ev = currentEvidenceCase(currentMap);
+    if (stateView) {
+      if (selection !== null) {
+        stateView.applyEvidence(null);
+        stateView.select(selection);
+      } else {
+        stateView.select(null);
+        stateView.applyEvidence(ev);
+      }
+      return;
+    }
+    if (anatomyView) {
+      if (selection !== null) {
+        anatomyView.applyEvidence(null);
+        anatomyView.select(selection);
+      } else {
+        anatomyView.select(null);
+        anatomyView.applyEvidence(ev);
+      }
+      return;
+    }
+    if (!graph) return;
     const spotlight =
       selection === null &&
       !ev &&
@@ -841,6 +864,7 @@ function boot(firstBundle: TopicBundle): Workspace {
     cancelNavigation();
     const prevMode = viewMode;
     viewMode = next;
+    if (next === "book") byId("welcome-bar").hidden = true;
     hud.syncMode(viewMode);
     if (prevMode === "book" && viewMode !== "book") {
       bookReader.deactivate();

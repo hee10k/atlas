@@ -166,5 +166,6 @@
       "컨테이너 재시작 여부를 결정하는 것은 Liveness Probe이며 Readiness 미통과는 재시작 사유가 아닙니다.",
       "프로브 통과 대기 중이라고 해서 이미 준비된 Pod 샌드박스와 볼륨 마운트를 해제하지 않습니다."
     ]
-  }
+  },
+  "deepNote": "Startup Probe가 실패하는 동안에는 Liveness·Readiness가 지연되어 느린 기동 중 강제 재시작을 막습니다. Readiness가 실패해도 컨테이너는 종료되지 않고 EndpointSlice ready=false로 트래픽만 차단됩니다."
 }

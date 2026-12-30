@@ -8,6 +8,7 @@
   "summary": "64비트 프로세스는 상위 커널 공간과 하위 사용자 공간(Stack, mmap, Heap, BSS, Data, Text)으로 나뉜 가상 주소를 쓰며, MMU는 TLB를 먼저 조회한 뒤 미스 시 CR3 -> PGD -> PUD -> PMD -> PTE 4단계 워크로 물리 프레임(PA)을 찾습니다.",
   "analogy": "아파트 단지 배치도(가상 주소 공간)와 4단계 우편 주소 체계(시/도 PGD -> 구/군 PUD -> 동 PMD -> 호수 PTE), 그리고 자주 가는 집을 외워 둔 단축 내비게이션(TLB)이 함께 맞물려 돌아가는 구조입니다.",
   "detail": "각 가상 메모리 세그먼트는 /proc/<pid>/maps에서 VMA 구간과 권한(r-xp, rw-p 등)으로 그대로 확인할 수 있으며, 실제 /proc/<pid>/maps 출력은 낮은 주소(Text)에서 높은 주소(Stack) 순으로 나열됩니다. 48비트 가상 주소는 9+9+9+9비트로 4단계 테이블을 색인하고 하위 12비트로 4KiB 페이지 내부 오프셋을 지정하며, 상위 16비트가 47번 비트의 부호 확장 규칙을 어긴 0x00008000... ~ 0xffff7fff... 구간은 하드웨어가 거부하는 Non-Canonical Address Hole입니다.",
+  "deepNote": "x86_64 4단계 페이징은 최대 256TiB 가상 공간을 다루며, LA57 시 5단계(P4D)로 128PiB까지 확장됩니다. KASLR은 커널 주소를 무작위화하고, KPTI는 페이지 테이블을 분리해 PCID 미지원 시 TLB 플러시 비용을 키웁니다.",
   "diagram": {
     "kind": "anatomy",
     "layout": "memory",

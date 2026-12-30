@@ -1,6 +1,6 @@
 import { on, svg } from "./dom.ts";
 import { placeLabelBox, type Box } from "./graph.ts";
-import type { Map, Selection, StateDiagram, StateNode } from "./types.ts";
+import type { EvidenceCase, Map, Selection, StateDiagram, StateNode } from "./types.ts";
 
 const STATE_W = 196;
 const STATE_H = 74;
@@ -31,6 +31,7 @@ export class StateDiagramView {
   private readonly diagram: StateDiagram;
   private readonly stateEls = new globalThis.Map<string, SVGGElement>();
   private readonly trEls = new globalThis.Map<string, SVGGElement>();
+  private readonly faultEls: SVGGElement[] = [];
 
   constructor(map: Map, onSelect: (selection: Selection) => void) {
     this.map = map;
@@ -260,6 +261,45 @@ export class StateDiagramView {
     for (const [id, el] of this.trEls) {
       el.classList.toggle("lit", selection?.type === "transition" && id === selection.id);
       el.classList.toggle("faded", hasSel && !activeTrs.has(id));
+    }
+  }
+
+  applyEvidence(ev: EvidenceCase | null): void {
+    for (const badge of this.faultEls) badge.remove();
+    this.faultEls.length = 0;
+    for (const el of this.stateEls.values()) el.classList.remove("ev-active", "ev-fault", "ev-dim");
+    for (const el of this.trEls.values()) el.classList.remove("ev-active", "ev-dim");
+    if (!ev) return;
+
+    const active = new Set(ev.highlightNodes ?? []);
+    const fault = new Set(ev.faultNodes ?? []);
+    if (!active.size && !fault.size) return;
+
+    for (const [id, el] of this.stateEls) {
+      if (fault.has(id)) {
+        el.classList.add("ev-fault", "ev-active");
+        const label = ev.faultBadges?.[id];
+        if (label) {
+          const bw = Math.max(46, Math.ceil(estimateW(label, 9.8)) + 14);
+          const bg = svg("g", { class: "fault-badge", transform: `translate(${STATE_W - bw + 6} -11)` });
+          bg.append(
+            svg("rect", { class: "fault-pill", width: bw, height: 18, rx: 9 }),
+            svg("text", { class: "fault-text", x: bw / 2, y: 9, "dominant-baseline": "central", "text-anchor": "middle" }, label),
+          );
+          el.append(bg);
+          this.faultEls.push(bg);
+        }
+      } else if (active.has(id)) {
+        el.classList.add("ev-active");
+      } else {
+        el.classList.add("ev-dim");
+      }
+    }
+    for (const tr of this.diagram.transitions) {
+      const el = this.trEls.get(tr.id);
+      if (!el) continue;
+      const onPath = (active.has(tr.from) || fault.has(tr.from)) && (active.has(tr.to) || fault.has(tr.to));
+      el.classList.add(onPath ? "ev-active" : "ev-dim");
     }
   }
 }

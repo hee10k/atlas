@@ -586,7 +586,11 @@
         "predictQuestion": "L7 리버스 프록시 앞단과 뒷단에서 `ss -tn`으로 연결을 확인하면 하나의 연결일까요, 서로 다른 두 연결일까요?",
         "predictHint": "리버스 프록시가 암호화를 풀고 요청 내용을 읽어 내부 서버로 새로 전달한다는 점에 주목하세요.",
         "limit": "이제 패킷은 지구 반대편 서버까지 건너갈 수 있습니다. 하지만 중간 라우터가 혼잡해 패킷을 버리거나 도착 순서가 뒤섞일 수 있습니다. 다음 장에서는 불안정한 길 위에서 데이터를 한 글자도 빠짐없이 주고받는 약속을 만듭니다.",
-        "callout": "NAT 경계는 conntrack -L로 변환 전후 주소를 대조하고, L7 프록시는 ss -tn으로 앞단과 뒷단의 두 연결을 따로 확인합니다."
+        "callout": "NAT 경계는 conntrack -L로 변환 전후 주소를 대조하고, L7 프록시는 ss -tn으로 앞단과 뒷단의 두 연결을 따로 확인합니다.",
+        "paragraphs": [
+          "출구 NAT 라우터는 동일 연결 안에서 출발지 IP를 공인 주소(203.0.113.10)로 바꿔 내보내고 conntrack 역매핑으로 응답을 되돌립니다. 반면 목적지 앞단의 L7 리버스 프록시는 주소를 고쳐 넘기는 대신, 클라이언트와의 연결을 완전히 종료한 뒤 내부 앱 서버(10.10.20.11:8080)로 별도의 새 백엔드 연결을 엽니다.",
+          "`conntrack -S`의 `insert_failed`로 포화를 가리고, L7 프록시는 임시 포트 고갈도 함께 확인합니다."
+        ]
       }
     ]
   },
@@ -746,7 +750,11 @@
         "predictQuestion": "수신 측 rwnd가 10 세그먼트이고 송신 측 cwnd가 20 세그먼트일 때, TCP는 확인 없이 최대 몇 세그먼트를 보낼 수 있나요?",
         "predictHint": "송신 한도는 수신자 여유와 망 혼잡 한도 중 더 엄격한 쪽으로 결정됩니다.",
         "callout": "대역폭이 넓은데 처리량이 오르지 않으면 송수신 소켓 버퍼(rmem/wmem)와 윈도우 스케일링 옵션이 충분한지 확인합니다.",
-        "limit": "각 부품의 역할은 이해했습니다. 이제 실제로 연속으로 보내던 세그먼트 하나가 중간에서 사라졌을 때 중복 ACK 3회와 CUBIC 축소가 어떤 순서로 오가는지 시간순으로 확인해 봅니다."
+        "limit": "각 부품의 역할은 이해했습니다. 이제 실제로 연속으로 보내던 세그먼트 하나가 중간에서 사라졌을 때 중복 ACK 3회와 CUBIC 축소가 어떤 순서로 오가는지 시간순으로 확인해 봅니다.",
+        "paragraphs": [
+          "지도는 TCP의 동작을 네 가지 역할로 나눕니다. 상태 머신은 연결 단계를 추적합니다. 수신 윈도는 받는 쪽의 여유를 알리고, 송신자는 혼잡 윈도로 미확인 데이터의 양을 제한합니다. 전통적인 빠른 재전송에서는 수신 윈도가 그대로이고 새 데이터를 싣지 않은 중복 ACK가 세 번 더 도착하면, 송신자가 손실을 의심해 빠진 구간을 다시 보냅니다.",
+          "`nstat`의 `FastRetrans`와 `LossProbes`를 나누어 보면 중복 ACK와 TLP 복구가 바로 갈립니다."
+        ]
       },
       {
         "id": "sec-net-dyn-03",
@@ -849,7 +857,11 @@
         "predictQuestion": "`ss -tan`에서 `CLOSE_WAIT`이 수천 개 누적된다면 원인은 네트워크 방화벽일까요, 애플리케이션 코드일까요?",
         "predictHint": "상대의 FIN 패킷이 이미 커널까지 정상 도착했다는 점에 주목하세요.",
         "limit": "TCP 연결을 안전하게 여닫는 상태 머신은 파악했습니다. 이제 소형 패킷 지연 충돌과 단일 스트림 정체 한계를 UDP 기반 QUIC·HTTP/3와 함께 넘어서 봅니다.",
-        "callout": "TIME_WAIT 폭증은 HTTP Keep-Alive 커넥션 풀로 완화하고, CLOSE_WAIT 누적은 ss -tanp로 누수 프로세스를 찾아 close() 누락을 고칩니다."
+        "callout": "TIME_WAIT 폭증은 HTTP Keep-Alive 커넥션 풀로 완화하고, CLOSE_WAIT 누적은 ss -tanp로 누수 프로세스를 찾아 close() 누락을 고칩니다.",
+        "paragraphs": [
+          "먼저 FIN을 보낸 능동 종료 측은 마지막 ACK 유실과 지연 패킷 혼입을 막기 위해 2MSL 동안 TIME_WAIT에 머뭅니다. 이는 정상 보호 장치이지만 짧은 요청이 폭주하면 임시 포트가 고갈될 수 있습니다. 반면 상대 FIN을 받고도 CLOSE_WAIT이 수천 개 쌓인다면 애플리케이션 코드가 close()를 부르지 않은 소켓 누수 버그입니다.",
+          "`ss -tan state close-wait`로 누수 앱을 찾고 `TIME_WAIT`는 Keep-Alive 풀로 줄입니다."
+        ]
       },
       {
         "id": "sec-net-c4-03",
@@ -932,7 +944,11 @@
         "predictQuestion": "외부 서버 443 포트가 닫혀 있을 때와 방화벽이 TCP 443을 DROP할 때, `curl -v`가 실패하는 속도는 어떻게 다를까요?",
         "predictHint": "상대 커널이 즉시 RST 응답을 보내는지, 아무 응답도 오지 않는지를 떠올려 보세요.",
         "callout": "수십 초 멈춘 뒤 타임아웃이 나면 중간 방화벽 DROP을, 1초 만에 Connection refused가 뜨면 대상 포트 미오픈이나 REJECT를 우선 의심합니다.",
-        "limit": "방화벽 DROP과 즉시 RST의 차이는 분명해졌습니다. 이제 TCP 연결 위에서 도메인 이름을 찾고 TLS 1.3으로 암호화한 뒤 리버스 프록시가 요청을 넘기는 L7 응용 계층을 열어 봅니다."
+        "limit": "방화벽 DROP과 즉시 RST의 차이는 분명해졌습니다. 이제 TCP 연결 위에서 도메인 이름을 찾고 TLS 1.3으로 암호화한 뒤 리버스 프록시가 요청을 넘기는 L7 응용 계층을 열어 봅니다.",
+        "paragraphs": [
+          "원격 홉 경로에서 가장 먼저 만나는 관문은 경계 방화벽입니다. 방화벽 정책이 TCP 443 인입을 DROP으로 버리면 클라이언트는 응답을 받지 못한 채 SYN을 재전송하다가 연결 타임아웃 오류를 냅니다. 반대로 패킷이 목적지 호스트까지 닿았는데 포트만 닫혀 있다면 커널이 즉시 RST를 돌려보내 Connection refused 오류가 즉시 표시됩니다.",
+          "`tcpdump`에서 SYN 무응답이면 DROP, 즉시 `Flags [R.]`면 포트 미오픈이나 REJECT입니다."
+        ]
       },
       {
         "id": "sec-net-c2-05",
@@ -1195,7 +1211,11 @@
         ],
         "body": "클라이언트가 재귀 DNS에 질의해 IP를 돌려받으면 TCP 연결 직후 ClientHello를 보내고 서버의 ServerHello, 암호화된 인증서, Finished를 검증합니다. 이어 HTTP/2 GET 요청이 리버스 프록시를 거쳐 앱 서버에 전달되고 200 OK 응답이 돌아옵니다.",
         "callout": "curl -v에서 Could not resolve host는 DNS, SSL certificate problem은 TLS 체인, 502 Bad Gateway는 백엔드 앱 계층 문제로 바로 분류합니다.",
-        "limit": "한 명의 요청을 안전하게 처리하는 전 과정은 끝났습니다. 이제 수만 명이 동시에 몰릴 때 암호화를 풀지 않고도 트래픽을 여러 서버에 고르게 나누는 L4 로드밸런서를 살펴봅니다."
+        "limit": "한 명의 요청을 안전하게 처리하는 전 과정은 끝났습니다. 이제 수만 명이 동시에 몰릴 때 암호화를 풀지 않고도 트래픽을 여러 서버에 고르게 나누는 L4 로드밸런서를 살펴봅니다.",
+        "paragraphs": [
+          "클라이언트가 재귀 DNS에 질의해 IP를 돌려받으면 TCP 연결 직후 ClientHello를 보내고 서버의 ServerHello, 암호화된 인증서, Finished를 검증합니다. 이어 HTTP/2 GET 요청이 리버스 프록시를 거쳐 앱 서버에 전달되고 200 OK 응답이 돌아옵니다.",
+          "`curl -w`로 `time_namelookup`·`time_connect`·`time_appconnect`·`time_starttransfer`를 찍으면 병목 계층이 드러납니다."
+        ]
       },
       {
         "id": "sec-net-c4-01",
@@ -1293,7 +1313,11 @@
         "predictQuestion": "경로 MTU가 1400B인 터널에서 `ping -M do -s 1372`는 통과하고 `-s 1472`는 실패하는 이유는 무엇일까요?",
         "predictHint": "ICMP 페이로드에 IPv4 헤더(20B)와 ICMP 헤더(8B)를 더해 보세요.",
         "callout": "연결은 ESTABLISHED인데 대용량 응답만 멈춘다면 ping -M do -s 1472로 경로 MTU를 실측하고 MSS Clamping을 검토합니다.",
-        "limit": "MTU 블랙홀이 생기는 과정은 보았습니다. 이제 IPv6와 VXLAN, WireGuard 터널을 겹쳐 쓸 때 실제로 몇 바이트를 남겨 두어야 하는지 정확한 오버헤드 계산으로 넘어갑니다."
+        "limit": "MTU 블랙홀이 생기는 과정은 보았습니다. 이제 IPv6와 VXLAN, WireGuard 터널을 겹쳐 쓸 때 실제로 몇 바이트를 남겨 두어야 하는지 정확한 오버헤드 계산으로 넘어갑니다.",
+        "paragraphs": [
+          "작은 SYN/ACK나 짧은 GET 요청은 1400B 크기의 VPN이나 오버레이 터널을 무리 없이 지나갑니다. 그러나 큰 TLS 인증서나 응답 본문이 DF 비트가 켜진 1500B 패킷으로 송출되면 터널 경계에서 폐기되고, 이를 알려야 할 ICMP Type 3 Code 4마저 방화벽에 막히면 연결이 조용히 멈춥니다.",
+          "ICMP 3/4를 허용하고 `TCPMSS --clamp-mss-to-pmtu`로 SYN MSS를 터널에 맞춥니다."
+        ]
       },
       {
         "id": "sec-net-anat-02",
@@ -1314,7 +1338,11 @@
         ],
         "body": "표준 이더넷 MTU 1500B 위에서 IPv6는 고정 40B 헤더로 IPv4(20B)보다 20B를 더 쓰고 중간 라우터 단편화를 금지합니다. 여기에 VXLAN(+50B), WireGuard(+60B/+80B), IPsec ESP(+50~73B) 외곽 헤더가 더해지면 실효 내부 MTU는 1420~1450B, TCP MSS는 1380~1410B로 줄어듭니다.",
         "limit": "패킷의 모든 바이트 구조까지 파악했습니다. 이제 마지막 장에서 클라우드 VPC 보안 경계와 리눅스 커널 내부 수신 스택을 살펴보고 실전 장애 추적 순서를 완성합니다.",
-        "callout": "언더레이 1500B 기준 VXLAN은 내부 MTU 1450B(MSS 1410), WireGuard는 IPv6 최악 조건 기준 1420B(MSS 1380)로 맞추고 MSS Clamping을 적용합니다."
+        "callout": "언더레이 1500B 기준 VXLAN은 내부 MTU 1450B(MSS 1410), WireGuard는 IPv6 최악 조건 기준 1420B(MSS 1380)로 맞추고 MSS Clamping을 적용합니다.",
+        "paragraphs": [
+          "표준 이더넷 MTU 1500B 위에서 IPv6는 고정 40B 헤더로 IPv4(20B)보다 20B를 더 쓰고 중간 라우터 단편화를 금지합니다. 여기에 VXLAN(+50B), WireGuard(+60B/+80B), IPsec ESP(+50~73B) 외곽 헤더가 더해지면 실효 내부 MTU는 1420~1450B, TCP MSS는 1380~1410B로 줄어듭니다.",
+          "`ip link` MTU를 낮춘 뒤 `ping -M do -s`와 `tcpdump`로 MSS Clamping을 검증합니다."
+        ]
       }
     ]
   },

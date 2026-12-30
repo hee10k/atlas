@@ -542,7 +542,7 @@ export class BookReader {
       );
     }
 
-    if (!isNarrative && this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
+    if (this.depthLens === "beginner" && map?.analogy && isPrimaryForMap) {
       secEl.append(
         html("div", { class: "explain-card analogy book-inline-card" }, html("strong", {}, "쉬운 비유"), html("p", {}, map.analogy)),
       );
@@ -570,7 +570,7 @@ export class BookReader {
       secEl.append(
         html(
           "details",
-          { class: "book-predict book-deepdive" },
+          { class: "book-predict book-deepdive", ...(this.depthLens === "expert" ? { open: "open" } : {}) },
           html("summary", {}, section.deepDive.title),
           ...section.deepDive.paragraphs.map((p) => html("p", {}, p)),
         ),

@@ -483,3 +483,27 @@ test("학습 도구: 단축키(?), 진도·백업 모달, 링크 복사, 화이�
   await expect(page.locator("#draw-layer path.draw-stroke")).toHaveCount(0);
   await page.keyboard.press("p");
 });
+
+test("상태·해부도 진단 사례 강조(.ev-active/.ev-fault/.ev-dim) 및 교차 주제 포털 이동", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // 상태 머신(ST-01): 오류·강조·흐림 클래스 적용
+  await page.goto("/#/k8s/ST-01");
+  await expect(page.locator("#world .state-node.ev-fault").first()).toBeVisible();
+  await expect(page.locator("#world .state-node.ev-active").first()).toBeVisible();
+  await expect(page.locator("#world .state-node.ev-dim").first()).toBeVisible();
+
+  // 해부도(ANAT-02): 사례 전환 시 오류·강조·흐림 갱신
+  await page.goto("/#/network/ANAT-02");
+  await expect(page.locator("#world .anat-item.ev-active").first()).toBeVisible();
+  await page.locator("#casebar button.case-btn").nth(1).click();
+  await expect(page.locator("#world .anat-item.ev-fault").first()).toBeVisible();
+  await expect(page.locator("#world .anat-item.ev-dim").first()).toBeVisible();
+
+  // 교차 주제 포털(k8s C2-03 wk_kernel -> os:C2-01)
+  await page.goto("/#/k8s/C2-03");
+  const portal = page.locator('#world .portal-badge[data-node-id="wk_kernel"]');
+  await expect(portal).toBeVisible();
+  await portal.click();
+  await expect(page).toHaveURL(/#\/os\/C2-01$/);
+});

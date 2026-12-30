@@ -150,5 +150,6 @@
       "스케줄러 큐를 직접 조작하지 않고 API 서버에 새 ReplicaSet을 기록해 선언적으로 변경을 전파합니다.",
       "Deployment 컨트롤러는 새 ReplicaSet을 생성(초기 크기 0)한 뒤 롤링 업데이트로 새 것과 이전 것의 크기를 교차 조정합니다."
     ]
-  }
+  },
+  "deepNote": "pod-template-hash 라벨로 신구 ReplicaSet을 구분해 롤백 이력을 남깁니다. 배포 직후 ConfigMap만 고치면 해시가 그대로라 새 ReplicaSet이 생기지 않으므로 Kustomize 해시 접미사나 어노테이션 변경이 필요합니다."
 }

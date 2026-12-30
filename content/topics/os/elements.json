@@ -7,6 +7,7 @@
       "summary": "웹 서버, DB, CLI처럼 제한된 권한(Ring 3)에서 비즈니스 로직을 실행하는 프로그램입니다.",
       "analogy": "은행 객장의 일반 고객과 같습니다. 금고(하드웨어)에 직접 들어갈 수 없고, 반드시 창구(시스템 콜)를 통해서만 출금과 이체를 요청합니다.",
       "detail": "사용자 공간 프로세스는 자신의 가상 주소 공간 안에서만 자유롭게 연산할 수 있습니다. 디스크 읽기, 네트워크 송신, 다른 프로세스 제어처럼 하드웨어나 공용 자원을 건드리는 특권 명령은 CPU가 하드웨어 수준에서 차단합니다.",
+      "deepNote": "ELF 바이너리는 동적 링커(ld-linux.so)가 라이브러리를 매핑한 뒤 진입점을 호출합니다. 사용자 앱은 CR3가 가리키는 정식 주소 공간에서만 돌며, 커널 영역 접근 시 MMU가 CR2에 위반 주소를 적고 #PF 예외를 일으킵니다.",
       "example": "ps -eo pid,uid,stat,comm | head -n 5 로 Ring 3에서 실행 중인 nginx, postgres 같은 사용자 앱 프로세스를 확인합니다.",
       "pitfall": "사용자 앱 코드가 포인터 오류로 커널 영역 주소에 직접 접근하면 요청이 무시되는 게 아니라 CPU MMU가 하드웨어 페이지 폴트(#PF) 예외를 일으키고 커널 핸들러가 SIGSEGV로 즉시 강제 종료합니다.",
       "related": [
@@ -21,6 +22,7 @@
       "summary": "read, write, mmap 같은 C 함수 호출을 아키텍처별 커널 ABI 규약과 syscall 명령으로 번역합니다.",
       "analogy": "외국 대사관의 전문 통역관입니다. 손님이 일상 말로 부탁하면 관청이 이해하는 표준 서식과 번호표로 정확히 옮겨 접수합니다.",
       "detail": "x86_64 Linux에서는 RAX에 시스템 콜 번호를, RDI·RSI·RDX 등에 인자를 넣고 syscall 명령을 실행합니다. 커널이 반환한 음수 오류 값(-EACCES, -ENOMEM 등)을 감지해 스레드 지역 변수 errno에 양수로 기록하고 함수 반환값은 -1로 통일합니다.",
+      "deepNote": "Linux 6.x의 glibc는 vDSO로 clock_gettime 등 읽기 호출을 커널 진입 없이 처리합니다. NPTL의 pthread_create는 clone3으로 cgroup·스택·TLS를 한 번에 넘기며, 음수 반환값을 errno로 변환합니다.",
       "example": "ldd $(which ls) 로 실행 파일이 연결한 libc.so.6 경로를 확인하고, strace -e trace=openat,read ls 로 래퍼가 일으키는 실제 시스템 콜을 추적합니다.",
       "pitfall": "Go 런타임처럼 glibc를 거치지 않고 직접 syscall을 호출하는 바이너리도 있으며, musl과 glibc는 DNS 해석이나 스레드 스택 크기 기본값이 달라 컨테이너 이식 시 버그 원인이 됩니다.",
       "related": [
@@ -35,6 +37,7 @@
       "summary": "Ring 0 특권 모드에서 CPU 스케줄링, 메모리 보호, 파일시스템, 네트워크와 장치 I/O를 총괄합니다.",
       "analogy": "대형 공항의 중앙 관제탑입니다. 수백 대의 항공기(프로세스)가 한정된 활주로(CPU 코어)와 게이트(RAM·NVMe)를 충돌 없이 공평하게 나누어 쓰도록 모든 이동을 통제합니다.",
       "detail": "단일 모놀리식 커널 주소 공간 안에서 프로세스·스케줄러, 동기화, 가상 메모리, VFS·스토리지, 네트워크·격리 서브시스템이 긴밀하게 협력합니다. 사용자 앱에게는 파일 디스크립터, 가상 주소, 소켓이라는 일관된 추상화를 제공합니다.",
+      "deepNote": "Linux 6.x 커널은 선점 모드(PREEMPT_VOLUNTARY/PREEMPT)에 따라 커널 실행 중에도 상위 우선순위 태스크로 CPU를 넘깁니다. 시스템 콜·인터럽트·예외 모두 현재 코어의 per-CPU 데이터와 current를 기준으로 실행됩니다.",
       "example": "uname -a 로 커널 버전을 확인하고, dmesg -T | tail -n 20 으로 커널이 남긴 장치·OOM·예외 로그를 점검합니다.",
       "pitfall": "커널은 별도의 백그라운드 프로세스 하나가 아니라, 시스템 콜이나 인터럽트가 발생할 때마다 현재 CPU 코어 위에서 실행되는 공유 특권 코드 집합입니다.",
       "related": [
@@ -52,6 +55,7 @@
       "summary": "실제 명령어 연산, 전기적 데이터 저장, 네트워크 패킷 송수신을 수행하는 물리 장치 계층입니다.",
       "analogy": "식당의 주방 설비(화구, 냉장고, 배달 차량)입니다. 아무리 주문 시스템이 빨라도 화구(CPU)나 창고 통로(NVMe 버스)가 막히면 전체 처리량이 제한됩니다.",
       "detail": "CPU 코어, MMU/TLB, DRAM, PCIe 기반 NVMe SSD, 네트워크 인터페이스 카드(NIC), 타이머와 APIC 인터럽트 컨트롤러로 구성됩니다. 커널은 메모리 매핑 레지스터(MMIO)와 DMA 엔진, IRQ를 통해 이 장치들을 제어합니다.",
+      "deepNote": "PCIe 장치는 IOMMU(VT-d/AMD-Vi) 환경에서 IOVA를 물리 DMA 주소로 변환해 메모리 침범을 막습니다. CPU는 64B 캐시 라인 단위로 일관성을 유지하며, NUMA 원격 메모리 접근 지연은 로컬보다 약 1.5~2배 깁니다.",
       "example": "lscpu, lsblk -o NAME,MODEL,ROTA,SIZE, nvme list 로 호스트에 장착된 물리 CPU 토폴로지와 저장 장치를 확인합니다.",
       "pitfall": "클라우드 VM이나 컨테이너에서는 하드웨어 코어 수와 실제 할당된 vCPU·cgroup 한도가 다를 수 있어 lscpu만 보고 스레드 풀 크기를 잡으면 과도한 문맥 전환이 발생합니다.",
       "related": [
@@ -66,6 +70,7 @@
       "summary": "독립된 가상 주소 공간과 열린 파일 디스크립터 테이블을 가진 실행 단위입니다.",
       "analogy": "각자 출입 카드와 독립된 사무실을 배정받은 팀입니다. 다른 팀 서류함에 마음대로 손댈 수 없고, 공용 회의실 예약은 관리실(커널)에 요청해야 합니다.",
       "detail": "fork() 또는 clone()으로 탄생하며 커널 내부에서는 task_struct와 mm_struct로 추적됩니다. 프로세스 간 메모리가 기본 격리되므로 한 프로세스가 크래시해도 다른 프로세스 메모리를 망가뜨리지 않습니다.",
+      "deepNote": "프로세스 자원은 /proc/<pid>/status와 smaps_rollup에 집계되며, RLIMIT 한도와 cgroup v2 제약이 함께 적용됩니다. 종료 시 exit_group()이 모든 스레드를 정리하고 task_struct를 wait 대기(Z) 상태로 남깁니다.",
       "example": "ls -l /proc/$$/fd 와 cat /proc/$$/status | grep -E 'Pid|PPid|Threads|VmRSS' 로 현재 셸 프로세스의 FD와 메모리 점유를 확인합니다.",
       "pitfall": "프로세스 수 자체가 장애 원인은 아니지만, 각 프로세스가 대량의 익명 메모리나 열린 FD를 점유한 채 종료되지 않으면 호스트 자원이 서서히 고갈됩니다.",
       "related": [
@@ -185,6 +190,7 @@
       "summary": "CPU 코어, DRAM, NVMe SSD, NIC 등 커널 서브시스템이 최종적으로 구동하는 실물 자원입니다.",
       "analogy": "오케스트라의 실제 악기들입니다. 지휘자(커널)가 아무리 정교하게 악보를 해석해도 악기 자체의 대역폭과 물리 응답 속도를 넘을 수는 없습니다.",
       "detail": "원자적 CPU 명령(LOCK CMPXCHG), 하드웨어 MMU/TLB 주소 변환, PCIe DMA 전송과 MSI-X 인터럽트가 각 커널 서브시스템과 맞물려 동작합니다.",
+      "deepNote": "ACPI·디바이스 트리로 탐색된 장치는 struct device 모델과 /sys/devices에 통합 노출됩니다. NVMe·NIC는 MSI-X로 큐별 인터럽트를 특정 APIC ID에 배분하므로 irqbalance와 smp_affinity 설정이 꼬리 지연을 좌우합니다.",
       "example": "cat /proc/interrupts | head -n 15 로 각 CPU 코어에 분배되는 타이머·NVMe·NIC 하드웨어 인터럽트 횟수를 확인합니다.",
       "pitfall": "NIC나 NVMe 인터럽트가 특정 CPU 코어 0번에만 몰리면 전체 CPU 사용률은 낮아 보이는데도 패킷 드롭이나 I/O 지연 급증이 발생합니다.",
       "related": [
@@ -200,6 +206,7 @@
       "summary": "실행 중인 프로그램의 CPU 레지스터, 사용자 스택, 힙, 열린 파일 상태를 아우르는 실행 스냅샷입니다.",
       "analogy": "책상 위에 펼쳐 둔 작업 노트와 책갈피입니다. 잠시 다른 일을 하러 자리를 비울 때 현재 페이지를 접어 두고(문맥 저장), 돌아오면 정확히 그 줄부터 다시 읽습니다(문맥 복원).",
       "detail": "스케줄러가 코어에서 다른 태스크로 전환할 때 RIP(명령어 포인터), RSP(스택 포인터), 범용 레지스터, FPU/SIMD 상태를 커널 스택과 thread_struct에 저장하고 다음 태스크의 CR3(페이지 테이블)를 적재합니다.",
+      "deepNote": "문맥 전환 시 __switch_to()는 FPU/AVX/AMX 상태를 XSAVE로 보존하며, CR3 교체 시 PCID를 쓰면 TLB 전체 플러시를 피합니다. 비자발적 전환 횟수는 /proc/<pid>/status의 nonvoluntary_ctxt_switches로 확인합니다.",
       "example": "cat /proc/<PID>/status | grep ctxt 로 자발적(voluntary)과 비자발적(nonvoluntary) 문맥 전환 누적 횟수를 확인합니다.",
       "pitfall": "비자발적 문맥 전환(nonvoluntary_ctxt_switches)이 초당 수만 회씩 치솟으면 실행 시간보다 레지스터 교체와 L1/L2 캐시 오염 비용이 커져 처리량이 급락합니다.",
       "related": [
@@ -214,6 +221,7 @@
       "summary": "Linux 커널에서 프로세스와 스레드를 똑같이 1:1로 표현하는 핵심 제어 블록(PCB) 구조체입니다.",
       "analogy": "직원의 인사기록카드입니다. 사번, 현재 근무 상태, 배정된 사무실, 보유한 열쇠 꾸러미, 출입 권한 정보가 모두 한 장에 연결되어 있습니다.",
       "detail": "Linux는 별도의 스레드 구조체를 두지 않습니다. pthread_create()는 clone()으로 새 task_struct를 만들되 CLONE_VM·CLONE_FILES 플래그로 메모리와 파일 테이블 포인터만 부모와 공유합니다.",
+      "deepNote": "Linux 6.x의 task_struct는 RCU 보호 목록에 연결되며 mm_struct, files_struct, sighand_struct, nsproxy 포인터로 자원을 분리합니다. 커널 스택(16KiB) 오버플로는 CONFIG_VMAP_STACK 가드 페이지가 즉시 감지합니다.",
       "example": "ps -eLf | head -n 10 으로 같은 PID(TGID) 아래 여러 LWP(개별 task_struct 스레드 ID)가 매달려 있는 구조를 확인합니다.",
       "pitfall": "스레드를 무제한으로 생성하면 각각 task_struct와 커널 스택(기본 16KiB), 사용자 스택을 차지해 pid_max나 cgroup pids.max 한도에 부딪혀 fork/pthread_create가 EAGAIN으로 실패합니다.",
       "related": [
@@ -231,6 +239,7 @@
       "summary": "각 CPU 코어마다 독립적으로 유지되는 실행 대기(R) 태스크의 우선순위 대기열입니다.",
       "analogy": "마트의 계산대별 줄서기입니다. 계산대(코어)가 4개인데 손님(실행 가능 태스크)이 12명이면 각 계산대에 3명씩 줄이 생겨 누구나 결제까지 기다려야 합니다.",
       "detail": "멀티코어 경합을 줄이기 위해 전역 큐 하나가 아닌 per-CPU struct rq를 사용합니다. 코어 간 불균형이 생기면 로드 밸런서가 한가한 코어로 태스크를 옮깁니다.",
+      "deepNote": "Linux 6.6+ EEVDF 스케줄러는 각 rq의 cfs_rq 레드블랙 트리에 가상 데드라인 기준으로 태스크를 정렬합니다. 코어 간 불균형은 sched_domain을 따라 SMT·LLC·NUMA 순으로 마이그레이션 비용을 계산해 조정합니다.",
       "example": "vmstat 1 5 에서 첫 번째 컬럼 r 값이 코어 수를 지속적으로 초과하는지 확인해 CPU 런큐 포화를 진단합니다.",
       "pitfall": "vmstat의 r이 코어 수의 2배를 넘는데도 앱 로그만 보면 느린 원인을 찾기 어렵습니다. CPU 바운드 포화는 런큐 대기 시간(runq latency)이 쌓여 응답 꼬리 지연(p99)을 폭발시킵니다.",
       "related": [
@@ -246,6 +255,7 @@
       "summary": "사용자 앱이 특권 작업을 요청하기 위해 의도적으로 Ring 3에서 Ring 0으로 진입하는 동기식 트랩입니다.",
       "analogy": "민원실의 번호표를 뽑고 호출 벨을 누르는 행위입니다. 갑작스러운 화재 경보(하드웨어 인터럽트)와 달리 앱 자신이 정해진 지점에서 요청하고 결과를 기다립니다.",
       "detail": "하드웨어 인터럽트(비동기)나 페이지 폴트(예외)와 구분되는 동기적 커널 진입입니다. vDSO(gettimeofday, clock_gettime 등)를 활용하면 일부 읽기 전용 호출은 트랩 자체를 생략할 수 있습니다.",
+      "deepNote": "x86_64의 entry_SYSCALL_64는 MSR_LSTAR로 진입해 RSP를 커널 스택으로 바꾸고 pt_regs를 쌓은 뒤 sys_call_table을 조회합니다. seccomp BPF 필터는 핸들러 진입 전에 실행되어 비허용 호출을 EPERM·SIGSYS로 막습니다.",
       "example": "perf stat -e syscalls:sys_enter_* -- ./app 으로 프로그램 실행 중 발생한 총 시스템 콜 횟수를 측정합니다.",
       "pitfall": "컨테이너에 과도한 seccomp 규칙이나 구형 커널의 ptrace 기반 감사 도구를 붙이면 매 syscall마다 오버헤드가 추가되어 I/O 집약 서비스의 처리량이 크게 떨어집니다.",
       "related": [
@@ -261,6 +271,7 @@
       "summary": "실제 기계어 명령을 인출·실행하고 현재 특권 레벨(CPL: Ring 3/0)을 하드웨어로 강제하는 연산기입니다.",
       "analogy": "요리사 한 명입니다. 아무리 주문서(스레드)가 100장 쌓여 있어도 요리사가 4명이면 한순간에 동시에 볶을 수 있는 요리는 딱 4개뿐입니다.",
       "detail": "4코어 머신에서는 동시에 최대 4개 스레드만 실행됩니다. 하이퍼스레딩(SMT)은 실행 파이프라인을 공유하므로 물리 코어 두 배만큼의 선형 성능을 주지 않습니다.",
+      "deepNote": "CPU는 비순차 실행(OoO)과 분기 예측으로 효율을 높이지만 캐시 미스나 오예측 시 수십~수백 사이클을 잃습니다. Linux 6.x의 schedutil은 런큐 이용률(util_avg)로 P-State를 조절하고 유휴 시 C-State 깊이를 제어합니다.",
       "example": "mpstat -P ALL 1 로 코어별 %usr, %sys, %iowait, %soft, %idle 편중 여부를 실시간 확인합니다.",
       "pitfall": "전체 평균 CPU가 25%라 안심했는데 mpstat으로 열어 보니 코어 1개만 100% 포화(단일 스레드 병목)되어 전체 API가 느려지는 경우가 매우 흔합니다.",
       "related": [
@@ -369,6 +380,7 @@
       "summary": "같은 프로세스의 힙과 전역 변수를 공유하며 여러 코어에서 병렬로 요청을 처리하는 실행 흐름입니다.",
       "analogy": "같은 공유 화이트보드(힙 메모리)를 보면서 동시에 작업하는 팀원들입니다. 별도 문서 전달 없이 빠르지만, 두 사람이 같은 칸을 동시에 고치면 숫자가 망가집니다.",
       "detail": "스레드마다 독립된 스택과 레지스터 문맥을 갖지만 코드, 데이터, 힙, 열린 FD는 공유합니다. 프로세스 간 통신(IPC)보다 데이터 공유가 빠르지만 모든 공유 상태에 동기화 규율이 필수입니다.",
+      "deepNote": "pthread_create()로 만든 스레드는 Tgid를 공유하고 고유 Tid로 각 코어에서 병렬 실행됩니다. 기본 8MiB 가상 스택은 요구 페이징으로 실사용분만 물리 RAM을 쓰며, TLS 영역은 FS/GS 세그먼트 레지스터로 참조됩니다.",
       "example": "ps -T -p <PID> 또는 htop에서 H 키를 눌러 프로세스 내부 워커 스레드별 CPU와 상태를 확인합니다.",
       "pitfall": "코어 수보다 훨씬 많은 CPU 바운드 워커 스레드를 띄우면 병렬성은 늘지 않고 문맥 전환과 락 경합만 폭증해 오히려 처리량이 떨어집니다.",
       "related": [
@@ -383,6 +395,7 @@
       "summary": "여러 스레드의 실행 타이밍에 따라 연산 결과가 달라지거나 데이터가 조용히 손상되는 결함입니다.",
       "analogy": "두 직원이 재고 10개를 각자 읽고 1씩 빼서 둘 다 9라고 덮어써 버려 실제 재고 8개가 유실되는 상황과 같습니다.",
       "detail": "count++ 같은 단순한 문장도 기계어로는 Load -> Add -> Store 3단계입니다. 중간에 다른 코어가 끼어들면 갱신 손실(Lost Update)이나 부분 쓰기(Torn Write)가 일어나며, 재현이 어려워 디버깅 비용이 매우 큽니다.",
+      "deepNote": "컴파일러 최적화와 CPU Store Buffer 재배치 때문에 원자 연산이나 메모리 배리어 없이는 공유 변수 순서를 보장할 수 없습니다. 커널 개발에서는 KCSAN을, 사용자 공간에서는 TSan을 써서 데이터 경쟁을 탐지합니다.",
       "example": "gcc -fsanitize=thread 또는 go test -race ./... 로 실행 중 잠재적 데이터 레이스를 자동 검출합니다.",
       "pitfall": "로컬 개발 환경(저부하)에서는 타이밍이 겹치지 않아 통과했다가 프로덕션 트래픽이 몰리는 순간에만 간헐적으로 잔액·카운터 불일치가 터집니다.",
       "related": [
@@ -398,6 +411,7 @@
       "summary": "공유 자원의 임계 구역을 한 번에 한 스레드만 통과하도록 직렬화하는 블로킹 상호 배제 락입니다.",
       "analogy": "열쇠가 하나뿐인 화장실 문입니다. 비어 있으면 바로 잠그고 들어가고(빠른 경로), 사용 중이면 대기 의자에 앉아 앞사람이 나와 부를 때까지 기다립니다(수면).",
       "detail": "Linux의 pthread_mutex는 커널의 Futex(Fast Userspace Mutex)를 사용합니다. 경합이 없을 때는 사용자 공간 원자적 CAS 한 번으로 시스템 콜 없이 획득하고, 이미 잠겨 있을 때만 커널 대기 큐에 들어가 CPU를 양보합니다.",
+      "deepNote": "glibc pthread_mutex는 비경합 시 LOCK CMPXCHG로 0 syscall 통과하며, 적응형 옵션에서는 소유자 실행 중 짧게 스핀한 뒤 FUTEX_WAIT으로 넘어갑니다. 우선순위 역전 방지가 필요하면 PTHREAD_PRIO_INHERIT(PI futex)를 씁니다.",
       "example": "strace -f -e trace=futex -c -p <PID> 로 경합 때문에 커널로 내려간 futex 시스템 콜 빈도와 대기 시간을 측정합니다.",
       "pitfall": "뮤텍스를 잡은 상태에서 네트워크 호출이나 디스크 I/O 같은 느린 작업을 수행하면 뒤따르는 모든 스레드가 futex_wait_queue에 줄줄이 잠들어 서비스 전체가 멈춘 것처럼 보입니다.",
       "related": [
@@ -413,6 +427,7 @@
       "summary": "두 개 이상의 스레드가 서로 점유한 락의 해제를 영원히 기다리며 CPU 사용 없이 정지하는 장애입니다.",
       "analogy": "좁은 골목에서 마주 본 두 차가 서로 상대가 먼저 후진하기만을 기다리며 시동을 끈 채 멈춰 선 모습입니다.",
       "detail": "상호 배제, 점유 대기, 비선점, 순환 대기 네 조건이 모두 성립할 때 발생합니다. CPU가 바쁘게 도는 무한 루프와 달리 스레드들이 S(Sleep) 상태에 빠져 CPU idle은 95% 이상인데 요청만 전면 무응답(Hang)이 됩니다.",
+      "deepNote": "Linux 6.x에서 사용자 공간 뮤텍스 교착은 커널이 자동 해제하지 않으므로 gdb, perf, /proc/<pid>/task/*/stack으로 대기 주소를 대조해야 합니다. 파일 락(fcntl F_SETLKW)처럼 커널이 소유를 아는 경우에만 EDEADLK를 반환합니다.",
       "example": "ps -eLo pid,tid,stat,wchan:22,comm | grep futex 로 멈춘 스레드를 찾고, gdb -batch -ex 'thread apply all bt' -p <PID> 로 교차 대기 스택을 확보합니다.",
       "pitfall": "교착 상태를 보고 원인 스택 덤프 없이 프로세스를 바로 재시작하면 증거가 사라져 며칠 뒤 똑같은 장애가 재발합니다.",
       "related": [
@@ -428,6 +443,7 @@
       "summary": "모든 스레드가 락을 획득하는 전역 순서를 통일해 순환 대기 조건을 구조적으로 제거하는 원칙입니다.",
       "analogy": "계좌 이체 시 출금·입금 순서와 무관하게 항상 계좌 번호가 작은 쪽부터 잠그기로 약속하면 두 거래가 서로를 기다릴 일이 원천 차단됩니다.",
       "detail": "교착의 4조건 중 실무에서 가장 확실하게 끊기 좋은 고리가 순환 대기입니다. 리소스 ID 순 정렬, 사용자 공간 ThreadSanitizer(-fsanitize=thread) 검증, trylock + 타임아웃 백오프, 락 없는 메시지 패싱 설계가 함께 쓰입니다. 커널 모듈 개발에서는 커널 전용 lockdep이 락 순서 역전을 검사합니다.",
+      "deepNote": "Linux 커널은 CONFIG_PROVE_LOCKING(lockdep)으로 락 클래스 획득 방향 그래프를 추적해 역순 경로를 사전 경고합니다. 사용자 공간에서는 락 계층을 문서화하고 다중 락 획득 시 주소나 ID 오름차순으로 정렬합니다.",
       "example": "gcc -fsanitize=thread ./app 또는 gdb -batch -ex 'thread apply all bt' -p <PID> 로 사용자 공간 락 역순과 교착 고리를 검출합니다.",
       "pitfall": "콜백 함수나 하위 계층 너머에서 몰래 두 번째 락을 잡는 경우 코드 리뷰에서 순서 역전이 눈에 띄지 않으므로 락을 쥔 채 외부 콜백을 호출하지 않는 원칙이 중요합니다.",
       "related": [
@@ -505,6 +521,7 @@
       "summary": "교착 시나리오에서 Thread A가 먼저 획득해 쥐고 있는 첫 번째 상호 배제 락입니다.",
       "analogy": "Thread A가 오른손에 이미 쥔 첫 번째 열쇠입니다. 두 번째 열쇠(Mutex B)를 얻기 전까지는 절대 내려놓지 않습니다.",
       "detail": "Thread A가 Mutex A를 보유한 채 Mutex B를 요청하고, 동시에 Thread B가 Mutex B를 보유한 채 Mutex A를 요청하면 자원 할당 그래프에 닫힌 순환 고리가 완성됩니다.",
+      "deepNote": "Thread A가 Mutex A를 쥔 채 Mutex B를 기다리면 hold-and-wait와 circular wait의 절반이 완성됩니다. futex 뮤텍스는 커널이 전역 소유 계층을 추적하지 않으므로 pthread_mutex_timedlock 없이 대기하면 영구 정지합니다.",
       "example": "gdb에서 p mutex_a.__data.__owner 로 현재 Mutex A를 점유한 스레드 TID를 확인해 교착 고리를 역추적합니다.",
       "pitfall": "두 락의 획득 지점이 서로 다른 파일이나 클래스 메서드에 흩어져 있으면 개발자가 역순 획득 사실을 눈치채기 어렵습니다.",
       "related": [
@@ -519,6 +536,7 @@
       "summary": "교착 시나리오에서 Thread B가 먼저 획득해 쥐고 있는 두 번째 상호 배제 락입니다.",
       "analogy": "Thread B가 쥔 두 번째 열쇠입니다. 상대방의 첫 번째 열쇠(Mutex A)를 기다리며 서로 양보하지 않습니다.",
       "detail": "전역 순서 규칙(항상 A 다음 B)을 적용하면 Thread B 역시 먼저 A를 요청하다가 대기하므로 B를 미리 선점하지 않아 순환 고리가 원천적으로 생기지 않습니다.",
+      "deepNote": "Mutex B가 Mutex A와 반대 순서로 잡히면 순환 대기 고리가 닫히고 두 스레드가 futex_wait_queue(S)에 멈춥니다. pthread_rwlock에서도 writer 선호 정책과 읽기->쓰기 승격 시도가 겹치면 같은 교착이 발생합니다.",
       "example": "Java는 jstack <PID>, Go는 SIGQUIT 덤프, C/C++는 gdb thread apply all bt로 Mutex A/B 소유자와 대기자를 한눈에 대조합니다.",
       "pitfall": "읽기-쓰기 락(rwlock)에서 읽기 락을 쥔 채 쓰기 락으로 승격(upgrade)하려 할 때도 단일 락 안에서 교착 상태가 발생할 수 있습니다.",
       "related": [
@@ -706,6 +724,7 @@
       "summary": "사용자 프로세스가 파일 디스크립터를 통해 커널에 요청하는 파일 열기, 읽기, 쓰기, 동기화 작업입니다.",
       "analogy": "편지를 써서 우체통(write)에 넣는 것과 등기 수령 확인서(fsync)를 받아 내는 것의 차이와 같습니다.",
       "detail": "일반적인 버퍼 쓰기는 페이지 캐시를 사용합니다. 파일 시스템이 지원하면 O_DIRECT로 캐시 사용을 줄일 수 있지만 그 자체로 동기화가 보장되지는 않습니다.",
+      "deepNote": "Linux 6.x 버퍼드 read/write는 folio 기반 페이지 캐시와 사용자 버퍼 간 copy_to_user/copy_from_user로 데이터를 옮깁니다. O_DIRECT는 섹터 정렬(512B/4KiB)이 필수이며, 영속성은 fsync/fdatasync로 확정합니다.",
       "example": "파일에 쓸 때 요청한 바이트 수와 write()가 반환한 바이트 수를 비교합니다. 동기화가 필요하면 fsync() 결과도 확인합니다.",
       "pitfall": "작은 쓰기마다 동기화하면 매번 기다려야 할 수 있습니다. 여러 쓰기를 묶을 때는 어느 시점부터 저장 완료를 알릴 수 있는지 정해야 합니다.",
       "related": [
@@ -720,6 +739,7 @@
       "summary": "ext4, XFS, OverlayFS, tmpfs, procfs 등 다양한 파일시스템을 단일 시스템 콜 인터페이스로 통합합니다.",
       "analogy": "세계 여러 나라의 가전제품 플러그를 하나의 표준 콘센트로 연결해 주는 통합 어댑터입니다.",
       "detail": "super_block, inode, dentry, file 네 가지 핵심 추상 객체와 함수 포인터 테이블(file_operations, inode_operations)로 구현됩니다. 덕분에 앱은 대상이 로컬 SSD인지 네트워크 NFS인지 /proc 가상 파일인지 몰라도 같은 read/write를 씁니다.",
+      "deepNote": "VFS의 struct file은 위치(f_pos)와 플래그(f_flags)를 담고 dentry 캐시(dcache)로 RCU 락 없는 경로 조회(rcu-walk)를 수행합니다. idmapped mount 덕분에 동일 inode를 다른 컨테이너 UID/GID로 공유합니다.",
       "example": "경로로 연 파일의 이름을 지우더라도 기존 파일 디스크립터로는 그 파일에 계속 쓸 수 있습니다.",
       "pitfall": "같은 호출을 사용해도 파일 시스템마다 구현과 대기 시간이 다릅니다. 파일 이름만 보고 로컬 디스크 문제로 단정하지 않습니다.",
       "related": [
@@ -752,6 +772,7 @@
       "summary": "ext4는 저널을 이용해 장애 뒤 메타데이터 변경을 일관된 상태로 복구합니다.",
       "analogy": "장부를 고치기 전에 변경 내역을 전표에 적어 둡니다. 작업이 중단되면 처리가 확정된 전표를 보고 장부를 복구합니다.",
       "detail": "기본 data=ordered 모드에서는 파일 내용을 저널에 기록하지 않습니다. 예를 들어 새 블록을 할당하면 해당 데이터를 기록한 뒤 관련 메타데이터 변경을 저널에 커밋합니다.",
+      "deepNote": "ext4 JBD2 저널은 jbd2/<dev> 스레드로 commit=5초 기본 주기마다 메타데이터 트랜잭션을 플러시합니다. data=ordered는 데이터 블록을 먼저 기록한 뒤 메타데이터를 커밋해 미초기화 옛 데이터 노출을 막습니다.",
       "example": "새 파일을 만들 때는 파일 동기화와 상위 디렉터리 동기화를 구별합니다.",
       "pitfall": "저널을 복구해도 앱이 마지막으로 쓴 내용까지 모두 남는 것은 아닙니다.",
       "related": [
@@ -766,6 +787,7 @@
       "summary": "블록 계층은 파일 시스템의 요청을 blk-mq 다중 큐를 통해 저장 장치에 전달합니다.",
       "analogy": "택배 물류센터에서 같은 방향 소포를 한 트럭에 합치고, 여러 출구 도크로 동시에 상차해 고속도로로 보내는 단계입니다.",
       "detail": "여러 CPU의 소프트웨어 큐가 한 하드웨어 큐에 연결될 수 있습니다. 요청을 합치거나 순서를 조정할 수도 있고 곧바로 장치로 보낼 수도 있습니다.",
+      "deepNote": "NVMe 드라이버는 코어별 I/O 큐(hctx)를 두고 poll_queues 설정 시 인터럽트 대신 하이브리드 폴링으로 마이크로초 지연을 줄입니다. 큐 깊이(nr_requests), 쓰기 캐시, /sys/block/<dev>/queue/stat의 in_flight 값을 점검합니다.",
       "example": "같은 양을 쓰더라도 요청 크기와 동시에 처리하는 요청 수에 따라 대기 시간이 달라질 수 있습니다.",
       "pitfall": "여러 요청을 병렬 처리하는 장치에서는 사용 시간 비율만으로 포화를 단정할 수 없습니다. 요청당 지연과 대기열도 확인합니다.",
       "related": [
@@ -781,6 +803,7 @@
       "summary": "프로세스 내부의 정수 파일 디스크립터(0, 1, 2, 3...)를 커널의 열린 파일 객체(struct file)로 연결하는 배열입니다.",
       "analogy": "식당 외투 보관소의 번호표 대조표입니다. 손님은 '3번'이라는 작은 숫자만 들고 있으면 직원이 실제 외투(struct file)를 찾아 줍니다.",
       "detail": "open()은 사용 중이지 않은 가장 작은 정수를 할당합니다. dup2()는 두 개의 정수 FD가 같은 struct file을 가리키게 해 파일 오프셋까지 공유하게 만듭니다(예: 2>&1 리다이렉션).",
+      "deepNote": "struct files_struct는 RCU 보호 fdtable 포인터로 확장 가능 배열을 관리해 읽기 전용 FD 조회를 락 없이 처리합니다. 프로세스 한도는 RLIMIT_NOFILE, 전역 상한은 fs.file-max이며 /proc/<pid>/fd 개수로 누수를 잡습니다.",
       "example": "ls -l /proc/<PID>/fd 로 각 정수 FD 번호가 실제 어느 파일·파이프·소켓에 연결되어 있는지 확인합니다.",
       "pitfall": "rm으로 로그 파일을 지워도 프로세스의 FD 테이블에 해당 파일이 열려 있으면 참조 카운트가 0이 되지 않아 df 용량이 전혀 줄지 않습니다(lsof +L1으로 탐지).",
       "related": [
@@ -855,6 +878,7 @@
       "summary": "메모리 페이지 조각과 디스크 섹터 구간을 struct bio로 묶어 다중 코어 블록 큐(blk-mq)에 제출합니다.",
       "analogy": "창고의 여러 선반(메모리 페이지)에 흩어진 물건을 한 장의 출고 지시서(bio)로 묶어 다중 상차 레인(blk-mq)에 올리는 작업입니다.",
       "detail": "Scatter-Gather 벡터(bio_vec) 덕분에 물리적으로 불연속인 여러 RAM 페이지도 하나의 DMA 블록 I/O 요청으로 묶어 보낼 수 있습니다. 인접 섹터 요청은 큐에서 자동 병합됩니다.",
+      "deepNote": "Linux 6.x blk-mq는 blk_plug 구간 동안 bio를 로컬 리스트에 모아 인접 섹터를 병합(back/front merge)해 제출 횟수를 줄입니다. max_sectors_kb 한도를 넘는 bio는 bio_split()으로 클론 분할해 처리합니다.",
       "example": "ls /sys/block/nvme0n1/mq/ 로 NVMe 장치에 생성된 하드웨어 다중 큐 개수를 확인합니다.",
       "pitfall": "랜덤 4KiB 쓰기가 폭주하면 인접 섹터 병합이 전혀 일어나지 않아 bio 요청 개수가 IOPS 상한에 도달하고 대기 지연이 급증합니다.",
       "related": [
@@ -870,6 +894,7 @@
       "summary": "수만 개의 동시 TCP 연결을 유지하며 간헐적 또는 폭발적으로 요청을 보내는 외부 사용자·서비스입니다.",
       "analogy": "전화기 2만 대가 걸려 있는 콜센터의 외부 고객들입니다. 대부분은 잠시 대기 중이고 실제로 말을 거는 소수의 회선만 빠르게 응대해야 합니다.",
       "detail": "C10K·C100K 환경에서 연결마다 스레드를 1개씩 배정하면 스택 메모리와 스케줄링 비용이 폭발합니다. 소수의 이벤트 루프 스레드가 준비된 소켓만 골라 처리하는 비동기 모델이 필수입니다.",
+      "deepNote": "고동시성 TCP 유입 시 SYN 큐(tcp_max_syn_backlog)와 Accept 큐(somaxconn)가 먼저 포화되어 SYN 쿠키나 TCPBacklogDrop이 발생합니다. nstat과 ss -lnt의 Recv-Q/Send-Q로 앱 지연과 큐 상한을 분리합니다.",
       "example": "ss -tan state established | wc -l 로 현재 수립된 동시 TCP 연결 수를 확인합니다.",
       "pitfall": "연결 수보다 listen backlog(somaxconn)나 FD 한도(ulimit -n), 임시 포트 범위(ip_local_port_range)가 작으면 서버 CPU는 한가한데 연결 타임아웃이 발생합니다.",
       "related": [
@@ -884,6 +909,7 @@
       "summary": "수만 개의 감시 소켓 가운데 실제로 읽기·쓰기가 가능해진 FD만 커널에서 꺼내 소수 스레드로 처리합니다.",
       "analogy": "교실 학생 100명에게 일일이 '질문 있니?'라고 묻는 대신, 질문 있는 학생만 손을 들게 해 손든 사람만 바로 호명하는 방식입니다.",
       "detail": "nginx, Node.js, Netty, Go netpoller의 핵심 엔진입니다. epoll_ctl로 한 번 등록해 두면 이후 epoll_wait 호출 시 전체 감시 FD(N)를 매번 순회하지 않고 실제로 준비된 이벤트 수(k)에만 비례하는 O(k) 비용으로 수거합니다.",
+      "deepNote": "epoll은 감시 FD를 레드블랙 트리에 저장하고 준비된 epitem만 rdllist에 연결합니다. EPOLLET(엣지 트리거) 모드에서는 EAGAIN이 나올 때까지 소켓을 끝까지 비우지 않으면 다음 변화까지 알림이 누락됩니다.",
       "example": "strace -e trace=epoll_wait -T -p <PID> 로 이벤트 루프가 한 번에 몇 개의 준비된 소켓 이벤트를 수거하는지 관찰합니다.",
       "pitfall": "epoll 이벤트 루프 스레드 안에서 무거운 CPU 연산이나 동기식 디스크/DB 호출을 실행하면 다른 수천 개의 연결이 모두 멈추는 이벤트 루프 블로킹 장애가 발생합니다.",
       "related": [
@@ -899,6 +925,7 @@
       "summary": "NIC나 NVMe 장치가 CPU 개입 없이 RAM에 직접 데이터를 전송(DMA)하고 인터럽트·NAPI로 완료를 알립니다.",
       "analogy": "배달 기사가 택배를 문 앞 지정 창고에 직접 쌓아 둔 뒤, 물건이 모였을 때 한 번만 초인종을 눌러 알리는 방식입니다.",
       "detail": "패킷 하나마다 하드웨어 인터럽트(IRQ)를 울리면 고트래픽 시 CPU가 인터럽트 처리만 하다 마비(Interrupt Livelock)됩니다. Linux 네트워크는 첫 IRQ 뒤 NAPI 폴링(softirq)으로 전환해 패킷을 배치 처리합니다.",
+      "deepNote": "NIC rx 링에 DMA로 쌓인 프레임은 첫 IRQ 뒤 napi_schedule()로 NET_RX SoftIRQ에 넘어가 netdev_budget(기본 300)씩 배치 처리됩니다. Linux 6.x의 napi_defer_hard_irqs와 gro_flush_timeout으로 지연과 처리량을 조율합니다.",
       "example": "cat /proc/softirqs | grep -E 'CPU|NET_RX|BLOCK' 으로 코어별 네트워크·블록 softirq 처리량과 편중을 확인합니다.",
       "pitfall": "NIC의 RSS(Receive Side Scaling)가 꺼져 있거나 IRQ 친화도가 한 코어에 묶이면 top에서 %si(softirq)가 100%가 되며 패킷 드롭이 발생합니다.",
       "related": [
@@ -914,6 +941,7 @@
       "summary": "namespace로 프로세스 시야를 분리하고 cgroup v2로 CPU·메모리·I/O 상한을 강제해 컨테이너를 만듭니다.",
       "analogy": "하나의 대형 오피스 빌딩을 불투명 칸막이로 나누고, 각 사무실마다 전기·수도 계량기 차단기를 따로 단 구조입니다.",
       "detail": "컨테이너는 가상 머신이 아니라 호스트 커널 위에서 격리된 일반 프로세스 묶음입니다. namespace는 무엇이 보이는지를, cgroup v2는 자원을 얼마나 쓸 수 있는지를 통제합니다.",
+      "deepNote": "Linux 6.x cgroup v2는 통합 계층에서 cpu.max, memory.high/max, io.max 한도를 상속합니다. PSI(/proc/pressure/{cpu,memory,io})의 some/full avg10 지표로 한계 직전의 자원 경합 비율을 조기에 감지합니다.",
       "example": "lsns 로 활성 namespace를 조회하고, 호스트의 /sys/fs/cgroup/<slice>/<unit>/memory.max 와 cpu.max (컨테이너 내부에서는 /sys/fs/cgroup/...)로 자원 한도를 확인합니다.",
       "pitfall": "구형 런타임이나 튜닝 누락으로 JVM·Go 앱이 cgroup 한도가 아닌 호스트 전체 RAM/코어 수를 기준으로 힙·스레드를 잡으면 컨테이너 OOM과 극심한 CPU 스로틀이 발생합니다.",
       "related": [
@@ -930,6 +958,7 @@
       "summary": "운영 중인 서버를 재기동하거나 커널을 수정하지 않고 CPU 프로파일, I/O 지연, 락 대기를 실시간 계측합니다.",
       "analogy": "엔진을 분해하지 않고 운행 중인 자동차에 초음파 진단 센서를 부착해 실린더별 진동과 연료 흐름을 실시간 그래프로 보는 장비입니다.",
       "detail": "perf는 하드웨어 PMU 샘플링으로 CPU 플레임그래프를 만들고, eBPF는 검증기를 통과한 안전한 바이트코드를 tracepoint·kprobe에 붙여 마이크로초 단위 지연 히스토그램을 커널 내부에서 직접 집계합니다.",
+      "deepNote": "eBPF 검증기는 분기·루프 상한과 포인터 경계를 정적 검사해 커널 패닉을 막고 JIT로 기계어를 만듭니다. Linux 6.x의 CO-RE(BTF) 덕분에 커널 헤더 설치 없이 여러 버전에서 동일 libbpf·bpftrace 도구가 돕니다.",
       "example": "perf record -F 99 -ag -- sleep 10 으로 CPU 콜스택을 수집하거나, bpftrace로 biolatency·runqlat 지연을 계측합니다.",
       "pitfall": "전통 도구(strace)는 모든 시스템 콜마다 프로세스를 두 번 멈추는 ptrace 방식이라 고트래픽 프로덕션 프로세스에 붙이면 응답 지연이 수 배~수십 배 악화될 수 있습니다. 운영 환경에서는 eBPF 기반 도구가 안전합니다.",
       "related": [
@@ -947,6 +976,7 @@
       "summary": "Linux 커널 자체를 하이퍼바이저로 삼고 VT-x/AMD-V 하드웨어 지원으로 독립 게스트 커널을 실행합니다.",
       "analogy": "칸막이 사무실(컨테이너)이 아니라 아예 독립된 기초 공사와 지붕을 따로 올린 단독 주택(가상 머신)입니다.",
       "detail": "KVM이 CPU와 메모리 가상화(EPT/NPT)를 하드웨어 가속으로 처리하고, QEMU가 가상 장치(virtio-net, virtio-blk)를 에뮬레이션합니다. 게스트 OS가 독자 커널을 가지므로 보안 격리 수준이 컨테이너보다 훨씬 강합니다.",
+      "deepNote": "KVM은 /dev/kvm ioctl로 vCPU를 스레드로 만들고 EPT로 게스트 물리 주소(GPA)를 호스트 주소(HPA)로 하드웨어 변환합니다. virtio-blk·virtio-net은 공유 링(virtqueue)과 eventfd로 VM-Exit 비용을 줄입니다.",
       "example": "lsmod | grep kvm 과 virsh list --all 로 호스트의 KVM 활성화 상태와 실행 중인 게스트 VM 목록을 확인합니다.",
       "pitfall": "VM 환경에서는 게스트 OS 안의 CPU 사용률이 높아 보여도 실제로는 호스트가 물리 코어를 뺏긴 CPU Steal(%st) 때문일 수 있으므로 top의 %st 수치를 꼭 확인해야 합니다.",
       "related": [
@@ -1070,6 +1100,7 @@
       "summary": "컨테이너만의 루트 디렉터리(/), 호스트명(UTS), System V/POSIX 공유 메모리(IPC) 시야를 호스트와 분리합니다.",
       "analogy": "각 사무실이 자기만의 문패, 전용 파일 캐비닛, 별도 공용 게시판을 따로 갖는 구조입니다.",
       "detail": "Mount namespace에서 pivot_root()로 컨테이너 이미지 디렉터리를 새 루트(/)로 교체합니다. IPC namespace 덕분에 같은 호스트의 두 컨테이너가 /dev/shm 공유 메모리를 서로 침범하지 못합니다.",
+      "deepNote": "런타임은 MS_PRIVATE 전파와 pivot_root()로 호스트 파일시스템 노출을 막고 old_root를 umount2(MNT_DETACH)로 뗍니다. UTS는 호스트명을, IPC는 SysV 세마포어·메시지 큐·/dev/shm을 호스트와 격리합니다.",
       "example": "findmnt -o TARGET,SOURCE,FSTYPE 로 현재 Mount namespace에서 보이는 파일시스템 트리를 확인합니다.",
       "pitfall": "컨테이너 런타임이 격리 마운트하는 전용 tmpfs /dev/shm 기본 크기(64MiB, 호스트 RAM 50%와 별개)를 그대로 두면 Chrome 헤드리스나 PyTorch 멀티프로세싱 공유 메모리가 부족해 SIGBUS 크래시가 자주 발생합니다.",
       "related": [
@@ -1135,6 +1166,7 @@
       "summary": "모든 컨테이너가 별도의 게스트 OS 없이 호스트의 단일 Linux 커널을 직접 공유해 밀리초 단위로 기동합니다.",
       "analogy": "여러 입주 회사가 하나의 발전기와 배관망(호스트 커널)을 함께 쓰는 공유 오피스입니다. 입주(기동)는 엄청 빠르지만 발전기가 멈추면(커널 패닉) 모든 회사가 동시에 영향받습니다.",
       "detail": "컨테이너가 내리는 모든 read, epoll, mmap 시스템 콜은 가상화 번역 없이 호스트 커널이 직접 처리합니다. 이 덕분에 네이티브에 가까운 성능을 내지만, 커널 취약점이나 커널 버전 의존성은 모든 컨테이너가 공유합니다.",
+      "deepNote": "호스트 커널 공유 시 /proc·/sys 파일의 네임스페이스 지원 범위에 따라 cpuinfo·meminfo는 기본적으로 호스트 전체 값을 노출합니다. 따라서 cgroup v2, seccomp, AppArmor, capabilities로 권한 표면을 최소화합니다.",
       "example": "호스트와 컨테이너 안에서 각각 uname -r 을 실행하면 완전히 동일한 커널 버전 문자열이 출력되는 것을 확인할 수 있습니다.",
       "pitfall": "컨테이너 내부에서 sysctl로 호스트 전역 커널 파라미터를 바꾸려 하거나 구형 호스트 커널에서 최신 eBPF·io_uring 기능을 쓰려 하면 호스트 커널 제약에 그대로 막힙니다.",
       "related": [
@@ -1183,6 +1215,7 @@
       "summary": "락을 단독 획득한 스레드가 공유 자료구조를 안전하게 읽고 수정한 뒤 락 워드를 해제합니다.",
       "analogy": "문을 잠그고 들어간 회의실에서 화이트보드 숫자를 안전하게 고친 뒤 나올 준비를 하는 구간입니다.",
       "detail": "해제 시 Release 메모리 배리어로 임계 구역 쓰기를 가시화한 뒤 락 워드를 원자적으로 감소시킵니다. 기존 값이 1(대기자 없음)이었다면 0으로 바꾸고 끝나며(0 syscall), 2(대기자 있음)였다면 0으로 바꾼 뒤 FUTEX_WAKE(1)을 호출합니다.",
+      "deepNote": "언락 시 atomic_exchange나 fetch_sub에 memory_order_release를 써야 임계 구역 쓰기가 락 해제(0)보다 먼저 보입니다. 대기자 플래그(2)가 없을 때만 커널 진입을 피하므로 임계 구역이 짧을수록 이득이 큽니다.",
       "example": "perf trace -e futex -p <PID>, strace -f -c -e trace=futex -p <PID>, 또는 ThreadSanitizer(-fsanitize=thread)로 사용자 공간 락 경합과 역순 경고를 진단합니다.",
       "pitfall": "임계 구역 안에서 로그 출력, JSON 직렬화, 외부 RPC 같은 느린 작업을 수행하면 모든 스레드가 느린 경로로 떨어져 시스템 처리량이 무너집니다.",
       "related": [
@@ -1197,6 +1230,7 @@
       "summary": "유저 공간 CAS가 실패해 락 워드를 2(경합)로 표시한 스레드가 잠들기 위해 커널로 진입하는 시스템 콜입니다.",
       "analogy": "회의실이 이미 차 있음을 확인하고 '대기자 있음' 팻말을 건 뒤 관리실에 대기자 명단 등록을 요청하는 단계입니다.",
       "detail": "futex(uaddr, FUTEX_WAIT_PRIVATE, 2, timeout) 형태로 호출합니다. 커널에 진입하는 사이 소유자가 락을 풀어 버릴 수 있으므로, 커널은 잠재우기 직전에 *uaddr == 2인지 원자적으로 다시 확인합니다.",
+      "deepNote": "Linux 6.x는 여러 락 주소를 한 번에 대기하는 futex_waitv()를 제공해 다중 대기 오버헤드를 줄입니다. FUTEX_PRIVATE 플래그를 켜면 mm_struct와 가상 주소만으로 해시 키를 계산해 page->mapping 조회를 생략합니다.",
       "example": "strace -f -T -e trace=futex ./contended_app 에서 FUTEX_WAIT_PRIVATE 호출과 EAGAIN(직전 해제) 반환을 관찰합니다.",
       "pitfall": "타임아웃(timeout) 없이 FUTEX_WAIT에 들어간 상태에서 소유 스레드가 죽거나 역순 락으로 교착되면 해당 스레드는 영구히 깨어나지 못합니다.",
       "related": [
@@ -1228,6 +1262,7 @@
       "summary": "경합 스레드를 대기 큐에 매달고 상태를 S(Interruptible Sleep)로 전환해 다른 스레드에게 CPU를 양보합니다.",
       "analogy": "대기실 의자에 앉아 잠시 눈을 붙이고 있는 상태입니다. CPU 전력을 낭비하지 않고 앞사람의 호출을 기다립니다.",
       "detail": "schedule()을 호출해 코어 런큐에서 빠지므로 바쁜 대기(Spinlock)와 달리 CPU 사용률을 거의 쓰지 않습니다. ps나 /proc/<pid>/task/<tid>/wchan에서 정확히 futex_wait_queue로 표시됩니다.",
+      "deepNote": "커널은 TASK_INTERRUPTIBLE 설정 후 버킷 plist 대기열에 연결하고 락을 푼 뒤 schedule()을 호출합니다. wake 시 wake_q에 모아 락 밖에서 깨우는(lockless wakeup) 구조로 보유 시간과 캐시 바운싱을 줄입니다.",
       "example": "ps -eLo pid,tid,stat,wchan:22,comm | grep futex_wait_queue 로 현재 커널 Futex 큐에서 잠든 스레드를 찾습니다.",
       "pitfall": "높은 CPU 부하가 없는데도 서비스 응답이 0으로 떨어지면 가장 먼저 스레드들이 futex_wait_queue에 단체로 잠들어 있는지 확인해야 합니다.",
       "related": [
@@ -1258,6 +1293,7 @@
       "summary": "파일시스템이나 페이지 캐시가 읽기·쓰기할 메모리 페이지와 디스크 LBA 섹터 범위를 struct bio로 포장합니다.",
       "analogy": "창고의 어떤 물건(RAM 페이지)을 몇 번 주소(디스크 섹터)로 실어 나를지 적은 표준 화물 운송장입니다.",
       "detail": "하나의 bio는 여러 개의 불연속 물리 페이지 조각(bio_vec)을 담을 수 있으며, 장치의 최대 전송 크기보다 크면 블록 계층이 자동으로 분할(bio_split)해 내려보냅니다.",
+      "deepNote": "Linux 6.x folio 전환으로 연속 페이지가 하나의 bio_vec에 묶여 bio 생성 수와 DMA 매핑 비용이 줄었습니다. 완료 시 bio_endio()가 Writeback 비트를 해제하고 wait_on_page_writeback() 대기자를 깨웁니다.",
       "example": "bpftrace -e 'tracepoint:block:block_bio_queue { @[args->rwbs] = count(); }' 로 읽기/쓰기/동기화 bio 발행 건수를 추적합니다.",
       "pitfall": "파일시스템 블록 크기(4KiB)와 정렬되지 않은 작은 O_DIRECT 요청은 추가 분할이나 오류(EINVAL)를 유발합니다.",
       "related": [
@@ -1288,6 +1324,7 @@
       "summary": "디스크 특성에 맞춰 요청을 병합·재정렬하거나 읽기·쓰기 마감 시간을 보장해 기아(Starvation)를 방지합니다.",
       "analogy": "물류 터미널의 배차 관리자입니다. 느린 화물차에는 경로를 묶어 주고, 초고속 열차에는 불필요한 대기를 줄여 바로 출발시킵니다.",
       "detail": "빠른 NVMe SSD는 내부 병렬성이 높아 보통 'none'(우회)을 기본으로 쓰며, 쓰기 폭주 속에 읽기 지연을 지키고 싶을 때 mq-deadline이나 kyber를 선택합니다. cgroup별 I/O 공정성이 필요하면 bfq를 씁니다.",
+      "deepNote": "blk-mq는 none, mq-deadline(읽기 500ms·쓰기 5s), kyber(목표 지연 기반 토큰 제한), bfq(cgroup 공정성)를 제공합니다. 읽기 p99가 쓰기 폭주에 흔들리는 NVMe 환경에서는 none 대신 kyber가 안정적입니다.",
       "example": "cat /sys/block/nvme0n1/queue/scheduler 로 현재 활성 스케줄러([none] 등)와 선택 가능 목록을 확인합니다.",
       "pitfall": "NVMe 환경에서 무거운 스케줄러를 쓰면 CPU 오버헤드가 늘고, 반대로 none 상태에서 대량 백그라운드 쓰기가 몰리면 포그라운드 읽기 지연이 급등할 수 있습니다.",
       "related": [

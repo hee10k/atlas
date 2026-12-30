@@ -73,6 +73,45 @@
       ],
       "terminal": "$ tcpdump -enn -i eth0 arp\n14:00:01.010 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ARP, Who has 192.168.1.1? Tell 192.168.1.10\n14:00:01.011 00:50:56:c0:00:01 > 02:42:ac:11:00:0a, ARP, Reply 192.168.1.1 is-at 00:50:56:c0:00:01\n$ ip neigh show 192.168.1.1\n192.168.1.1 dev eth0 lladdr 00:50:56:c0:00:01 REACHABLE",
       "nextCheck": "ARP가 반복해서 실패하면 VLAN 태그나 스위치 포트 상태를 확인합니다."
+    },
+    {
+      "id": "net-dyn-01-arp-fail",
+      "label": "ARP 실패 (INCOMPLETE)",
+      "summary": "VLAN ID가 어긋나거나 게이트웨이가 무응답이면 ARP 요청이 반복 재전송된 뒤 이웃 캐시가 INCOMPLETE/FAILED로 떨어져 외부 통신이 시작되지 못합니다.",
+      "statusStrip": "장애: ARP 무응답 · VLAN 불일치 · ip neigh INCOMPLETE",
+      "highlightNodes": [
+        "client"
+      ],
+      "faultNodes": [
+        "switch",
+        "nat_router"
+      ],
+      "faultBadges": {
+        "switch": "VLAN 불일치",
+        "nat_router": "ARP 무응답"
+      },
+      "terminal": "$ tcpdump -enn -i eth0 arp\n14:01:02.010 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ARP, Who has 192.168.1.1? Tell 192.168.1.10\n14:01:03.034 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ARP, Who has 192.168.1.1? Tell 192.168.1.10\n14:01:04.058 02:42:ac:11:00:0a > ff:ff:ff:ff:ff:ff, ARP, Who has 192.168.1.1? Tell 192.168.1.10\n$ ip neigh show 192.168.1.1\n192.168.1.1 dev eth0 INCOMPLETE",
+      "diff": [
+        {
+          "field": "이웃 캐시 상태",
+          "before": "REACHABLE",
+          "after": "INCOMPLETE (3회 무응답 후 FAILED)",
+          "changed": true
+        },
+        {
+          "field": "게이트웨이 MAC",
+          "before": "00:50:56:c0:00:01",
+          "after": "(미학습)",
+          "changed": true
+        },
+        {
+          "field": "L2 프레임 전달",
+          "before": "유니캐스트 전환 완료",
+          "after": "브로드캐스트 재시도 정체",
+          "changed": true
+        }
+      ],
+      "nextCheck": "스위치 액세스 포트 VLAN ID와 라우터 게이트웨이 SVI 상태를 대조하고, `arping -I eth0 192.168.1.1`과 `ip -d link show eth0`으로 802.1Q 태그 불일치를 점검합니다."
     }
   ],
   "quiz": {
@@ -90,5 +129,6 @@
       "ARP는 IP 주소와 MAC 주소 매핑을 위한 L2/L3 보조 프로토콜이며 도메인 이름을 처리하지 않습니다.",
       "이더넷 L2 프레임은 유효한 다음 홉 목적지 MAC 없이 라우터로 전달될 수 없습니다."
     ]
-  }
+  },
+  "deepNote": "리눅스 이웃 캐시는 `base_reachable_time_ms`(기본 30초) 뒤 `STALE`로 옮깁니다. 트래픽이 생기면 `DELAY`를 거쳐 유니캐스트 ARP Probe를 최대 3회(`ucast_solicit`) 보내고 무응답 시 `FAILED`로 처리합니다."
 }

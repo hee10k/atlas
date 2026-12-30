@@ -159,5 +159,6 @@
       "Kubernetes의 무상태 Pod 복구는 메모리 라이브 마이그레이션이 아니라 새 Pod을 건강한 노드에 다시 생성하는 과정입니다.",
       "대체 Pod 생성은 삭제 이벤트를 감지한 ReplicaSet 컨트롤러가 수행하며 스케줄러는 노드 배정만 담당합니다."
     ]
-  }
+  },
+  "deepNote": "node-monitor-grace-period(기본 50초) 후 unreachable:NoExecute가 붙고 기본 300초 뒤 Pod이 축출됩니다. 노드가 죽어 Lease만 끊겨도 이전 노드의 쓰기 가능성이 남아 StatefulSet Pod은 자동 강제 삭제되지 않습니다."
 }

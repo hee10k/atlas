@@ -75,7 +75,8 @@
         "id": "kp_conntrack",
         "x": 4,
         "y": 2,
-        "group": "grp_kp_datapath"
+        "group": "grp_kp_datapath",
+        "portal": "network:C3-02"
       },
       {
         "id": "wk_kernel",
